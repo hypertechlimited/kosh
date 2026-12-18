@@ -30,6 +30,7 @@ or show a white screen. Every architectural decision is judged against these fou
 | 8 | No interoperability story; manual purchase entry | No QR on bills, no camera scanning | Kosh-to-Kosh bill QR (print + codec + tests), camera barcode→POS cart, scan-to-purchase prefill (PR #5) | ✅ merged |
 | 9 | Design inconsistency by convention | 200+ hand-rolled buttons/inputs, 11 hand-rolled modals | UI primitives (`Button`, `TextField`, `Card`, `Modal`, `Skeleton`, `EmptyState`, `ErrorBoundary`) + `docs/DESIGN.md` contract (PR #4) | 🟡 primitives exist; view migration open |
 | 10 | 836 KB single JS chunk — every view in first paint; 4.8 MB guide jpgs (`find . -name '*.jpg'`) | Static imports for all 9 views + uncompressed screenshots | 9 views lazy-loaded via `React.lazy` + Suspense skeleton (largest chunk 387 KB); jpgs → 168 KB WebP (−97%); `npm run budget` gate in CI: largest chunk ≤420 KB, assets ≤1.3 MB (PR #5) | ✅ Phase B done |
+| 11 | 22 hand-rolled dialogs: no focus trap, no Esc close, centered card on mobile, tiny `p-1` ✕ (grep `role="dialog"`) | Every view copied its own overlay markup | 19 dialogs migrated to the `Modal` primitive (portal, focus trap, Esc, scroll lock, bottom-sheet ≤sm) across 9 files; 3 print-document dialogs (party statement, quotation print, invoice print) intentionally hand-rolled — they *are* the printed document and must stay visible at `window.print()` (PR #5) | ✅ Phase C done |
 
 ## 3. Current state by layer (measured)
 

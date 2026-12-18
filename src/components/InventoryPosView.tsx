@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, ShoppingBag, Package, SlidersHorizontal, Trash2, X, ScanBarcode, Upload, Camera } from 'lucide-react';
+import { Plus, ShoppingBag, Package, SlidersHorizontal, Trash2, ScanBarcode, Upload, Camera } from 'lucide-react';
 import { ScanModal } from './ScanModal';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { CsvImportSkippedRow, SAMPLE_SKU_CSV } from '../core/csvImport';
@@ -10,6 +10,7 @@ import { GuideTopicId } from '../core/navigation';
 import { KoshLedgerState, Language, TaxInvoice } from '../core/types';
 import { CsvImportModal } from './CsvImportModal';
 import { HowItWorksLink } from './HowItWorksLink';
+import { Modal } from './ui';
 
 interface InventoryPosViewProps {
   state: KoshLedgerState;
@@ -882,21 +883,16 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       )}
 
       {/* Add SKU Modal */}
-      {showAddSku && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4" role="dialog" aria-modal="true" aria-labelledby="add-sku-title">
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="add-sku-title" className="text-base font-semibold text-slate-900">
-                {tx(language, 'Add Product SKU', 'नयाँ सामान (SKU) थप्नुहोस्')}
-              </h3>
-              <button type="button" onClick={() => setShowAddSku(false)} aria-label={tx(language, 'Close add SKU dialog', 'बन्द गर्नुहोस्')} className="p-1 text-slate-500">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            {skuError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{skuError}</div>
-            )}
-            <form onSubmit={handleCreateSku} className="space-y-3">
+      <Modal
+        open={showAddSku}
+        onClose={() => setShowAddSku(false)}
+        labelledBy="add-sku-title"
+        title={tx(language, 'Add Product SKU', 'नयाँ सामान (SKU) थप्नुहोस्')}
+      >
+        {skuError && (
+          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{skuError}</div>
+        )}
+        <form onSubmit={handleCreateSku} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="sku-code" className="block text-xs font-medium text-slate-700 mb-1">
@@ -966,9 +962,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Bulk CSV Import Modal for SKUs */}
       {onBulkImportSkus && (
@@ -987,28 +981,23 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       )}
 
       {/* Stock Adjustment / Physical Count Modal */}
-      {showAdjModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4" role="dialog" aria-modal="true" aria-labelledby="stock-adj-title">
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="stock-adj-title" className="text-base font-semibold text-slate-900">
-                {tx(language, 'Stock Adjustment / Physical Count', 'स्टक मिलान / भौतिक गणना')}
-              </h3>
-              <button type="button" onClick={() => setShowAdjModal(false)} aria-label={tx(language, 'Close stock adjustment dialog', 'बन्द गर्नुहोस्')} className="p-1 text-slate-500">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600">
-              {tx(
-                language,
-                'Posts balanced adjustment vouchers between Merchandise Inventory (1300) and Shrinkage & Wastage (5060).',
-                'मौज्दात खाता (१३००) र नोक्सानी/क्षति खाता (५०६०) बीच सन्तुलित भौचर प्रविष्ट गर्छ।'
-              )}
-            </p>
-            {adjError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{adjError}</div>
-            )}
-            <form onSubmit={handleConfirmAdjustment} className="space-y-3">
+      <Modal
+        open={showAdjModal}
+        onClose={() => setShowAdjModal(false)}
+        labelledBy="stock-adj-title"
+        title={tx(language, 'Stock Adjustment / Physical Count', 'स्टक मिलान / भौतिक गणना')}
+      >
+        <p className="text-xs text-slate-600">
+          {tx(
+            language,
+            'Posts balanced adjustment vouchers between Merchandise Inventory (1300) and Shrinkage & Wastage (5060).',
+            'मौज्दात खाता (१३००) र नोक्सानी/क्षति खाता (५०६०) बीच सन्तुलित भौचर प्रविष्ट गर्छ।'
+          )}
+        </p>
+        {adjError && (
+          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{adjError}</div>
+        )}
+        <form onSubmit={handleConfirmAdjustment} className="space-y-3">
               <div>
                 <label htmlFor="adj-sku" className="block text-xs font-medium text-slate-700 mb-1">
                   {tx(language, 'Inventory SKU', 'सामान (SKU)')}
@@ -1103,9 +1092,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       <ScanModal
         open={cameraScanOpen}

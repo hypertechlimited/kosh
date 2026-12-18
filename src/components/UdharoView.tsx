@@ -35,7 +35,7 @@ import {
 } from '../core/types';
 import { CsvImportModal } from './CsvImportModal';
 import { HowItWorksLink } from './HowItWorksLink';
-import { DataTable } from './ui';
+import { DataTable, Modal } from './ui';
 
 interface UdharoViewProps {
   state: KoshLedgerState;
@@ -1163,38 +1163,25 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
       )}
 
       {/* Settle Modal */}
-      {settleTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="settle-modal-title"
-        >
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="settle-modal-title" className="text-base font-semibold text-slate-900">
-                {settleDirection === 'RECEIPT_FROM_CUSTOMER'
-                  ? tx(language, 'Collect Udharo Payment', 'उधारो रकम असुली')
-                  : tx(language, 'Pay Supplier Balance', 'आपूर्तिकर्तालाई भुक्तानी')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setSettleTarget(null)}
-                aria-label={tx(language, 'Close settlement dialog', 'बन्द गर्नुहोस्')}
-                className="p-1 text-slate-500 hover:text-slate-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600">
-              {tx(language, 'Party:', 'असामी:')} {settleTarget.party.name}
-            </p>
-            {settleError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
-                {settleError}
-              </div>
-            )}
-            <form onSubmit={handleConfirmSettle} className="space-y-4">
+      <Modal
+        open={!!settleTarget}
+        onClose={() => setSettleTarget(null)}
+        labelledBy="settle-modal-title"
+        title={
+          settleDirection === 'RECEIPT_FROM_CUSTOMER'
+            ? tx(language, 'Collect Udharo Payment', 'उधारो रकम असुली')
+            : tx(language, 'Pay Supplier Balance', 'आपूर्तिकर्तालाई भुक्तानी')
+        }
+      >
+        <p className="text-xs text-slate-600">
+          {tx(language, 'Party:', 'असामी:')} {settleTarget?.party.name}
+        </p>
+        {settleError && (
+          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+            {settleError}
+          </div>
+        )}
+        <form onSubmit={handleConfirmSettle} className="space-y-4">
               <div>
                 <label htmlFor="settle-amt" className="block text-xs font-medium text-slate-700 mb-1">
                   {tx(language, 'Amount (NPR)', 'रकम (रू)')}
@@ -1254,40 +1241,25 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Add / Edit Party Modal */}
-      {showPartyModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="add-party-title"
-        >
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="add-party-title" className="text-base font-semibold text-slate-900">
-                {editingParty
-                  ? tx(language, `Edit Party: ${editingParty.name}`, `असामी सम्पादन: ${editingParty.name}`)
-                  : tx(language, 'Add Customer or Supplier', 'नयाँ ग्राहक वा आपूर्तिकर्ता थप्नुहोस्')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowPartyModal(false)}
-                aria-label={tx(language, 'Close party dialog', 'बन्द गर्नुहोस्')}
-                className="p-1 text-slate-500 hover:text-slate-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            {partyError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
-                {partyError}
-              </div>
-            )}
-            <form onSubmit={handleSaveParty} className="space-y-3">
+      <Modal
+        open={showPartyModal}
+        onClose={() => setShowPartyModal(false)}
+        labelledBy="add-party-title"
+        title={
+          editingParty
+            ? tx(language, `Edit Party: ${editingParty.name}`, `असामी सम्पादन: ${editingParty.name}`)
+            : tx(language, 'Add Customer or Supplier', 'नयाँ ग्राहक वा आपूर्तिकर्ता थप्नुहोस्')
+        }
+      >
+        {partyError && (
+          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+            {partyError}
+          </div>
+        )}
+        <form onSubmit={handleSaveParty} className="space-y-3">
               <div>
                 <label htmlFor="party-name" className="block text-xs font-medium text-slate-700 mb-1">
                   {tx(language, 'Business / Person Name', 'व्यवसाय वा व्यक्तिको नाम')}
@@ -1390,9 +1362,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Bulk CSV Import Modal for Party Contacts */}
       {onBulkImportParties && (
@@ -1510,39 +1480,24 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
       )}
 
       {/* Bank & QR Recon Modal */}
-      {showReconModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="recon-modal-title"
-        >
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="recon-modal-title" className="text-base font-semibold text-slate-900">
-                {tx(language, 'Log Bank / QR Settlement', 'बैंक / QR राफसाफ दर्ता')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowReconModal(false)}
-                aria-label={tx(language, 'Close bank reconciliation dialog', 'बन्द गर्नुहोस्')}
-                className="p-1 text-slate-500"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600">
-              {tx(
-                language,
-                'Records gateway settlement and posts any MDR fee cleanly (Dr 5080 / Cr 1020) so your bank book matches statement net credits.',
-                'बैंक/गेटवे राफसाफ र शुल्क (Dr 5080 / Cr 1020) दर्ता गरी बैंक खाता र स्टेटमेन्ट मिलाउँछ।'
-              )}
-            </p>
-            {reconError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
-                {reconError}
-              </div>
-            )}
+      <Modal
+        open={showReconModal}
+        onClose={() => setShowReconModal(false)}
+        labelledBy="recon-modal-title"
+        title={tx(language, 'Log Bank / QR Settlement', 'बैंक / QR राफसाफ दर्ता')}
+      >
+        <p className="text-xs text-slate-600">
+          {tx(
+            language,
+            'Records gateway settlement and posts any MDR fee cleanly (Dr 5080 / Cr 1020) so your bank book matches statement net credits.',
+            'बैंक/गेटवे राफसाफ र शुल्क (Dr 5080 / Cr 1020) दर्ता गरी बैंक खाता र स्टेटमेन्ट मिलाउँछ।'
+          )}
+        </p>
+        {reconError && (
+          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+            {reconError}
+          </div>
+        )}
             <form onSubmit={handleConfirmRecon} className="space-y-3 text-xs">
               <div>
                 <label htmlFor="recon-link" className="block font-medium text-slate-700 mb-1">
@@ -1644,9 +1599,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 };

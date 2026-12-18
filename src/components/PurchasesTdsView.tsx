@@ -8,6 +8,7 @@ import { GuideTopicId } from '../core/navigation';
 import { KoshLedgerState, Language, PurchaseBill, TaxSlabScheme, TdsCategoryCode } from '../core/types';
 import { parseKoshQrPayload, type KoshQrPayload } from '../core/koshQr';
 import { HowItWorksLink } from './HowItWorksLink';
+import { Modal } from './ui';
 import { ScanModal } from './ScanModal';
 
 interface PurchasesTdsViewProps {
@@ -1047,27 +1048,23 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
       )}
 
       {/* Record Purchase Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4" role="dialog" aria-modal="true" aria-labelledby="new-purchase-title">
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h3 id="new-purchase-title" className="text-base font-semibold text-slate-900">
-                {tx(language, 'Record Purchase / Expense & TDS', 'खरिद / खर्च र TDS दर्ता गर्नुहोस्')}
-              </h3>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setScanOpen(true)}
-                  className="inline-flex items-center gap-1.5 min-h-9 px-3 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100"
-                >
-                  <Landmark className="w-3.5 h-3.5" aria-hidden="true" />
-                  {tx(language, 'Scan Kosh QR', 'कोश QR स्क्यान')}
-                </button>
-                <button type="button" onClick={() => setShowModal(false)} aria-label="Close purchase modal" className="p-1 text-slate-500 hover:text-slate-800">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        labelledBy="new-purchase-title"
+        title={tx(language, 'Record Purchase / Expense & TDS', 'खरिद / खर्च र TDS दर्ता गर्नुहोस्')}
+        maxWidthClass="max-w-lg"
+      >
+        <div className="flex justify-end -mt-2">
+          <button
+            type="button"
+            onClick={() => setScanOpen(true)}
+            className="inline-flex items-center gap-1.5 min-h-9 px-3 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100"
+          >
+            <Landmark className="w-3.5 h-3.5" aria-hidden="true" />
+            {tx(language, 'Scan Kosh QR', 'कोश QR स्क्यान')}
+          </button>
+        </div>
 
             {formError && (
               <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{formError}</div>
@@ -1267,9 +1264,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       <ScanModal
         open={scanOpen}
@@ -1285,31 +1280,30 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
       />
 
       {/* Purchase Debit Note Modal */}
-      {dnTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4" role="dialog" aria-modal="true" aria-labelledby="dn-modal-title">
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="dn-modal-title" className="text-base font-semibold text-slate-900">
-                {tx(language, 'Issue Purchase Debit Note', 'खरिद डेबिट नोट जारी')} ({dnTarget.billRefNo})
-              </h3>
-              <button type="button" onClick={() => setDnTarget(null)} aria-label="Close debit note dialog" className="p-1 text-slate-500">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600">
-              {tx(language, 'Returns goods/expense to', 'सामान वा खर्च फिर्ता:')} <span className="font-medium text-slate-900">{dnTarget.supplierName}</span> — {tx(language, 'reverses proportional Input VAT & Annex 13 totals.', 'समानुपातिक खरिद भ्याट र अनुसूची १३ मिलान गर्छ।')}
-            </p>
-            {dnError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{dnError}</div>
-            )}
-            <form onSubmit={handleSubmitDebitNote} className="space-y-3 text-xs">
+      <Modal
+        open={!!dnTarget}
+        onClose={() => setDnTarget(null)}
+        labelledBy="dn-modal-title"
+        title={
+          <>
+            {tx(language, 'Issue Purchase Debit Note', 'खरिद डेबिट नोट जारी')} ({dnTarget?.billRefNo})
+          </>
+        }
+      >
+        <p className="text-xs text-slate-600">
+          {tx(language, 'Returns goods/expense to', 'सामान वा खर्च फिर्ता:')} <span className="font-medium text-slate-900">{dnTarget?.supplierName}</span> — {tx(language, 'reverses proportional Input VAT & Annex 13 totals.', 'समानुपातिक खरिद भ्याट र अनुसूची १३ मिलान गर्छ।')}
+        </p>
+        {dnError && (
+          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{dnError}</div>
+        )}
+        <form onSubmit={handleSubmitDebitNote} className="space-y-3 text-xs">
               <div>
                 <label htmlFor="dn-base" className="block font-medium text-slate-700 mb-1">
-                  {tx(language, 'Return Base Amount', 'फिर्ता आधार रकम')} ({tx(language, 'Max', 'अधिकतम')} {formatNpr(dnTarget.baseAmount - (dnTarget.returnedAmount ?? 0))})
+                  {tx(language, 'Return Base Amount', 'फिर्ता आधार रकम')} ({tx(language, 'Max', 'अधिकतम')} {formatNpr((dnTarget?.baseAmount ?? 0) - (dnTarget?.returnedAmount ?? 0))})
                 </label>
                 <input id="dn-base" type="number" step="0.01" value={dnBaseAmount} onChange={(e) => setDnBaseAmount(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono" />
               </div>
-              {dnTarget.inventoryItemId && (
+              {dnTarget?.inventoryItemId && (
                 <div>
                   <label htmlFor="dn-qty" className="block font-medium text-slate-700 mb-1">
                     {tx(language, 'Inventory Base Qty Returned', 'फिर्ता हुने स्टक परिमाण')}
@@ -1332,9 +1326,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 };

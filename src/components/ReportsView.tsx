@@ -31,7 +31,7 @@ import {
   TaxAssetPool,
 } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
-import { DataTable } from './ui';
+import { DataTable, Modal } from './ui';
 import { JournalBookSection } from './JournalBookSection';
 import { YearEndClosingSection } from './YearEndClosingSection';
 
@@ -1448,35 +1448,23 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       )}
 
       {/* Account Ledger (Khata) Drilldown Modal */}
-      {khataLedger && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="khata-modal-title"
-        >
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h3 id="khata-modal-title" className="text-base font-semibold text-slate-900">
-                  {tx(language, 'Account Ledger (Khata):', 'लेजर खाता विवरण:')} {khataLedger.account?.code} · {language === 'ne' ? khataLedger.account?.nameNe : khataLedger.account?.name}
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {khataLedger.account?.nameNe} · Total Dr {formatNpr(khataLedger.totalDebit)} · Total Cr{' '}
-                  {formatNpr(khataLedger.totalCredit)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setKhataCode(null)}
-                aria-label={tx(language, 'Close account ledger dialog', 'बन्द गर्नुहोस्')}
-                className="p-1 text-slate-500 hover:text-slate-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-6 overflow-y-auto">
-              {khataLedger.rows.length === 0 ? (
+      <Modal
+        open={!!khataLedger}
+        onClose={() => setKhataCode(null)}
+        labelledBy="khata-modal-title"
+        title={
+          <>
+            {tx(language, 'Account Ledger (Khata):', 'लेजर खाता विवरण:')} {khataLedger?.account?.code} · {language === 'ne' ? khataLedger?.account?.nameNe : khataLedger?.account?.name}
+          </>
+        }
+        maxWidthClass="max-w-4xl"
+      >
+        <p className="text-xs text-slate-500 -mt-2">
+          {khataLedger?.account?.nameNe} · Total Dr {formatNpr(khataLedger?.totalDebit ?? 0)} · Total Cr{' '}
+          {formatNpr(khataLedger?.totalCredit ?? 0)}
+        </p>
+        <div>
+          {khataLedger?.rows.length === 0 ? (
                 <p className="text-xs text-slate-500 py-8 text-center">
                   {tx(language, 'No posted journal lines for this GL account in the selected scope.', 'यस खातामा कुनै भौचर प्रविष्टि भेटिएन।')}
                 </p>
@@ -1484,7 +1472,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 <DataTable
                   size="xs"
                   caption={tx(language, 'Account ledger running balance', 'खाता लेजर क्रमशः बाँकी')}
-                  rows={khataLedger.rows}
+                  rows={khataLedger?.rows ?? []}
                   rowKey={(r, idx?) => `${r.entryId}-${idx ?? 0}`}
                   emptyTitle={tx(language, 'No posted journal lines for this GL account in the selected scope.', 'यस खातामा कुनै भौचर प्रविष्टि भेटिएन।')}
                   columns={[
@@ -1538,39 +1526,22 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   ]}
                 />
               )}
-            </div>
-          </div>
         </div>
-      )}
+      </Modal>
 
       {/* Add Custom GL Account Modal */}
-      {showAddAccount && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="add-acc-title"
-        >
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="add-acc-title" className="text-base font-semibold text-slate-900">
-                {tx(language, 'Create Custom GL Account', 'नयाँ GL खाता थप्नुहोस्')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowAddAccount(false)}
-                aria-label={tx(language, 'Close add account dialog', 'बन्द गर्नुहोस्')}
-                className="p-1 text-slate-500"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            {accError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
-                {accError}
-              </div>
-            )}
-            <form onSubmit={handleSaveCustomAccount} className="space-y-3 text-xs">
+      <Modal
+        open={showAddAccount}
+        onClose={() => setShowAddAccount(false)}
+        labelledBy="add-acc-title"
+        title={tx(language, 'Create Custom GL Account', 'नयाँ GL खाता थप्नुहोस्')}
+      >
+        {accError && (
+          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+            {accError}
+          </div>
+        )}
+        <form onSubmit={handleSaveCustomAccount} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="acc-code" className="block font-medium text-slate-700 mb-1">
@@ -1646,38 +1617,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Add Fixed Asset Modal */}
-      {showAddAsset && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="add-asset-title"
-        >
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="add-asset-title" className="text-base font-semibold text-slate-900">
-                {tx(language, 'Register Fixed Asset (Schedule 2)', 'स्थिर सम्पत्ति दर्ता (अनुसूची २)')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowAddAsset(false)}
-                aria-label={tx(language, 'Close fixed asset dialog', 'बन्द गर्नुहोस्')}
-                className="p-1 text-slate-500"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            {assetError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
-                {assetError}
-              </div>
-            )}
-            <form onSubmit={handleSaveAsset} className="space-y-3 text-xs">
+      <Modal
+        open={showAddAsset}
+        onClose={() => setShowAddAsset(false)}
+        labelledBy="add-asset-title"
+        title={tx(language, 'Register Fixed Asset (Schedule 2)', 'स्थिर सम्पत्ति दर्ता (अनुसूची २)')}
+      >
+        {assetError && (
+          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+            {assetError}
+          </div>
+        )}
+        <form onSubmit={handleSaveAsset} className="space-y-3 text-xs">
               <div>
                 <label htmlFor="fa-name" className="block font-medium text-slate-700 mb-1">
                   {tx(language, 'Asset Name', 'सम्पत्तिको नाम')}
@@ -1766,54 +1720,41 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Dispose Fixed Asset Modal */}
-      {disposeTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="dispose-asset-title"
-        >
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="dispose-asset-title" className="text-base font-semibold text-slate-900">
-                {tx(language, 'Dispose Fixed Asset', 'स्थिर सम्पत्ति निस्कासन')} — {disposeTarget.assetCode}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setDisposeTarget(null)}
-                aria-label={tx(language, 'Close disposal dialog', 'बन्द गर्नुहोस्')}
-                className="p-1 text-slate-500"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs space-y-1">
-              <p className="font-semibold text-slate-900">{disposeTarget.name}</p>
-              <p className="text-slate-600">
-                {tx(language, 'Remaining Book WDV:', 'बाँकी किताब मूल्य (WDV):')}{' '}
-                <span className="font-mono font-semibold">{formatNpr(disposeWdv)}</span>
-              </p>
-              {disposeLastInPool && (
-                <p className="text-amber-800">
-                  {tx(
-                    language,
-                    `Last active asset in Pool ${disposeTarget.pool}: disposal triggers Schedule 2 Pool Dissolution terminal gain/allowance.`,
-                    `समूह ${disposeTarget.pool} को अन्तिम सम्पत्ति: बिक्री गर्दा समूह समाप्तिको नाफा/ह्रास समायोजन हुन्छ।`
-                  )}
-                </p>
+      <Modal
+        open={!!disposeTarget}
+        onClose={() => setDisposeTarget(null)}
+        labelledBy="dispose-asset-title"
+        title={
+          <>
+            {tx(language, 'Dispose Fixed Asset', 'स्थिर सम्पत्ति निस्कासन')} — {disposeTarget?.assetCode}
+          </>
+        }
+      >
+        <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs space-y-1">
+          <p className="font-semibold text-slate-900">{disposeTarget?.name}</p>
+          <p className="text-slate-600">
+            {tx(language, 'Remaining Book WDV:', 'बाँकी किताब मूल्य (WDV):')}{' '}
+            <span className="font-mono font-semibold">{formatNpr(disposeWdv)}</span>
+          </p>
+          {disposeLastInPool && (
+            <p className="text-amber-800">
+              {tx(
+                language,
+                `Last active asset in Pool ${disposeTarget?.pool}: disposal triggers Schedule 2 Pool Dissolution terminal gain/allowance.`,
+                `समूह ${disposeTarget?.pool} को अन्तिम सम्पत्ति: बिक्री गर्दा समूह समाप्तिको नाफा/ह्रास समायोजन हुन्छ।`
               )}
-            </div>
-            {disposeError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
-                {disposeError}
-              </div>
-            )}
-            <form onSubmit={handleConfirmDispose} className="space-y-3 text-xs">
+            </p>
+          )}
+        </div>
+        {disposeError && (
+          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+            {disposeError}
+          </div>
+        )}
+        <form onSubmit={handleConfirmDispose} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="disp-proceeds" className="block font-medium text-slate-700 mb-1">
@@ -1873,9 +1814,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 };
