@@ -137,7 +137,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   const [freshName, setFreshName] = useState('');
   const [freshPan, setFreshPan] = useState('');
   const [freshAddress, setFreshAddress] = useState('Kathmandu, Nepal');
-  const [freshPhone, setFreshPhone] = useState('');
+  const [freshPhone] = useState('');
   const [freshOperator, setFreshOperator] = useState('Owner');
   const [freshDateAd, setFreshDateAd] = useState(
     new Date().toISOString().slice(0, 10)

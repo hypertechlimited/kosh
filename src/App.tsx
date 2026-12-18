@@ -123,7 +123,7 @@ const ArchitectureView = lazy(() =>
 );
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { FabSpeedDial } from './components/FabSpeedDial';
-import { QuickActions, type QuickAction } from './components/QuickActions';
+import { type QuickAction } from './components/QuickActions';
 import { Button, ErrorBoundary, Modal, Skeleton, SkeletonText } from './components/ui';
 
 const LANG_STORAGE_KEY = 'kosh_lang';
@@ -890,7 +890,12 @@ export default function App() {
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex no-print">
-          <div className="fixed inset-0 bg-slate-900/40" onClick={() => setMobileMenuOpen(false)} />
+          <button
+            type="button"
+            aria-label="Close menu"
+            className="fixed inset-0 bg-slate-900/40 cursor-default"
+            onClick={() => setMobileMenuOpen(false)}
+          />
           <aside className="relative w-64 bg-white h-full border-r border-slate-200 flex flex-col z-10">
             <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200">
               <div className="flex items-center gap-2.5">

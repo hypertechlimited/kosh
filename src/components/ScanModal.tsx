@@ -34,6 +34,11 @@ export function ScanModal({ open, onClose, onDetected, language, title, hint }: 
   const [manualMode, setManualMode] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [manualValue, setManualValue] = useState('');
+  const manualInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (manualMode) manualInputRef.current?.focus();
+  }, [manualMode]);
 
   useEffect(() => {
     if (!open) {
@@ -145,7 +150,7 @@ export function ScanModal({ open, onClose, onDetected, language, title, hint }: 
               </span>
             </div>
             <input
-              autoFocus
+              ref={manualInputRef}
               value={manualValue}
               onChange={(e) => setManualValue(e.target.value)}
               onKeyDown={(e) => {

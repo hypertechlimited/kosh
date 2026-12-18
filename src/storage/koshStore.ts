@@ -125,8 +125,6 @@ export function hydrateCompatibleState(raw: KoshLedgerState): KoshLedgerState {
   }
   mergedAccounts.sort((a, b) => a.code.localeCompare(b.code));
 
-  const fy = raw.company?.fiscalYear ?? seeded.company.fiscalYear;
-
   const invoices = Array.isArray(raw.invoices) ? raw.invoices : seeded.invoices;
   const quotations = Array.isArray(raw.quotations) ? raw.quotations : [];
   const creditNotes = Array.isArray(raw.creditNotes) ? raw.creditNotes : [];

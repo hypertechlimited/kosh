@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "lint:eslint": "eslint src",
     "test": "tsx --test src/core/engine.test.ts",
     "budget": "node scripts/check-bundle-budget.mjs"
   },
@@ -26,6 +27,9 @@
     "vite": "^8.3.0"
   },
   "devDependencies": {
+    "@babel/eslint-parser": "^7.29.20",
+    "@babel/plugin-syntax-typescript": "^7.29.17",
+    "@eslint/js": "^9.39.5",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/qrcode-generator": "^0.0.16",
@@ -33,6 +37,10 @@
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.28.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^15.15.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",

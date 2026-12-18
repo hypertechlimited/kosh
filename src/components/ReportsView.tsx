@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Plus, Play, X, Eye, Trash2, Printer } from 'lucide-react';
+import { Download, Plus, Play, Eye, Trash2, Printer } from 'lucide-react';
 import {
   formatBsDisplay,
   formatNpr,
