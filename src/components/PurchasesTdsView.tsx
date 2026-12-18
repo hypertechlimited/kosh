@@ -3,6 +3,7 @@ import { Plus, CheckCircle2, RotateCcw, X, Landmark } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { calculateTdsBreakdown, NEPAL_TDS_RULES, roundPaisa } from '../core/doubleEntry';
 import { calculateNepalSalaryTds2083, SalaryTdsInput } from '../core/nepalTaxSuite';
+import { tx } from '../core/i18n';
 import { GuideTopicId } from '../core/navigation';
 import { KoshLedgerState, Language, PurchaseBill, TaxSlabScheme, TdsCategoryCode } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
@@ -206,7 +207,13 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
     setFormError('');
     const qtyNum = Number(inventoryQty);
     if (inventoryItemId && (!qtyNum || qtyNum <= 0)) {
-      setFormError('Enter a positive restock quantity for the selected inventory SKU.');
+      setFormError(
+        tx(
+          language,
+          'Enter a positive restock quantity for the selected inventory SKU.',
+          'छानिएको सामानको लागि धनात्मक संख्या (परिमाण) राख्नुहोस्।'
+        )
+      );
       return;
     }
     try {
@@ -322,7 +329,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               subTab === 'purchases' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Purchases & Bills
+            {tx(language, 'Purchases & Bills', 'खरिद तथा बिलहरू')}
           </button>
           <button
             type="button"
@@ -332,7 +339,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               subTab === 'challan' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            TDS & SSF Challan ({totalPendingChallanItems})
+            {tx(language, 'TDS & SSF Challan', 'TDS र SSF भौचर')} ({totalPendingChallanItems})
           </button>
           <button
             type="button"
@@ -342,7 +349,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               subTab === 'payroll' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Payroll & Salary TDS
+            {tx(language, 'Payroll & Salary TDS', 'तलब र पारिश्रमिक कर')}
           </button>
         </div>
 
@@ -364,7 +371,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 whitespace-nowrap w-fit"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              Record Purchase / TDS
+              {tx(language, 'Record Purchase / TDS', 'खरिद / TDS दर्ता गर्नुहोस्')}
             </button>
           )}
         </div>
@@ -410,7 +417,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                             onClick={() => openDebitNoteModal(p)}
                             className="px-2 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50"
                           >
-                            Debit Note
+                            {tx(language, 'Debit Note', 'डेबिट नोट')}
                           </button>
                         )}
                         {p.tdsAmount > 0 && !p.tdsDeposited && (
@@ -419,7 +426,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                             onClick={() => onDepositTds(p.id)}
                             className="px-2 py-1 text-[11px] font-medium text-teal-800 bg-white border border-teal-200 rounded hover:bg-teal-50"
                           >
-                            Deposit TDS
+                            {tx(language, 'Deposit TDS', 'TDS दाखिला')}
                           </button>
                         )}
                       </div>
@@ -434,13 +441,13 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                    <th className="py-3 px-4">Ref / Supplier Bill</th>
-                    <th className="py-3 px-4">Date (BS)</th>
-                    <th className="py-3 px-4">Supplier & PAN</th>
-                    <th className="py-3 px-4 text-right">Base + VAT</th>
-                    <th className="py-3 px-4 text-right">TDS Withheld</th>
-                    <th className="py-3 px-4 text-right">Net Payable</th>
-                    <th className="py-3 px-4">TDS & Return Actions</th>
+                    <th className="py-3 px-4">{tx(language, 'Ref / Supplier Bill', 'सन्दर्भ / साहुको बिल')}</th>
+                    <th className="py-3 px-4">{tx(language, 'Date (BS)', 'मिति (वि.सं.)')}</th>
+                    <th className="py-3 px-4">{tx(language, 'Supplier & PAN', 'आपूर्तिकर्ता र प्यान')}</th>
+                    <th className="py-3 px-4 text-right">{tx(language, 'Base + VAT', 'आधार + भ्याट')}</th>
+                    <th className="py-3 px-4 text-right">{tx(language, 'TDS Withheld', 'कट्टा TDS')}</th>
+                    <th className="py-3 px-4 text-right">{tx(language, 'Net Payable', 'तिर्नुपर्ने खुद')}</th>
+                    <th className="py-3 px-4">{tx(language, 'TDS & Return Actions', 'TDS र फिर्ता कार्य')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -450,7 +457,9 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                       <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="py-3 px-4">
                           <div className="font-mono font-medium text-slate-900">{p.billRefNo}</div>
-                          <div className="text-[11px] text-slate-500 font-mono">Inv: {p.supplierInvoiceNo}</div>
+                          <div className="text-[11px] text-slate-500 font-mono">
+                            {tx(language, 'Inv:', 'बिल:')} {p.supplierInvoiceNo}
+                          </div>
                         </td>
                         <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
                           {formatBsDisplay(p.dateBs)}
@@ -458,13 +467,15 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                         <td className="py-3 px-4">
                           <div className="font-medium text-slate-900">{p.supplierName}</div>
                           <div className="text-[11px] text-slate-500 font-mono">
-                            PAN {p.supplierPan || 'N/A'}
-                            {p.landedCostAmount ? ` · Landed +${formatNpr(p.landedCostAmount, false)}` : ''}
+                            {tx(language, 'PAN', 'प्यान')} {p.supplierPan || 'N/A'}
+                            {p.landedCostAmount ? ` · ${tx(language, 'Landed', 'ढुवानी')} +${formatNpr(p.landedCostAmount, false)}` : ''}
                           </div>
                         </td>
                         <td className="py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap">
                           <div>{formatNpr(p.baseAmount, false)}</div>
-                          <div className="text-[11px] text-slate-400">VAT: {formatNpr(p.vatAmount, false)}</div>
+                          <div className="text-[11px] text-slate-400">
+                            {tx(language, 'VAT:', 'भ्याट:')} {formatNpr(p.vatAmount, false)}
+                          </div>
                         </td>
                         <td className="py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap">
                           {p.tdsAmount > 0 ? (
@@ -482,23 +493,23 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                         <td className="py-3 px-4 whitespace-nowrap">
                           <div className="flex items-center gap-2">
                             {p.tdsAmount === 0 ? (
-                              <span className="text-slate-500">No TDS</span>
+                              <span className="text-slate-500">{tx(language, 'No TDS', 'TDS छैन')}</span>
                             ) : p.tdsDeposited ? (
                               <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
                                 <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                Deposited
+                                {tx(language, 'Deposited', 'दाखिला भयो')}
                               </span>
                             ) : (
                               <>
                                 <span className="text-amber-700 font-medium">
-                                  Due {formatBsDisplay(p.tdsDueDateBs)}
+                                  {tx(language, 'Due', 'म्याद')} {formatBsDisplay(p.tdsDueDateBs)}
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => onDepositTds(p.id)}
                                   className="px-2 py-1 text-[11px] font-medium text-teal-800 bg-white border border-teal-200 rounded hover:bg-teal-50"
                                 >
-                                  Deposit
+                                  {tx(language, 'Deposit', 'दाखिला')}
                                 </button>
                               </>
                             )}
@@ -509,7 +520,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                                 className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50"
                               >
                                 <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                                Debit Note
+                                {tx(language, 'Debit Note', 'डेबिट नोट')}
                               </button>
                             )}
                           </div>
@@ -525,17 +536,19 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
           {state.debitNotes && state.debitNotes.length > 0 && (
             <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
               <div className="px-5 py-3.5 border-b border-slate-200">
-                <h3 className="text-sm font-semibold text-slate-900">Issued Purchase Debit Notes (Supplier Returns)</h3>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {tx(language, 'Issued Purchase Debit Notes (Supplier Returns)', 'जारी गरिएका खरिद डेबिट नोट (फिर्ता)')}
+                </h3>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500">
-                      <th className="py-2.5 px-4">Debit Note No</th>
-                      <th className="py-2.5 px-4">Original Bill</th>
-                      <th className="py-2.5 px-4">Date (BS)</th>
-                      <th className="py-2.5 px-4">Supplier & Reason</th>
-                      <th className="py-2.5 px-4 text-right">Returned Total (NPR)</th>
+                      <th className="py-2.5 px-4">{tx(language, 'Debit Note No', 'डेबिट नोट नं')}</th>
+                      <th className="py-2.5 px-4">{tx(language, 'Original Bill', 'मूल बिल')}</th>
+                      <th className="py-2.5 px-4">{tx(language, 'Date (BS)', 'मिति (वि.सं.)')}</th>
+                      <th className="py-2.5 px-4">{tx(language, 'Supplier & Reason', 'आपूर्तिकर्ता र कारण')}</th>
+                      <th className="py-2.5 px-4 text-right">{tx(language, 'Returned Total (NPR)', 'फिर्ता जम्मा (रु.)')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -576,19 +589,25 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
         >
           <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white border border-slate-200 rounded-lg p-4">
-              <p className="text-xs font-medium text-slate-500">Pending Vendor/Rent TDS (GL 2200)</p>
+              <p className="text-xs font-medium text-slate-500">
+                {tx(language, 'Pending Vendor/Rent TDS (GL 2200)', 'बाँकी आपूर्तिकर्ता/भाडा TDS (GL 2200)')}
+              </p>
               <p className="mt-1.5 text-xl font-semibold text-amber-700 font-mono tabular-nums">
                 {formatNpr(statutorySummary.vendorTds)}
               </p>
             </div>
             <div className="bg-white border border-slate-200 rounded-lg p-4">
-              <p className="text-xs font-medium text-slate-500">Pending Salary TDS (Heading 11112)</p>
+              <p className="text-xs font-medium text-slate-500">
+                {tx(language, 'Pending Salary TDS (Heading 11112)', 'बाँकी पारिश्रमिक TDS (शीर्षक ११११२)')}
+              </p>
               <p className="mt-1.5 text-xl font-semibold text-amber-700 font-mono tabular-nums">
                 {formatNpr(statutorySummary.salaryTds)}
               </p>
             </div>
             <div className="bg-white border border-slate-200 rounded-lg p-4">
-              <p className="text-xs font-medium text-slate-500">Pending SSF / EPF Payable (GL 2300)</p>
+              <p className="text-xs font-medium text-slate-500">
+                {tx(language, 'Pending SSF / EPF Payable (GL 2300)', 'बाँकी SSF / सञ्चय कोष (GL 2300)')}
+              </p>
               <p className="mt-1.5 text-xl font-semibold text-slate-900 font-mono tabular-nums">
                 {formatNpr(statutorySummary.ssfPayable)}
               </p>
@@ -600,22 +619,26 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               <div>
                 <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
                   <Landmark className="w-4 h-4 text-teal-700" aria-hidden="true" />
-                  IRD e-TDS & SSF Challan Remittance Desk
+                  {tx(language, 'IRD e-TDS & SSF Challan Remittance Desk', 'IRD e-TDS र SSF दाखिला डेस्क')}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Deposit withheld taxes by the 25th of next BS month to clear GL 2200 / GL 2300 against Bank (GL 1020).
+                  {tx(
+                    language,
+                    'Deposit withheld taxes by the 25th of next BS month to clear GL 2200 / GL 2300 against Bank (GL 1020).',
+                    'बैंक (GL 1020) बाट अर्को महिनाको २५ गते भित्र कट्टा कर दाखिला गरी GL 2200 / 2300 फर्स्योट गर्नुहोस्।'
+                  )}
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs">
                 <label htmlFor="challan-ref-input" className="text-slate-600 whitespace-nowrap">
-                  Bank / e-TDS Voucher Ref:
+                  {tx(language, 'Bank / e-TDS Voucher Ref:', 'बैंक / e-TDS भौचर नं:')}
                 </label>
                 <input
                   id="challan-ref-input"
                   type="text"
                   value={challanRef}
                   onChange={(e) => setChallanRef(e.target.value)}
-                  placeholder="Optional Challan No"
+                  placeholder={tx(language, 'Optional Challan No', 'ऐच्छिक भौचर नं')}
                   className="px-2.5 py-1.5 border border-slate-300 rounded font-mono w-44"
                 />
               </div>
@@ -628,22 +651,22 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
             <div className="space-y-4">
               <div>
                 <h3 className="text-xs font-semibold text-slate-800 mb-2">
-                  1. Pending Vendor / Service / Rent TDS ({pendingVendorTdsBills.length})
+                  {tx(language, '1. Pending Vendor / Service / Rent TDS', '१. बाँकी सेवा / आपूर्तिकर्ता / घरभाडा TDS')} ({pendingVendorTdsBills.length})
                 </h3>
                 {pendingVendorTdsBills.length === 0 ? (
                   <p className="text-xs text-slate-500 p-3 bg-slate-50 rounded border border-slate-200">
-                    All vendor & rent TDS withholdings are deposited.
+                    {tx(language, 'All vendor & rent TDS withholdings are deposited.', 'सबै सेवा तथा घरभाडा TDS दाखिला भइसकेको छ।')}
                   </p>
                 ) : (
                   <div className="overflow-x-auto border border-slate-200 rounded-md">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                          <th className="py-2 px-3">Ref No</th>
-                          <th className="py-2 px-3">Supplier & PAN</th>
-                          <th className="py-2 px-3">Due By (BS)</th>
-                          <th className="py-2 px-3 text-right">Remaining TDS</th>
-                          <th className="py-2 px-3 text-right">Action</th>
+                          <th className="py-2 px-3">{tx(language, 'Ref No', 'सन्दर्भ नं')}</th>
+                          <th className="py-2 px-3">{tx(language, 'Supplier & PAN', 'आपूर्तिकर्ता र प्यान')}</th>
+                          <th className="py-2 px-3">{tx(language, 'Due By (BS)', 'अन्तिम म्याद (वि.सं.)')}</th>
+                          <th className="py-2 px-3 text-right">{tx(language, 'Remaining TDS', 'बाँकी TDS')}</th>
+                          <th className="py-2 px-3 text-right">{tx(language, 'Action', 'कार्य')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -661,7 +684,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                                   onClick={() => onDepositTds(p.id)}
                                   className="px-3 py-1 text-xs font-medium text-white bg-teal-700 rounded hover:bg-teal-800"
                                 >
-                                  Deposit Vendor TDS
+                                  {tx(language, 'Deposit Vendor TDS', 'TDS दाखिला गर्नुहोस्')}
                                 </button>
                               </td>
                             </tr>
@@ -675,22 +698,22 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
 
               <div>
                 <h3 className="text-xs font-semibold text-slate-800 mb-2">
-                  2. Pending Salary TDS (11112) & SSF/PF Remittances ({pendingPayrollStatutory.length})
+                  {tx(language, '2. Pending Salary TDS (11112) & SSF/PF Remittances', '२. बाँकी पारिश्रमिक TDS (११११२) र SSF/PF दाखिला')} ({pendingPayrollStatutory.length})
                 </h3>
                 {pendingPayrollStatutory.length === 0 ? (
                   <p className="text-xs text-slate-500 p-3 bg-slate-50 rounded border border-slate-200">
-                    All posted payroll Salary TDS and SSF/PF liabilities are remitted.
+                    {tx(language, 'All posted payroll Salary TDS and SSF/PF liabilities are remitted.', 'सबै पारिश्रमिक TDS र SSF/PF दायित्व दाखिला भइसकेको छ।')}
                   </p>
                 ) : (
                   <div className="overflow-x-auto border border-slate-200 rounded-md">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                          <th className="py-2 px-3">Payroll No</th>
-                          <th className="py-2 px-3">Employee</th>
-                          <th className="py-2 px-3 text-right">Salary TDS</th>
-                          <th className="py-2 px-3 text-right">SSF / PF (31%)</th>
-                          <th className="py-2 px-3 text-right">Remit Action</th>
+                          <th className="py-2 px-3">{tx(language, 'Payroll No', 'तलब नं')}</th>
+                          <th className="py-2 px-3">{tx(language, 'Employee', 'कर्मचारी')}</th>
+                          <th className="py-2 px-3 text-right">{tx(language, 'Salary TDS', 'तलब कर')}</th>
+                          <th className="py-2 px-3 text-right">{tx(language, 'SSF / PF (31%)', 'SSF / PF (३१%)')}</th>
+                          <th className="py-2 px-3 text-right">{tx(language, 'Remit Action', 'दाखिला कार्य')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -703,10 +726,10 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                               <td className="py-2 px-3 font-mono font-medium text-slate-900">{pr.payrollNo}</td>
                               <td className="py-2 px-3">{pr.employeeName} · {formatBsDisplay(pr.dateBs)}</td>
                               <td className="py-2 px-3 text-right font-mono tabular-nums">
-                                {hasTds ? formatNpr(pr.monthlySalaryTds, false) : <span className="text-emerald-700">Paid</span>}
+                                {hasTds ? formatNpr(pr.monthlySalaryTds, false) : <span className="text-emerald-700">{tx(language, 'Paid', 'भुक्तान')}</span>}
                               </td>
                               <td className="py-2 px-3 text-right font-mono tabular-nums">
-                                {hasSsf ? formatNpr(ssfTotal, false) : <span className="text-emerald-700">Paid</span>}
+                                {hasSsf ? formatNpr(ssfTotal, false) : <span className="text-emerald-700">{tx(language, 'Paid', 'भुक्तान')}</span>}
                               </td>
                               <td className="py-2 px-3 text-right whitespace-nowrap">
                                 <div className="inline-flex items-center gap-1.5">
@@ -716,7 +739,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                                       onClick={() => handleDepositPayroll(pr.id, 'SALARY_TDS')}
                                       className="px-2.5 py-1 text-[11px] font-medium text-teal-800 bg-white border border-teal-200 rounded hover:bg-teal-50"
                                     >
-                                      Deposit TDS
+                                      {tx(language, 'Deposit TDS', 'TDS दाखिला')}
                                     </button>
                                   )}
                                   {hasSsf && (
@@ -725,7 +748,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                                       onClick={() => handleDepositPayroll(pr.id, 'SSF_PF')}
                                       className="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50"
                                     >
-                                      Remit SSF
+                                      {tx(language, 'Remit SSF', 'SSF दाखिला')}
                                     </button>
                                   )}
                                   {hasTds && hasSsf && (
@@ -734,7 +757,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                                       onClick={() => handleDepositPayroll(pr.id, 'BOTH')}
                                       className="px-2.5 py-1 text-[11px] font-medium text-white bg-teal-700 rounded hover:bg-teal-800"
                                     >
-                                      Deposit Both
+                                      {tx(language, 'Deposit Both', 'दुवै दाखिला')}
                                     </button>
                                   )}
                                 </div>
@@ -760,9 +783,15 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
         >
           <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">FY {state.company.fiscalYear} Payroll & Salary TDS</h2>
+              <h2 className="text-base font-semibold text-slate-900">
+                {tx(language, `FY ${state.company.fiscalYear} Payroll & Salary TDS`, `आ.व. ${state.company.fiscalYear} तलब र आयकर`)}
+              </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Supports Finance Act 2083/84 Unified Schedule (10L/15L/25L/40L) & 2082/83 Classic slabs (1% SST waived for SSF, 10% female rebate).
+                {tx(
+                  language,
+                  'Supports Finance Act 2083/84 Unified Schedule (10L/15L/25L/40L) & 2082/83 Classic slabs (1% SST waived for SSF, 10% female rebate).',
+                  'आर्थिक ऐन २०८३/८४ एकीकृत स्ल्याब (१०–४० लाख) र २०८२/८३ स्ल्याब समर्थन गर्छ (SSF मा १% SST छुट, महिला १०% छुट)।'
+                )}
               </p>
             </div>
 
@@ -772,47 +801,65 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
 
             <form onSubmit={handleSubmitPayroll} className="space-y-3 text-xs">
               <div>
-                <label htmlFor="pay-scheme" className="block font-medium text-slate-700 mb-1">Statutory Tax Slab Schedule</label>
+                <label htmlFor="pay-scheme" className="block font-medium text-slate-700 mb-1">
+                  {tx(language, 'Statutory Tax Slab Schedule', 'वैधानिक आयकर स्ल्याब तालिका')}
+                </label>
                 <select
                   id="pay-scheme"
                   value={taxSlabScheme}
                   onChange={(e) => setTaxSlabScheme(e.target.value as TaxSlabScheme)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
                 >
-                  <option value="FY_2083_84_UNIFIED">FY 2083/84 Unified Schedule (10L / 15L / 25L / 40L · 1%–29%)</option>
-                  <option value="FY_2082_83_CLASSIC">FY 2082/83 Classic Schedule (5L Single / 6L Couple · 1%–39%)</option>
+                  <option value="FY_2083_84_UNIFIED">
+                    {tx(language, 'FY 2083/84 Unified Schedule (10L / 15L / 25L / 40L · 1%–29%)', 'आ.व. २०८३/८४ एकीकृत (१०लाख / १५लाख / २५लाख / ४०लाख · १%–२९%)')}
+                  </option>
+                  <option value="FY_2082_83_CLASSIC">
+                    {tx(language, 'FY 2082/83 Classic Schedule (5L Single / 6L Couple · 1%–39%)', 'आ.व. २०८२/८३ पुरानो स्ल्याब (५लाख एकल / ६लाख दम्पती · १%–३९%)')}
+                  </option>
                 </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="pay-emp" className="block font-medium text-slate-700 mb-1">Employee Name</label>
+                  <label htmlFor="pay-emp" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Employee Name', 'कर्मचारीको नाम')}
+                  </label>
                   <input id="pay-emp" type="text" value={empName} onChange={(e) => setEmpName(e.target.value)} placeholder="Sita Sharma" className="w-full px-3 py-2 border border-slate-300 rounded-md" />
                 </div>
                 <div>
-                  <label htmlFor="pay-pan" className="block font-medium text-slate-700 mb-1">Personal PAN</label>
+                  <label htmlFor="pay-pan" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Personal PAN', 'व्यक्तिगत प्यान')}
+                  </label>
                   <input id="pay-pan" type="text" maxLength={9} value={empPan} onChange={(e) => setEmpPan(e.target.value)} placeholder="108492014" className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono" />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="pay-gross" className="block font-medium text-slate-700 mb-1">Annual Gross Salary</label>
+                  <label htmlFor="pay-gross" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Annual Gross Salary', 'वार्षिक कुल तलब')}
+                  </label>
                   <input id="pay-gross" type="number" min="0" value={annualGross} onChange={(e) => setAnnualGross(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono" />
                 </div>
                 <div>
-                  <label htmlFor="pay-ret" className="block font-medium text-slate-700 mb-1">Annual SSF / EPF / CIT</label>
+                  <label htmlFor="pay-ret" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Annual SSF / EPF / CIT', 'वार्षिक SSF / EPF / CIT')}
+                  </label>
                   <input id="pay-ret" type="number" min="0" value={annualRet} onChange={(e) => setAnnualRet(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono" />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="pay-life" className="block font-medium text-slate-700 mb-1">Life Insurance (Max 40k)</label>
+                  <label htmlFor="pay-life" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Life Insurance (Max 40k)', 'जीवन बीमा (अधिकतम ४० हजार)')}
+                  </label>
                   <input id="pay-life" type="number" min="0" value={annualLifeIns} onChange={(e) => setAnnualLifeIns(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono" />
                 </div>
                 <div>
-                  <label htmlFor="pay-health" className="block font-medium text-slate-700 mb-1">Health Insurance (Max 20k)</label>
+                  <label htmlFor="pay-health" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Health Insurance (Max 20k)', 'स्वास्थ्य बीमा (अधिकतम २० हजार)')}
+                  </label>
                   <input id="pay-health" type="number" min="0" value={annualHealthIns} onChange={(e) => setAnnualHealthIns(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono" />
                 </div>
               </div>
@@ -820,61 +867,63 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               <div className="flex flex-wrap gap-4 pt-1 text-slate-700">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input type="checkbox" checked={isSsf} onChange={(e) => setIsSsf(e.target.checked)} />
-                  Enrolled in SSF (Waives 1% SST)
+                  {tx(language, 'Enrolled in SSF (Waives 1% SST)', 'SSF मा दर्ता (१% सामाजिक सुरक्षा कर छुट)')}
                 </label>
                 {taxSlabScheme === 'FY_2082_83_CLASSIC' && (
                   <label className="inline-flex items-center gap-1.5 cursor-pointer">
                     <input type="checkbox" checked={isCouple} onChange={(e) => setIsCouple(e.target.checked)} />
-                    Couple Slab (6L)
+                    {tx(language, 'Couple Slab (6L)', 'दम्पती स्ल्याब (६ लाख)')}
                   </label>
                 )}
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input type="checkbox" checked={isFemale} onChange={(e) => setIsFemale(e.target.checked)} />
-                  Resident Female (-10% Rebate)
+                  {tx(language, 'Resident Female (-10% Rebate)', 'आवासीय महिला (-१०% कर छुट)')}
                 </label>
               </div>
 
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-md space-y-1.5">
                 <div className="flex justify-between text-slate-600">
-                  <span>Assessable Taxable Income</span>
+                  <span>{tx(language, 'Assessable Taxable Income', 'करयोग्य वार्षिक आय')}</span>
                   <span className="font-mono tabular-nums">{formatNpr(liveSalary.taxableIncome)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Annual Tax (Net of Female Rebate)</span>
+                  <span>{tx(language, 'Annual Tax (Net of Female Rebate)', 'खुद वार्षिक आयकर')}</span>
                   <span className="font-mono tabular-nums">{formatNpr(liveSalary.netAnnualTax)}</span>
                 </div>
                 <div className="flex justify-between text-amber-800">
-                  <span>Monthly Salary TDS (GL 2200)</span>
+                  <span>{tx(language, 'Monthly Salary TDS (GL 2200)', 'मासिक तलब कर TDS (GL 2200)')}</span>
                   <span className="font-mono tabular-nums">{formatNpr(liveSalary.monthlySalaryTds)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Monthly SSF/PF Deduction (Employee + Employer)</span>
+                  <span>{tx(language, 'Monthly SSF/PF Deduction (Employee + Employer)', 'मासिक SSF/PF कट्टी (कर्मचारी + रोजगारदाता)')}</span>
                   <span className="font-mono tabular-nums">
                     {formatNpr(liveSalary.monthlyRetirementEmployee + liveSalary.monthlyRetirementEmployer)}
                   </span>
                 </div>
                 <div className="flex justify-between font-semibold text-slate-900 border-t border-slate-200 pt-1.5">
-                  <span>Monthly Net Salary Payout (GL 1020)</span>
+                  <span>{tx(language, 'Monthly Net Salary Payout (GL 1020)', 'मासिक खुद भुक्तानी तलब (GL 1020)')}</span>
                   <span className="font-mono tabular-nums text-teal-800">{formatNpr(liveSalary.monthlyNetPay)}</span>
                 </div>
               </div>
 
               <button type="submit" className="w-full py-2.5 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800">
-                Post Monthly Payroll Voucher
+                {tx(language, 'Post Monthly Payroll Voucher', 'मासिक तलब भौचर पोस्ट गर्नुहोस्')}
               </button>
             </form>
           </section>
 
           <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-900">Posted Payroll & Salary TDS Register</h3>
+              <h3 className="text-sm font-semibold text-slate-900">
+                {tx(language, 'Posted Payroll & Salary TDS Register', 'पोस्ट गरिएको तलब र कर दर्ता')}
+              </h3>
               {pendingPayrollStatutory.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setSubTab('challan')}
                   className="text-xs font-medium text-teal-700 hover:underline"
                 >
-                  Open TDS/SSF Challan ({pendingPayrollStatutory.length}) →
+                  {tx(language, 'Open TDS/SSF Challan', 'TDS/SSF दाखिला खोल्नुहोस्')} ({pendingPayrollStatutory.length}) →
                 </button>
               )}
             </div>
@@ -882,13 +931,13 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500">
-                    <th className="py-2.5 px-4">Payroll No</th>
-                    <th className="py-2.5 px-4">Date (BS)</th>
-                    <th className="py-2.5 px-4">Employee</th>
-                    <th className="py-2.5 px-4 text-right">Monthly Gross</th>
-                    <th className="py-2.5 px-4 text-right">Salary TDS</th>
-                    <th className="py-2.5 px-4 text-right">Net Paid</th>
-                    <th className="py-2.5 px-4">Statutory Status</th>
+                    <th className="py-2.5 px-4">{tx(language, 'Payroll No', 'तलब नं')}</th>
+                    <th className="py-2.5 px-4">{tx(language, 'Date (BS)', 'मिति (वि.सं.)')}</th>
+                    <th className="py-2.5 px-4">{tx(language, 'Employee', 'कर्मचारी')}</th>
+                    <th className="py-2.5 px-4 text-right">{tx(language, 'Monthly Gross', 'मासिक कुल')}</th>
+                    <th className="py-2.5 px-4 text-right">{tx(language, 'Salary TDS', 'तलब TDS')}</th>
+                    <th className="py-2.5 px-4 text-right">{tx(language, 'Net Paid', 'खुद भुक्तान')}</th>
+                    <th className="py-2.5 px-4">{tx(language, 'Statutory Status', 'दाखिला अवस्था')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -899,7 +948,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                       <td className="py-2.5 px-4">
                         <div className="font-medium text-slate-900">{pr.employeeName}</div>
                         <div className="text-[11px] text-slate-500 font-mono">
-                          {pr.isSsfEnrolled ? 'SSF 31%' : 'Standard'} · PAN {pr.panNo || 'N/A'}
+                          {pr.isSsfEnrolled ? 'SSF 31%' : tx(language, 'Standard', 'सामान्य')} · {tx(language, 'PAN', 'प्यान')} {pr.panNo || 'N/A'}
                         </div>
                       </td>
                       <td className="py-2.5 px-4 text-right font-mono tabular-nums">{formatNpr(pr.monthlyGross, false)}</td>
@@ -907,11 +956,11 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                       <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">{formatNpr(pr.monthlyNetPay, false)}</td>
                       <td className="py-2.5 px-4 text-[11px] whitespace-nowrap">
                         <span className={pr.tdsDeposited ? 'text-emerald-700' : 'text-amber-700 font-medium'}>
-                          TDS: {pr.tdsDeposited ? 'Paid' : 'Due'}
+                          TDS: {pr.tdsDeposited ? tx(language, 'Paid', 'दाखिला') : tx(language, 'Due', 'बाँकी')}
                         </span>
                         {' · '}
                         <span className={pr.ssfDeposited ? 'text-emerald-700' : 'text-amber-700 font-medium'}>
-                          SSF: {pr.ssfDeposited ? 'Paid' : 'Due'}
+                          SSF: {pr.ssfDeposited ? tx(language, 'Paid', 'दाखिला') : tx(language, 'Due', 'बाँकी')}
                         </span>
                       </td>
                     </tr>
@@ -929,7 +978,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 id="new-purchase-title" className="text-base font-semibold text-slate-900">
-                Record Purchase / Expense & TDS
+                {tx(language, 'Record Purchase / Expense & TDS', 'खरिद / खर्च र TDS दर्ता गर्नुहोस्')}
               </h3>
               <button type="button" onClick={() => setShowModal(false)} aria-label="Close purchase modal" className="p-1 text-slate-500 hover:text-slate-800">
                 <X className="w-4 h-4" />
@@ -943,7 +992,9 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
             <form onSubmit={handleSubmitPurchase} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="pur-supplier" className="block text-xs font-medium text-slate-700 mb-1">Supplier / Vendor</label>
+                  <label htmlFor="pur-supplier" className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx(language, 'Supplier / Vendor', 'आपूर्तिकर्ता / साहु')}
+                  </label>
                   <select id="pur-supplier" value={partyId} onChange={(e) => setPartyId(e.target.value)} className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md">
                     {suppliers.map((s) => (
                       <option key={s.id} value={s.id}>{s.name}</option>
@@ -951,14 +1002,18 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="pur-billno" className="block text-xs font-medium text-slate-700 mb-1">Supplier Invoice No</label>
+                  <label htmlFor="pur-billno" className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx(language, 'Supplier Invoice No', 'आपूर्तिकर्ता बिल नं')}
+                  </label>
                   <input id="pur-billno" type="text" value={supplierInvoiceNo} onChange={(e) => setSupplierInvoiceNo(e.target.value)} placeholder="e.g. RENT-POUSH-83" className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md font-mono" />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="pur-sku" className="block text-xs font-medium text-slate-700 mb-1">Inventory Stock Restock (Optional)</label>
+                  <label htmlFor="pur-sku" className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx(language, 'Inventory Stock Restock (Optional)', 'स्टक सामान थप (ऐच्छिक)')}
+                  </label>
                   <select
                     id="pur-sku"
                     value={inventoryItemId}
@@ -970,7 +1025,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                     }}
                     className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
                   >
-                    <option value="">Expense / Non-Inventory Bill</option>
+                    <option value="">{tx(language, 'Expense / Non-Inventory Bill', 'सामान्य खर्च / गैर-स्टक बिल')}</option>
                     {state.inventory.map((item) => (
                       <option key={item.id} value={item.id}>{item.sku} · {item.name}</option>
                     ))}
@@ -979,11 +1034,15 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                 {inventoryItemId ? (
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label htmlFor="pur-qty" className="block text-xs font-medium text-slate-700 mb-1">Restock Qty</label>
+                      <label htmlFor="pur-qty" className="block text-xs font-medium text-slate-700 mb-1">
+                        {tx(language, 'Restock Qty', 'थप परिमाण')}
+                      </label>
                       <input id="pur-qty" type="number" min="1" step="1" value={inventoryQty} onChange={(e) => setInventoryQty(e.target.value)} className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md font-mono" />
                     </div>
                     <div>
-                      <label htmlFor="pur-unit" className="block text-xs font-medium text-slate-700 mb-1">Unit</label>
+                      <label htmlFor="pur-unit" className="block text-xs font-medium text-slate-700 mb-1">
+                        {tx(language, 'Unit', 'इकाइ')}
+                      </label>
                       <select id="pur-unit" value={purchaseUnit} onChange={(e) => setPurchaseUnit(e.target.value)} className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md">
                         {selectedRestockSku && <option value={selectedRestockSku.unit}>{selectedRestockSku.unit}</option>}
                         {selectedRestockSku?.altUnit && (
@@ -994,7 +1053,9 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                   </div>
                 ) : (
                   <div>
-                    <label htmlFor="pur-expense" className="block text-xs font-medium text-slate-700 mb-1">Expense / Purchase Head</label>
+                    <label htmlFor="pur-expense" className="block text-xs font-medium text-slate-700 mb-1">
+                      {tx(language, 'Expense / Purchase Head', 'खर्च / खरिद शीर्षक')}
+                    </label>
                     <select id="pur-expense" value={expenseAccountCode} onChange={(e) => setExpenseAccountCode(e.target.value)} className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md">
                       {expenseAccounts.map((acc) => (
                         <option key={acc.code} value={acc.code}>{acc.code} · {acc.name}</option>
@@ -1007,15 +1068,21 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               {inventoryItemId && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-md">
                   <div>
-                    <label htmlFor="pur-landed" className="block text-[11px] font-medium text-slate-700 mb-1">Landed Freight (NPR)</label>
+                    <label htmlFor="pur-landed" className="block text-[11px] font-medium text-slate-700 mb-1">
+                      {tx(language, 'Landed Freight (NPR)', 'ढुवानी खर्च (रु.)')}
+                    </label>
                     <input id="pur-landed" type="number" min="0" step="0.01" value={landedCostAmount} onChange={(e) => setLandedCostAmount(e.target.value)} className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded font-mono" />
                   </div>
                   <div>
-                    <label htmlFor="pur-batch" className="block text-[11px] font-medium text-slate-700 mb-1">Batch / Lot No</label>
+                    <label htmlFor="pur-batch" className="block text-[11px] font-medium text-slate-700 mb-1">
+                      {tx(language, 'Batch / Lot No', 'ब्याच / लट नं')}
+                    </label>
                     <input id="pur-batch" type="text" value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="LOT-83" className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded font-mono" />
                   </div>
                   <div>
-                    <label htmlFor="pur-exp" className="block text-[11px] font-medium text-slate-700 mb-1">Expiry (AD)</label>
+                    <label htmlFor="pur-exp" className="block text-[11px] font-medium text-slate-700 mb-1">
+                      {tx(language, 'Expiry (AD)', 'म्याद मिति (AD)')}
+                    </label>
                     <input id="pur-exp" type="date" value={expiryDateAd} onChange={(e) => setExpiryDateAd(e.target.value)} className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded font-mono" />
                   </div>
                 </div>
@@ -1023,19 +1090,25 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="pur-date" className="block text-xs font-medium text-slate-700 mb-1">Bill Date (AD)</label>
+                  <label htmlFor="pur-date" className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx(language, 'Bill Date (AD)', 'बिल मिति (AD)')}
+                  </label>
                   <input id="pur-date" type="date" value={dateAd} onChange={(e) => setDateAd(e.target.value)} className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md font-mono" />
                 </div>
                 <div>
-                  <label htmlFor="pur-amount" className="block text-xs font-medium text-slate-700 mb-1">Base Amount (Excl. VAT)</label>
+                  <label htmlFor="pur-amount" className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx(language, 'Base Amount (Excl. VAT)', 'आधार रकम (भ्याट बाहेक)')}
+                  </label>
                   <input id="pur-amount" type="number" min="1" step="0.01" value={baseAmount} onChange={(e) => setBaseAmount(e.target.value)} className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md font-mono" />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="pur-tds" className="block text-xs font-medium text-slate-700 mb-1">Nepal TDS Category</label>
+                <label htmlFor="pur-tds" className="block text-xs font-medium text-slate-700 mb-1">
+                  {tx(language, 'Nepal TDS Category', 'नेपाल TDS वर्ग')}
+                </label>
                 <select id="pur-tds" value={tdsCategory} onChange={(e) => setTdsCategory(e.target.value as TdsCategoryCode | 'NONE')} className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md">
-                  <option value="NONE">No TDS Applicable (0%)</option>
+                  <option value="NONE">{tx(language, 'No TDS Applicable (0%)', 'TDS नलाग्ने (०%)')}</option>
                   {Object.values(NEPAL_TDS_RULES).map((rule) => (
                     <option key={rule.code} value={rule.code}>{rule.label}</option>
                   ))}
@@ -1045,35 +1118,39 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input type="checkbox" checked={hasVatInvoice} onChange={(e) => setHasVatInvoice(e.target.checked)} />
-                  Supplier issued 13% VAT Tax Invoice
+                  {tx(language, 'Supplier issued 13% VAT Tax Invoice', 'आपूर्तिकर्ताले १३% भ्याट बिल दिएको छ')}
                 </label>
 
                 <select aria-label="Payment status" value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value as 'PAID' | 'PAYABLE')} className="px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md">
-                  <option value="PAYABLE">Credit (Payable)</option>
-                  <option value="PAID">Paid via Bank</option>
+                  <option value="PAYABLE">{tx(language, 'Credit (Payable)', 'उधारो (तिर्न बाँकी)')}</option>
+                  <option value="PAID">{tx(language, 'Paid via Bank', 'बैंक मार्फत भुक्तान')}</option>
                 </select>
               </div>
 
               {liveBreakdown && (
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded-md space-y-1 text-xs">
                   <div className="flex justify-between text-slate-600">
-                    <span>Gross Bill (Base + 13% Input VAT)</span>
+                    <span>{tx(language, 'Gross Bill (Base + 13% Input VAT)', 'कुल बिल (आधार + १३% खरिद भ्याट)')}</span>
                     <span className="font-mono tabular-nums">{formatNpr(liveBreakdown.grossAmount)}</span>
                   </div>
                   <div className="flex justify-between text-amber-800">
-                    <span>TDS Deduction ({liveBreakdown.tdsRatePercent}% on Base)</span>
+                    <span>{tx(language, `TDS Deduction (${liveBreakdown.tdsRatePercent}% on Base)`, `TDS कट्टी (${liveBreakdown.tdsRatePercent}%)`)}</span>
                     <span className="font-mono tabular-nums">-{formatNpr(liveBreakdown.tdsAmount)}</span>
                   </div>
                   <div className="flex justify-between font-semibold text-slate-900 border-t border-slate-200 pt-1">
-                    <span>Net Payable to Supplier</span>
+                    <span>{tx(language, 'Net Payable to Supplier', 'आपूर्तिकर्तालाई तिर्नुपर्ने खुद')}</span>
                     <span className="font-mono tabular-nums">{formatNpr(liveBreakdown.netPayable)}</span>
                   </div>
                 </div>
               )}
 
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md">Cancel</button>
-                <button type="submit" className="px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800">Post Purchase & TDS</button>
+                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md">
+                  {tx(language, 'Cancel', 'रद्द गर्नुहोस्')}
+                </button>
+                <button type="submit" className="px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800">
+                  {tx(language, 'Post Purchase & TDS', 'खरिद र TDS पोस्ट गर्नुहोस्')}
+                </button>
               </div>
             </form>
           </div>
@@ -1086,14 +1163,14 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 id="dn-modal-title" className="text-base font-semibold text-slate-900">
-                Issue Purchase Debit Note ({dnTarget.billRefNo})
+                {tx(language, 'Issue Purchase Debit Note', 'खरिद डेबिट नोट जारी')} ({dnTarget.billRefNo})
               </h3>
               <button type="button" onClick={() => setDnTarget(null)} aria-label="Close debit note dialog" className="p-1 text-slate-500">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <p className="text-xs text-slate-600">
-              Returns goods/expense to <span className="font-medium text-slate-900">{dnTarget.supplierName}</span> and reverses proportional Input VAT & Annex 13 totals.
+              {tx(language, 'Returns goods/expense to', 'सामान वा खर्च फिर्ता:')} <span className="font-medium text-slate-900">{dnTarget.supplierName}</span> — {tx(language, 'reverses proportional Input VAT & Annex 13 totals.', 'समानुपातिक खरिद भ्याट र अनुसूची १३ मिलान गर्छ।')}
             </p>
             {dnError && (
               <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{dnError}</div>
@@ -1101,23 +1178,31 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
             <form onSubmit={handleSubmitDebitNote} className="space-y-3 text-xs">
               <div>
                 <label htmlFor="dn-base" className="block font-medium text-slate-700 mb-1">
-                  Return Base Amount (Max {formatNpr(dnTarget.baseAmount - (dnTarget.returnedAmount ?? 0))})
+                  {tx(language, 'Return Base Amount', 'फिर्ता आधार रकम')} ({tx(language, 'Max', 'अधिकतम')} {formatNpr(dnTarget.baseAmount - (dnTarget.returnedAmount ?? 0))})
                 </label>
                 <input id="dn-base" type="number" step="0.01" value={dnBaseAmount} onChange={(e) => setDnBaseAmount(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono" />
               </div>
               {dnTarget.inventoryItemId && (
                 <div>
-                  <label htmlFor="dn-qty" className="block font-medium text-slate-700 mb-1">Inventory Base Qty Returned</label>
+                  <label htmlFor="dn-qty" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Inventory Base Qty Returned', 'फिर्ता हुने स्टक परिमाण')}
+                  </label>
                   <input id="dn-qty" type="number" step="0.01" value={dnQtyReturned} onChange={(e) => setDnQtyReturned(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono" />
                 </div>
               )}
               <div>
-                <label htmlFor="dn-reason" className="block font-medium text-slate-700 mb-1">Return Reason</label>
-                <input id="dn-reason" type="text" value={dnReason} onChange={(e) => setDnReason(e.target.value)} placeholder="e.g. Defective batch returned to supplier" className="w-full px-3 py-2 border border-slate-300 rounded-md" />
+                <label htmlFor="dn-reason" className="block font-medium text-slate-700 mb-1">
+                  {tx(language, 'Return Reason', 'फिर्ता कारण')}
+                </label>
+                <input id="dn-reason" type="text" value={dnReason} onChange={(e) => setDnReason(e.target.value)} placeholder={tx(language, 'e.g. Defective batch returned to supplier', 'जस्तै बिग्रिएको सामान साहुलाई फिर्ता')} className="w-full px-3 py-2 border border-slate-300 rounded-md" />
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setDnTarget(null)} className="px-4 py-2 font-medium text-slate-700 border border-slate-300 rounded-md">Cancel</button>
-                <button type="submit" className="px-4 py-2 font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800">Issue Debit Note</button>
+                <button type="button" onClick={() => setDnTarget(null)} className="px-4 py-2 font-medium text-slate-700 border border-slate-300 rounded-md">
+                  {tx(language, 'Cancel', 'रद्द गर्नुहोस्')}
+                </button>
+                <button type="submit" className="px-4 py-2 font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800">
+                  {tx(language, 'Issue Debit Note', 'डेबिट नोट जारी गर्नुहोस्')}
+                </button>
               </div>
             </form>
           </div>

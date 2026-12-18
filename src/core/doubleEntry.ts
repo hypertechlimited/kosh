@@ -185,6 +185,7 @@ export function calculateTdsBreakdown(params: {
 export interface TrialBalanceRow {
   accountCode: string;
   accountName: string;
+  accountNameNe: string;
   accountType: Account['type'];
   totalDebit: number;
   totalCredit: number;
@@ -239,6 +240,7 @@ export function computeTrialBalance(
     rows.push({
       accountCode: acc.code,
       accountName: acc.name,
+      accountNameNe: acc.nameNe || acc.name,
       accountType: acc.type,
       totalDebit: t.debitCents / 100,
       totalCredit: t.creditCents / 100,
@@ -973,3 +975,198 @@ export function buildAnnex13Summary(
 
   return Array.from(map.values()).sort((a, b) => b.totalAmount - a.totalAmount);
 }
+
+export interface IrdSalesVatBookRow {
+  id: string;
+  dateBs: string;
+  dateAd: string;
+  documentType: 'TAX_INVOICE' | 'CREDIT_NOTE';
+  billNo: string;
+  customerName: string;
+  customerPan: string;
+  totalSales: number;
+  nonTaxableSales: number;
+  taxableSales: number;
+  vatAmount: number;
+  originalRef?: string;
+  status: string;
+}
+
+export interface IrdSalesVatBook {
+  fiscalYear: string;
+  bsMonthPrefix: string | 'ALL';
+  rows: IrdSalesVatBookRow[];
+  totals: {
+    totalSales: number;
+    nonTaxableSales: number;
+    taxableSales: number;
+    vatAmount: number;
+    invoiceCount: number;
+    creditNoteCount: number;
+  };
+}
+
+export function buildIrdSalesVatBook(
+  invoices: TaxInvoice[],
+  creditNotes: CreditNote[],
+  fiscalYear?: string,
+  bsMonthPrefix?: string
+): IrdSalesVatBook {
+  const matchPeriod = (fy: string, dateBs: string) =>
+    (!fiscalYear || fiscalYear === 'ALL' || fy === fiscalYear) &&
+    (!bsMonthPrefix || bsMonthPrefix === 'ALL' || dateBs.startsWith(bsMonthPrefix));
+
+  const invRows: IrdSalesVatBookRow[] = invoices
+    .filter((i) => matchPeriod(i.fiscalYear, i.dateBs))
+    .map((inv) => ({
+      id: inv.id,
+      dateBs: inv.dateBs,
+      dateAd: inv.dateAd,
+      documentType: 'TAX_INVOICE',
+      billNo: inv.billNo,
+      customerName: inv.customerName,
+      customerPan: inv.customerPan || '-',
+      totalSales: inv.totalAmount,
+      nonTaxableSales: inv.nonTaxableAmount,
+      taxableSales: inv.taxableAmount,
+      vatAmount: inv.vatAmount,
+      status: inv.status,
+    }));
+
+  const cnRows: IrdSalesVatBookRow[] = creditNotes
+    .filter((c) => matchPeriod(c.fiscalYear, c.dateBs))
+    .map((cn) => ({
+      id: cn.id,
+      dateBs: cn.dateBs,
+      dateAd: cn.dateAd,
+      documentType: 'CREDIT_NOTE',
+      billNo: cn.creditNoteNo,
+      customerName: cn.customerName,
+      customerPan: cn.customerPan || '-',
+      totalSales: -cn.totalAmount,
+      nonTaxableSales: -cn.nonTaxableAmount,
+      taxableSales: -cn.taxableAmount,
+      vatAmount: -cn.vatAmount,
+      originalRef: cn.originalBillNo,
+      status: 'CREDIT_NOTE',
+    }));
+
+  const rows = [...invRows, ...cnRows].sort(
+    (a, b) => a.dateBs.localeCompare(b.dateBs) || a.billNo.localeCompare(b.billNo)
+  );
+
+  return {
+    fiscalYear: fiscalYear || 'ALL',
+    bsMonthPrefix: bsMonthPrefix || 'ALL',
+    rows,
+    totals: {
+      totalSales: roundPaisa(rows.reduce((s, r) => s + r.totalSales, 0)),
+      nonTaxableSales: roundPaisa(rows.reduce((s, r) => s + r.nonTaxableSales, 0)),
+      taxableSales: roundPaisa(rows.reduce((s, r) => s + r.taxableSales, 0)),
+      vatAmount: roundPaisa(rows.reduce((s, r) => s + r.vatAmount, 0)),
+      invoiceCount: invRows.length,
+      creditNoteCount: cnRows.length,
+    },
+  };
+}
+
+export interface IrdPurchaseVatBookRow {
+  id: string;
+  dateBs: string;
+  dateAd: string;
+  documentType: 'PURCHASE_BILL' | 'DEBIT_NOTE';
+  internalRef: string;
+  supplierInvoiceNo: string;
+  supplierName: string;
+  supplierPan: string;
+  totalPurchase: number;
+  nonTaxablePurchase: number;
+  taxablePurchase: number;
+  vatAmount: number;
+  originalRef?: string;
+}
+
+export interface IrdPurchaseVatBook {
+  fiscalYear: string;
+  bsMonthPrefix: string | 'ALL';
+  rows: IrdPurchaseVatBookRow[];
+  totals: {
+    totalPurchase: number;
+    nonTaxablePurchase: number;
+    taxablePurchase: number;
+    vatAmount: number;
+    purchaseCount: number;
+    debitNoteCount: number;
+  };
+}
+
+export function buildIrdPurchaseVatBook(
+  purchases: PurchaseBill[],
+  debitNotes: PurchaseDebitNote[] = [],
+  fiscalYear?: string,
+  bsMonthPrefix?: string
+): IrdPurchaseVatBook {
+  const matchPeriod = (fy: string, dateBs: string) =>
+    (!fiscalYear || fiscalYear === 'ALL' || fy === fiscalYear) &&
+    (!bsMonthPrefix || bsMonthPrefix === 'ALL' || dateBs.startsWith(bsMonthPrefix));
+
+  const purRows: IrdPurchaseVatBookRow[] = purchases
+    .filter((p) => matchPeriod(p.fiscalYear, p.dateBs))
+    .map((p) => {
+      const isTaxable = p.vatAmount > 0;
+      return {
+        id: p.id,
+        dateBs: p.dateBs,
+        dateAd: p.dateAd,
+        documentType: 'PURCHASE_BILL',
+        internalRef: p.billRefNo,
+        supplierInvoiceNo: p.supplierInvoiceNo,
+        supplierName: p.supplierName,
+        supplierPan: p.supplierPan || '-',
+        totalPurchase: p.grossAmount,
+        nonTaxablePurchase: isTaxable ? 0 : p.baseAmount,
+        taxablePurchase: isTaxable ? p.baseAmount : 0,
+        vatAmount: p.vatAmount,
+      };
+    });
+
+  const dnRows: IrdPurchaseVatBookRow[] = debitNotes
+    .filter((dn) => matchPeriod(dn.fiscalYear, dn.dateBs))
+    .map((dn) => {
+      const isTaxable = dn.vatAmount > 0;
+      return {
+        id: dn.id,
+        dateBs: dn.dateBs,
+        dateAd: dn.dateAd,
+        documentType: 'DEBIT_NOTE',
+        internalRef: dn.debitNoteNo,
+        supplierInvoiceNo: dn.originalBillRefNo,
+        supplierName: dn.supplierName,
+        supplierPan: dn.supplierPan || '-',
+        totalPurchase: -dn.totalAmount,
+        nonTaxablePurchase: isTaxable ? 0 : -dn.baseAmount,
+        taxablePurchase: isTaxable ? -dn.baseAmount : 0,
+        vatAmount: -dn.vatAmount,
+        originalRef: dn.originalBillRefNo,
+      };
+    });
+
+  const rows = [...purRows, ...dnRows].sort(
+    (a, b) => a.dateBs.localeCompare(b.dateBs) || a.internalRef.localeCompare(b.internalRef)
+  );
+
+  return {
+    fiscalYear: fiscalYear || 'ALL',
+    bsMonthPrefix: bsMonthPrefix || 'ALL',
+    rows,
+    totals: {
+      totalPurchase: roundPaisa(rows.reduce((s, r) => s + r.totalPurchase, 0)),
+      nonTaxablePurchase: roundPaisa(rows.reduce((s, r) => s + r.nonTaxablePurchase, 0)),
+      taxablePurchase: roundPaisa(rows.reduce((s, r) => s + r.taxablePurchase, 0)),
+      vatAmount: roundPaisa(rows.reduce((s, r) => s + r.vatAmount, 0)),
+      purchaseCount: purRows.length,
+      debitNoteCount: dnRows.length,
+    },
+  };
+}
+

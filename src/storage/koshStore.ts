@@ -7,6 +7,67 @@ const DB_VERSION = 3;
 const STORE_NAME = 'ledger';
 const RECORD_KEY = 'primary_ledger_v3';
 const LOCAL_STORAGE_KEY = 'kosh_nepal_ledger_v3';
+export const BACKUP_TIMESTAMP_KEY = 'kosh_last_backup_iso';
+export const FIRST_SEEN_KEY = 'kosh_first_seen_iso';
+
+export function computeBackupOverdueDays(
+  lastBackupIso: string | null | undefined,
+  referenceNowIso: string,
+  firstSeenIso?: string | null
+): { daysSinceBackup: number; isOverdue: boolean; neverExported: boolean } {
+  const referenceMs = Date.parse(referenceNowIso);
+  const safeNowMs = Number.isFinite(referenceMs) ? referenceMs : Date.now();
+  const neverExported = !lastBackupIso;
+  const anchorIso = lastBackupIso || firstSeenIso;
+  if (!anchorIso) {
+    return { daysSinceBackup: 0, isOverdue: false, neverExported };
+  }
+  const anchorMs = Date.parse(anchorIso);
+  if (!Number.isFinite(anchorMs)) {
+    return { daysSinceBackup: 0, isOverdue: false, neverExported };
+  }
+  const diffDays = Math.max(0, Math.floor((safeNowMs - anchorMs) / (1000 * 60 * 60 * 24)));
+  return {
+    daysSinceBackup: diffDays,
+    isOverdue: diffDays >= 7,
+    neverExported,
+  };
+}
+
+export function getLastBackupIso(): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage.getItem(BACKUP_TIMESTAMP_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function recordLastBackupIso(iso?: string): string {
+  const stamp = iso ?? new Date().toISOString();
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(BACKUP_TIMESTAMP_KEY, stamp);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return stamp;
+}
+
+export function ensureFirstSeenIso(nowIso?: string): string {
+  const fallback = nowIso ?? new Date().toISOString();
+  try {
+    if (typeof window !== 'undefined') {
+      const existing = window.localStorage.getItem(FIRST_SEEN_KEY);
+      if (existing) return existing;
+      window.localStorage.setItem(FIRST_SEEN_KEY, fallback);
+      return fallback;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return fallback;
+}
 
 export async function requestPersistentStorage(): Promise<boolean> {
   try {
@@ -45,11 +106,13 @@ export function hydrateCompatibleState(raw: KoshLedgerState): KoshLedgerState {
     accounts: mergedAccounts,
     inventory: Array.isArray(raw.inventory) ? raw.inventory : seeded.inventory,
     stockMovements: Array.isArray(raw.stockMovements) ? raw.stockMovements : seeded.stockMovements,
+    quotations: Array.isArray(raw.quotations) ? raw.quotations : [],
     debitNotes: Array.isArray(raw.debitNotes) ? raw.debitNotes : [],
     fixedAssets: Array.isArray(raw.fixedAssets) ? raw.fixedAssets : seeded.fixedAssets,
     payrollRecords: Array.isArray(raw.payrollRecords) ? raw.payrollRecords : [],
     bankReconEntries: Array.isArray(raw.bankReconEntries) ? raw.bankReconEntries : [],
     closedFiscalYears: Array.isArray(raw.closedFiscalYears) ? raw.closedFiscalYears : [],
+    nextQuotationSeqByFy: raw.nextQuotationSeqByFy ?? { [fy]: 1 },
     nextDebitNoteSeqByFy: raw.nextDebitNoteSeqByFy ?? { [fy]: 1 },
     nextPurchaseSeqByFy: raw.nextPurchaseSeqByFy ?? {
       [fy]: (raw.purchases ?? []).filter((p) => p.fiscalYear === fy).length + 1,

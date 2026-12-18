@@ -195,3 +195,8 @@ export const KOSH_I18N: Record<Language, KoshStrings> = {
     },
   },
 };
+
+export function tx(language: Language, en: string, ne: string): string {
+  return language === 'ne' ? ne : en;
+}
+

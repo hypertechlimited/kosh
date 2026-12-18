@@ -86,8 +86,11 @@ export default defineConfig(() => {
             },
           ],
         },
+        // Dev SW registration relies on Vite HMR (import.meta.hot.send), which throws
+        // SendBeforeConnectError in Vite 8 when HMR is disabled (server.ts / DISABLE_HMR).
+        // Production builds still emit the full Workbox service worker and web manifest.
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),

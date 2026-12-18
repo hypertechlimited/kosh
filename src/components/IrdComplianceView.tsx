@@ -20,6 +20,7 @@ import {
   verifyAndPrepareRestore,
   verifyAuditChain,
 } from '../core/irdEngine';
+import { tx } from '../core/i18n';
 import { GuideTopicId } from '../core/navigation';
 import {
   CbmPayloadPreview,
@@ -36,6 +37,8 @@ interface IrdComplianceViewProps {
   language?: Language;
   requestedSubTab?: string;
   focusTarget?: string;
+  lastBackupIso?: string | null;
+  onBackupExported?: () => void;
   onOpenGuide?: (topic: GuideTopicId) => void;
   onSyncCbms: () => void;
   onResetDemo: () => void;
@@ -71,6 +74,8 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   language = 'en',
   requestedSubTab,
   focusTarget,
+  lastBackupIso,
+  onBackupExported,
   onOpenGuide,
   onSyncCbms,
   onResetDemo,
@@ -166,10 +171,20 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
     const check = verifyAuditChain(state.auditLogs);
     if (check.valid) {
       setChainReport(
-        `All ${check.checkedCount} audit log records passed SHA-256 hash-chain verification.`
+        tx(
+          language,
+          `All ${check.checkedCount} audit log records passed SHA-256 hash-chain verification.`,
+          `सबै ${check.checkedCount} अडिट अभिलेखहरू SHA-256 ह्यास जाँचमा सफल भए।`
+        )
       );
     } else {
-      setChainReport(`Tamper alert at sequence #${check.brokenAtSeq}.`);
+      setChainReport(
+        tx(
+          language,
+          `Tamper alert at sequence #${check.brokenAtSeq}.`,
+          `क्रम संख्या #${check.brokenAtSeq} मा डेटा परिवर्तन भएको शंका छ।`
+        )
+      );
     }
   };
 
@@ -183,6 +198,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
     a.download = `kosh-backup-${state.company.panVatNo}-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    onBackupExported?.();
   };
 
   const handleBackupFileSelected = async (
@@ -234,12 +250,12 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
       });
       setCompanyMsg({
         ok: true,
-        text: 'Business profile & accounting preferences updated.',
+        text: tx(language, 'Business profile & accounting preferences updated.', 'व्यवसाय विवरण र लेखा सेटिङ अपडेट भयो।'),
       });
     } catch (err) {
       setCompanyMsg({
         ok: false,
-        text: err instanceof Error ? err.message : 'Unable to save business profile.',
+        text: err instanceof Error ? err.message : tx(language, 'Unable to save business profile.', 'व्यवसाय विवरण सुरक्षित गर्न सकिएन।'),
       });
     }
   };
@@ -313,11 +329,17 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-base font-semibold text-slate-900">
-              IRD Electronic Billing, Company Setup & Backup Console
+              {tx(
+                language,
+                'IRD Electronic Billing, Company Setup & Backup Console',
+                'IRD इलेक्ट्रोनिक बिलिङ, व्यवसाय सेटअप र ब्याकअप'
+              )}
             </h2>
             <p className="text-xs text-slate-600">
-              Auth Ref: <span className="font-mono">{state.company.irdAuthorizationRef}</span> · Pending Offline Queue:{' '}
-              <span className="font-semibold text-slate-900">{pendingCbmsCount}</span> · Audit Hash Chain:{' '}
+              {tx(language, 'Auth Ref:', 'स्वीकृति नं:')} <span className="font-mono">{state.company.irdAuthorizationRef}</span> ·{' '}
+              {tx(language, 'Pending Offline Queue:', 'बाँकी अफलाइन लाम:')}{' '}
+              <span className="font-semibold text-slate-900">{pendingCbmsCount}</span> ·{' '}
+              {tx(language, 'Audit Hash Chain:', 'अडिट ह्यास चेन:')}{' '}
               <span
                 className={
                   auditCheck.valid
@@ -325,7 +347,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                     : 'text-red-700 font-medium'
                 }
               >
-                {auditCheck.valid ? 'Intact' : 'Broken'}
+                {auditCheck.valid ? tx(language, 'Intact', 'सुरक्षित') : tx(language, 'Broken', 'बिग्रिएको')}
               </span>
             </p>
           </div>
@@ -342,7 +364,9 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               }`}
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-              {pendingCbmsCount > 0 ? `Sync CBMS (${pendingCbmsCount})` : 'CBMS Synced'}
+              {pendingCbmsCount > 0
+                ? tx(language, `Sync CBMS (${pendingCbmsCount})`, `CBMS सिंक (${pendingCbmsCount})`)
+                : tx(language, 'CBMS Synced', 'CBMS सिंक भयो')}
             </button>
 
             <button
@@ -351,7 +375,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
-              Verify Audit
+              {tx(language, 'Verify Audit', 'अडिट जाँच')}
             </button>
 
             <button
@@ -360,7 +384,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              Backup
+              {tx(language, 'Backup', 'ब्याकअप')}
             </button>
 
             <button
@@ -369,7 +393,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              Reset Demo
+              {tx(language, 'Reset Demo', 'डेमो रिसेट')}
             </button>
           </div>
         </div>
@@ -377,7 +401,11 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
         {/* Multi-Terminal Prefix Setting */}
         <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="text-slate-600">
-            Offline Multi-Device Terminal Prefix (prevents duplicate invoice numbers across devices):
+            {tx(
+              language,
+              'Offline Multi-Device Terminal Prefix (prevents duplicate invoice numbers across devices):',
+              'अफलाइन बहु-उपकरण टर्मिनल प्रिफिक्स (फरक उपकरणमा उही बिल नम्बर नदोहोरिन):'
+            )}
           </div>
           <div className="flex items-center gap-2">
             <input
@@ -386,7 +414,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               aria-label="Terminal ID Prefix"
               value={terminalDraft}
               onChange={(e) => setTerminalDraft(e.target.value.toUpperCase())}
-              placeholder="e.g. T1 (optional)"
+              placeholder={tx(language, 'e.g. T1 (optional)', 'जस्तै T1 (ऐच्छिक)')}
               className="w-32 px-2.5 py-1 text-xs font-mono border border-slate-300 rounded"
             />
             <button
@@ -394,7 +422,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               onClick={() => onUpdateTerminalId(terminalDraft)}
               className="px-3 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50"
             >
-              Save Terminal
+              {tx(language, 'Save Terminal', 'टर्मिनल राख्नुहोस्')}
             </button>
           </div>
         </div>
@@ -419,7 +447,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            IRD Materialized View ({materializedRows.length})
+            {tx(language, 'IRD Materialized View', 'IRD मटेरियलाइज्ड भ्यू')} ({materializedRows.length})
           </button>
           <button
             type="button"
@@ -431,7 +459,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            SHA-256 Audit Trail ({state.auditLogs.length})
+            {tx(language, 'SHA-256 Audit Trail', 'SHA-256 अडिट लग')} ({state.auditLogs.length})
           </button>
           <button
             type="button"
@@ -443,7 +471,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Business Profile & Start Fresh
+            {tx(language, 'Business Profile & Start Fresh', 'व्यवसाय विवरण र नयाँ खाता')}
           </button>
           <button
             type="button"
@@ -455,7 +483,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Backup & Verified Restore
+            {tx(language, 'Backup & Verified Restore', 'ब्याकअप र प्रमाणित रिस्टोर')}
           </button>
         </div>
 
@@ -472,22 +500,22 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
         <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200">
             <h3 className="text-sm font-semibold text-slate-900">
-              Invoice Materialized View & CBMS API Payload Inspector
+              {tx(language, 'Invoice Materialized View & CBMS API Payload Inspector', 'बीजक मटेरियलाइज्ड भ्यू र CBMS JSON जाँच')}
             </h3>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500">
-                  <th className="py-2.5 px-3">FY</th>
-                  <th className="py-2.5 px-3">Bill No</th>
-                  <th className="py-2.5 px-3">Customer / PAN</th>
-                  <th className="py-2.5 px-3">Date (BS / AD)</th>
-                  <th className="py-2.5 px-3 text-right">Taxable</th>
-                  <th className="py-2.5 px-3 text-right">VAT</th>
-                  <th className="py-2.5 px-3 text-right">Total</th>
-                  <th className="py-2.5 px-3">Synced</th>
-                  <th className="py-2.5 px-3">Active</th>
+                  <th className="py-2.5 px-3">{tx(language, 'FY', 'आ.व.')}</th>
+                  <th className="py-2.5 px-3">{tx(language, 'Bill No', 'बिल नं')}</th>
+                  <th className="py-2.5 px-3">{tx(language, 'Customer / PAN', 'ग्राहक / प्यान')}</th>
+                  <th className="py-2.5 px-3">{tx(language, 'Date (BS / AD)', 'मिति (वि.सं. / AD)')}</th>
+                  <th className="py-2.5 px-3 text-right">{tx(language, 'Taxable', 'करयोग्य')}</th>
+                  <th className="py-2.5 px-3 text-right">{tx(language, 'VAT', 'भ्याट')}</th>
+                  <th className="py-2.5 px-3 text-right">{tx(language, 'Total', 'जम्मा')}</th>
+                  <th className="py-2.5 px-3">{tx(language, 'Synced', 'सिंक')}</th>
+                  <th className="py-2.5 px-3">{tx(language, 'Active', 'सक्रिय')}</th>
                   <th className="py-2.5 px-3 text-right">CBMS JSON</th>
                 </tr>
               </thead>
@@ -527,7 +555,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                             : 'text-amber-700 font-medium'
                         }
                       >
-                        {row.syncedWithIrd ? 'Yes' : 'Queued'}
+                        {row.syncedWithIrd ? tx(language, 'Yes', 'छ') : tx(language, 'Queued', 'लाममा')}
                       </span>
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
@@ -536,7 +564,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                           row.isActive ? 'text-slate-800' : 'text-red-700 font-medium'
                         }
                       >
-                        {row.isActive ? 'Yes' : 'No (CN)'}
+                        {row.isActive ? tx(language, 'Yes', 'सक्रिय') : tx(language, 'No (CN)', 'रद्द (CN)')}
                       </span>
                     </td>
                     <td className="py-2.5 px-3 text-right whitespace-nowrap">
@@ -563,19 +591,19 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
         <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200">
             <h3 className="text-sm font-semibold text-slate-900">
-              Tamper-Evident Forensic Activity Log
+              {tx(language, 'Tamper-Evident Forensic Activity Log', 'अपरिवर्तनीय फरेन्सिक गतिविधि लग')}
             </h3>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500">
-                  <th className="py-2.5 px-3">Seq</th>
-                  <th className="py-2.5 px-3">Timestamp (BS / ISO)</th>
-                  <th className="py-2.5 px-3">Action</th>
-                  <th className="py-2.5 px-3">Reference</th>
-                  <th className="py-2.5 px-3">Summary</th>
-                  <th className="py-2.5 px-3">SHA-256 Chain</th>
+                  <th className="py-2.5 px-3">{tx(language, 'Seq', 'क्रम')}</th>
+                  <th className="py-2.5 px-3">{tx(language, 'Timestamp (BS / ISO)', 'समय (वि.सं. / ISO)')}</th>
+                  <th className="py-2.5 px-3">{tx(language, 'Action', 'कार्य')}</th>
+                  <th className="py-2.5 px-3">{tx(language, 'Reference', 'सन्दर्भ')}</th>
+                  <th className="py-2.5 px-3">{tx(language, 'Summary', 'विवरण')}</th>
+                  <th className="py-2.5 px-3">{tx(language, 'SHA-256 Chain', 'SHA-256 ह्यास')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -621,10 +649,10 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               <Building2 className="w-4 h-4 text-teal-700" aria-hidden="true" />
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
-                  Business Profile & Accounting Controls
+                  {tx(language, 'Business Profile & Accounting Controls', 'व्यवसाय विवरण र लेखा नियन्त्रण')}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Printed on all A4/80mm IRD Tax Invoices, Party Statements, and CBMS payloads.
+                  {tx(language, 'Printed on all A4/80mm IRD Tax Invoices, Party Statements, and CBMS payloads.', 'सबै A4/80mm कर बीजक, पार्टी स्टेटमेन्ट र CBMS मा छापिन्छ।')}
                 </p>
               </div>
             </div>
@@ -645,7 +673,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="comp-legal" className="block font-medium text-slate-700 mb-1">
-                    Registered Legal Name
+                    {tx(language, 'Registered Legal Name', 'दर्ता भएको कानूनी नाम')}
                   </label>
                   <input
                     id="comp-legal"
@@ -657,7 +685,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 </div>
                 <div>
                   <label htmlFor="comp-trade" className="block font-medium text-slate-700 mb-1">
-                    Shop / Trade Name
+                    {tx(language, 'Shop / Trade Name', 'पसल / व्यापारिक नाम')}
                   </label>
                   <input
                     id="comp-trade"
@@ -672,7 +700,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label htmlFor="comp-pan" className="block font-medium text-slate-700 mb-1">
-                    9-Digit PAN / VAT
+                    {tx(language, '9-Digit PAN / VAT', '९-अंकीय प्यान / भ्याट')}
                   </label>
                   <input
                     id="comp-pan"
@@ -685,7 +713,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 </div>
                 <div>
                   <label htmlFor="comp-phone" className="block font-medium text-slate-700 mb-1">
-                    Contact Phone
+                    {tx(language, 'Contact Phone', 'सम्पर्क फोन')}
                   </label>
                   <input
                     id="comp-phone"
@@ -697,7 +725,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 </div>
                 <div>
                   <label htmlFor="comp-operator" className="block font-medium text-slate-700 mb-1">
-                    Operator / Cashier
+                    {tx(language, 'Operator / Cashier', 'सञ्चालक / क्यासियर')}
                   </label>
                   <input
                     id="comp-operator"
@@ -711,7 +739,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
 
               <div>
                 <label htmlFor="comp-addr" className="block font-medium text-slate-700 mb-1">
-                  Business Address
+                  {tx(language, 'Business Address', 'व्यवसायको ठेगाना')}
                 </label>
                 <input
                   id="comp-addr"
@@ -725,7 +753,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="comp-date" className="block font-medium text-slate-700 mb-1">
-                    Active Business Date (AD) → BS: {formatBsDisplay(activeBsPreview)}
+                    {tx(language, 'Active Business Date (AD)', 'सक्रिय कारोबार मिति (AD)')} → {tx(language, 'BS:', 'वि.सं.:')} {formatBsDisplay(activeBsPreview)}
                   </label>
                   <input
                     id="comp-date"
@@ -737,7 +765,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 </div>
                 <div>
                   <label htmlFor="comp-slab" className="block font-medium text-slate-700 mb-1">
-                    Payroll Income Tax Schedule
+                    {tx(language, 'Payroll Income Tax Schedule', 'तलब आयकर स्ल्याब तालिका')}
                   </label>
                   <select
                     id="comp-slab"
@@ -748,10 +776,10 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                     className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
                   >
                     <option value="FY_2083_84_UNIFIED">
-                      FY 2083/84 Unified (10L–40L · 1%–29%)
+                      {tx(language, 'FY 2083/84 Unified (10L–40L · 1%–29%)', 'आ.व. २०८३/८४ एकीकृत (१०–४० लाख · १%–२९%)')}
                     </option>
                     <option value="FY_2082_83_CLASSIC">
-                      FY 2082/83 Classic (5L/6L · 1%–39%)
+                      {tx(language, 'FY 2082/83 Classic (5L/6L · 1%–39%)', 'आ.व. २०८२/८३ पुरानो (५/६ लाख · १%–३९%)')}
                     </option>
                   </select>
                 </div>
@@ -765,7 +793,11 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   className="mt-0.5"
                 />
                 <span>
-                  Strictly block Udharo credit invoices when a customer exceeds their NPR credit limit (otherwise allow supervised override).
+                  {tx(
+                    language,
+                    'Strictly block Udharo credit invoices when a customer exceeds their NPR credit limit (otherwise allow supervised override).',
+                    'ग्राहकको उधारो सीमा नाघेमा उधारो बिल रोक्नुहोस् (अन्यथा अनुमति लिएर जारी गर्न मिल्छ)।'
+                  )}
                 </span>
               </label>
 
@@ -775,7 +807,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                     type="submit"
                     className="px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
                   >
-                    Save Business Profile
+                    {tx(language, 'Save Business Profile', 'व्यवसाय विवरण सुरक्षित गर्नुहोस्')}
                   </button>
                 </div>
               )}
@@ -787,10 +819,14 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               <Sparkles className="w-4 h-4 text-teal-700" aria-hidden="true" />
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
-                  Start Fresh Business Books
+                  {tx(language, 'Start Fresh Business Books', 'नयाँ सफा खाता सुरु गर्नुहोस्')}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Replace sample demo data with a clean opening ledger for your real shop or firm.
+                  {tx(
+                    language,
+                    'Replace sample demo data with a clean opening ledger for your real shop or firm.',
+                    'नमूना डेमो डेटा हटाएर तपाईंको वास्तविक पसल वा संस्थाको सफा खाता सुरु गर्नुहोस्।'
+                  )}
                 </p>
               </div>
             </div>
@@ -798,7 +834,11 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
             {!showFreshWizard ? (
               <div className="space-y-3 text-xs text-slate-600">
                 <p>
-                  Tip: Download a JSON backup first if you want to keep your current test ledger. Starting fresh resets invoices, purchases, and parties while keeping the standard Nepal Chart of Accounts intact.
+                  {tx(
+                    language,
+                    'Tip: Download a JSON backup first if you want to keep your current test ledger. Starting fresh resets invoices, purchases, and parties while keeping the standard Nepal Chart of Accounts intact.',
+                    'सुझाव: हालको परीक्षण डेटा राख्न चाहनुहुन्छ भने पहिले JSON ब्याकअप डाउनलोड गर्नुहोस्। नयाँ खाता सुरु गर्दा नेपाल चार्ट अफ एकाउन्ट्स यथावत रहनेछ।'
+                  )}
                 </p>
                 {onStartFreshLedger && (
                   <button
@@ -809,7 +849,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                     }}
                     className="px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
                   >
-                    Open Fresh Books Setup
+                    {tx(language, 'Open Fresh Books Setup', 'नयाँ खाता सेटअप खोल्नुहोस्')}
                   </button>
                 )}
               </div>
@@ -822,7 +862,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 )}
                 <div>
                   <label htmlFor="fresh-name" className="block font-medium text-slate-700 mb-1">
-                    Business Legal Name
+                    {tx(language, 'Business Legal Name', 'व्यवसायको कानूनी नाम')}
                   </label>
                   <input
                     id="fresh-name"
@@ -836,7 +876,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="fresh-pan" className="block font-medium text-slate-700 mb-1">
-                      9-Digit PAN / VAT
+                      {tx(language, '9-Digit PAN / VAT', '९-अंकीय प्यान / भ्याट')}
                     </label>
                     <input
                       id="fresh-pan"
@@ -850,7 +890,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   </div>
                   <div>
                     <label htmlFor="fresh-date" className="block font-medium text-slate-700 mb-1">
-                      Opening Date (AD)
+                      {tx(language, 'Opening Date (AD)', 'सुरुवाती मिति (AD)')}
                     </label>
                     <input
                       id="fresh-date"
@@ -864,7 +904,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="fresh-addr" className="block font-medium text-slate-700 mb-1">
-                      Address
+                      {tx(language, 'Address', 'ठेगाना')}
                     </label>
                     <input
                       id="fresh-addr"
@@ -876,7 +916,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   </div>
                   <div>
                     <label htmlFor="fresh-op" className="block font-medium text-slate-700 mb-1">
-                      Operator Name
+                      {tx(language, 'Operator Name', 'सञ्चालकको नाम')}
                     </label>
                     <input
                       id="fresh-op"
@@ -890,7 +930,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="fresh-cash" className="block font-medium text-slate-700 mb-1">
-                      Opening Cash (GL 1010)
+                      {tx(language, 'Opening Cash (GL 1010)', 'सुरुवाती नगद (GL 1010)')}
                     </label>
                     <input
                       id="fresh-cash"
@@ -903,7 +943,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   </div>
                   <div>
                     <label htmlFor="fresh-bank" className="block font-medium text-slate-700 mb-1">
-                      Opening Bank (GL 1020)
+                      {tx(language, 'Opening Bank (GL 1020)', 'सुरुवाती बैंक (GL 1020)')}
                     </label>
                     <input
                       id="fresh-bank"
@@ -921,13 +961,13 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                     onClick={() => setShowFreshWizard(false)}
                     className="px-3 py-1.5 font-medium text-slate-700 border border-slate-300 rounded"
                   >
-                    Cancel
+                    {tx(language, 'Cancel', 'रद्द गर्नुहोस्')}
                   </button>
                   <button
                     type="submit"
                     className="px-4 py-1.5 font-medium text-white bg-teal-700 rounded hover:bg-teal-800"
                   >
-                    Initialize Clean Books
+                    {tx(language, 'Initialize Clean Books', 'नयाँ सफा खाता खोल्नुहोस्')}
                   </button>
                 </div>
               </form>
@@ -945,10 +985,20 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 pb-4">
             <div>
               <h3 className="text-base font-semibold text-slate-900">
-                Offline JSON Backup & Verified Ledger Restore
+                {tx(language, 'Offline JSON Backup & Verified Ledger Restore', 'अफलाइन JSON ब्याकअप र प्रमाणित रिस्टोर')}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Every imported backup is checked for SHA-256 hash-chain integrity, Trial Balance equality, and Balance Sheet balance before replacing your device ledger.
+                {tx(
+                  language,
+                  'Every imported backup is checked for SHA-256 hash-chain integrity, Trial Balance equality, and Balance Sheet balance before replacing your device ledger.',
+                  'ब्याकअप रिस्टोर गर्नु अघि SHA-256 ह्यास चेन, ट्रायल ब्यालेन्स र वासलात सन्तुलन स्वतः प्रमाणित हुन्छ।'
+                )}
+              </p>
+              <p className="text-[11px] font-mono text-slate-600 mt-1">
+                {tx(language, 'Last Exported Backup:', 'अन्तिम डाउनलोड ब्याकअप:')}{' '}
+                {lastBackupIso
+                  ? lastBackupIso.slice(0, 16).replace('T', ' ')
+                  : tx(language, 'Never exported yet', 'अहिलेसम्म ब्याकअप लिइएको छैन')}
               </p>
             </div>
             <button
@@ -957,7 +1007,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 shrink-0"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              Download Full JSON Backup
+              {tx(language, 'Download Full JSON Backup', 'पूर्ण JSON ब्याकअप डाउनलोड')}
             </button>
           </div>
 
@@ -974,7 +1024,9 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               className="inline-flex items-center gap-2 font-medium text-slate-800 cursor-pointer"
             >
               <Upload className="w-4 h-4 text-teal-700" aria-hidden="true" />
-              <span>Select a Kosh `.json` Backup File to Verify & Restore</span>
+              <span>
+                {tx(language, 'Select a Kosh `.json` Backup File to Verify & Restore', 'जाँच र रिस्टोर गर्न कोष `.json` ब्याकअप फाइल छान्नुहोस्')}
+              </span>
             </label>
             <input
               id="restore-json-file"
@@ -997,7 +1049,9 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 <div className="flex items-start gap-2 text-red-800">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-semibold">Backup Verification Failed</p>
+                    <p className="font-semibold">
+                      {tx(language, 'Backup Verification Failed', 'ब्याकअप प्रमाणीकरण असफल')}
+                    </p>
                     <p className="mt-0.5">{restoreCandidate.error}</p>
                   </div>
                 </div>
@@ -1007,15 +1061,19 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                     <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                     <div>
                       <p className="font-semibold">
-                        Backup Passed SHA-256 Chain, Trial Balance & Balance Sheet Verification
+                        {tx(
+                          language,
+                          'Backup Passed SHA-256 Chain, Trial Balance & Balance Sheet Verification',
+                          'ब्याकअपले SHA-256 चेन, ट्रायल ब्यालेन्स र वासलात जाँच पास गर्यो'
+                        )}
                       </p>
                       <p className="mt-1 text-slate-700">
-                        Company: <span className="font-semibold">{restoreCandidate.summary?.companyName}</span> · PAN{' '}
-                        <span className="font-mono">{restoreCandidate.summary?.panVatNo}</span> · FY{' '}
+                        {tx(language, 'Company:', 'व्यवसाय:')} <span className="font-semibold">{restoreCandidate.summary?.companyName}</span> · {tx(language, 'PAN', 'प्यान')}{' '}
+                        <span className="font-mono">{restoreCandidate.summary?.panVatNo}</span> · {tx(language, 'FY', 'आ.व.')}{' '}
                         <span className="font-mono">{restoreCandidate.summary?.fiscalYear}</span> ·{' '}
-                        {restoreCandidate.summary?.invoiceCount} invoices ·{' '}
-                        {restoreCandidate.summary?.voucherCount} vouchers ·{' '}
-                        {restoreCandidate.summary?.auditEntries} audit records
+                        {restoreCandidate.summary?.invoiceCount} {tx(language, 'invoices', 'बीजक')} ·{' '}
+                        {restoreCandidate.summary?.voucherCount} {tx(language, 'vouchers', 'भौचर')} ·{' '}
+                        {restoreCandidate.summary?.auditEntries} {tx(language, 'audit records', 'अडिट अभिलेख')}
                       </p>
                     </div>
                   </div>
@@ -1026,14 +1084,14 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                         onClick={handleApplyRestore}
                         className="px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
                       >
-                        Confirm & Restore Verified Books
+                        {tx(language, 'Confirm & Restore Verified Books', 'प्रमाणित खाता रिस्टोर गर्नुहोस्')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setRestoreCandidate(null)}
                         className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md"
                       >
-                        Discard
+                        {tx(language, 'Discard', 'हटाउनुहोस्')}
                       </button>
                     </div>
                   )}
@@ -1055,7 +1113,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-lg p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 id="cbms-json-title" className="text-base font-semibold text-slate-900">
-                IRD CBMS API Payload — {cbmsPreview.ref}
+                {tx(language, 'IRD CBMS API Payload', 'IRD CBMS API पेलोड')} — {cbmsPreview.ref}
               </h3>
               <button
                 type="button"
@@ -1076,14 +1134,14 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
               >
                 <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                {copied ? 'Copied JSON' : 'Copy Payload'}
+                {copied ? tx(language, 'Copied JSON', 'JSON कपी भयो') : tx(language, 'Copy Payload', 'JSON कपी गर्नुहोस्')}
               </button>
               <button
                 type="button"
                 onClick={() => setCbmsPreview(null)}
                 className="px-4 py-1.5 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
               >
-                Close
+                {tx(language, 'Close', 'बन्द गर्नुहोस्')}
               </button>
             </div>
           </div>

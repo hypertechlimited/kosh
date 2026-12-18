@@ -71,6 +71,7 @@ export interface StockBatch {
 export interface InventoryItem {
   id: string;
   sku: string;
+  barcode?: string;
   name: string;
   unit: string; // base unit (e.g. Kg, Pcs, Sack)
   altUnit?: string; // bulk unit (e.g. Sack, Carton)
@@ -153,6 +154,33 @@ export interface TaxInvoice {
   cbmsStatus: CbmsSyncStatus;
   cbmsAckId?: string;
   cbmsSyncedAtIso?: string;
+  enteredBy: string;
+  createdAtIso: string;
+}
+
+export interface ProformaQuotation {
+  id: string;
+  quotationNo: string; // e.g. QT-2083/84-0001
+  fiscalYear: string;
+  dateAd: string;
+  dateBs: string;
+  validUntilAd?: string;
+  validUntilBs?: string;
+  partyId: string;
+  customerName: string;
+  customerPan: string;
+  lines: InvoiceLine[];
+  grossAmount: number;
+  discountAmount: number;
+  taxableAmount: number;
+  nonTaxableAmount: number;
+  vatAmount: number;
+  totalAmount: number;
+  note?: string;
+  status: 'OPEN' | 'CONVERTED' | 'CANCELLED';
+  convertedInvoiceId?: string;
+  convertedBillNo?: string;
+  convertedAtIso?: string;
   enteredBy: string;
   createdAtIso: string;
 }
@@ -394,6 +422,10 @@ export type AuditAction =
   | 'UPDATE_PARTY'
   | 'CLOSE_FISCAL_YEAR'
   | 'ADD_INVENTORY_SKU'
+  | 'CREATE_QUOTATION'
+  | 'CONVERT_QUOTATION'
+  | 'CANCEL_QUOTATION'
+  | 'BULK_IMPORT'
   | 'START_FRESH_LEDGER'
   | 'RESTORE_BACKUP'
   | 'SEED_LEDGER';
@@ -408,6 +440,7 @@ export interface AuditLogEntry {
     | 'TAX_INVOICE'
     | 'CREDIT_NOTE'
     | 'DEBIT_NOTE'
+    | 'QUOTATION'
     | 'PURCHASE_BILL'
     | 'UDHARO'
     | 'JOURNAL'
@@ -476,6 +509,7 @@ export interface CompanyProfile {
   terminalId?: string;
   taxSlabScheme?: TaxSlabScheme;
   blockOverCreditLimit?: boolean;
+  lastBackupExportIso?: string;
 }
 
 export interface KoshLedgerState {
@@ -486,6 +520,7 @@ export interface KoshLedgerState {
   inventory: InventoryItem[];
   stockMovements: StockMovement[];
   invoices: TaxInvoice[];
+  quotations?: ProformaQuotation[];
   creditNotes: CreditNote[];
   purchases: PurchaseBill[];
   debitNotes: PurchaseDebitNote[];
@@ -497,6 +532,7 @@ export interface KoshLedgerState {
   closedFiscalYears?: ClosedFiscalYearRecord[];
   auditLogs: AuditLogEntry[];
   nextInvoiceSeqByFy: Record<string, number>;
+  nextQuotationSeqByFy?: Record<string, number>;
   nextCreditNoteSeqByFy: Record<string, number>;
   nextDebitNoteSeqByFy: Record<string, number>;
   nextVoucherSeqByFy: Record<string, number>;

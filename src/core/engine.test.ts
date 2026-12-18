@@ -11,6 +11,8 @@ import {
 } from './bikramSambat';
 import {
   buildAnnex13Summary,
+  buildIrdPurchaseVatBook,
+  buildIrdSalesVatBook,
   calculateTdsBreakdown,
   computeAccountLedger,
   computeBalanceSheet,
@@ -20,13 +22,17 @@ import {
   computeTrialBalance,
   computeUdharoAging,
 } from './doubleEntry';
-import { KOSH_I18N } from './i18n';
+import { KOSH_I18N, tx } from './i18n';
 import { computeInventoryValuation } from './inventoryEngine';
+import { parseAndBuildBulkPartyImport, parseAndBuildBulkSkuImport, parseCsvRows } from './csvImport';
 import {
   addInventorySku,
   buildCbmsPayload,
   buildMaterializedView,
+  cancelQuotation,
+  convertQuotationToInvoice,
   createFreshBusinessLedger,
+  createQuotation,
   getInvoicePrintLabel,
   issueCreditNote,
   issuePurchaseDebitNote,
@@ -40,6 +46,7 @@ import {
   verifyAndPrepareRestore,
   verifyAuditChain,
 } from './irdEngine';
+import { computeBackupOverdueDays } from '../storage/koshStore';
 import {
   addFixedAsset,
   calculateNepalSalaryTds2083,
@@ -966,6 +973,134 @@ test('Hardened guards: net TDS deposit after Debit Note, opening SKU GL 1300 par
   assert.equal(computeTrialBalance(state.accounts, state.journalEntries).isBalanced, true);
   assert.equal(computeBalanceSheet(state.accounts, state.journalEntries, state.purchases).isBalanced, true);
   assert.equal(verifyAuditChain(state.auditLogs).valid, true);
+});
+
+test('Proforma Quotation does not post GL/stock until 1-click conversion into Tax Invoice', () => {
+  let state = createInitialKoshState();
+  const invCountBefore = state.invoices.length;
+  const jvCountBefore = state.journalEntries.length;
+  const teaBefore = state.inventory.find((i) => i.id === 'sku_tea_01')!.stockQty;
+
+  const qtRes = createQuotation(state, {
+    dateAd: '2026-12-17',
+    validUntilAd: '2026-12-27',
+    partyId: 'p_sagarmatha',
+    note: 'Festival wholesale estimate',
+    lines: [
+      {
+        itemId: 'sku_tea_01',
+        itemCode: 'TEA-01',
+        description: 'Ilam Orthodox Tea 1Kg',
+        unit: 'Box',
+        quantity: 2,
+        unitPrice: 2400,
+      },
+    ],
+  });
+  state = qtRes.state;
+
+  // Non-posting estimate leaves invoices, GL journals, and stock untouched
+  assert.match(qtRes.quotation.quotationNo, /^QT-2083\/84-/);
+  assert.equal(qtRes.quotation.status, 'OPEN');
+  assert.equal(state.invoices.length, invCountBefore);
+  assert.equal(state.journalEntries.length, jvCountBefore);
+  assert.equal(state.inventory.find((i) => i.id === 'sku_tea_01')!.stockQty, teaBefore);
+
+  // Convert into real Tax Invoice
+  const conv = convertQuotationToInvoice(state, {
+    quotationId: qtRes.quotation.id,
+    paymentMode: 'BANK_QR',
+    isOnline: true,
+  });
+  state = conv.state;
+  assert.equal(conv.quotation.status, 'CONVERTED');
+  assert.equal(conv.quotation.convertedBillNo, conv.invoice.billNo);
+  assert.equal(state.invoices.length, invCountBefore + 1);
+  assert.equal(state.inventory.find((i) => i.id === 'sku_tea_01')!.stockQty, teaBefore - 2);
+  assert.equal(computeTrialBalance(state.accounts, state.journalEntries).isBalanced, true);
+  assert.equal(verifyAuditChain(state.auditLogs).valid, true);
+
+  // Duplicate conversion is blocked
+  assert.throws(() => {
+    convertQuotationToInvoice(state, {
+      quotationId: qtRes.quotation.id,
+      paymentMode: 'CASH',
+    });
+  }, /already converted/);
+
+  // Open quotation can be cancelled cleanly
+  const qt2 = createQuotation(state, {
+    dateAd: '2026-12-17',
+    partyId: 'p_walkin',
+    lines: [{ itemCode: 'MISC', description: 'Sample Estimate', unit: 'Pcs', quantity: 1, unitPrice: 500 }],
+  });
+  const cancelled = cancelQuotation(qt2.state, qt2.quotation.id);
+  assert.equal(cancelled.quotation.status, 'CANCELLED');
+});
+
+test('Bulk CSV import parses quoted fields, validates barcodes/PANs, skips invalid rows, and keeps GL 1300 parity', () => {
+  let state = createInitialKoshState();
+
+  const parsed = parseCsvRows('name,note\n"Himalayan, Tea",OK\n');
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[1][0], 'Himalayan, Tea');
+
+  const skuCsv = [
+    'sku,name,unit,sellingPrice,isVatExempt,reorderLevel,barcode,initialQty,initialCost',
+    'NOODLE-1,Wai Wai 75g,Pcs,22,false,24,8901491101837,100,17',
+    'BAD-PRICE,Zero Item,Pcs,0,false,5,8900000000001,1,1',
+    'DUP-BC,Duplicate Barcode Item,Pcs,50,false,5,8901491101837,5,25',
+  ].join('\n');
+
+  const skuImport = parseAndBuildBulkSkuImport(state, skuCsv);
+  assert.equal(skuImport.importedCount, 1);
+  assert.equal(skuImport.skippedRows.length, 2);
+  state = skuImport.state;
+
+  const val = computeInventoryValuation(state.inventory);
+  const sum = computeFinancialSummary(state.accounts, state.journalEntries, state.purchases);
+  assert.ok(Math.abs(val.totalAssetValue - sum.inventoryGlBalance) < 0.02);
+  assert.equal(computeBalanceSheet(state.accounts, state.journalEntries, state.purchases).isBalanced, true);
+
+  const partyCsv = [
+    'name,panVatNo,role,phone,address,creditLimitNpr',
+    'Mustang Apple Mart,608887776,CUSTOMER,9841001122,Jomsom,25000',
+    'Invalid PAN Traders,12345,SUPPLIER,9800000000,Butwal,0',
+  ].join('\n');
+  const partyImport = parseAndBuildBulkPartyImport(state, partyCsv);
+  assert.equal(partyImport.importedCount, 1);
+  assert.equal(partyImport.skippedRows.length, 1);
+  assert.equal(verifyAuditChain(partyImport.state.auditLogs).valid, true);
+});
+
+test('IRD Sales VAT Book, IRD Purchase VAT Book, 7-day backup reminder, and bilingual tx helper operate cleanly', () => {
+  const state = createInitialKoshState();
+
+  const salesBook = buildIrdSalesVatBook(state.invoices, state.creditNotes, '2083/84');
+  assert.ok(salesBook.rows.length > 0);
+  const maskebari = computeMonthlyVatMaskebari(state, '2083/84');
+  assert.equal(salesBook.totals.taxableSales, maskebari.netTaxableSales);
+  assert.equal(salesBook.totals.vatAmount, maskebari.netOutputVat);
+
+  const purchaseBook = buildIrdPurchaseVatBook(state.purchases, state.debitNotes ?? [], '2083/84');
+  assert.ok(purchaseBook.rows.length > 0);
+  assert.equal(purchaseBook.totals.vatAmount, maskebari.netInputVat);
+
+  // Overdue backup calculation (<7 days vs >=7 days)
+  const freshCheck = computeBackupOverdueDays('2026-12-12T10:00:00.000Z', '2026-12-17T10:00:00.000Z');
+  assert.equal(freshCheck.daysSinceBackup, 5);
+  assert.equal(freshCheck.isOverdue, false);
+
+  const overdueCheck = computeBackupOverdueDays('2026-12-09T10:00:00.000Z', '2026-12-17T10:00:00.000Z');
+  assert.equal(overdueCheck.daysSinceBackup, 8);
+  assert.equal(overdueCheck.isOverdue, true);
+
+  const neverExportedOverdue = computeBackupOverdueDays(null, '2026-12-17T10:00:00.000Z', '2026-12-08T10:00:00.000Z');
+  assert.equal(neverExportedOverdue.neverExported, true);
+  assert.equal(neverExportedOverdue.isOverdue, true);
+
+  assert.equal(tx('en', 'Hello', 'नमस्ते'), 'Hello');
+  assert.equal(tx('ne', 'Hello', 'नमस्ते'), 'नमस्ते');
 });
 
 

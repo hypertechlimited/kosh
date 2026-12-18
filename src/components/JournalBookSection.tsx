@@ -2,30 +2,35 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Plus, Trash2, X } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { ManualJournalLineInput, PostManualJournalInput } from '../core/fiscalClosingEngine';
-import { KoshLedgerState } from '../core/types';
+import { tx } from '../core/i18n';
+import { KoshLedgerState, Language } from '../core/types';
 
 interface JournalBookSectionProps {
   state: KoshLedgerState;
+  language?: Language;
   onPostManualJournal: (input: PostManualJournalInput) => void;
 }
 
-const SOURCE_LABELS: Record<string, string> = {
-  OPENING: 'Opening Balance',
-  TAX_INVOICE: 'Sales Invoice',
-  CREDIT_NOTE: 'Credit Note',
-  PURCHASE_TDS: 'Purchase / TDS',
-  DEBIT_NOTE: 'Debit Note',
-  UDHARO_SETTLEMENT: 'Udharo Settlement',
-  STOCK_ADJUSTMENT: 'Stock Adjustment',
-  PAYROLL: 'Payroll / SSF',
-  DEPRECIATION: 'Schedule 2 Asset',
-  BANK_RECON: 'Bank / QR Recon',
-  MANUAL_JOURNAL: 'Manual Journal',
-  FISCAL_CLOSING: 'FY Closing Entry',
+const SOURCE_LABELS: Record<string, { en: string; ne: string }> = {
+  OPENING: { en: 'Opening Balance', ne: 'प्रारम्भिक मौज्दात' },
+  TAX_INVOICE: { en: 'Sales Invoice', ne: 'कर बीजक (बिक्री)' },
+  CREDIT_NOTE: { en: 'Credit Note', ne: 'क्रेडिट नोट' },
+  PURCHASE_TDS: { en: 'Purchase / TDS', ne: 'खरिद / TDS' },
+  DEBIT_NOTE: { en: 'Debit Note', ne: 'डेबिट नोट' },
+  UDHARO_SETTLEMENT: { en: 'Udharo Settlement', ne: 'उधारो भुक्तानी' },
+  STOCK_ADJUSTMENT: { en: 'Stock Adjustment', ne: 'स्टक मिलान' },
+  PAYROLL: { en: 'Payroll / SSF', ne: 'तलब / SSF' },
+  STATUTORY_DEPOSIT: { en: 'Statutory Deposit', ne: 'कर/SSF दाखिला' },
+  DEPRECIATION: { en: 'Schedule 2 Asset', ne: 'ह्रासकट्टी (अनुसूची २)' },
+  BANK_RECON: { en: 'Bank / QR Recon', ne: 'बैंक / QR मिलान' },
+  CASH_RECON: { en: 'Cash Recon', ne: 'नगद मिलान' },
+  MANUAL_JOURNAL: { en: 'Manual Journal', ne: 'म्यानुअल भौचर' },
+  FISCAL_CLOSING: { en: 'FY Closing Entry', ne: 'आर्थिक वर्ष बन्द' },
 };
 
 export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
   state,
+  language = 'en',
   onPostManualJournal,
 }) => {
   const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
@@ -112,7 +117,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
       setNarration('');
       setShowModal(false);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Unable to post manual journal voucher.');
+      setFormError(err instanceof Error ? err.message : tx(language, 'Unable to post manual journal voucher.', 'म्यानुअल भौचर प्रविष्ट गर्न सकिएन।'));
     }
   };
 
@@ -122,10 +127,14 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
         <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              General Journal Book & Manual Vouchers
+              {tx(language, 'General Journal Book & Manual Vouchers', 'जर्नल किताब र म्यानुअल भौचर')}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Immutable chronological Dr/Cr ledger across automated system postings and manual vouchers.
+              {tx(
+                language,
+                'Immutable chronological Dr/Cr ledger across automated system postings and manual vouchers.',
+                'स्वचालित प्रणाली प्रविष्टि र म्यानुअल भौचरहरूको अपरिवर्तनीय डेबिट/क्रेडिट अभिलेख।'
+              )}
             </p>
           </div>
 
@@ -133,14 +142,22 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
             <div className="flex items-center gap-1 p-0.5 bg-slate-100 border border-slate-200 rounded-md">
               {(
                 [
-                  { id: 'ALL', label: `All (${state.journalEntries.length})` },
+                  { id: 'ALL', label: tx(language, `All (${state.journalEntries.length})`, `सबै (${state.journalEntries.length})`) },
                   {
                     id: 'MANUAL',
-                    label: `Manual (${state.journalEntries.filter((j) => j.sourceType === 'MANUAL_JOURNAL').length})`,
+                    label: tx(
+                      language,
+                      `Manual (${state.journalEntries.filter((j) => j.sourceType === 'MANUAL_JOURNAL').length})`,
+                      `म्यानुअल (${state.journalEntries.filter((j) => j.sourceType === 'MANUAL_JOURNAL').length})`
+                    ),
                   },
                   {
                     id: 'CLOSING',
-                    label: `Closing (${state.journalEntries.filter((j) => j.sourceType === 'FISCAL_CLOSING').length})`,
+                    label: tx(
+                      language,
+                      `Closing (${state.journalEntries.filter((j) => j.sourceType === 'FISCAL_CLOSING').length})`,
+                      `बन्द (${state.journalEntries.filter((j) => j.sourceType === 'FISCAL_CLOSING').length})`
+                    ),
                   },
                 ] as const
               ).map((f) => (
@@ -169,7 +186,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              New Manual Voucher
+              {tx(language, 'New Manual Voucher', 'नयाँ म्यानुअल भौचर')}
             </button>
           </div>
         </div>
@@ -177,12 +194,13 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
         {filteredEntries.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">
             <BookOpen className="w-6 h-6 mx-auto text-slate-400 mb-2" aria-hidden="true" />
-            <p>No journal vouchers match the current filter.</p>
+            <p>{tx(language, 'No journal vouchers match the current filter.', 'छानिएको फिल्टरमा कुनै जर्नल भौचर भेटिएन।')}</p>
           </div>
         ) : (
           <div className="divide-y divide-slate-200">
             {filteredEntries.map((entry) => {
               const entryDebit = entry.lines.reduce((s, l) => s + l.debit, 0);
+              const srcLabel = SOURCE_LABELS[entry.sourceType];
               return (
                 <div key={entry.id} className="p-4 sm:px-5 space-y-2.5 text-xs">
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
@@ -191,7 +209,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                       <span className="text-slate-500">{formatBsDisplay(entry.dateBs)}</span>
                       <span className="font-mono text-slate-400">FY {entry.fiscalYear}</span>
                       <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded font-medium">
-                        {SOURCE_LABELS[entry.sourceType] ?? entry.sourceType}
+                        {srcLabel ? (language === 'ne' ? srcLabel.ne : srcLabel.en) : entry.sourceType}
                       </span>
                     </div>
                     <span className="font-mono tabular-nums font-semibold text-slate-900">
@@ -209,7 +227,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                         <div key={`${entry.id}-m-${i}`} className="flex justify-between gap-2 text-[11px]">
                           <span className="text-slate-700 truncate">
                             <span className="font-mono text-slate-400 mr-1.5">{line.accountCode}</span>
-                            {acc?.name ?? line.accountCode}
+                            {language === 'ne' ? (acc?.nameNe ?? acc?.name ?? line.accountCode) : (acc?.name ?? line.accountCode)}
                           </span>
                           <span className="font-mono tabular-nums shrink-0 text-slate-900">
                             {line.debit > 0
@@ -226,10 +244,10 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                     <table className="w-full text-left border-collapse text-[11px]">
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-500">
-                          <th className="py-1.5 px-3">Account</th>
-                          <th className="py-1.5 px-3">Line Note</th>
-                          <th className="py-1.5 px-3 text-right">Debit (NPR)</th>
-                          <th className="py-1.5 px-3 text-right">Credit (NPR)</th>
+                          <th className="py-1.5 px-3">{tx(language, 'Account', 'खाता')}</th>
+                          <th className="py-1.5 px-3">{tx(language, 'Line Note', 'कैफियत')}</th>
+                          <th className="py-1.5 px-3 text-right">{tx(language, 'Debit (NPR)', 'डेबिट (रू)')}</th>
+                          <th className="py-1.5 px-3 text-right">{tx(language, 'Credit (NPR)', 'क्रेडिट (रू)')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -239,7 +257,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                             <tr key={`${entry.id}-d-${i}`}>
                               <td className="py-1.5 px-3 text-slate-800">
                                 <span className="font-mono text-slate-500 mr-1.5">{line.accountCode}</span>
-                                {acc?.name ?? line.accountCode}
+                                {language === 'ne' ? (acc?.nameNe ?? acc?.name ?? line.accountCode) : (acc?.name ?? line.accountCode)}
                               </td>
                               <td className="py-1.5 px-3 text-slate-500">{line.narration || '-'}</td>
                               <td className="py-1.5 px-3 text-right font-mono tabular-nums text-slate-900">
@@ -272,12 +290,12 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 id="manual-jv-title" className="text-base font-semibold text-slate-900">
-                Post Manual Double-Entry Journal Voucher
+                {tx(language, 'Post Manual Double-Entry Journal Voucher', 'म्यानुअल दोहोरो-प्रविष्टि जर्नल भौचर')}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
-                aria-label="Close manual journal dialog"
+                aria-label={tx(language, 'Close manual journal dialog', 'बन्द गर्नुहोस्')}
                 className="p-1 text-slate-500 hover:text-slate-800"
               >
                 <X className="w-4 h-4" />
@@ -285,27 +303,27 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
-              <span className="text-slate-500">Quick Templates:</span>
+              <span className="text-slate-500">{tx(language, 'Quick Templates:', 'छिटो नमुना:')}</span>
               <button
                 type="button"
                 onClick={() => applyPreset('CASH_BANK')}
                 className="px-2.5 py-1 border border-slate-300 rounded text-slate-700 hover:bg-slate-50"
               >
-                Cash Deposit to Bank
+                {tx(language, 'Cash Deposit to Bank', 'बैंकमा नगद जम्मा')}
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('DRAWINGS')}
                 className="px-2.5 py-1 border border-slate-300 rounded text-slate-700 hover:bg-slate-50"
               >
-                Owner Drawings
+                {tx(language, 'Owner Drawings', 'सञ्चालक आहरण')}
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('ACCRUED_RENT')}
                 className="px-2.5 py-1 border border-slate-300 rounded text-slate-700 hover:bg-slate-50"
               >
-                Petty Expense
+                {tx(language, 'Petty Expense', 'खुद्रा खर्च')}
               </button>
             </div>
 
@@ -319,7 +337,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label htmlFor="jv-date" className="block font-medium text-slate-700 mb-1">
-                    Voucher Date (AD)
+                    {tx(language, 'Voucher Date (AD)', 'भौचर मिति (AD)')}
                   </label>
                   <input
                     id="jv-date"
@@ -331,14 +349,14 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                 </div>
                 <div className="sm:col-span-2">
                   <label htmlFor="jv-narration" className="block font-medium text-slate-700 mb-1">
-                    Narration / Explanation
+                    {tx(language, 'Narration / Explanation', 'विवरण / कैफियत')}
                   </label>
                   <input
                     id="jv-narration"
                     type="text"
                     value={narration}
                     onChange={(e) => setNarration(e.target.value)}
-                    placeholder="e.g. Cash deposited to Nabil Bank"
+                    placeholder={tx(language, 'e.g. Cash deposited to Nabil Bank', 'उदा. नबिल बैंकमा नगद जम्मा')}
                     className="w-full px-3 py-2 border border-slate-300 rounded-md"
                   />
                 </div>
@@ -346,7 +364,9 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-medium text-slate-700">Debit & Credit Lines</span>
+                  <span className="font-medium text-slate-700">
+                    {tx(language, 'Debit & Credit Lines', 'डेबिट र क्रेडिट पङ्क्तिहरू')}
+                  </span>
                   <button
                     type="button"
                     onClick={() =>
@@ -357,7 +377,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                     }
                     className="text-xs font-medium text-teal-700 hover:underline"
                   >
-                    + Add Line
+                    + {tx(language, 'Add Line', 'पङ्क्ति थप्नुहोस्')}
                   </button>
                 </div>
 
@@ -375,7 +395,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                       >
                         {state.accounts.map((acc) => (
                           <option key={acc.code} value={acc.code}>
-                            {acc.code} — {acc.name}
+                            {acc.code} — {language === 'ne' ? acc.nameNe : acc.name}
                           </option>
                         ))}
                       </select>
@@ -386,7 +406,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                         step="0.01"
                         min="0"
                         aria-label={`Debit amount line ${idx + 1}`}
-                        placeholder="Debit"
+                        placeholder={tx(language, 'Debit', 'डेबिट')}
                         value={line.debit || ''}
                         onChange={(e) =>
                           handleUpdateLine(idx, {
@@ -403,7 +423,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                         step="0.01"
                         min="0"
                         aria-label={`Credit amount line ${idx + 1}`}
-                        placeholder="Credit"
+                        placeholder={tx(language, 'Credit', 'क्रेडिट')}
                         value={line.credit || ''}
                         onChange={(e) =>
                           handleUpdateLine(idx, {
@@ -437,8 +457,8 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                 </div>
                 <span className={draftTotals.isBalanced ? 'text-emerald-700 font-semibold' : 'text-amber-800 font-medium'}>
                   {draftTotals.isBalanced
-                    ? 'Balanced (Dr = Cr)'
-                    : `Difference: ${formatNpr(Math.abs(draftTotals.diff))}`}
+                    ? tx(language, 'Balanced (Dr = Cr)', 'सन्तुलित (Dr = Cr)')
+                    : tx(language, `Difference: ${formatNpr(Math.abs(draftTotals.diff))}`, `फरक: ${formatNpr(Math.abs(draftTotals.diff))}`)}
                 </span>
               </div>
 
@@ -448,13 +468,13 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                   onClick={() => setShowModal(false)}
                   className="px-4 py-2 font-medium text-slate-700 border border-slate-300 rounded-md"
                 >
-                  Cancel
+                  {tx(language, 'Cancel', 'रद्द')}
                 </button>
                 <button
                   type="submit"
                   className="px-4 py-2 font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
                 >
-                  Post Journal Voucher
+                  {tx(language, 'Post Journal Voucher', 'भौचर प्रविष्ट गर्नुहोस्')}
                 </button>
               </div>
             </form>

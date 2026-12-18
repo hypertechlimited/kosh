@@ -15,16 +15,21 @@ import {
   Keyboard,
   ArrowLeft,
   AlertTriangle,
+  Download,
 } from 'lucide-react';
 import { adToBs } from './core/bikramSambat';
+import { parseAndBuildBulkPartyImport, parseAndBuildBulkSkuImport } from './core/csvImport';
 import { computeFinancialSummary, computePartyBalances, computeTrialBalance } from './core/doubleEntry';
-import { KOSH_I18N } from './core/i18n';
+import { KOSH_I18N, tx } from './core/i18n';
 import {
   addInventorySku,
   addParty,
+  cancelQuotation,
+  convertQuotationToInvoice,
   CreateInvoiceLineInput,
   createCustomAccount,
   createFreshBusinessLedger,
+  createQuotation,
   issueCreditNote,
   issuePurchaseDebitNote,
   issueTaxInvoice,
@@ -77,7 +82,11 @@ import {
   UdharoSettlement,
 } from './core/types';
 import {
+  computeBackupOverdueDays,
+  ensureFirstSeenIso,
+  getLastBackupIso,
   loadKoshState,
+  recordLastBackupIso,
   requestPersistentStorage,
   resetKoshState,
   saveKoshState,
@@ -96,12 +105,12 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 
 const LANG_STORAGE_KEY = 'kosh_lang';
 
-const KEYBOARD_SHORTCUTS = [
-  { key: 'N', action: 'Open New Tax Invoice modal' },
-  { key: 'P', action: 'Switch to Inventory & POS Quick-Bill' },
-  { key: '/', action: 'Focus search input (invoices or SKUs)' },
-  { key: '?', action: 'Toggle this Keyboard Shortcuts dialog' },
-  { key: 'Esc', action: 'Close open modal or mobile drawer' },
+const KEYBOARD_SHORTCUTS: { key: string; en: string; ne: string }[] = [
+  { key: 'N', en: 'Open New Tax Invoice modal', ne: 'नयाँ कर बीजक फारम खोल्नुहोस्' },
+  { key: 'P', en: 'Switch to Inventory & POS Quick-Bill', ne: 'स्टक र POS बिलिङमा जानुहोस्' },
+  { key: '/', en: 'Focus search input (invoices or SKUs)', ne: 'खोज बाकस (बीजक वा सामान) सक्रिय गर्नुहोस्' },
+  { key: '?', en: 'Toggle this Keyboard Shortcuts dialog', ne: 'किबोर्ड सर्टकट सूची खोल्नुहोस्/बन्द गर्नुहोस्' },
+  { key: 'Esc', en: 'Close open modal or mobile drawer', ne: 'खुलेको विन्डो वा मेनु बन्द गर्नुहोस्' },
 ];
 
 export default function App() {
@@ -115,6 +124,9 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [firstSeenIso] = useState<string>(() => ensureFirstSeenIso());
+  const [lastBackupIso, setLastBackupIso] = useState<string | null>(() => getLastBackupIso());
+  const [dismissedBackupBanner, setDismissedBackupBanner] = useState(false);
   const [language, setLanguage] = useState<Language>(() => {
     try {
       return window.localStorage.getItem(LANG_STORAGE_KEY) === 'ne' ? 'ne' : 'en';
@@ -125,6 +137,10 @@ export default function App() {
   const isOnline = useOnlineStatus();
 
   const strings = KOSH_I18N[language];
+  const backupStatus = useMemo(
+    () => computeBackupOverdueDays(lastBackupIso ?? state.company.lastBackupExportIso ?? null, new Date().toISOString(), firstSeenIso),
+    [lastBackupIso, state.company.lastBackupExportIso, firstSeenIso]
+  );
 
   const navItems = useMemo(
     (): { id: NavSection; label: string; icon: typeof LayoutDashboard }[] => [
@@ -157,6 +173,9 @@ export default function App() {
     loadKoshState().then((loaded) => {
       if (mounted) {
         setState(loaded);
+        if (loaded.company.lastBackupExportIso && !getLastBackupIso()) {
+          setLastBackupIso(loaded.company.lastBackupExportIso);
+        }
         setHydrated(true);
       }
     });
@@ -379,6 +398,7 @@ export default function App() {
 
   const handleAddSku = (input: {
     sku: string;
+    barcode?: string;
     name: string;
     unit: string;
     altUnit?: string;
@@ -390,7 +410,18 @@ export default function App() {
     initialQty?: number;
   }) => {
     const res = addInventorySku(state, input);
-    commitState(res.state, `Added SKU ${res.item.sku} (${res.item.name})`);
+    commitState(res.state, tx(language, `Added SKU ${res.item.sku} (${res.item.name})`, `नयाँ सामान थपियो: ${res.item.sku} (${res.item.name})`));
+  };
+
+  const handleBulkImportSkus = (csvText: string) => {
+    const res = parseAndBuildBulkSkuImport(state, csvText);
+    if (res.importedCount > 0) {
+      commitState(
+        res.state,
+        tx(language, `Imported ${res.importedCount} SKU(s) via CSV`, `CSV बाट ${res.importedCount} सामान थपियो`)
+      );
+    }
+    return { importedCount: res.importedCount, skippedRows: res.skippedRows };
   };
 
   const handlePostStockAdjustment = (input: {
@@ -403,7 +434,52 @@ export default function App() {
     unitCostOverride?: number;
   }) => {
     const res = postStockAdjustment(state, input);
-    commitState(res.state, `Posted stock adjustment (NPR ${res.adjustmentValue.toFixed(2)})`);
+    commitState(
+      res.state,
+      tx(language, `Posted stock adjustment (NPR ${res.adjustmentValue.toFixed(2)})`, `स्टक समायोजन पोस्ट भयो (रु. ${res.adjustmentValue.toFixed(2)})`)
+    );
+  };
+
+  const handleCreateQuotation = (input: {
+    dateAd: string;
+    validUntilAd?: string;
+    partyId: string;
+    lines: CreateInvoiceLineInput[];
+    note?: string;
+  }) => {
+    const res = createQuotation(state, input);
+    commitState(
+      res.state,
+      tx(language, `Created Quotation ${res.quotation.quotationNo}`, `कोटेशन ${res.quotation.quotationNo} तयार भयो`)
+    );
+  };
+
+  const handleConvertQuotation = (input: {
+    quotationId: string;
+    paymentMode: TaxInvoice['paymentMode'];
+    allowCreditLimitOverride?: boolean;
+  }) => {
+    const res = convertQuotationToInvoice(state, {
+      ...input,
+      isOnline,
+      terminalId: state.company.terminalId,
+    });
+    commitState(
+      res.state,
+      tx(
+        language,
+        `Converted ${res.quotation.quotationNo} into ${res.invoice.billNo}`,
+        `${res.quotation.quotationNo} बाट कर बीजक ${res.invoice.billNo} जारी भयो`
+      )
+    );
+  };
+
+  const handleCancelQuotation = (quotationId: string) => {
+    const res = cancelQuotation(state, quotationId);
+    commitState(
+      res.state,
+      tx(language, `Cancelled Quotation ${res.quotation.quotationNo}`, `कोटेशन ${res.quotation.quotationNo} रद्द गरियो`)
+    );
   };
 
   const handleIssueCreditNote = (input: {
@@ -414,7 +490,10 @@ export default function App() {
     returnQuantities?: Record<string, number>;
   }) => {
     const res = issueCreditNote(state, { ...input, isOnline });
-    commitState(res.state, `Issued Credit Note ${res.creditNote.creditNoteNo}`);
+    commitState(
+      res.state,
+      tx(language, `Issued Credit Note ${res.creditNote.creditNoteNo}`, `क्रेडिट नोट ${res.creditNote.creditNoteNo} जारी भयो`)
+    );
   };
 
   const handlePrintInvoice = (invoiceId: string): TaxInvoice => {
@@ -426,18 +505,32 @@ export default function App() {
   const handleSyncCbms = () => {
     const res = syncCbmsQueue(state);
     if (res.syncedCount > 0) {
-      commitState(res.state, `Synchronized ${res.syncedCount} document(s) with IRD CBMS`);
+      commitState(
+        res.state,
+        tx(language, `Synchronized ${res.syncedCount} document(s) with IRD CBMS`, `${res.syncedCount} बिल IRD CBMS मा सिंक भयो`)
+      );
     }
   };
 
   const handleAddParty = (party: Omit<Party, 'id'>) => {
     const res = addParty(state, party);
-    commitState(res.state, `Added party ${res.party.name}`);
+    commitState(res.state, tx(language, `Added party ${res.party.name}`, `पार्टी थपियो: ${res.party.name}`));
   };
 
   const handleUpdateParty = (partyId: string, updates: Partial<Omit<Party, 'id'>>) => {
     const res = updateParty(state, partyId, updates);
-    commitState(res.state, `Updated party ${res.party.name}`);
+    commitState(res.state, tx(language, `Updated party ${res.party.name}`, `पार्टी अपडेट भयो: ${res.party.name}`));
+  };
+
+  const handleBulkImportParties = (csvText: string) => {
+    const res = parseAndBuildBulkPartyImport(state, csvText);
+    if (res.importedCount > 0) {
+      commitState(
+        res.state,
+        tx(language, `Imported ${res.importedCount} party contact(s) via CSV`, `CSV बाट ${res.importedCount} पार्टी थपियो`)
+      );
+    }
+    return { importedCount: res.importedCount, skippedRows: res.skippedRows };
   };
 
   const handleSettleUdharo = (input: {
@@ -628,11 +721,42 @@ export default function App() {
     );
   };
 
+  const handleBackupExported = () => {
+    const stamp = recordLastBackupIso();
+    setLastBackupIso(stamp);
+    setDismissedBackupBanner(true);
+    setState((prev) => {
+      const next = {
+        ...prev,
+        company: { ...prev.company, lastBackupExportIso: stamp },
+      };
+      void saveKoshState(next);
+      return next;
+    });
+  };
+
+  const handleDirectExportBackupJson = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kosh-backup-${state.company.panVatNo}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    handleBackupExported();
+    const msg = tx(language, 'Offline JSON ledger backup exported.', 'अफलाइन JSON ब्याकअप डाउनलोड भयो।');
+    setNotice(msg);
+    window.setTimeout(() => setNotice((curr) => (curr === msg ? null : curr)), 3500);
+  };
+
   const handleResetDemo = async () => {
     const reset = await resetKoshState();
     setState(reset);
     setStorageWarning(null);
-    setNotice('Restored default Nepal FY 2083/84 demo ledger');
+    const msg = tx(language, 'Restored default Nepal FY 2083/84 demo ledger', 'नेपाल आ.व. २०८३/८४ नमूना डेमो खाता पुन:स्थापना भयो');
+    setNotice(msg);
     window.setTimeout(() => setNotice(null), 3500);
   };
 
@@ -710,7 +834,9 @@ export default function App() {
 
           <div className="space-y-1">
             <p className="font-semibold text-slate-900 truncate">{state.company.legalName}</p>
-            <p className="text-slate-500 font-mono">PAN {state.company.panVatNo} · FY {state.company.fiscalYear}</p>
+            <p className="text-slate-500 font-mono">
+              {tx(language, 'PAN', 'प्यान')} {state.company.panVatNo} · {tx(language, 'FY', 'आ.व.')} {state.company.fiscalYear}
+            </p>
             <p className="text-slate-500">{strings.status.offlineSub}</p>
           </div>
         </div>
@@ -815,9 +941,9 @@ export default function App() {
 
           <div className="flex items-center gap-3 sm:gap-4 shrink-0">
             <span className="hidden md:inline text-xs text-slate-500 whitespace-nowrap">
-              {todayBs} · FY {state.company.fiscalYear}
+              {todayBs} · {tx(language, 'FY', 'आ.व.')} {state.company.fiscalYear}
             </span>
-            <PWAInstallButton />
+            <PWAInstallButton language={language} />
             <button
               type="button"
               onClick={handleOpenNewInvoice}
@@ -832,6 +958,48 @@ export default function App() {
         {!isOnline && (
           <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 text-xs text-amber-900 no-print">
             {strings.status.offlineBanner}
+          </div>
+        )}
+
+        {backupStatus.isOverdue && !dismissedBackupBanner && (
+          <div
+            role="region"
+            aria-label={tx(language, 'Offline backup reminder', 'अफलाइन ब्याकअप सम्झना')}
+            className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3 no-print"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+              <span>
+                {backupStatus.neverExported
+                  ? tx(
+                      language,
+                      `No offline JSON backup exported in ${backupStatus.daysSinceBackup} days. Download a backup file to protect your device ledger.`,
+                      `${backupStatus.daysSinceBackup} दिनदेखि अफलाइन JSON ब्याकअप डाउनलोड गरिएको छैन। खाता सुरक्षित राख्न ब्याकअप राख्नुहोस्।`
+                    )
+                  : tx(
+                      language,
+                      `Last offline JSON backup was ${backupStatus.daysSinceBackup} days ago (7+ days). Export a fresh backup copy.`,
+                      `अन्तिम अफलाइन JSON ब्याकअप ${backupStatus.daysSinceBackup} दिन अघिको हो (७+ दिन)। नयाँ ब्याकअप डाउनलोड गर्नुहोस्।`
+                    )}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleDirectExportBackupJson}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'Export Backup JSON', 'ब्याकअप JSON डाउनलोड')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedBackupBanner(true)}
+                className="px-2.5 py-1.5 text-xs font-medium text-amber-900 bg-white border border-amber-300 rounded-md hover:bg-amber-100/70 whitespace-nowrap"
+              >
+                {tx(language, 'Later', 'पछि')}
+              </button>
+            </div>
           </div>
         )}
 
@@ -897,6 +1065,7 @@ export default function App() {
               onOpenGuide={handleOpenGuide}
               onPostPosInvoice={handleCreateInvoice}
               onAddSku={handleAddSku}
+              onBulkImportSkus={handleBulkImportSkus}
               onPostStockAdjustment={handlePostStockAdjustment}
             />
           )}
@@ -911,6 +1080,9 @@ export default function App() {
               onOpenNewModal={() => setShowNewInvoiceModal(true)}
               onOpenGuide={handleOpenGuide}
               onCreateInvoice={handleCreateInvoice}
+              onCreateQuotation={handleCreateQuotation}
+              onConvertQuotation={handleConvertQuotation}
+              onCancelQuotation={handleCancelQuotation}
               onIssueCreditNote={handleIssueCreditNote}
               onPrintInvoice={handlePrintInvoice}
             />
@@ -926,6 +1098,7 @@ export default function App() {
               onOpenGuide={handleOpenGuide}
               onAddParty={handleAddParty}
               onUpdateParty={handleUpdateParty}
+              onBulkImportParties={handleBulkImportParties}
               onSettleUdharo={handleSettleUdharo}
               onRecordBankRecon={handleRecordBankRecon}
               onReconcileCashDrawer={handleReconcileCashDrawer}
@@ -970,6 +1143,8 @@ export default function App() {
               language={language}
               requestedSubTab={subTabProp}
               focusTarget={focusProp}
+              lastBackupIso={lastBackupIso ?? state.company.lastBackupExportIso ?? null}
+              onBackupExported={handleBackupExported}
               onOpenGuide={handleOpenGuide}
               onSyncCbms={handleSyncCbms}
               onResetDemo={handleResetDemo}
@@ -1030,7 +1205,7 @@ export default function App() {
             <div className="divide-y divide-slate-100 text-xs">
               {KEYBOARD_SHORTCUTS.map((item) => (
                 <div key={item.key} className="py-2.5 flex items-center justify-between gap-4">
-                  <span className="text-slate-700">{item.action}</span>
+                  <span className="text-slate-700">{tx(language, item.en, item.ne)}</span>
                   <kbd className="px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800 bg-slate-100 border border-slate-300 rounded">
                     {item.key}
                   </kbd>
@@ -1044,7 +1219,7 @@ export default function App() {
                 onClick={() => setShowShortcutsModal(false)}
                 className="px-4 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
               >
-                Close
+                {tx(language, 'Close', 'बन्द गर्नुहोस्')}
               </button>
             </div>
           </div>

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { CheckCircle2, AlertTriangle, Search, Sparkles, Wifi, WifiOff } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { computeFinancialSummary } from '../core/doubleEntry';
+import { tx } from '../core/i18n';
 import { GuideTopicId } from '../core/navigation';
 import {
   answerOfflineTaxQuery,
@@ -18,11 +19,23 @@ interface TaxAdvisorViewProps {
   onOpenGuide?: (topic: GuideTopicId) => void;
 }
 
-const SAMPLE_QUESTIONS = [
-  'Review my VAT Maskebari position and 25th BS filing deadline',
-  'Summarize pending TDS liabilities and Nepal statutory rates',
-  'Check Annex 13 counterparties above NPR 1,00,000',
-  'Verify Inventory valuation, COGS, and low-stock alerts',
+const SAMPLE_QUESTIONS: { en: string; ne: string }[] = [
+  {
+    en: 'Review my VAT Maskebari position and 25th BS filing deadline',
+    ne: 'मेरो भ्याट मास्केबारी स्थिति र २५ गतेको म्याद समीक्षा गर्नुहोस्',
+  },
+  {
+    en: 'Summarize pending TDS liabilities and Nepal statutory rates',
+    ne: 'बाँकी TDS दायित्व र नेपालको कर दर संक्षेपमा देखाउनुहोस्',
+  },
+  {
+    en: 'Check Annex 13 counterparties above NPR 1,00,000',
+    ne: 'रु. १,००,००० भन्दा माथिको अनुसूची १३ असामी जाँच गर्नुहोस्',
+  },
+  {
+    en: 'Verify Inventory valuation, COGS, and low-stock alerts',
+    ne: 'स्टक मूल्यांकन, लागत (COGS) र न्यून मौज्दात जाँच गर्नुहोस्',
+  },
 ];
 
 export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
@@ -32,8 +45,8 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
   onOpenGuide,
 }) => {
   const isOnline = useOnlineStatus();
-  const [question, setQuestion] = useState(SAMPLE_QUESTIONS[0]);
-  const [answer, setAnswer] = useState(() => answerOfflineTaxQuery(SAMPLE_QUESTIONS[0], state));
+  const [question, setQuestion] = useState(SAMPLE_QUESTIONS[0].en);
+  const [answer, setAnswer] = useState(() => answerOfflineTaxQuery(SAMPLE_QUESTIONS[0].en, state));
   const [modeLabel, setModeLabel] = useState<'OFFLINE' | 'ONLINE_CA' | 'FALLBACK'>('OFFLINE');
   const [fallbackNote, setFallbackNote] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -167,10 +180,14 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
       <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-slate-900">
-            Live Deterministic Audit ({audit.passCount} Passed · {audit.actionCount} Action Item(s))
+            {tx(
+              language,
+              `Live Deterministic Audit (${audit.passCount} Passed · ${audit.actionCount} Action Item(s))`,
+              `प्रत्यक्ष खाता परीक्षण (${audit.passCount} सफल · ${audit.actionCount} ध्यान दिनुपर्ने)`
+            )}
           </h3>
           <span className="text-xs text-slate-500 font-mono">
-            Next VAT/TDS Due: {formatBsDisplay(audit.nextVatDueBs)}
+            {tx(language, 'Next VAT/TDS Due:', 'अर्को भ्याट/TDS म्याद:')} {formatBsDisplay(audit.nextVatDueBs)}
           </span>
         </div>
 
@@ -212,40 +229,47 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
             )}
             <span>
               {modeLabel === 'ONLINE_CA'
-                ? 'Mode: Online CA Reasoning (Aggregate Ledger Context)'
+                ? tx(language, 'Mode: Online CA Reasoning (Aggregate Ledger Context)', 'मोड: अनलाइन CA विश्लेषण (समग्र खाता सारांश)')
                 : modeLabel === 'FALLBACK'
-                  ? 'Mode: Offline Deterministic Fallback'
-                  : 'Mode: Offline Deterministic Nepal Tax Engine'}
+                  ? tx(language, 'Mode: Offline Deterministic Fallback', 'मोड: अफलाइन स्थानीय नियम इन्जिन')
+                  : tx(language, 'Mode: Offline Deterministic Nepal Tax Engine', 'मोड: अफलाइन नेपाल कर इन्जिन')}
             </span>
           </div>
           <span className="text-[11px] text-slate-500">
-            Zero customer PII leaves your device
+            {tx(language, 'Zero customer PII leaves your device', 'ग्राहकको कुनै व्यक्तिगत विवरण बाहिर जाँदैन')}
           </span>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {SAMPLE_QUESTIONS.map((sample) => (
-            <button
-              key={sample}
-              type="button"
-              onClick={() => handlePreset(sample)}
-              className="text-left px-3 py-1.5 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:border-teal-600 transition-colors"
-            >
-              {sample}
-            </button>
-          ))}
+          {SAMPLE_QUESTIONS.map((sample) => {
+            const label = language === 'ne' ? sample.ne : sample.en;
+            return (
+              <button
+                key={sample.en}
+                type="button"
+                onClick={() => handlePreset(sample.en)}
+                className="text-left px-3 py-1.5 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:border-teal-600 transition-colors"
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
 
         <form onSubmit={handleRunQuery} className="flex flex-col sm:flex-row gap-2">
           <label htmlFor="offline-tax-query" className="sr-only">
-            Ask Nepal tax and compliance query
+            {tx(language, 'Ask Nepal tax and compliance query', 'नेपाल कर तथा लेखा प्रश्न सोध्नुहोस्')}
           </label>
           <input
             id="offline-tax-query"
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Query VAT, TDS rates, Annex 13, Credit Notes, Salary Slabs, or Stock Valuation..."
+            placeholder={tx(
+              language,
+              'Query VAT, TDS rates, Annex 13, Credit Notes, Salary Slabs, or Stock Valuation...',
+              'भ्याट, TDS दर, अनुसूची १३, क्रेडिट नोट, तलब कर वा स्टक मूल्यांकन सोध्नुहोस्...'
+            )}
             className="flex-1 px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700"
           />
           <button
@@ -254,7 +278,7 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
             className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
           >
             <Search className="w-3.5 h-3.5" aria-hidden="true" />
-            Evaluate Offline
+            {tx(language, 'Evaluate Offline', 'अफलाइन जाँच')}
           </button>
           {isOnline && (
             <button
@@ -263,7 +287,9 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-60 whitespace-nowrap"
             >
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              {loading ? 'Analyzing...' : 'Ask Online CA'}
+              {loading
+                ? tx(language, 'Analyzing...', 'विश्लेषण हुँदैछ...')
+                : tx(language, 'Ask Online CA', 'अनलाइन CA सोध्नुहोस्')}
             </button>
           )}
         </form>

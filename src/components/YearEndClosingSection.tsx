@@ -2,15 +2,18 @@ import React, { useMemo, useState } from 'react';
 import { CalendarCheck2, CheckCircle2, AlertTriangle, Lock } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { previewFiscalYearClose } from '../core/fiscalClosingEngine';
-import { KoshLedgerState } from '../core/types';
+import { tx } from '../core/i18n';
+import { KoshLedgerState, Language } from '../core/types';
 
 interface YearEndClosingSectionProps {
   state: KoshLedgerState;
+  language?: Language;
   onCloseFiscalYear: (allowPendingCbms: boolean) => void;
 }
 
 export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
   state,
+  language = 'en',
   onCloseFiscalYear,
 }) => {
   const [ackPendingCbms, setAckPendingCbms] = useState(false);
@@ -27,7 +30,7 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
       setConfirmReady(false);
       setAckPendingCbms(false);
     } catch (err) {
-      setCloseError(err instanceof Error ? err.message : 'Unable to close fiscal year.');
+      setCloseError(err instanceof Error ? err.message : tx(language, 'Unable to close fiscal year.', 'आर्थिक वर्ष बन्द गर्न सकिएन।'));
     }
   };
 
@@ -39,10 +42,18 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Fiscal Year Closing & Rollover (FY {preview.closingFiscalYear} → FY {preview.nextFiscalYear})
+                {tx(
+                  language,
+                  `Fiscal Year Closing & Rollover (FY ${preview.closingFiscalYear} → FY ${preview.nextFiscalYear})`,
+                  `आर्थिक वर्ष बन्द र नयाँ वर्ष सुरुवात (आ.व. ${preview.closingFiscalYear} → ${preview.nextFiscalYear})`
+                )}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Closes Income & Expense accounts into Retained Earnings (3020), locks {preview.closingFiscalYear}, and resets IRD billing sequence to 0001 for Shrawan 1.
+                {tx(
+                  language,
+                  `Closes Income & Expense accounts into Retained Earnings (3020), locks ${preview.closingFiscalYear}, and resets IRD billing sequence to 0001 for Shrawan 1.`,
+                  `आम्दानी र खर्च खाताहरू संचित नाफा (३०२०) मा सारी ${preview.closingFiscalYear} लक गर्छ र साउन १ देखि बिल क्रम ०००१ बाट सुरु गर्छ।`
+                )}
               </p>
             </div>
             <CalendarCheck2 className="w-5 h-5 text-teal-700 shrink-0" aria-hidden="true" />
@@ -51,32 +62,32 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
           {/* Pre-Close Readiness Checklist */}
           <div className="border border-slate-200 rounded-md divide-y divide-slate-100 text-xs">
             <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-              <span className="text-slate-700">Double-Entry Trial Balance</span>
+              <span className="text-slate-700">{tx(language, 'Double-Entry Trial Balance', 'दोहोरो-प्रविष्टि सन्तुलन परीक्षण')}</span>
               <span className={`inline-flex items-center gap-1 font-medium ${preview.trialBalanceBalanced ? 'text-emerald-700' : 'text-red-700'}`}>
                 {preview.trialBalanceBalanced ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
-                {preview.trialBalanceBalanced ? 'Balanced (Dr = Cr)' : 'Unbalanced'}
+                {preview.trialBalanceBalanced ? tx(language, 'Balanced (Dr = Cr)', 'सन्तुलित (Dr = Cr)') : tx(language, 'Unbalanced', 'असन्तुलित')}
               </span>
             </div>
             <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-              <span className="text-slate-700">Balance Sheet Equality (Assets = L + E)</span>
+              <span className="text-slate-700">{tx(language, 'Balance Sheet Equality (Assets = L + E)', 'वासलात समता (सम्पत्ति = दायित्व + पूँजी)')}</span>
               <span className={`inline-flex items-center gap-1 font-medium ${preview.balanceSheetBalanced ? 'text-emerald-700' : 'text-red-700'}`}>
                 {preview.balanceSheetBalanced ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
-                {preview.balanceSheetBalanced ? 'Verified' : 'Variance Found'}
+                {preview.balanceSheetBalanced ? tx(language, 'Verified', 'प्रमाणित') : tx(language, 'Variance Found', 'फरक भेटियो')}
               </span>
             </div>
             <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-              <span className="text-slate-700">SHA-256 Audit Chain Integrity</span>
+              <span className="text-slate-700">{tx(language, 'SHA-256 Audit Chain Integrity', 'SHA-256 अडिट चेन शुद्धता')}</span>
               <span className={`inline-flex items-center gap-1 font-medium ${preview.auditChainValid ? 'text-emerald-700' : 'text-red-700'}`}>
                 {preview.auditChainValid ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
-                {preview.auditChainValid ? 'Intact' : 'Broken'}
+                {preview.auditChainValid ? tx(language, 'Intact', 'अखण्ड') : tx(language, 'Broken', 'त्रुटिपूर्ण')}
               </span>
             </div>
             <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-              <span className="text-slate-700">Offline CBMS Sync Queue</span>
+              <span className="text-slate-700">{tx(language, 'Offline CBMS Sync Queue', 'अफलाइन CBMS सिंक लाम')}</span>
               <span className={`font-medium ${preview.pendingCbmsCount === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
                 {preview.pendingCbmsCount === 0
-                  ? 'All documents synced'
-                  : `${preview.pendingCbmsCount} offline bill(s) queued`}
+                  ? tx(language, 'All documents synced', 'सबै कागजात सिंक भएका छन्')
+                  : tx(language, `${preview.pendingCbmsCount} offline bill(s) queued`, `${preview.pendingCbmsCount} बिल सिंक हुन बाँकी`)}
               </span>
             </div>
           </div>
@@ -84,21 +95,23 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
           {/* Rollover Numbers Preview */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-md space-y-1.5">
-              <p className="text-slate-500 font-medium">Closing Summary ({preview.closingFiscalYear})</p>
+              <p className="text-slate-500 font-medium">
+                {tx(language, `Closing Summary (${preview.closingFiscalYear})`, `बन्द सारांश (${preview.closingFiscalYear})`)}
+              </p>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-600">Closing Date (BS)</span>
+                <span className="text-slate-600">{tx(language, 'Closing Date (BS)', 'बन्द मिति (बि.सं.)')}</span>
                 <span className="font-mono text-slate-900 shrink-0">{formatBsDisplay(preview.closingDateBs)}</span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-600">Net Sales</span>
+                <span className="text-slate-600">{tx(language, 'Net Sales', 'खुद बिक्री')}</span>
                 <span className="font-mono tabular-nums text-slate-900 shrink-0">{formatNpr(preview.netSales)}</span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-600">Total Expenses</span>
+                <span className="text-slate-600">{tx(language, 'Total Expenses', 'जम्मा खर्च')}</span>
                 <span className="font-mono tabular-nums text-slate-900 shrink-0">{formatNpr(preview.totalExpenses)}</span>
               </div>
               <div className="flex justify-between gap-2 font-semibold border-t border-slate-200 pt-1.5">
-                <span className="text-slate-900">To 3020 Retained</span>
+                <span className="text-slate-900">{tx(language, 'To 3020 Retained', '३०२० संचित नाफामा')}</span>
                 <span className={`font-mono tabular-nums shrink-0 ${preview.netProfitToTransfer >= 0 ? 'text-teal-800' : 'text-red-700'}`}>
                   {formatNpr(preview.netProfitToTransfer)}
                 </span>
@@ -106,21 +119,23 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
             </div>
 
             <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-md space-y-1.5">
-              <p className="text-slate-500 font-medium">Opening Carry-Forward ({preview.nextFiscalYear})</p>
+              <p className="text-slate-500 font-medium">
+                {tx(language, `Opening Carry-Forward (${preview.nextFiscalYear})`, `प्रारम्भिक सरुवा (${preview.nextFiscalYear})`)}
+              </p>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-600">Opening Date (BS)</span>
+                <span className="text-slate-600">{tx(language, 'Opening Date (BS)', 'सुरुवाती मिति (बि.सं.)')}</span>
                 <span className="font-mono text-slate-900 shrink-0">{formatBsDisplay(preview.nextOpeningDateBs)}</span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-600">Total Assets</span>
+                <span className="text-slate-600">{tx(language, 'Total Assets', 'कुल सम्पत्ति')}</span>
                 <span className="font-mono tabular-nums text-slate-900 shrink-0">{formatNpr(preview.totalAssets)}</span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-600">Total Liabilities</span>
+                <span className="text-slate-600">{tx(language, 'Total Liabilities', 'कुल दायित्व')}</span>
                 <span className="font-mono tabular-nums text-slate-900 shrink-0">{formatNpr(preview.totalLiabilities)}</span>
               </div>
               <div className="flex justify-between gap-2 font-semibold border-t border-slate-200 pt-1.5">
-                <span className="text-slate-900">Equity & Reserves</span>
+                <span className="text-slate-900">{tx(language, 'Equity & Reserves', 'पूँजी र जगेडा')}</span>
                 <span className="font-mono tabular-nums text-slate-900 shrink-0">{formatNpr(preview.totalEquity)}</span>
               </div>
             </div>
@@ -135,7 +150,11 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
                 className="mt-0.5"
               />
               <span>
-                Proceed with {preview.pendingCbmsCount} queued offline CBMS document(s) (they will remain queued until you click Sync CBMS).
+                {tx(
+                  language,
+                  `Proceed with ${preview.pendingCbmsCount} queued offline CBMS document(s) (they will remain queued until you click Sync CBMS).`,
+                  `${preview.pendingCbmsCount} अफलाइन CBMS बिल लाममै राखेर वर्ष बन्द गर्नुहोस् (पछि सिंक गर्न सकिनेछ)।`
+                )}
               </span>
             </label>
           )}
@@ -156,12 +175,20 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
               }}
               className="w-full py-2.5 px-4 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-50"
             >
-              Close FY {preview.closingFiscalYear} & Rollover to {preview.nextFiscalYear}
+              {tx(
+                language,
+                `Close FY ${preview.closingFiscalYear} & Rollover to ${preview.nextFiscalYear}`,
+                `आ.व. ${preview.closingFiscalYear} बन्द गरी ${preview.nextFiscalYear} सुरु गर्नुहोस्`
+              )}
             </button>
           ) : (
             <div className="p-3.5 bg-slate-50 border border-slate-300 rounded-md space-y-3 text-xs">
               <p className="font-medium text-slate-900">
-                Confirm permanent Fiscal Year closing? {preview.closingFiscalYear} will lock against new entries and active billing will advance to 01 Shrawan {preview.nextFiscalYear.slice(0, 4)}.
+                {tx(
+                  language,
+                  `Confirm permanent Fiscal Year closing? ${preview.closingFiscalYear} will lock against new entries and active billing will advance to 01 Shrawan ${preview.nextFiscalYear.slice(0, 4)}.`,
+                  `के तपाईं स्थायी रूपमा आर्थिक वर्ष बन्द गर्न निश्चित हुनुहुन्छ? ${preview.closingFiscalYear} मा नयाँ प्रविष्टि रोकिनेछ र १ साउन ${preview.nextFiscalYear.slice(0, 4)} बाट बिलिङ सुरु हुनेछ।`
+                )}
               </p>
               <div className="flex flex-wrap justify-end gap-2">
                 <button
@@ -169,14 +196,14 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
                   onClick={() => setConfirmReady(false)}
                   className="px-3.5 py-1.5 font-medium text-slate-700 bg-white border border-slate-300 rounded-md"
                 >
-                  Cancel
+                  {tx(language, 'Cancel', 'रद्द')}
                 </button>
                 <button
                   type="button"
                   onClick={handleConfirmClose}
                   className="px-4 py-1.5 font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
                 >
-                  Confirm & Execute Closing
+                  {tx(language, 'Confirm & Execute Closing', 'निश्चित गरी बन्द गर्नुहोस्')}
                 </button>
               </div>
             </div>
@@ -187,15 +214,20 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
         <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">Closed Fiscal Years Archive</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Locked periods & retained earnings transfers</p>
+              <h3 className="text-sm font-semibold text-slate-900">
+                {tx(language, 'Closed Fiscal Years Archive', 'बन्द आर्थिक वर्ष अभिलेख')}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {tx(language, 'Locked periods & retained earnings transfers', 'लक गरिएका अवधि र नाफा सरुवा विवरण')}
+              </p>
             </div>
             <Lock className="w-4 h-4 text-slate-400" aria-hidden="true" />
           </div>
 
           {closedYears.length === 0 ? (
             <div className="p-6 text-xs text-slate-500">
-              No fiscal years closed yet. Active period: <span className="font-mono font-medium text-slate-800">FY {state.company.fiscalYear}</span>.
+              {tx(language, 'No fiscal years closed yet. Active period:', 'अझै कुनै आर्थिक वर्ष बन्द भएको छैन। सक्रिय अवधि:')}{' '}
+              <span className="font-mono font-medium text-slate-800">FY {state.company.fiscalYear}</span>.
             </div>
           ) : (
             <div className="divide-y divide-slate-100 text-xs">
@@ -203,20 +235,20 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
                 <div key={rec.fiscalYear} className="p-4 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="font-mono font-semibold text-slate-900">FY {rec.fiscalYear}</span>
-                    <span className="text-emerald-700 font-medium">Closed & Locked</span>
+                    <span className="text-emerald-700 font-medium">{tx(language, 'Closed & Locked', 'बन्द र लक')}</span>
                   </div>
                   <p className="text-slate-600">
-                    Closing Voucher: <span className="font-mono text-slate-800">{rec.closingVoucherNo}</span> · {formatBsDisplay(rec.closedDateBs)}
+                    {tx(language, 'Closing Voucher:', 'बन्द भौचर:')} <span className="font-mono text-slate-800">{rec.closingVoucherNo}</span> · {formatBsDisplay(rec.closedDateBs)}
                   </p>
                   <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-slate-600">
                     <div>
-                      <span>Transferred P&L: </span>
+                      <span>{tx(language, 'Transferred P&L: ', 'सरुवा नाफा/नोक्सान: ')}</span>
                       <span className="font-mono tabular-nums text-slate-900 font-medium">
                         {formatNpr(rec.netProfitTransferred)}
                       </span>
                     </div>
                     <div className="text-right">
-                      <span>Assets: </span>
+                      <span>{tx(language, 'Assets: ', 'सम्पत्ति: ')}</span>
                       <span className="font-mono tabular-nums text-slate-900 font-medium">
                         {formatNpr(rec.totalAssets)}
                       </span>

@@ -2,7 +2,7 @@ import React from 'react';
 import { ArrowUpRight, RefreshCw, ShieldCheck, FileText, Users, ShoppingBag, BookOpen } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { FinancialSummary, PartyUdharoBalance } from '../core/doubleEntry';
-import { KoshStrings } from '../core/i18n';
+import { KoshStrings, tx } from '../core/i18n';
 import { GuideTopicId, NavSection, ShortLinkSlug } from '../core/navigation';
 import { KoshLedgerState, Language } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
@@ -135,7 +135,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             {' · '}
             {strings.status.auditChain}:{' '}
             <span className="font-medium text-slate-900">
-              {auditValid ? `${strings.status.verified} (${state.auditLogs.length})` : 'Mismatch'}
+              {auditValid ? `${strings.status.verified} (${state.auditLogs.length})` : tx(language, 'Mismatch', 'त्रुटि')}
             </span>
             {' · '}
             {strings.status.cbmsQueue}:{' '}
@@ -191,7 +191,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div>
               <h2 className="text-base font-semibold text-slate-900">{strings.sections.recentInvoices}</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                {strings.sections.immutableSalesDesc} · FY {state.company.fiscalYear}
+                {strings.sections.immutableSalesDesc} · {tx(language, 'FY', 'आ.व.')} {state.company.fiscalYear}
               </p>
             </div>
             <button
@@ -205,7 +205,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
           {recentInvoices.length === 0 ? (
             <div className="p-8 text-center">
-              <p className="text-sm text-slate-600">No tax invoices issued yet.</p>
+              <p className="text-sm text-slate-600">
+                {tx(language, 'No tax invoices issued yet.', 'अहिलेसम्म कर बीजक जारी भएको छैन।')}
+              </p>
               <button
                 type="button"
                 onClick={onOpenNewInvoice}
@@ -245,11 +247,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                      <th className="py-2.5 px-4">Bill No</th>
-                      <th className="py-2.5 px-4">Date (BS)</th>
-                      <th className="py-2.5 px-4">Customer</th>
-                      <th className="py-2.5 px-4 text-right">Total (NPR)</th>
-                      <th className="py-2.5 px-4">Status</th>
+                      <th className="py-2.5 px-4">{tx(language, 'Bill No', 'बिल नं')}</th>
+                      <th className="py-2.5 px-4">{tx(language, 'Date (BS)', 'मिति (वि.सं.)')}</th>
+                      <th className="py-2.5 px-4">{tx(language, 'Customer', 'ग्राहक')}</th>
+                      <th className="py-2.5 px-4 text-right">{tx(language, 'Total (NPR)', 'जम्मा (रु.)')}</th>
+                      <th className="py-2.5 px-4">{tx(language, 'Status', 'अवस्था')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
@@ -302,14 +304,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
           <div className="divide-y divide-slate-100">
             {topUdharo.length === 0 ? (
-              <div className="p-6 text-xs text-slate-500">All customer Udharo balances are settled.</div>
+              <div className="p-6 text-xs text-slate-500">
+                {tx(language, 'All customer Udharo balances are settled.', 'सबै ग्राहकको उधारो हिसाब फर्स्योट भइसकेको छ।')}
+              </div>
             ) : (
               topUdharo.map((row) => (
                 <div key={row.party.id} className="px-5 py-3 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-slate-900 truncate">{row.party.name}</p>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      PAN {row.party.panVatNo || 'Unregistered'} · {formatBsDisplay(row.lastActivityBs)}
+                      {tx(language, 'PAN', 'प्यान')} {row.party.panVatNo || tx(language, 'Unregistered', 'दर्ता नभएको')} · {formatBsDisplay(row.lastActivityBs)}
                     </p>
                   </div>
                   <p className="text-xs font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
