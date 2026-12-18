@@ -35,6 +35,7 @@ import {
 } from '../core/types';
 import { CsvImportModal } from './CsvImportModal';
 import { HowItWorksLink } from './HowItWorksLink';
+import { DataTable, Modal } from './ui';
 
 interface UdharoViewProps {
   state: KoshLedgerState;
@@ -157,6 +158,43 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
   const agingRows = useMemo(
     () => computeUdharoAging(state, asOfBs),
     [state, asOfBs]
+  );
+
+  const agingFlatRows = useMemo(
+    () =>
+      agingRows
+        .filter((r) => r.receivableTotal > 0 || r.payableTotal > 0)
+        .flatMap((r) => [
+          ...(r.receivableTotal > 0
+            ? [
+                {
+                  key: `${r.party.id}-rec`,
+                  partyName: r.party.name,
+                  side: 'RECEIVABLE' as const,
+                  d30: r.rec0to30,
+                  d60: r.rec31to60,
+                  d90: r.rec61to90,
+                  d90Plus: r.rec90Plus,
+                  total: r.receivableTotal,
+                },
+              ]
+            : []),
+          ...(r.payableTotal > 0
+            ? [
+                {
+                  key: `${r.party.id}-pay`,
+                  partyName: r.party.name,
+                  side: 'PAYABLE' as const,
+                  d30: r.pay0to30,
+                  d60: r.pay31to60,
+                  d90: r.pay61to90,
+                  d90Plus: r.pay90Plus,
+                  total: r.payableTotal,
+                },
+              ]
+            : []),
+        ]),
+    [agingRows]
   );
 
   const reconTotals = useMemo(() => {
@@ -486,59 +524,81 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500">
-                      <th className="py-2.5 px-4">{tx(language, 'Party', 'असामी')}</th>
-                      <th className="py-2.5 px-4">{tx(language, 'Side', 'पक्ष')}</th>
-                      <th className="py-2.5 px-4 text-right">{tx(language, '0–30 Days', '०–३० दिन')}</th>
-                      <th className="py-2.5 px-4 text-right">{tx(language, '31–60 Days', '३१–६० दिन')}</th>
-                      <th className="py-2.5 px-4 text-right">{tx(language, '61–90 Days', '६१–९० दिन')}</th>
-                      <th className="py-2.5 px-4 text-right">{tx(language, '90+ Days', '९०+ दिन')}</th>
-                      <th className="py-2.5 px-4 text-right">{tx(language, 'Total Due', 'जम्मा बाँकी')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {agingRows
-                      .filter((r) => r.receivableTotal > 0 || r.payableTotal > 0)
-                      .map((r) => (
-                        <React.Fragment key={r.party.id}>
-                          {r.receivableTotal > 0 && (
-                            <tr>
-                              <td className="py-2.5 px-4 font-medium text-slate-900">{r.party.name}</td>
-                              <td className="py-2.5 px-4 text-teal-800">{tx(language, 'Receivable', 'उठ्नुपर्ने')}</td>
-                              <td className="py-2.5 px-4 text-right font-mono tabular-nums">{formatNpr(r.rec0to30, false)}</td>
-                              <td className="py-2.5 px-4 text-right font-mono tabular-nums">{formatNpr(r.rec31to60, false)}</td>
-                              <td className="py-2.5 px-4 text-right font-mono tabular-nums">{formatNpr(r.rec61to90, false)}</td>
-                              <td className={`py-2.5 px-4 text-right font-mono tabular-nums ${r.rec90Plus > 0 ? 'text-red-700 font-semibold' : ''}`}>
-                                {formatNpr(r.rec90Plus, false)}
-                              </td>
-                              <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">
-                                {formatNpr(r.receivableTotal, false)}
-                              </td>
-                            </tr>
-                          )}
-                          {r.payableTotal > 0 && (
-                            <tr>
-                              <td className="py-2.5 px-4 font-medium text-slate-900">{r.party.name}</td>
-                              <td className="py-2.5 px-4 text-amber-800">{tx(language, 'Payable', 'तिर्नुपर्ने')}</td>
-                              <td className="py-2.5 px-4 text-right font-mono tabular-nums">{formatNpr(r.pay0to30, false)}</td>
-                              <td className="py-2.5 px-4 text-right font-mono tabular-nums">{formatNpr(r.pay31to60, false)}</td>
-                              <td className="py-2.5 px-4 text-right font-mono tabular-nums">{formatNpr(r.pay61to90, false)}</td>
-                              <td className={`py-2.5 px-4 text-right font-mono tabular-nums ${r.pay90Plus > 0 ? 'text-red-700 font-semibold' : ''}`}>
-                                {formatNpr(r.pay90Plus, false)}
-                              </td>
-                              <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">
-                                {formatNpr(r.payableTotal, false)}
-                              </td>
-                            </tr>
-                          )}
-                        </React.Fragment>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                caption={tx(language, 'Udharo aging buckets', 'उधारो अवधि वर्गीकरण')}
+                rows={agingFlatRows}
+                rowKey={(row) => row.key}
+                emptyTitle={tx(language, 'No outstanding udharo balances.', 'उधारो बाँकी छैन।')}
+                columns={[
+                  {
+                    key: 'party',
+                    header: tx(language, 'Party', 'असामी'),
+                    primary: true,
+                    cell: (row) => (
+                      <span className="inline-flex items-center gap-2">
+                        <span
+                          className={`inline-block w-1.5 h-1.5 rounded-full ${
+                            row.side === 'RECEIVABLE' ? 'bg-teal-600' : 'bg-amber-500'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        {row.partyName}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'side',
+                    header: tx(language, 'Side', 'पक्ष'),
+                    muted: true,
+                    cell: (row) =>
+                      row.side === 'RECEIVABLE' ? (
+                        <span className="text-teal-800">{tx(language, 'Receivable', 'उठ्नुपर्ने')}</span>
+                      ) : (
+                        <span className="text-amber-800">{tx(language, 'Payable', 'तिर्नुपर्ने')}</span>
+                      ),
+                  },
+                  {
+                    key: 'd30',
+                    header: tx(language, '0–30 Days', '०–३० दिन'),
+                    align: 'right',
+                    numeric: true,
+                    cell: (row) => formatNpr(row.d30, false),
+                  },
+                  {
+                    key: 'd60',
+                    header: tx(language, '31–60 Days', '३१–६० दिन'),
+                    align: 'right',
+                    numeric: true,
+                    cell: (row) => formatNpr(row.d60, false),
+                  },
+                  {
+                    key: 'd90',
+                    header: tx(language, '61–90 Days', '६१–९० दिन'),
+                    align: 'right',
+                    numeric: true,
+                    hideOnMobile: true,
+                    cell: (row) => formatNpr(row.d90, false),
+                  },
+                  {
+                    key: 'd90Plus',
+                    header: tx(language, '90+ Days', '९०+ दिन'),
+                    align: 'right',
+                    numeric: true,
+                    cell: (row) => (
+                      <span className={row.d90Plus > 0 ? 'text-red-700 font-semibold' : ''}>
+                        {formatNpr(row.d90Plus, false)}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'total',
+                    header: tx(language, 'Total Due', 'जम्मा बाँकी'),
+                    align: 'right',
+                    numeric: true,
+                    cell: (row) => <span className="font-semibold">{formatNpr(row.total, false)}</span>,
+                  },
+                ]}
+              />
             </section>
           )}
 
@@ -1103,38 +1163,25 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
       )}
 
       {/* Settle Modal */}
-      {settleTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="settle-modal-title"
-        >
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="settle-modal-title" className="text-base font-semibold text-slate-900">
-                {settleDirection === 'RECEIPT_FROM_CUSTOMER'
-                  ? tx(language, 'Collect Udharo Payment', 'उधारो रकम असुली')
-                  : tx(language, 'Pay Supplier Balance', 'आपूर्तिकर्तालाई भुक्तानी')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setSettleTarget(null)}
-                aria-label={tx(language, 'Close settlement dialog', 'बन्द गर्नुहोस्')}
-                className="p-1 text-slate-500 hover:text-slate-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600">
-              {tx(language, 'Party:', 'असामी:')} {settleTarget.party.name}
-            </p>
-            {settleError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
-                {settleError}
-              </div>
-            )}
-            <form onSubmit={handleConfirmSettle} className="space-y-4">
+      <Modal
+        open={!!settleTarget}
+        onClose={() => setSettleTarget(null)}
+        labelledBy="settle-modal-title"
+        title={
+          settleDirection === 'RECEIPT_FROM_CUSTOMER'
+            ? tx(language, 'Collect Udharo Payment', 'उधारो रकम असुली')
+            : tx(language, 'Pay Supplier Balance', 'आपूर्तिकर्तालाई भुक्तानी')
+        }
+      >
+        <p className="text-xs text-slate-600">
+          {tx(language, 'Party:', 'असामी:')} {settleTarget?.party.name}
+        </p>
+        {settleError && (
+          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+            {settleError}
+          </div>
+        )}
+        <form onSubmit={handleConfirmSettle} className="space-y-4">
               <div>
                 <label htmlFor="settle-amt" className="block text-xs font-medium text-slate-700 mb-1">
                   {tx(language, 'Amount (NPR)', 'रकम (रू)')}
@@ -1194,40 +1241,25 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Add / Edit Party Modal */}
-      {showPartyModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="add-party-title"
-        >
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="add-party-title" className="text-base font-semibold text-slate-900">
-                {editingParty
-                  ? tx(language, `Edit Party: ${editingParty.name}`, `असामी सम्पादन: ${editingParty.name}`)
-                  : tx(language, 'Add Customer or Supplier', 'नयाँ ग्राहक वा आपूर्तिकर्ता थप्नुहोस्')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowPartyModal(false)}
-                aria-label={tx(language, 'Close party dialog', 'बन्द गर्नुहोस्')}
-                className="p-1 text-slate-500 hover:text-slate-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            {partyError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
-                {partyError}
-              </div>
-            )}
-            <form onSubmit={handleSaveParty} className="space-y-3">
+      <Modal
+        open={showPartyModal}
+        onClose={() => setShowPartyModal(false)}
+        labelledBy="add-party-title"
+        title={
+          editingParty
+            ? tx(language, `Edit Party: ${editingParty.name}`, `असामी सम्पादन: ${editingParty.name}`)
+            : tx(language, 'Add Customer or Supplier', 'नयाँ ग्राहक वा आपूर्तिकर्ता थप्नुहोस्')
+        }
+      >
+        {partyError && (
+          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+            {partyError}
+          </div>
+        )}
+        <form onSubmit={handleSaveParty} className="space-y-3">
               <div>
                 <label htmlFor="party-name" className="block text-xs font-medium text-slate-700 mb-1">
                   {tx(language, 'Business / Person Name', 'व्यवसाय वा व्यक्तिको नाम')}
@@ -1330,9 +1362,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Bulk CSV Import Modal for Party Contacts */}
       {onBulkImportParties && (
@@ -1450,39 +1480,24 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
       )}
 
       {/* Bank & QR Recon Modal */}
-      {showReconModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="recon-modal-title"
-        >
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="recon-modal-title" className="text-base font-semibold text-slate-900">
-                {tx(language, 'Log Bank / QR Settlement', 'बैंक / QR राफसाफ दर्ता')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowReconModal(false)}
-                aria-label={tx(language, 'Close bank reconciliation dialog', 'बन्द गर्नुहोस्')}
-                className="p-1 text-slate-500"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600">
-              {tx(
-                language,
-                'Records gateway settlement and posts any MDR fee cleanly (Dr 5080 / Cr 1020) so your bank book matches statement net credits.',
-                'बैंक/गेटवे राफसाफ र शुल्क (Dr 5080 / Cr 1020) दर्ता गरी बैंक खाता र स्टेटमेन्ट मिलाउँछ।'
-              )}
-            </p>
-            {reconError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
-                {reconError}
-              </div>
-            )}
+      <Modal
+        open={showReconModal}
+        onClose={() => setShowReconModal(false)}
+        labelledBy="recon-modal-title"
+        title={tx(language, 'Log Bank / QR Settlement', 'बैंक / QR राफसाफ दर्ता')}
+      >
+        <p className="text-xs text-slate-600">
+          {tx(
+            language,
+            'Records gateway settlement and posts any MDR fee cleanly (Dr 5080 / Cr 1020) so your bank book matches statement net credits.',
+            'बैंक/गेटवे राफसाफ र शुल्क (Dr 5080 / Cr 1020) दर्ता गरी बैंक खाता र स्टेटमेन्ट मिलाउँछ।'
+          )}
+        </p>
+        {reconError && (
+          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+            {reconError}
+          </div>
+        )}
             <form onSubmit={handleConfirmRecon} className="space-y-3 text-xs">
               <div>
                 <label htmlFor="recon-link" className="block font-medium text-slate-700 mb-1">
@@ -1584,9 +1599,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 };

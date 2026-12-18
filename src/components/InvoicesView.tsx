@@ -9,8 +9,11 @@ import {
   getInvoiceRemainingLineQuantities,
 } from '../core/irdEngine';
 import { GuideTopicId } from '../core/navigation';
+import { buildKoshQrPayload } from '../core/koshQr';
 import { CreditNote, KoshLedgerState, Language, ProformaQuotation, TaxInvoice } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
+import { Modal } from './ui';
+import qrcodeGenerator from 'qrcode-generator';
 
 interface InvoicesViewProps {
   state: KoshLedgerState;
@@ -100,6 +103,46 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const [printingInvoice, setPrintingInvoice] = useState<TaxInvoice | null>(null);
   const [printingQuotation, setPrintingQuotation] = useState<ProformaQuotation | null>(null);
   const [printFormat, setPrintFormat] = useState<'a4' | 'thermal'>('a4');
+  const [invoiceQrDataUrl, setInvoiceQrDataUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!printingInvoice) {
+      setInvoiceQrDataUrl(null);
+      return;
+    }
+    try {
+      const firstLine = printingInvoice.lines[0];
+      const exemptAmount =
+        printingInvoice.totalAmount - printingInvoice.taxableAmount - printingInvoice.vatAmount;
+      const payload = buildKoshQrPayload({
+        v: 1,
+        pan: state.company.panVatNo,
+        seller: state.company.legalName,
+        bill: printingInvoice.billNo,
+        dateAd: printingInvoice.dateAd,
+        taxable: printingInvoice.taxableAmount,
+        vat: printingInvoice.vatAmount,
+        total: printingInvoice.totalAmount,
+        exempt: exemptAmount > 0.0001 ? exemptAmount : undefined,
+        item: firstLine
+          ? {
+              name: firstLine.description,
+              sku: firstLine.itemCode || undefined,
+              qty: firstLine.quantity,
+              unit: firstLine.unit,
+              rate: firstLine.unitPrice,
+              isVatExempt: firstLine.isVatExempt,
+            }
+          : undefined,
+      });
+      const qr = qrcodeGenerator(0, 'M');
+      qr.addData(payload);
+      qr.make();
+      setInvoiceQrDataUrl(qr.createDataURL(4, 2));
+    } catch {
+      setInvoiceQrDataUrl(null);
+    }
+  }, [printingInvoice, state.company.panVatNo, state.company.legalName]);
 
   // Quotation conversion modal state
   const [convertTarget, setConvertTarget] = useState<ProformaQuotation | null>(null);
@@ -749,53 +792,44 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       )}
 
       {/* New Tax Invoice / Proforma Quotation Modal */}
-      {showNewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4" role="dialog" aria-modal="true" aria-labelledby="new-invoice-title">
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
-              <div>
-                <h2 id="new-invoice-title" className="text-base font-semibold text-slate-900">
-                  {composerMode === 'QUOTATION'
-                    ? tx(language, 'Create Proforma Quotation (Non-Posting)', 'प्रोफर्मा कोटेसन बनाउनुहोस्')
-                    : tx(language, 'Issue IRD Tax Invoice', 'IRD कर बीजक जारी गर्नुहोस्')}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {composerMode === 'QUOTATION'
-                    ? tx(language, 'Saves QT-FY estimate for customer approval; converts in 1 click', 'ग्राहक स्वीकृतिको लागि QT अनुमान सुरक्षित हुन्छ; १ क्लिकमा बीजक बन्छ')
-                    : tx(language, 'Sequential FY numbering with Multi-UoM & automatic 13% VAT', 'क्रमानुसार बिल नं., बहु-एकाइ र १३% भ्याट सहित')}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {onCreateQuotation && (
-                  <div className="inline-flex p-0.5 bg-slate-100 rounded text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setComposerMode('INVOICE')}
-                      className={`px-2.5 py-1 rounded font-medium ${composerMode === 'INVOICE' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
-                    >
-                      {tx(language, 'Tax Invoice', 'कर बीजक')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setComposerMode('QUOTATION')}
-                      className={`px-2.5 py-1 rounded font-medium ${composerMode === 'QUOTATION' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
-                    >
-                      {tx(language, 'Quotation', 'कोटेसन')}
-                    </button>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={onCloseNewModal}
-                  aria-label={tx(language, 'Close new invoice dialog', 'बन्द गर्नुहोस्')}
-                  className="p-1.5 text-slate-500 hover:text-slate-800 rounded"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+      <Modal
+        open={showNewModal}
+        onClose={onCloseNewModal}
+        labelledBy="new-invoice-title"
+        maxWidthClass="max-w-3xl"
+        title={
+          composerMode === 'QUOTATION'
+            ? tx(language, 'Create Proforma Quotation (Non-Posting)', 'प्रोफर्मा कोटेसन बनाउनुहोस्')
+            : tx(language, 'Issue IRD Tax Invoice', 'IRD कर बीजक जारी गर्नुहोस्')
+        }
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 -mt-2">
+          <p className="text-xs text-slate-500">
+            {composerMode === 'QUOTATION'
+              ? tx(language, 'Saves QT-FY estimate for customer approval; converts in 1 click', 'ग्राहक स्वीकृतिको लागि QT अनुमान सुरक्षित हुन्छ; १ क्लिकमा बीजक बन्छ')
+              : tx(language, 'Sequential FY numbering with Multi-UoM & automatic 13% VAT', 'क्रमानुसार बिल नं., बहु-एकाइ र १३% भ्याट सहित')}
+          </p>
+          {onCreateQuotation && (
+            <div className="inline-flex p-0.5 bg-slate-100 rounded text-[11px]">
+              <button
+                type="button"
+                onClick={() => setComposerMode('INVOICE')}
+                className={`px-2.5 py-1 rounded font-medium ${composerMode === 'INVOICE' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
+              >
+                {tx(language, 'Tax Invoice', 'कर बीजक')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setComposerMode('QUOTATION')}
+                className={`px-2.5 py-1 rounded font-medium ${composerMode === 'QUOTATION' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
+              >
+                {tx(language, 'Quotation', 'कोटेसन')}
+              </button>
             </div>
+          )}
+        </div>
 
-            <form onSubmit={handleSubmitComposer} className="p-6 overflow-y-auto space-y-5">
+        <form onSubmit={handleSubmitComposer} className="space-y-5">
               {formError && (
                 <div className="p-3 text-xs text-red-800 bg-red-50 border border-red-200 rounded-md">
                   {formError}
@@ -1128,28 +1162,21 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Convert Quotation -> Tax Invoice Modal */}
-      {convertTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4" role="dialog" aria-modal="true" aria-labelledby="convert-qt-title">
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="convert-qt-title" className="text-base font-semibold text-slate-900">
-                {tx(language, `Convert ${convertTarget.quotationNo} to Tax Invoice`, `${convertTarget.quotationNo} लाई कर बीजक बनाउनुहोस्`)}
-              </h3>
-              <button type="button" onClick={() => setConvertTarget(null)} aria-label={tx(language, 'Close dialog', 'बन्द गर्नुहोस्')} className="p-1 text-slate-500">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs space-y-1">
-              <p className="font-semibold text-slate-900">{convertTarget.customerName}</p>
-              <p className="text-slate-600 font-mono">
-                {convertTarget.lines.length} {tx(language, 'item(s)', 'सामान')} · {formatNpr(convertTarget.totalAmount)}
-              </p>
-            </div>
+      <Modal
+        open={!!convertTarget}
+        onClose={() => setConvertTarget(null)}
+        labelledBy="convert-qt-title"
+        title={tx(language, `Convert ${convertTarget?.quotationNo} to Tax Invoice`, `${convertTarget?.quotationNo} लाई कर बीजक बनाउनुहोस्`)}
+      >
+        <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs space-y-1">
+          <p className="font-semibold text-slate-900">{convertTarget?.customerName}</p>
+          <p className="text-slate-600 font-mono">
+            {convertTarget?.lines.length} {tx(language, 'item(s)', 'सामान')} · {formatNpr(convertTarget?.totalAmount ?? 0)}
+          </p>
+        </div>
             {convertError && (
               <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{convertError}</div>
             )}
@@ -1194,9 +1221,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Proforma Quotation Print Preview Modal */}
       {printingQuotation && (
@@ -1374,6 +1399,14 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     <span className="tabular-nums">{formatNpr(printingInvoice.totalAmount, false)}</span>
                   </div>
                 </div>
+                {invoiceQrDataUrl && (
+                  <div className="flex flex-col items-center gap-1 pt-1">
+                    <img src={invoiceQrDataUrl} alt="Kosh bill QR" className="w-24 h-24" />
+                    <p className="text-[9px] text-slate-500">
+                      {tx(language, 'Scan in Kosh to import this purchase', 'कोशमा स्क्यान गरी खरिद आयात गर्नुहोस्')}
+                    </p>
+                  </div>
+                )}
                 <p className="text-center text-[10px] text-slate-500 pt-1">
                   Thank you · {printingInvoice.cbmsStatus === 'SYNCED' ? 'CBMS Synced' : 'Offline IRD Bill'}
                 </p>
@@ -1477,25 +1510,15 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       )}
 
       {/* Full or Partial Credit Note Modal */}
-      {creditTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4" role="dialog" aria-modal="true" aria-labelledby="cn-modal-title">
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 id="cn-modal-title" className="text-base font-semibold text-slate-900">
-                {tx(language, `Issue Credit Note for ${creditTarget.billNo}`, `${creditTarget.billNo} को क्रेडिट नोट जारी गर्नुहोस्`)}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setCreditTarget(null)}
-                aria-label={tx(language, 'Close credit note dialog', 'बन्द गर्नुहोस्')}
-                className="p-1 text-slate-500 hover:text-slate-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-600">
-              {tx(language, 'Customer:', 'ग्राहक:')} <span className="font-medium text-slate-900">{creditTarget.customerName}</span>.{' '}
+      <Modal
+        open={!!creditTarget}
+        onClose={() => setCreditTarget(null)}
+        labelledBy="cn-modal-title"
+        title={tx(language, `Issue Credit Note for ${creditTarget?.billNo}`, `${creditTarget?.billNo} को क्रेडिट नोट जारी गर्नुहोस्`)}
+        maxWidthClass="max-w-lg"
+      >
+        <p className="text-xs text-slate-600">
+          {tx(language, 'Customer:', 'ग्राहक:')} <span className="font-medium text-slate-900">{creditTarget?.customerName}</span>.{' '}
               {tx(
                 language,
                 'Adjust return quantities below for partial returns or keep full quantities to reverse the whole bill.',
@@ -1521,7 +1544,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     {tx(language, 'Reset Full Qty', 'पूरा परिमाण राख्नुहोस्')}
                   </button>
                 </div>
-                {creditTarget.lines.map((line) => {
+                {(creditTarget?.lines ?? []).map((line) => {
                   const maxRem = remainingForTarget[line.id] ?? 0;
                   return (
                     <div key={line.id} className="px-3 py-2.5 flex items-center justify-between gap-3">
@@ -1599,9 +1622,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 };

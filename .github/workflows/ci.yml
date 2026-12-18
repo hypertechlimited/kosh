@@ -36,5 +36,11 @@ jobs:
       - name: TypeScript check
         run: npm run lint
 
+      - name: ESLint (hooks + a11y)
+        run: npm run lint:eslint
+
       - name: Build PWA bundle
         run: npm run build
+
+      - name: Bundle budget
+        run: npm run budget

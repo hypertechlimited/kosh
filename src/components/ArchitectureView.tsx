@@ -26,12 +26,12 @@ import {
 } from '../core/navigation';
 import { KoshLedgerState, Language } from '../core/types';
 import { AnimatedWalkthroughPlayer } from './AnimatedWalkthroughPlayer';
-import startShopPhoto from '../assets/images/guide_start_shop_1797597973800.jpg';
-import posBillingPhoto from '../assets/images/guide_pos_billing_1797597973943.jpg';
-import inventoryStockPhoto from '../assets/images/guide_inventory_stock_1797597975174.jpg';
-import udharoKhataPhoto from '../assets/images/guide_udharo_khata_1797597974737.jpg';
-import taxPurchasesPhoto from '../assets/images/guide_tax_purchases_1797597973624.jpg';
-import reportsSafetyPhoto from '../assets/images/guide_reports_safety_1797597975919.jpg';
+import startShopPhoto from '../assets/images/guide_start_shop.webp';
+import posBillingPhoto from '../assets/images/guide_pos_billing.webp';
+import inventoryStockPhoto from '../assets/images/guide_inventory_stock.webp';
+import udharoKhataPhoto from '../assets/images/guide_udharo_khata.webp';
+import taxPurchasesPhoto from '../assets/images/guide_tax_purchases.webp';
+import reportsSafetyPhoto from '../assets/images/guide_reports_safety.webp';
 
 interface ChapterMediaMeta {
   imageSrc?: string;

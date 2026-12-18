@@ -1,4 +1,4 @@
-import { roundPaisa } from './doubleEntry';
+import { assertFiniteAmount, roundPaisa } from './doubleEntry';
 import { InventoryItem, InvoiceLine, StockBatch, StockMovement } from './types';
 
 export interface InventoryValuationSummary {
@@ -90,6 +90,8 @@ export function applyStockPurchase(
   if (params.qty <= 0 || params.totalPurchaseCost < 0) {
     throw new Error('Purchase quantity must be positive.');
   }
+  assertFiniteAmount(params.qty, 'Purchase quantity');
+  assertFiniteAmount(params.totalPurchaseCost, 'Purchase cost');
 
   const existing = inventory[idx];
   const baseQty = toBaseUnitQuantity(existing, params.qty, params.unit ?? existing.unit);
@@ -172,7 +174,10 @@ export function applyStockSaleDeduction(
       throw new Error(`Inventory item ${line.itemCode} does not exist.`);
     }
 
-    const baseQty = toBaseUnitQuantity(item, line.quantity, line.unit);
+    const baseQty = assertFiniteAmount(
+      toBaseUnitQuantity(item, line.quantity, line.unit),
+      `Sale quantity for ${item.name}`
+    );
     if (item.stockQty + 0.0001 < baseQty) {
       throw new Error(
         `Insufficient stock for ${item.name}: available ${item.stockQty} ${item.unit}, requested ${baseQty} ${item.unit}.`

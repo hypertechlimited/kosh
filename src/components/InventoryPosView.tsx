@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, ShoppingBag, Package, SlidersHorizontal, Trash2, X, ScanBarcode, Upload } from 'lucide-react';
+import { Plus, ShoppingBag, Package, SlidersHorizontal, Trash2, ScanBarcode, Upload, Camera } from 'lucide-react';
+import { ScanModal } from './ScanModal';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { CsvImportSkippedRow, SAMPLE_SKU_CSV } from '../core/csvImport';
 import { tx } from '../core/i18n';
@@ -9,6 +10,7 @@ import { GuideTopicId } from '../core/navigation';
 import { KoshLedgerState, Language, TaxInvoice } from '../core/types';
 import { CsvImportModal } from './CsvImportModal';
 import { HowItWorksLink } from './HowItWorksLink';
+import { Modal } from './ui';
 
 interface InventoryPosViewProps {
   state: KoshLedgerState;
@@ -71,6 +73,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   const scanInputRef = useRef<HTMLInputElement>(null);
   const [skuSearch, setSkuSearch] = useState('');
   const [scanFeedback, setScanFeedback] = useState<{ type: 'added' | 'error'; text: string } | null>(null);
+  const [cameraScanOpen, setCameraScanOpen] = useState(false);
   const [cart, setCart] = useState<CreateInvoiceLineInput[]>([]);
   const [partyId, setPartyId] = useState(
     state.parties.find((p) => p.id === 'p_walkin')?.id ?? state.parties[0]?.id ?? ''
@@ -186,12 +189,9 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
     return true;
   };
 
-  const handleBarcodeOrEnterAdd = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter') return;
-    const raw = skuSearch.trim();
-    if (!raw) return;
-    e.preventDefault();
-    const q = raw.toLowerCase();
+  const addScannedCode = (raw: string): boolean => {
+    const q = raw.trim().toLowerCase();
+    if (!q) return false;
 
     const exactBarcode = state.inventory.find(
       (i) => i.barcode && i.barcode.trim().toLowerCase() === q
@@ -205,7 +205,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
         type: 'error',
         text: tx(language, `No matching SKU or barcode: "${raw}"`, `मिल्ने SKU वा बारकोड भेटिएन: "${raw}"`),
       });
-      return;
+      return false;
     }
 
     const added = addItemToCart(matched.id);
@@ -221,6 +221,19 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       setSkuSearch('');
     }
     scanInputRef.current?.focus();
+    return Boolean(added);
+  };
+
+  const handleBarcodeOrEnterAdd = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    const raw = skuSearch.trim();
+    if (!raw) return;
+    e.preventDefault();
+    addScannedCode(raw);
+  };
+
+  const handleCameraScan = (rawValue: string) => {
+    addScannedCode(rawValue);
   };
 
   const submitPosCheckout = (allowOverride: boolean) => {
@@ -476,8 +489,16 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                   onKeyDown={handleBarcodeOrEnterAdd}
                   placeholder={tx(language, 'Scan barcode / SKU + Enter...', 'बारकोड / SKU स्क्यान + Enter...')}
                   aria-label={tx(language, 'Scan barcode or filter POS items', 'बारकोड स्क्यान वा सामान खोज्नुहोस्')}
-                  className="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md w-full focus:border-teal-700 focus:outline-none"
+                  className="pl-8 pr-12 py-1.5 text-xs bg-white border border-slate-300 rounded-md w-full focus:border-teal-700 focus:outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={() => setCameraScanOpen(true)}
+                  aria-label={tx(language, 'Scan with camera', 'क्यामेराले स्क्यान गर्नुहोस्')}
+                  className="absolute right-1 top-1 inline-flex items-center justify-center w-8 h-8 rounded-md text-teal-700 hover:bg-teal-50"
+                >
+                  <Camera className="w-4 h-4" aria-hidden="true" />
+                </button>
               </div>
             </div>
 
@@ -862,21 +883,16 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       )}
 
       {/* Add SKU Modal */}
-      {showAddSku && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4" role="dialog" aria-modal="true" aria-labelledby="add-sku-title">
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="add-sku-title" className="text-base font-semibold text-slate-900">
-                {tx(language, 'Add Product SKU', 'नयाँ सामान (SKU) थप्नुहोस्')}
-              </h3>
-              <button type="button" onClick={() => setShowAddSku(false)} aria-label={tx(language, 'Close add SKU dialog', 'बन्द गर्नुहोस्')} className="p-1 text-slate-500">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            {skuError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{skuError}</div>
-            )}
-            <form onSubmit={handleCreateSku} className="space-y-3">
+      <Modal
+        open={showAddSku}
+        onClose={() => setShowAddSku(false)}
+        labelledBy="add-sku-title"
+        title={tx(language, 'Add Product SKU', 'नयाँ सामान (SKU) थप्नुहोस्')}
+      >
+        {skuError && (
+          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{skuError}</div>
+        )}
+        <form onSubmit={handleCreateSku} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="sku-code" className="block text-xs font-medium text-slate-700 mb-1">
@@ -946,9 +962,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Bulk CSV Import Modal for SKUs */}
       {onBulkImportSkus && (
@@ -967,28 +981,23 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       )}
 
       {/* Stock Adjustment / Physical Count Modal */}
-      {showAdjModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4" role="dialog" aria-modal="true" aria-labelledby="stock-adj-title">
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="stock-adj-title" className="text-base font-semibold text-slate-900">
-                {tx(language, 'Stock Adjustment / Physical Count', 'स्टक मिलान / भौतिक गणना')}
-              </h3>
-              <button type="button" onClick={() => setShowAdjModal(false)} aria-label={tx(language, 'Close stock adjustment dialog', 'बन्द गर्नुहोस्')} className="p-1 text-slate-500">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600">
-              {tx(
-                language,
-                'Posts balanced adjustment vouchers between Merchandise Inventory (1300) and Shrinkage & Wastage (5060).',
-                'मौज्दात खाता (१३००) र नोक्सानी/क्षति खाता (५०६०) बीच सन्तुलित भौचर प्रविष्ट गर्छ।'
-              )}
-            </p>
-            {adjError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{adjError}</div>
-            )}
-            <form onSubmit={handleConfirmAdjustment} className="space-y-3">
+      <Modal
+        open={showAdjModal}
+        onClose={() => setShowAdjModal(false)}
+        labelledBy="stock-adj-title"
+        title={tx(language, 'Stock Adjustment / Physical Count', 'स्टक मिलान / भौतिक गणना')}
+      >
+        <p className="text-xs text-slate-600">
+          {tx(
+            language,
+            'Posts balanced adjustment vouchers between Merchandise Inventory (1300) and Shrinkage & Wastage (5060).',
+            'मौज्दात खाता (१३००) र नोक्सानी/क्षति खाता (५०६०) बीच सन्तुलित भौचर प्रविष्ट गर्छ।'
+          )}
+        </p>
+        {adjError && (
+          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{adjError}</div>
+        )}
+        <form onSubmit={handleConfirmAdjustment} className="space-y-3">
               <div>
                 <label htmlFor="adj-sku" className="block text-xs font-medium text-slate-700 mb-1">
                   {tx(language, 'Inventory SKU', 'सामान (SKU)')}
@@ -1083,9 +1092,20 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
+
+      <ScanModal
+        open={cameraScanOpen}
+        onClose={() => setCameraScanOpen(false)}
+        onDetected={handleCameraScan}
+        language={language}
+        title={tx(language, 'Scan Barcode', 'बारकोड स्क्यान गर्नुहोस्')}
+        hint={tx(
+          language,
+          'Point the camera at the product barcode. A matching SKU is added to the cart directly.',
+          'उत्पादनको बारकोडमा क्यामेरा तेर्साउनुहोस्। मिल्ने SKU सिधै कार्टमा थपिन्छ।'
+        )}
+      />
     </div>
   );
 };

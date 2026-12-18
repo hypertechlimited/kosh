@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -9,13 +9,15 @@ import {
   ShieldCheck,
   Sparkles,
   BookOpen,
-  Plus,
   Menu,
   X,
   Keyboard,
   ArrowLeft,
   AlertTriangle,
   Download,
+  Package,
+  Banknote,
+  Landmark,
 } from 'lucide-react';
 import { adToBs } from './core/bikramSambat';
 import { parseAndBuildBulkPartyImport, parseAndBuildBulkSkuImport } from './core/csvImport';
@@ -38,11 +40,19 @@ import {
   recordInvoicePrint,
   recordPurchaseWithTds,
   settleUdharo,
-  syncCbmsQueue,
+  applyCbmsAcks,
+  buildCbmsPayload,
   updateCompanyProfile,
   updateParty,
   verifyAuditChain,
 } from './core/irdEngine';
+import {
+  enqueueCbmsDocument,
+  loadCbmsQueue,
+  saveCbmsQueue,
+  transmitCbmsQueue,
+  validateCbmsPayload,
+} from './core/cbmsQueue';
 import {
   addFixedAsset,
   depositPayrollStatutory,
@@ -90,21 +100,52 @@ import {
   requestPersistentStorage,
   resetKoshState,
   saveKoshState,
+  subscribeToStateUpdates,
 } from './storage/koshStore';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
-import { OverviewView } from './components/OverviewView';
-import { InventoryPosView } from './components/InventoryPosView';
-import { InvoicesView } from './components/InvoicesView';
-import { UdharoView } from './components/UdharoView';
-import { PurchasesTdsView } from './components/PurchasesTdsView';
-import { ReportsView } from './components/ReportsView';
-import { IrdComplianceView } from './components/IrdComplianceView';
-import { TaxAdvisorView } from './components/TaxAdvisorView';
-import { ArchitectureView } from './components/ArchitectureView';
+const OverviewView = lazy(() =>
+  import('./components/OverviewView').then((m) => ({ default: m.OverviewView }))
+);
+const InventoryPosView = lazy(() =>
+  import('./components/InventoryPosView').then((m) => ({ default: m.InventoryPosView }))
+);
+const InvoicesView = lazy(() =>
+  import('./components/InvoicesView').then((m) => ({ default: m.InvoicesView }))
+);
+const UdharoView = lazy(() =>
+  import('./components/UdharoView').then((m) => ({ default: m.UdharoView }))
+);
+const PurchasesTdsView = lazy(() =>
+  import('./components/PurchasesTdsView').then((m) => ({ default: m.PurchasesTdsView }))
+);
+const ReportsView = lazy(() =>
+  import('./components/ReportsView').then((m) => ({ default: m.ReportsView }))
+);
+const IrdComplianceView = lazy(() =>
+  import('./components/IrdComplianceView').then((m) => ({ default: m.IrdComplianceView }))
+);
+const TaxAdvisorView = lazy(() =>
+  import('./components/TaxAdvisorView').then((m) => ({ default: m.TaxAdvisorView }))
+);
+const ArchitectureView = lazy(() =>
+  import('./components/ArchitectureView').then((m) => ({ default: m.ArchitectureView }))
+);
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { Button, ErrorBoundary, Modal } from './components/ui';
+import { FabSpeedDial } from './components/FabSpeedDial';
+import { type QuickAction } from './components/QuickActions';
+import { Button, ErrorBoundary, Modal, Skeleton, SkeletonText } from './components/ui';
 
 const LANG_STORAGE_KEY = 'kosh_lang';
+
+const CREATE_ACTIONS: QuickAction[] = [
+  { slug: 'new-invoice', icon: FileText, en: 'New Tax Invoice', ne: 'नयाँ कर बीजक' },
+  { slug: 'pos-sale', icon: ShoppingBag, en: 'POS Sale', ne: 'पोस बिक्री' },
+  { slug: 'stock-adjust', icon: Package, en: 'Stock & SKUs', ne: 'स्टक र सामान' },
+  { slug: 'party-master', icon: Users, en: 'Add Party', ne: 'पार्टी थप्नुहोस्' },
+  { slug: 'bill-tds', icon: Receipt, en: 'Record Purchase', ne: 'खरिद राख्नुहोस्' },
+  { slug: 'payroll-run', icon: Banknote, en: 'Run Payroll', ne: 'तलब चलाउनुहोस्' },
+  { slug: 'bank-recon', icon: Landmark, en: 'Bank Recon', ne: 'बैंक मिलान' },
+];
 
 const KEYBOARD_SHORTCUTS: { key: string; en: string; ne: string }[] = [
   { key: 'N', en: 'Open New Tax Invoice modal', ne: 'नयाँ कर बीजक फारम खोल्नुहोस्' },
@@ -173,7 +214,18 @@ export default function App() {
     let mounted = true;
     loadKoshState().then((loaded) => {
       if (mounted) {
-        setState(loaded);
+        const { __recovered, ...ledger } = loaded;
+        void __recovered;
+        setState(ledger);
+        if (__recovered) {
+          setStorageWarning(
+            tx(
+              language,
+              'Primary ledger could not be opened; restored the last known-good snapshot. Please export a backup now.',
+              'मुख्य लेजर खोल्न सकिएन; पछिल्लो सुरक्षित स्न्यापसट पुनर्स्थापित भयो। कृपया तुरुन्तै ब्याकअप निर्यात गर्नुहोस्।'
+            )
+          );
+        }
         if (loaded.company.lastBackupExportIso && !getLastBackupIso()) {
           setLastBackupIso(loaded.company.lastBackupExportIso);
         }
@@ -181,6 +233,17 @@ export default function App() {
       }
     });
     void requestPersistentStorage();
+
+    const unsubscribeStateUpdates = subscribeToStateUpdates((event) => {
+      if (!mounted || event.isSelf) return;
+      loadKoshState().then((fresh) => {
+        if (mounted) {
+          const { __recovered, ...ledger } = fresh;
+          void __recovered;
+          setState(ledger);
+        }
+      });
+    });
 
     const initialHashIntent = parseKoshHash(window.location.hash);
     if (initialHashIntent) {
@@ -197,9 +260,10 @@ export default function App() {
     window.addEventListener('hashchange', onHashChange);
     return () => {
       mounted = false;
+      unsubscribeStateUpdates();
       window.removeEventListener('hashchange', onHashChange);
     };
-  }, [applyNavigationIntent]);
+  }, [applyNavigationIntent, language]);
 
   useEffect(() => {
     if (!navIntent?.focusId) return;
@@ -263,6 +327,18 @@ export default function App() {
     setActiveNav('invoices');
     setShowNewInvoiceModal(true);
   }, []);
+
+  const handleQuickAction = useCallback(
+    (slug: ShortLinkSlug) => {
+      applyNavigationIntent(resolveShortLink(slug, false));
+      try {
+        window.history.replaceState(null, '', `#go/${slug}`);
+      } catch {
+        window.location.hash = `#go/${slug}`;
+      }
+    },
+    [applyNavigationIntent]
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -503,13 +579,114 @@ export default function App() {
     return res.invoice;
   };
 
-  const handleSyncCbms = () => {
-    const res = syncCbmsQueue(state);
-    if (res.syncedCount > 0) {
-      commitState(
-        res.state,
-        tx(language, `Synchronized ${res.syncedCount} document(s) with IRD CBMS`, `${res.syncedCount} बिल IRD CBMS मा सिंक भयो`)
+  const handleSyncCbms = async () => {
+    const nowIso = new Date().toISOString();
+    const pendingInvoices = state.invoices.filter((i) => i.cbmsStatus === 'PENDING_SYNC');
+    const pendingCreditNotes = state.creditNotes.filter((c) => c.cbmsStatus === 'PENDING_SYNC');
+
+    if (pendingInvoices.length + pendingCreditNotes.length === 0) {
+      const msg = tx(language, 'No documents awaiting IRD CBMS sync.', 'IRD CBMS सिंकका लागि कुनै बिल छैन।');
+      setNotice(msg);
+      window.setTimeout(() => setNotice((curr) => (curr === msg ? null : curr)), 3500);
+      return;
+    }
+
+    let queue = loadCbmsQueue(window.localStorage);
+    let enqueuedCount = 0;
+    const invalid: string[] = [];
+    for (const invoice of pendingInvoices) {
+      const cbmsPayload = buildCbmsPayload(state, { type: 'INVOICE', invoice });
+      const errors = validateCbmsPayload(cbmsPayload);
+      if (errors.length > 0) {
+        invalid.push(`${invoice.billNo}: ${errors[0]}`);
+        continue;
+      }
+      queue = enqueueCbmsDocument(queue, {
+        docType: 'INVOICE',
+        docNo: invoice.billNo,
+        enqueuedAtIso: nowIso,
+        attempts: 0,
+        payload: cbmsPayload,
+      }).queue;
+      enqueuedCount += 1;
+    }
+    for (const creditNote of pendingCreditNotes) {
+      const cbmsPayload = buildCbmsPayload(state, { type: 'CREDIT_NOTE', creditNote });
+      const errors = validateCbmsPayload(cbmsPayload);
+      if (errors.length > 0) {
+        invalid.push(`${creditNote.creditNoteNo}: ${errors[0]}`);
+        continue;
+      }
+      queue = enqueueCbmsDocument(queue, {
+        docType: 'CREDIT_NOTE',
+        docNo: creditNote.creditNoteNo,
+        enqueuedAtIso: nowIso,
+        attempts: 0,
+        payload: cbmsPayload,
+      }).queue;
+      enqueuedCount += 1;
+    }
+    saveCbmsQueue(window.localStorage, queue);
+
+    const endpoint = state.company.cbmsApiUrl?.trim();
+    if (!endpoint) {
+      const msg = tx(
+        language,
+        `Queued ${enqueuedCount} document(s) for IRD CBMS — offline mode; documents stay PENDING until an endpoint is configured.`,
+        `${enqueuedCount} बिल IRD CBMS कतारमा राखियो — अफलाइन मोड; सर्भर कनेक्सन मिलेपछि पठाइनेछ।`
       );
+      setNotice(invalid.length > 0 ? `${msg} ${invalid.length} rejected: ${invalid[0]}` : msg);
+      window.setTimeout(() => setNotice((curr) => (curr?.startsWith(msg) ? null : curr)), 5000);
+      return;
+    }
+
+    try {
+      const report = await transmitCbmsQueue(queue, async (item) => {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(state.company.cbmsToken ? { Authorization: `Bearer ${state.company.cbmsToken}` } : {}),
+          },
+          body: JSON.stringify(item.payload),
+        });
+        if (!response.ok) {
+          throw new Error(`CBMS endpoint returned HTTP ${response.status}`);
+        }
+        const data: unknown = await response.json().catch(() => null);
+        const ackId =
+          typeof data === 'object' && data !== null
+            ? ((data as Record<string, unknown>).ack_id ?? (data as Record<string, unknown>).ackId)
+            : undefined;
+        if (typeof ackId !== 'string' || !ackId) {
+          throw new Error('CBMS endpoint returned no acknowledgement id.');
+        }
+        return { ok: true, ackId };
+      });
+      saveCbmsQueue(window.localStorage, report.queue);
+
+      if (report.acks.length > 0) {
+        const res = applyCbmsAcks(state, report.acks, nowIso);
+        commitState(
+          res.state,
+          tx(language, `Transmitted ${res.appliedCount} document(s) to IRD CBMS.`, `${res.appliedCount} बिल IRD CBMS मा पठाइयो।`)
+        );
+      }
+      const rejectedCount = report.rejected.length + invalid.length;
+      if (rejectedCount > 0) {
+        const first = report.rejected[0]?.errors[0] ?? invalid[0];
+        const msg = tx(language, `${rejectedCount} document(s) failed CBMS validation: ${first}`, `${rejectedCount} बिल CBMS जाँचमा असफल: ${first}`);
+        setNotice(msg);
+        window.setTimeout(() => setNotice((curr) => (curr === msg ? null : curr)), 5000);
+      }
+    } catch (error) {
+      const msg = tx(
+        language,
+        `CBMS transmission failed; documents remain queued. ${(error instanceof Error ? error.message : String(error))}`,
+        `CBMS पठाउन असफल; बिलहरू कतारमै छन्। ${(error instanceof Error ? error.message : String(error))}`
+      );
+      setNotice(msg);
+      window.setTimeout(() => setNotice((curr) => (curr === msg ? null : curr)), 5000);
     }
   };
 
@@ -846,7 +1023,12 @@ export default function App() {
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex no-print">
-          <div className="fixed inset-0 bg-slate-900/40" onClick={() => setMobileMenuOpen(false)} />
+          <button
+            type="button"
+            aria-label="Close menu"
+            className="fixed inset-0 bg-slate-900/40 cursor-default"
+            onClick={() => setMobileMenuOpen(false)}
+          />
           <aside className="relative w-64 bg-white h-full border-r border-slate-200 flex flex-col z-10">
             <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200">
               <div className="flex items-center gap-2.5">
@@ -945,14 +1127,6 @@ export default function App() {
               {todayBs} · {tx(language, 'FY', 'आ.व.')} {state.company.fiscalYear}
             </span>
             <PWAInstallButton language={language} />
-            <button
-              type="button"
-              onClick={handleOpenNewInvoice}
-              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{strings.actions.newInvoice}</span>
-            </button>
           </div>
         </header>
 
@@ -1038,7 +1212,19 @@ export default function App() {
           </div>
         )}
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-safe max-w-[1280px] w-full mx-auto">
+        <main className="flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 max-w-[1280px] w-full mx-auto">
+          <Suspense
+            fallback={
+              <div className="space-y-4" role="status" aria-label="Loading section">
+                <Skeleton className="h-24 w-full" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Skeleton className="h-32 w-full" />
+                  <Skeleton className="h-32 w-full" />
+                </div>
+                <SkeletonText lines={4} />
+              </div>
+            }
+          >
           {activeNav === 'overview' && (
             <ErrorBoundary sectionLabel="Overview">
             <OverviewView
@@ -1055,6 +1241,8 @@ export default function App() {
               onSyncCbms={handleSyncCbms}
               onOpenGuide={handleOpenGuide}
               onFollowShortLink={handleFollowShortLink}
+              createActions={CREATE_ACTIONS}
+              onQuickAction={handleQuickAction}
             />
             </ErrorBoundary>
           )}
@@ -1192,8 +1380,11 @@ export default function App() {
             />
             </ErrorBoundary>
           )}
+          </Suspense>
         </main>
       </div>
+
+      <FabSpeedDial actions={CREATE_ACTIONS} language={language} onSelect={handleQuickAction} />
 
       {/* Keyboard Shortcuts Modal */}
       <Modal

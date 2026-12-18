@@ -110,6 +110,13 @@ export function roundPaisa(val: number): number {
   return Math.round((val + Number.EPSILON) * 100) / 100;
 }
 
+export function assertFiniteAmount(value: number, label: string): number {
+  if (!Number.isFinite(value)) {
+    throw new Error(`${label} must be a finite number (got ${String(value)}).`);
+  }
+  return value;
+}
+
 export function assertBalancedJournal(lines: JournalLine[]): { totalDebit: number; totalCredit: number } {
   if (!lines.length) {
     throw new Error('Journal entry must contain at least two lines.');

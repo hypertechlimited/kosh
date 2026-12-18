@@ -7,11 +7,13 @@ import {
 } from './bikramSambat';
 import {
   assertBalancedJournal,
+  assertFiniteAmount,
   assertFiscalYearOpen,
   calculateTdsBreakdown,
   roundPaisa,
 } from './doubleEntry';
 import { sha256Hex } from './hash';
+import type { CbmsAck } from './cbmsQueue';
 import {
   applyStockAdjustment,
   applyStockCreditNoteRestoration,
@@ -172,6 +174,9 @@ export function calculateInvoiceLines(inputs: CreateInvoiceLineInput[]): {
   let nonTaxableCents = 0;
 
   const lines: InvoiceLine[] = inputs.map((item, idx) => {
+    assertFiniteAmount(item.quantity, `Quantity on line ${idx + 1}`);
+    assertFiniteAmount(item.unitPrice, `Unit price on line ${idx + 1}`);
+    assertFiniteAmount(item.discountAmount ?? 0, `Discount on line ${idx + 1}`);
     if (item.quantity <= 0 || item.unitPrice < 0) {
       throw new Error(`Invalid quantity or price on line ${idx + 1}.`);
     }
@@ -296,8 +301,6 @@ export function issueTaxInvoice(
     : `INV-${fiscalYear}-${String(invSeqResult.seq).padStart(4, '0')}`;
   const voucherNo = `JV-${fiscalYear}-${String(vchSeqResult.seq).padStart(4, '0')}`;
   const nowIso = input.timestampIso ?? new Date().toISOString();
-  const syncedNow = Boolean(input.isOnline);
-
   const stockResult = applyStockSaleDeduction(state.inventory, state.stockMovements, {
     lines: calc.lines,
     dateAd: input.dateAd,
@@ -326,9 +329,7 @@ export function issueTaxInvoice(
     cogsAmount: stockResult.totalCogs,
     status: 'ISSUED',
     printCount: 0,
-    cbmsStatus: syncedNow ? 'SYNCED' : 'PENDING_SYNC',
-    cbmsAckId: syncedNow ? `CBMS-ACK-${billNo}` : undefined,
-    cbmsSyncedAtIso: syncedNow ? nowIso : undefined,
+    cbmsStatus: 'PENDING_SYNC',
     enteredBy: state.company.operatorName,
     createdAtIso: nowIso,
   };
@@ -497,11 +498,10 @@ export function issueCreditNote(
   for (const origLine of original.lines) {
     const remainingQty = remainingByLine[origLine.id] ?? 0;
     const requestedQty = input.returnQuantities
-      ? roundPaisa(input.returnQuantities[origLine.id] ?? 0)
+      ? assertFiniteAmount(roundPaisa(input.returnQuantities[origLine.id] ?? 0), `Return quantity for ${origLine.description}`)
       : remainingQty;
 
-    if (requestedQty < 0 || requestedQty > remainingQty + 0.0001) {
-      throw new Error(
+    if (requestedQty < 0 || requestedQty > remainingQty + 0.0001) {      throw new Error(
         `Return quantity (${requestedQty}) exceeds remaining billable quantity (${remainingQty}) for ${origLine.description}.`
       );
     }
@@ -600,8 +600,6 @@ export function issueCreditNote(
   const creditNoteNo = `CN-${fiscalYear}-${String(cnSeqResult.seq).padStart(4, '0')}`;
   const voucherNo = `JV-${fiscalYear}-${String(vchSeqResult.seq).padStart(4, '0')}`;
   const nowIso = input.timestampIso ?? new Date().toISOString();
-  const syncedNow = Boolean(input.isOnline);
-
   const restoreResult = applyStockCreditNoteRestoration(state.inventory, state.stockMovements, {
     lines: cnLines.map((l) => {
       const origLine = original.lines.find((ol) => ol.id === l.originalLineId);
@@ -643,9 +641,7 @@ export function issueCreditNote(
     vatAmount,
     totalAmount,
     cogsReversed: cogsToReverse,
-    cbmsStatus: syncedNow ? 'SYNCED' : 'PENDING_SYNC',
-    cbmsAckId: syncedNow ? `CBMS-ACK-${creditNoteNo}` : undefined,
-    cbmsSyncedAtIso: syncedNow ? nowIso : undefined,
+    cbmsStatus: 'PENDING_SYNC',
     enteredBy: state.company.operatorName,
     createdAtIso: nowIso,
   };
@@ -806,40 +802,50 @@ export function recordInvoicePrint(
   };
 }
 
-export function syncCbmsQueue(
+export function applyCbmsAcks(
   state: KoshLedgerState,
+  acks: CbmsAck[],
   timestampIso?: string
-): { state: KoshLedgerState; syncedCount: number } {
-  const nowIso = timestampIso ?? new Date().toISOString();
-  const pendingInv = state.invoices.filter((i) => i.cbmsStatus === 'PENDING_SYNC');
-  const pendingCn = state.creditNotes.filter((c) => c.cbmsStatus === 'PENDING_SYNC');
-  const syncedCount = pendingInv.length + pendingCn.length;
-
-  if (syncedCount === 0) {
-    return { state, syncedCount: 0 };
+): { state: KoshLedgerState; appliedCount: number } {
+  if (acks.length === 0) {
+    return { state, appliedCount: 0 };
   }
-
-  const updatedInvoices = state.invoices.map((i) =>
-    i.cbmsStatus === 'PENDING_SYNC'
-      ? {
-          ...i,
-          cbmsStatus: 'SYNCED' as const,
-          cbmsAckId: `CBMS-ACK-${i.billNo}`,
-          cbmsSyncedAtIso: nowIso,
-        }
-      : i
+  const nowIso = timestampIso ?? new Date().toISOString();
+  const invoiceAcks = new Map(
+    acks.filter((a) => a.docType === 'INVOICE').map((a) => [a.docNo, a])
   );
-
-  const updatedCns = state.creditNotes.map((c) =>
-    c.cbmsStatus === 'PENDING_SYNC'
-      ? {
-          ...c,
-          cbmsStatus: 'SYNCED' as const,
-          cbmsAckId: `CBMS-ACK-${c.creditNoteNo}`,
-          cbmsSyncedAtIso: nowIso,
-        }
-      : c
+  const creditNoteAcks = new Map(
+    acks.filter((a) => a.docType === 'CREDIT_NOTE').map((a) => [a.docNo, a])
   );
+  let appliedCount = 0;
+
+  const updatedInvoices = state.invoices.map((i) => {
+    const ack = invoiceAcks.get(i.billNo);
+    if (ack && i.cbmsStatus === 'PENDING_SYNC') {
+      appliedCount += 1;
+      return {
+        ...i,
+        cbmsStatus: 'SYNCED' as const,
+        cbmsAckId: ack.ackId,
+        cbmsSyncedAtIso: ack.syncedAtIso,
+      };
+    }
+    return i;
+  });
+
+  const updatedCns = state.creditNotes.map((c) => {
+    const ack = creditNoteAcks.get(c.creditNoteNo);
+    if (ack && c.cbmsStatus === 'PENDING_SYNC') {
+      appliedCount += 1;
+      return {
+        ...c,
+        cbmsStatus: 'SYNCED' as const,
+        cbmsAckId: ack.ackId,
+        cbmsSyncedAtIso: ack.syncedAtIso,
+      };
+    }
+    return c;
+  });
 
   const dateBs = adToBs(nowIso.slice(0, 10)).formatted;
   const auditLogs = appendAuditLog(state.auditLogs, {
@@ -847,17 +853,16 @@ export function syncCbmsQueue(
     dateBs,
     action: 'SYNC_CBMS',
     entityType: 'CBMS',
-    entityRef: `BATCH-${syncedCount}`,
+    entityRef: `BATCH-${appliedCount}`,
     actor: state.company.operatorName,
-    summary: `Synchronized ${syncedCount} queued document(s) to IRD CBMS`,
+    summary: `Recorded ${appliedCount} IRD CBMS acknowledgement(s)`,
     payloadSnapshot: JSON.stringify({
-      invoices: pendingInv.map((i) => i.billNo),
-      creditNotes: pendingCn.map((c) => c.creditNoteNo),
+      acks: acks.map((a) => ({ docType: a.docType, docNo: a.docNo, ackId: a.ackId })),
     }),
   });
 
   return {
-    syncedCount,
+    appliedCount,
     state: {
       ...state,
       invoices: updatedInvoices,
@@ -950,6 +955,16 @@ export function recordPurchaseWithTds(
   }
   if (!input.supplierInvoiceNo.trim()) {
     throw new Error('Supplier invoice reference number is required.');
+  }
+  assertFiniteAmount(input.baseAmount, 'Purchase base amount');
+  if (input.baseAmount <= 0) {
+    throw new Error('Purchase base amount must be greater than 0.');
+  }
+  if (input.landedCostAmount !== undefined) {
+    assertFiniteAmount(input.landedCostAmount, 'Purchase landed cost');
+  }
+  if (input.inventoryQty !== undefined) {
+    assertFiniteAmount(input.inventoryQty, 'Purchase inventory quantity');
   }
 
   const bsParts = adToBs(input.dateAd);
@@ -1721,7 +1736,7 @@ export function settleUdharo(
 ): { state: KoshLedgerState; settlement: UdharoSettlement } {
   const party = state.parties.find((p) => p.id === input.partyId);
   if (!party) throw new Error('Party not found.');
-  const amount = roundPaisa(input.amount);
+  const amount = assertFiniteAmount(roundPaisa(input.amount), 'Settlement amount');
   if (amount <= 0) throw new Error('Settlement amount must be greater than 0.');
 
   const bsParts = adToBs(input.dateAd);

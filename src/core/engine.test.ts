@@ -41,12 +41,13 @@ import {
   postStockAdjustment,
   recordInvoicePrint,
   recordPurchaseWithTds,
-  syncCbmsQueue,
+  applyCbmsAcks,
   updateParty,
   verifyAndPrepareRestore,
   verifyAuditChain,
 } from './irdEngine';
 import { computeBackupOverdueDays, hydrateCompatibleState } from '../storage/koshStore';
+import type { CbmsAck } from './cbmsQueue';
 import {
   addFixedAsset,
   calculateNepalSalaryTds2083,
@@ -63,6 +64,7 @@ import {
   postManualJournal,
   previewFiscalYearClose,
 } from './fiscalClosingEngine';
+import { buildKoshQrPayload, parseKoshQrPayload } from './koshQr';
 import { parseKoshHash, resolveShortLink, SHORT_LINK_REGISTRY } from './navigation';
 import { answerOfflineTaxQuery, runDeterministicComplianceAudit } from './offlineComplianceEngine';
 import { createInitialKoshState } from './seedData';
@@ -452,9 +454,17 @@ test('IRD Tax Invoice enforces 13% VAT math, reprint Copy of Original, Credit No
   assert.equal(cn.creditNote.vatAmount, 3640);
   assert.equal(state.invoices.find((i) => i.id === created.invoice.id)?.status, 'REVERSED');
 
-  const synced = syncCbmsQueue(state, '2026-12-17T12:10:00.000Z');
+  const acks: CbmsAck[] = [
+    ...state.invoices
+      .filter((i) => i.cbmsStatus === 'PENDING_SYNC')
+      .map((i) => ({ docType: 'INVOICE' as const, docNo: i.billNo, ackId: `ACK-${i.billNo}`, syncedAtIso: '2026-12-17T12:10:00.000Z' })),
+    ...state.creditNotes
+      .filter((c) => c.cbmsStatus === 'PENDING_SYNC')
+      .map((c) => ({ docType: 'CREDIT_NOTE' as const, docNo: c.creditNoteNo, ackId: `ACK-${c.creditNoteNo}`, syncedAtIso: '2026-12-17T12:10:00.000Z' })),
+  ];
+  const synced = applyCbmsAcks(state, acks, '2026-12-17T12:10:00.000Z');
   state = synced.state;
-  assert.ok(synced.syncedCount >= 2);
+  assert.ok(synced.appliedCount >= 2);
   assert.equal(state.invoices.every((i) => i.cbmsStatus === 'SYNCED'), true);
   assert.equal(state.creditNotes.every((c) => c.cbmsStatus === 'SYNCED'), true);
 
@@ -1181,4 +1191,50 @@ test('Hydration raises a stale counter that is below the highest issued document
   const hydrated = hydrateCompatibleState(raw);
 
   assert.equal(hydrated.nextInvoiceSeqByFy['2083/84'], 10);
+});
+
+test('Kosh QR payload round-trips seller, bill, totals, and item hint with escaping', () => {
+  const payload = {
+    v: 1 as const,
+    pan: '601928374',
+    seller: 'Sagarmatha; Mart & Sons',
+    bill: 'INV-2083/84-0002',
+    dateAd: '2026-12-18',
+    taxable: 31400.5,
+    vat: 4082.07,
+    total: 35482.57,
+    item: { name: 'Basmati Rice 25kg|Premium', sku: 'SKU-001', qty: 2, unit: 'BAG', rate: 15700.25, isVatExempt: false },
+  };
+  const encoded = buildKoshQrPayload(payload);
+  assert.ok(encoded.startsWith('KOSH-QR-V1;'));
+  assert.ok(!encoded.includes('Sagarmatha;'), 'raw semicolons must be escaped');
+
+  const parsed = parseKoshQrPayload(encoded);
+  assert.ok(parsed);
+  assert.equal(parsed.pan, '601928374');
+  assert.equal(parsed.seller, 'Sagarmatha; Mart & Sons');
+  assert.equal(parsed.bill, 'INV-2083/84-0002');
+  assert.equal(parsed.dateAd, '2026-12-18');
+  assert.equal(parsed.taxable, 31400.5);
+  assert.equal(parsed.vat, 4082.07);
+  assert.equal(parsed.total, 35482.57);
+  assert.ok(parsed.item);
+  assert.equal(parsed.item.name, 'Basmati Rice 25kg|Premium');
+  assert.equal(parsed.item.sku, 'SKU-001');
+  assert.equal(parsed.item.qty, 2);
+  assert.equal(parsed.item.rate, 15700.25);
+  assert.equal(parsed.item.isVatExempt, false);
+});
+
+test('Kosh QR parser rejects foreign payloads and malformed data', () => {
+  assert.equal(parseKoshQrPayload('https://example.com/some-qr'), null);
+  assert.equal(parseKoshQrPayload('KOSH-QR-V1;B=;D=2026-12-18;G=10.00'), null);
+  assert.equal(parseKoshQrPayload('KOSH-QR-V1;B=INV-1;D=18-12-2026;G=10.00'), null);
+  assert.equal(parseKoshQrPayload('KOSH-QR-V1;B=INV-1;D=2026-12-18;G=abc'), null);
+  assert.equal(parseKoshQrPayload(''), null);
+
+  const noItem = parseKoshQrPayload('KOSH-QR-V1;P=123;S=Shop;B=INV-2083/84-9;D=2026-12-18;T=100.00;V=13.00;G=113.00');
+  assert.ok(noItem);
+  assert.equal(noItem.item, undefined);
+  assert.equal(noItem.total, 113);
 });

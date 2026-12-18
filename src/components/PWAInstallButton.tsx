@@ -3,6 +3,7 @@ import { Download } from 'lucide-react';
 import { tx } from '../core/i18n';
 import { Language } from '../core/types';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { Modal } from './ui';
 
 interface PWAInstallButtonProps {
   language?: Language;
@@ -40,35 +41,26 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ language = '
           {tx(language, 'Install App', 'एप राख्नुहोस्')}
         </button>
 
-        {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true">
-            <div className="w-full max-w-sm rounded-lg bg-white border border-slate-200 p-6 space-y-3">
-              <h3 className="text-base font-semibold text-slate-900">
-                {tx(language, 'Install Kosh on iPhone / iPad', 'iPhone / iPad मा कोष राख्नुहोस्')}
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {language === 'ne' ? (
-                  <>
-                    १. Safari मा <strong>Share</strong> आइकन थिच्नुहोस्।<br />
-                    २. पूर्ण अफलाइन प्रयोगका लागि <strong>Add to Home Screen</strong> छान्नुहोस्।
-                  </>
-                ) : (
-                  <>
-                    1. Tap the <strong>Share</strong> icon in Safari.<br />
-                    2. Select <strong>Add to Home Screen</strong> for full offline access.
-                  </>
-                )}
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowIOSGuide(false)}
-                className="w-full py-2 text-xs font-medium text-slate-800 bg-slate-100 rounded-md hover:bg-slate-200"
-              >
-                {tx(language, 'Close', 'बन्द गर्नुहोस्')}
-              </button>
-            </div>
-          </div>
-        )}
+        <Modal
+          open={showIOSGuide}
+          onClose={() => setShowIOSGuide(false)}
+          labelledBy="ios-install-title"
+          title={tx(language, 'Install Kosh on iPhone / iPad', 'iPhone / iPad मा कोष राख्नुहोस्')}
+        >
+          <p className="text-xs text-slate-600 leading-relaxed">
+            {language === 'ne' ? (
+              <>
+                १. Safari मा <strong>Share</strong> आइकन थिच्नुहोस्।<br />
+                २. पूर्ण अफलाइन प्रयोगका लागि <strong>Add to Home Screen</strong> छान्नुहोस्।
+              </>
+            ) : (
+              <>
+                1. Tap the <strong>Share</strong> icon in Safari.<br />
+                2. Select <strong>Add to Home Screen</strong> for full offline access.
+              </>
+            )}
+          </p>
+        </Modal>
       </>
     );
   }

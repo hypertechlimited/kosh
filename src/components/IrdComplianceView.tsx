@@ -6,7 +6,6 @@ import {
   RotateCcw,
   Code2,
   Copy,
-  X,
   Upload,
   Building2,
   Sparkles,
@@ -30,6 +29,7 @@ import {
   TaxSlabScheme,
 } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
+import { Modal } from './ui';
 
 interface IrdComplianceViewProps {
   state: KoshLedgerState;
@@ -137,7 +137,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   const [freshName, setFreshName] = useState('');
   const [freshPan, setFreshPan] = useState('');
   const [freshAddress, setFreshAddress] = useState('Kathmandu, Nepal');
-  const [freshPhone, setFreshPhone] = useState('');
+  const [freshPhone] = useState('');
   const [freshOperator, setFreshOperator] = useState('Owner');
   const [freshDateAd, setFreshDateAd] = useState(
     new Date().toISOString().slice(0, 10)
@@ -1103,50 +1103,37 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
       )}
 
       {/* CBMS JSON Inspector Modal */}
-      {cbmsPreview && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cbms-json-title"
-        >
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-lg p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="cbms-json-title" className="text-base font-semibold text-slate-900">
-                {tx(language, 'IRD CBMS API Payload', 'IRD CBMS API पेलोड')} — {cbmsPreview.ref}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setCbmsPreview(null)}
-                aria-label="Close CBMS JSON modal"
-                className="p-1 text-slate-500"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <pre className="p-3 bg-slate-900 text-slate-100 rounded-md text-xs font-mono overflow-x-auto max-h-80">
-              {JSON.stringify(cbmsPreview.json, null, 2)}
-            </pre>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={handleCopyJson}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
-              >
-                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                {copied ? tx(language, 'Copied JSON', 'JSON कपी भयो') : tx(language, 'Copy Payload', 'JSON कपी गर्नुहोस्')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setCbmsPreview(null)}
-                className="px-4 py-1.5 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
-              >
-                {tx(language, 'Close', 'बन्द गर्नुहोस्')}
-              </button>
-            </div>
-          </div>
+      <Modal
+        open={!!cbmsPreview}
+        onClose={() => setCbmsPreview(null)}
+        labelledBy="cbms-json-title"
+        title={
+          <>
+            {tx(language, 'IRD CBMS API Payload', 'IRD CBMS API पेलोड')} — {cbmsPreview?.ref}
+          </>
+        }
+      >
+        <pre className="p-3 bg-slate-900 text-slate-100 rounded-md text-xs font-mono overflow-x-auto max-h-80">
+          {cbmsPreview ? JSON.stringify(cbmsPreview.json, null, 2) : ''}
+        </pre>
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={handleCopyJson}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+          >
+            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+            {copied ? tx(language, 'Copied JSON', 'JSON कपी भयो') : tx(language, 'Copy Payload', 'JSON कपी गर्नुहोस्')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setCbmsPreview(null)}
+            className="px-4 py-1.5 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
+          >
+            {tx(language, 'Close', 'बन्द गर्नुहोस्')}
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

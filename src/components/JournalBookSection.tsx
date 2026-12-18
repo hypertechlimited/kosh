@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Plus, Trash2, X } from 'lucide-react';
+import { BookOpen, Plus, Trash2 } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { ManualJournalLineInput, PostManualJournalInput } from '../core/fiscalClosingEngine';
 import { tx } from '../core/i18n';
 import { KoshLedgerState, Language } from '../core/types';
+import { Modal } from './ui';
 
 interface JournalBookSectionProps {
   state: KoshLedgerState;
@@ -280,27 +281,13 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
       </section>
 
       {/* Manual Double-Entry Journal Modal */}
-      {showModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="manual-jv-title"
-        >
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="manual-jv-title" className="text-base font-semibold text-slate-900">
-                {tx(language, 'Post Manual Double-Entry Journal Voucher', 'म्यानुअल दोहोरो-प्रविष्टि जर्नल भौचर')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                aria-label={tx(language, 'Close manual journal dialog', 'बन्द गर्नुहोस्')}
-                className="p-1 text-slate-500 hover:text-slate-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        labelledBy="manual-jv-title"
+        title={tx(language, 'Post Manual Double-Entry Journal Voucher', 'म्यानुअल दोहोरो-प्रविष्टि जर्नल भौचर')}
+        maxWidthClass="max-w-2xl"
+      >
 
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
               <span className="text-slate-500">{tx(language, 'Quick Templates:', 'छिटो नमुना:')}</span>
@@ -478,9 +465,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 };

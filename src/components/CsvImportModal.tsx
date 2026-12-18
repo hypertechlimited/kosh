@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Download, Upload, X } from 'lucide-react';
+import { Download, Upload } from 'lucide-react';
 import { CsvImportSkippedRow } from '../core/csvImport';
 import { tx } from '../core/i18n';
 import { Language } from '../core/types';
+import { Modal } from './ui';
 
 interface CsvImportModalProps {
   isOpen: boolean;
@@ -82,31 +83,15 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="csv-import-title"
+    <Modal
+      open={isOpen}
+      onClose={onClose}
+      labelledBy="csv-import-title"
+      title={tx(language, titleEn, titleNe)}
+      maxWidthClass="max-w-xl"
     >
-      <div className="bg-white border border-slate-200 rounded-lg w-full max-w-xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 id="csv-import-title" className="text-base font-semibold text-slate-900">
-              {tx(language, titleEn, titleNe)}
-            </h3>
-            <p className="text-xs text-slate-600 mt-0.5">{tx(language, descriptionEn, descriptionNe)}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={tx(language, 'Close CSV import dialog', 'CSV आयात संवाद बन्द गर्नुहोस्')}
-            className="p-1 text-slate-500 hover:text-slate-800"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 border border-slate-200 rounded-md text-xs">
+      <p className="text-xs text-slate-600 -mt-2">{tx(language, descriptionEn, descriptionNe)}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 border border-slate-200 rounded-md text-xs">
           <label className="inline-flex items-center gap-2 font-medium text-teal-800 cursor-pointer hover:underline">
             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{tx(language, 'Choose .CSV File', '.CSV फाइल छान्नुहोस्')}</span>
@@ -179,7 +164,6 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   );
 };
