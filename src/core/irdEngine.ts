@@ -12,6 +12,7 @@ import {
   roundPaisa,
 } from './doubleEntry';
 import { sha256Hex } from './hash';
+import type { CbmsAck } from './cbmsQueue';
 import {
   applyStockAdjustment,
   applyStockCreditNoteRestoration,
@@ -806,40 +807,50 @@ export function recordInvoicePrint(
   };
 }
 
-export function syncCbmsQueue(
+export function applyCbmsAcks(
   state: KoshLedgerState,
+  acks: CbmsAck[],
   timestampIso?: string
-): { state: KoshLedgerState; syncedCount: number } {
-  const nowIso = timestampIso ?? new Date().toISOString();
-  const pendingInv = state.invoices.filter((i) => i.cbmsStatus === 'PENDING_SYNC');
-  const pendingCn = state.creditNotes.filter((c) => c.cbmsStatus === 'PENDING_SYNC');
-  const syncedCount = pendingInv.length + pendingCn.length;
-
-  if (syncedCount === 0) {
-    return { state, syncedCount: 0 };
+): { state: KoshLedgerState; appliedCount: number } {
+  if (acks.length === 0) {
+    return { state, appliedCount: 0 };
   }
-
-  const updatedInvoices = state.invoices.map((i) =>
-    i.cbmsStatus === 'PENDING_SYNC'
-      ? {
-          ...i,
-          cbmsStatus: 'SYNCED' as const,
-          cbmsAckId: `CBMS-ACK-${i.billNo}`,
-          cbmsSyncedAtIso: nowIso,
-        }
-      : i
+  const nowIso = timestampIso ?? new Date().toISOString();
+  const invoiceAcks = new Map(
+    acks.filter((a) => a.docType === 'INVOICE').map((a) => [a.docNo, a])
   );
-
-  const updatedCns = state.creditNotes.map((c) =>
-    c.cbmsStatus === 'PENDING_SYNC'
-      ? {
-          ...c,
-          cbmsStatus: 'SYNCED' as const,
-          cbmsAckId: `CBMS-ACK-${c.creditNoteNo}`,
-          cbmsSyncedAtIso: nowIso,
-        }
-      : c
+  const creditNoteAcks = new Map(
+    acks.filter((a) => a.docType === 'CREDIT_NOTE').map((a) => [a.docNo, a])
   );
+  let appliedCount = 0;
+
+  const updatedInvoices = state.invoices.map((i) => {
+    const ack = invoiceAcks.get(i.billNo);
+    if (ack && i.cbmsStatus === 'PENDING_SYNC') {
+      appliedCount += 1;
+      return {
+        ...i,
+        cbmsStatus: 'SYNCED' as const,
+        cbmsAckId: ack.ackId,
+        cbmsSyncedAtIso: ack.syncedAtIso,
+      };
+    }
+    return i;
+  });
+
+  const updatedCns = state.creditNotes.map((c) => {
+    const ack = creditNoteAcks.get(c.creditNoteNo);
+    if (ack && c.cbmsStatus === 'PENDING_SYNC') {
+      appliedCount += 1;
+      return {
+        ...c,
+        cbmsStatus: 'SYNCED' as const,
+        cbmsAckId: ack.ackId,
+        cbmsSyncedAtIso: ack.syncedAtIso,
+      };
+    }
+    return c;
+  });
 
   const dateBs = adToBs(nowIso.slice(0, 10)).formatted;
   const auditLogs = appendAuditLog(state.auditLogs, {
@@ -847,17 +858,16 @@ export function syncCbmsQueue(
     dateBs,
     action: 'SYNC_CBMS',
     entityType: 'CBMS',
-    entityRef: `BATCH-${syncedCount}`,
+    entityRef: `BATCH-${appliedCount}`,
     actor: state.company.operatorName,
-    summary: `Synchronized ${syncedCount} queued document(s) to IRD CBMS`,
+    summary: `Recorded ${appliedCount} IRD CBMS acknowledgement(s)`,
     payloadSnapshot: JSON.stringify({
-      invoices: pendingInv.map((i) => i.billNo),
-      creditNotes: pendingCn.map((c) => c.creditNoteNo),
+      acks: acks.map((a) => ({ docType: a.docType, docNo: a.docNo, ackId: a.ackId })),
     }),
   });
 
   return {
-    syncedCount,
+    appliedCount,
     state: {
       ...state,
       invoices: updatedInvoices,

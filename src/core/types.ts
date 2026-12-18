@@ -507,6 +507,8 @@ export interface CompanyProfile {
   irdAuthorizationRef: string;
   operatorName: string;
   terminalId?: string;
+  cbmsApiUrl?: string;
+  cbmsToken?: string;
   taxSlabScheme?: TaxSlabScheme;
   blockOverCreditLimit?: boolean;
   lastBackupExportIso?: string;

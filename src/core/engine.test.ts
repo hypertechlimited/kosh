@@ -41,12 +41,13 @@ import {
   postStockAdjustment,
   recordInvoicePrint,
   recordPurchaseWithTds,
-  syncCbmsQueue,
+  applyCbmsAcks,
   updateParty,
   verifyAndPrepareRestore,
   verifyAuditChain,
 } from './irdEngine';
 import { computeBackupOverdueDays, hydrateCompatibleState } from '../storage/koshStore';
+import type { CbmsAck } from './cbmsQueue';
 import {
   addFixedAsset,
   calculateNepalSalaryTds2083,
@@ -453,9 +454,17 @@ test('IRD Tax Invoice enforces 13% VAT math, reprint Copy of Original, Credit No
   assert.equal(cn.creditNote.vatAmount, 3640);
   assert.equal(state.invoices.find((i) => i.id === created.invoice.id)?.status, 'REVERSED');
 
-  const synced = syncCbmsQueue(state, '2026-12-17T12:10:00.000Z');
+  const acks: CbmsAck[] = [
+    ...state.invoices
+      .filter((i) => i.cbmsStatus === 'PENDING_SYNC')
+      .map((i) => ({ docType: 'INVOICE' as const, docNo: i.billNo, ackId: `ACK-${i.billNo}`, syncedAtIso: '2026-12-17T12:10:00.000Z' })),
+    ...state.creditNotes
+      .filter((c) => c.cbmsStatus === 'PENDING_SYNC')
+      .map((c) => ({ docType: 'CREDIT_NOTE' as const, docNo: c.creditNoteNo, ackId: `ACK-${c.creditNoteNo}`, syncedAtIso: '2026-12-17T12:10:00.000Z' })),
+  ];
+  const synced = applyCbmsAcks(state, acks, '2026-12-17T12:10:00.000Z');
   state = synced.state;
-  assert.ok(synced.syncedCount >= 2);
+  assert.ok(synced.appliedCount >= 2);
   assert.equal(state.invoices.every((i) => i.cbmsStatus === 'SYNCED'), true);
   assert.equal(state.creditNotes.every((c) => c.cbmsStatus === 'SYNCED'), true);
 
