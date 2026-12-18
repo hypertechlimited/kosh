@@ -6,7 +6,9 @@ import { calculateNepalSalaryTds2083, SalaryTdsInput } from '../core/nepalTaxSui
 import { tx } from '../core/i18n';
 import { GuideTopicId } from '../core/navigation';
 import { KoshLedgerState, Language, PurchaseBill, TaxSlabScheme, TdsCategoryCode } from '../core/types';
+import { parseKoshQrPayload, type KoshQrPayload } from '../core/koshQr';
 import { HowItWorksLink } from './HowItWorksLink';
+import { ScanModal } from './ScanModal';
 
 interface PurchasesTdsViewProps {
   state: KoshLedgerState;
@@ -111,6 +113,78 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
   const [tdsCategory, setTdsCategory] = useState<TdsCategoryCode | 'NONE'>('RENT_10');
   const [paymentStatus, setPaymentStatus] = useState<'PAID' | 'PAYABLE'>('PAYABLE');
   const [formError, setFormError] = useState('');
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scannedBill, setScannedBill] = useState<KoshQrPayload | null>(null);
+  const [scanNotice, setScanNotice] = useState('');
+
+  const handleKoshQrScan = (rawValue: string) => {
+    setScanOpen(false);
+    const payload = parseKoshQrPayload(rawValue);
+    if (!payload) {
+      setScanNotice('');
+      setScannedBill(null);
+      setFormError(
+        tx(
+          language,
+          'Scanned code is not a Kosh bill QR. Scan the QR printed on a Kosh sales bill.',
+          'स्क्यान गरिएको कोड कोश बिल QR होइन। कोश बिक्री बिलको QR स्क्यान गर्नुहोस्।'
+        )
+      );
+      return;
+    }
+
+    setFormError('');
+    setScannedBill(payload);
+    setSupplierInvoiceNo(payload.bill);
+    setDateAd(payload.dateAd);
+    setBaseAmount(String(payload.taxable));
+    setHasVatInvoice(true);
+
+    let notice = tx(
+      language,
+      `Kosh bill prefilled: ${payload.seller || 'Unknown seller'} · ${payload.bill} · Total NPR ${payload.total.toFixed(2)} (VAT ${payload.vat.toFixed(2)}).`,
+      `कोश बिल भरियो: ${payload.seller || 'अज्ञात विक्रेता'} · ${payload.bill} · जम्मा रु ${payload.total.toFixed(2)} (भ्याट ${payload.vat.toFixed(2)})।`
+    );
+
+    const supplierMatch = payload.pan
+      ? state.parties.find((p) => p.panVatNo && p.panVatNo.trim() === payload.pan.trim())
+      : undefined;
+    if (supplierMatch) {
+      setPartyId(supplierMatch.id);
+      notice = tx(
+        language,
+        `Supplier matched by PAN: ${supplierMatch.name}.`,
+        `प्यानअनुसार आपूर्तिकर्ता मिल्यो: ${supplierMatch.name}।`
+      );
+    } else if (payload.pan || payload.seller) {
+      notice += ' ' + tx(
+        language,
+        `No supplier with PAN ${payload.pan || payload.seller} — select or add the supplier party, then save.`,
+        `प्यान ${payload.pan || payload.seller} भएको आपूर्तिकर्ता भेटिएन — आपूर्तिकर्ता छान्नुहोस् वा थप्नुहोस्, अनि सेभ गर्नुहोस्।`
+      );
+    }
+
+    if (payload.item) {
+      const itemMatch = state.inventory.find(
+        (i) =>
+          (payload.item!.sku && i.sku.trim().toLowerCase() === payload.item!.sku!.trim().toLowerCase()) ||
+          i.name.trim().toLowerCase() === payload.item!.name.trim().toLowerCase()
+      );
+      if (itemMatch) {
+        setInventoryItemId(itemMatch.id);
+        setInventoryQty(String(payload.item.qty));
+        setScanNotice(notice);
+        return;
+      }
+      notice += ' ' + tx(
+        language,
+        `Item "${payload.item.name}" is not in your inventory — pick the matching SKU to restock, or add it first.`,
+        `सामान "${payload.item.name}" तपाईंको स्टकमा छैन — मिल्ने SKU छान्नुहोस् वा पहिले थप्नुहोस्।`
+      );
+    }
+
+    setScanNotice(notice);
+  };
 
   // Debit Note modal state
   const [dnTarget, setDnTarget] = useState<PurchaseBill | null>(null);
@@ -976,17 +1050,57 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4" role="dialog" aria-modal="true" aria-labelledby="new-purchase-title">
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h3 id="new-purchase-title" className="text-base font-semibold text-slate-900">
                 {tx(language, 'Record Purchase / Expense & TDS', 'खरिद / खर्च र TDS दर्ता गर्नुहोस्')}
               </h3>
-              <button type="button" onClick={() => setShowModal(false)} aria-label="Close purchase modal" className="p-1 text-slate-500 hover:text-slate-800">
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setScanOpen(true)}
+                  className="inline-flex items-center gap-1.5 min-h-9 px-3 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100"
+                >
+                  <Landmark className="w-3.5 h-3.5" aria-hidden="true" />
+                  {tx(language, 'Scan Kosh QR', 'कोश QR स्क्यान')}
+                </button>
+                <button type="button" onClick={() => setShowModal(false)} aria-label="Close purchase modal" className="p-1 text-slate-500 hover:text-slate-800">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {formError && (
               <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{formError}</div>
+            )}
+
+            {scannedBill && (
+              <div className="p-2.5 text-xs text-teal-900 bg-teal-50 border border-teal-200 rounded space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium">
+                    {tx(language, 'Scanned Kosh bill', 'स्क्यान गरिएको कोश बिल')}: {scannedBill.bill}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setScannedBill(null);
+                      setScanNotice('');
+                    }}
+                    className="text-teal-700 hover:text-teal-900"
+                    aria-label={tx(language, 'Clear scanned bill', 'स्क्यान गरिएको बिल मेटाउनुहोस्')}
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+                <p>
+                  {scannedBill.seller || tx(language, 'Unknown seller', 'अज्ञात विक्रेता')}
+                  {scannedBill.pan ? ` · PAN ${scannedBill.pan}` : ''}
+                </p>
+                <p className="tabular-nums">
+                  {tx(language, 'Taxable', 'करयोग्य')} NPR {scannedBill.taxable.toFixed(2)} · VAT NPR{' '}
+                  {scannedBill.vat.toFixed(2)} · {tx(language, 'Total', 'जम्मा')} NPR {scannedBill.total.toFixed(2)}
+                </p>
+                {scanNotice ? <p className="text-teal-800">{scanNotice}</p> : null}
+              </div>
             )}
 
             <form onSubmit={handleSubmitPurchase} className="space-y-4">
@@ -1156,6 +1270,19 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
           </div>
         </div>
       )}
+
+      <ScanModal
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        onDetected={handleKoshQrScan}
+        language={language}
+        title={tx(language, 'Scan Kosh Bill QR', 'कोश बिल QR स्क्यान गर्नुहोस्')}
+        hint={tx(
+          language,
+          'Point the camera at the QR printed on another Kosh user\'s sales bill. The purchase bill fields will be prefilled automatically.',
+          'अर्को कोश प्रयोगकर्ताको बिक्री बिलमा छापिएको QR मा क्यामेरा तेर्साउनुहोस्। खरिद बिलका विवरणहरू स्वतः भरिनेछन्।'
+        )}
+      />
 
       {/* Purchase Debit Note Modal */}
       {dnTarget && (

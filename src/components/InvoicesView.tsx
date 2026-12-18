@@ -9,8 +9,10 @@ import {
   getInvoiceRemainingLineQuantities,
 } from '../core/irdEngine';
 import { GuideTopicId } from '../core/navigation';
+import { buildKoshQrPayload } from '../core/koshQr';
 import { CreditNote, KoshLedgerState, Language, ProformaQuotation, TaxInvoice } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
+import qrcodeGenerator from 'qrcode-generator';
 
 interface InvoicesViewProps {
   state: KoshLedgerState;
@@ -100,6 +102,43 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const [printingInvoice, setPrintingInvoice] = useState<TaxInvoice | null>(null);
   const [printingQuotation, setPrintingQuotation] = useState<ProformaQuotation | null>(null);
   const [printFormat, setPrintFormat] = useState<'a4' | 'thermal'>('a4');
+  const [invoiceQrDataUrl, setInvoiceQrDataUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!printingInvoice) {
+      setInvoiceQrDataUrl(null);
+      return;
+    }
+    try {
+      const firstLine = printingInvoice.lines[0];
+      const payload = buildKoshQrPayload({
+        v: 1,
+        pan: state.company.panVatNo,
+        seller: state.company.legalName,
+        bill: printingInvoice.billNo,
+        dateAd: printingInvoice.dateAd,
+        taxable: printingInvoice.taxableAmount,
+        vat: printingInvoice.vatAmount,
+        total: printingInvoice.totalAmount,
+        item: firstLine
+          ? {
+              name: firstLine.description,
+              sku: firstLine.itemCode || undefined,
+              qty: firstLine.quantity,
+              unit: firstLine.unit,
+              rate: firstLine.unitPrice,
+              isVatExempt: firstLine.isVatExempt,
+            }
+          : undefined,
+      });
+      const qr = qrcodeGenerator(0, 'M');
+      qr.addData(payload);
+      qr.make();
+      setInvoiceQrDataUrl(qr.createDataURL(4, 2));
+    } catch {
+      setInvoiceQrDataUrl(null);
+    }
+  }, [printingInvoice, state.company.panVatNo, state.company.legalName]);
 
   // Quotation conversion modal state
   const [convertTarget, setConvertTarget] = useState<ProformaQuotation | null>(null);
@@ -1374,6 +1413,14 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     <span className="tabular-nums">{formatNpr(printingInvoice.totalAmount, false)}</span>
                   </div>
                 </div>
+                {invoiceQrDataUrl && (
+                  <div className="flex flex-col items-center gap-1 pt-1">
+                    <img src={invoiceQrDataUrl} alt="Kosh bill QR" className="w-24 h-24" />
+                    <p className="text-[9px] text-slate-500">
+                      {tx(language, 'Scan in Kosh to import this purchase', 'कोशमा स्क्यान गरी खरिद आयात गर्नुहोस्')}
+                    </p>
+                  </div>
+                )}
                 <p className="text-center text-[10px] text-slate-500 pt-1">
                   Thank you · {printingInvoice.cbmsStatus === 'SYNCED' ? 'CBMS Synced' : 'Offline IRD Bill'}
                 </p>

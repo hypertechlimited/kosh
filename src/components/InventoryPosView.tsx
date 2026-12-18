@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, ShoppingBag, Package, SlidersHorizontal, Trash2, X, ScanBarcode, Upload } from 'lucide-react';
+import { Plus, ShoppingBag, Package, SlidersHorizontal, Trash2, X, ScanBarcode, Upload, Camera } from 'lucide-react';
+import { ScanModal } from './ScanModal';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { CsvImportSkippedRow, SAMPLE_SKU_CSV } from '../core/csvImport';
 import { tx } from '../core/i18n';
@@ -71,6 +72,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   const scanInputRef = useRef<HTMLInputElement>(null);
   const [skuSearch, setSkuSearch] = useState('');
   const [scanFeedback, setScanFeedback] = useState<{ type: 'added' | 'error'; text: string } | null>(null);
+  const [cameraScanOpen, setCameraScanOpen] = useState(false);
   const [cart, setCart] = useState<CreateInvoiceLineInput[]>([]);
   const [partyId, setPartyId] = useState(
     state.parties.find((p) => p.id === 'p_walkin')?.id ?? state.parties[0]?.id ?? ''
@@ -186,12 +188,9 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
     return true;
   };
 
-  const handleBarcodeOrEnterAdd = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter') return;
-    const raw = skuSearch.trim();
-    if (!raw) return;
-    e.preventDefault();
-    const q = raw.toLowerCase();
+  const addScannedCode = (raw: string): boolean => {
+    const q = raw.trim().toLowerCase();
+    if (!q) return false;
 
     const exactBarcode = state.inventory.find(
       (i) => i.barcode && i.barcode.trim().toLowerCase() === q
@@ -205,7 +204,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
         type: 'error',
         text: tx(language, `No matching SKU or barcode: "${raw}"`, `मिल्ने SKU वा बारकोड भेटिएन: "${raw}"`),
       });
-      return;
+      return false;
     }
 
     const added = addItemToCart(matched.id);
@@ -221,6 +220,19 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       setSkuSearch('');
     }
     scanInputRef.current?.focus();
+    return Boolean(added);
+  };
+
+  const handleBarcodeOrEnterAdd = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    const raw = skuSearch.trim();
+    if (!raw) return;
+    e.preventDefault();
+    addScannedCode(raw);
+  };
+
+  const handleCameraScan = (rawValue: string) => {
+    addScannedCode(rawValue);
   };
 
   const submitPosCheckout = (allowOverride: boolean) => {
@@ -476,8 +488,16 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                   onKeyDown={handleBarcodeOrEnterAdd}
                   placeholder={tx(language, 'Scan barcode / SKU + Enter...', 'बारकोड / SKU स्क्यान + Enter...')}
                   aria-label={tx(language, 'Scan barcode or filter POS items', 'बारकोड स्क्यान वा सामान खोज्नुहोस्')}
-                  className="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md w-full focus:border-teal-700 focus:outline-none"
+                  className="pl-8 pr-12 py-1.5 text-xs bg-white border border-slate-300 rounded-md w-full focus:border-teal-700 focus:outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={() => setCameraScanOpen(true)}
+                  aria-label={tx(language, 'Scan with camera', 'क्यामेराले स्क्यान गर्नुहोस्')}
+                  className="absolute right-1 top-1 inline-flex items-center justify-center w-8 h-8 rounded-md text-teal-700 hover:bg-teal-50"
+                >
+                  <Camera className="w-4 h-4" aria-hidden="true" />
+                </button>
               </div>
             </div>
 
@@ -1086,6 +1106,19 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           </div>
         </div>
       )}
+
+      <ScanModal
+        open={cameraScanOpen}
+        onClose={() => setCameraScanOpen(false)}
+        onDetected={handleCameraScan}
+        language={language}
+        title={tx(language, 'Scan Barcode', 'बारकोड स्क्यान गर्नुहोस्')}
+        hint={tx(
+          language,
+          'Point the camera at the product barcode. A matching SKU is added to the cart directly.',
+          'उत्पादनको बारकोडमा क्यामेरा तेर्साउनुहोस्। मिल्ने SKU सिधै कार्टमा थपिन्छ।'
+        )}
+      />
     </div>
   );
 };
