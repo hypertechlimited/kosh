@@ -102,6 +102,7 @@ import { IrdComplianceView } from './components/IrdComplianceView';
 import { TaxAdvisorView } from './components/TaxAdvisorView';
 import { ArchitectureView } from './components/ArchitectureView';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { Button, ErrorBoundary, Modal } from './components/ui';
 
 const LANG_STORAGE_KEY = 'kosh_lang';
 
@@ -856,7 +857,7 @@ export default function App() {
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close navigation menu"
-                className="p-1.5 text-slate-500"
+                className="touch-target inline-flex items-center justify-center -mr-2 text-slate-500 rounded-md"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -871,7 +872,7 @@ export default function App() {
                     type="button"
                     aria-current={active ? 'page' : undefined}
                     onClick={() => handleSelectNav(item.id)}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 text-xs font-medium rounded-md whitespace-nowrap ${
+                    className={`w-full min-h-11 flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap ${
                       active ? 'bg-teal-50 text-teal-800' : 'text-slate-700 hover:bg-slate-100'
                     }`}
                   >
@@ -881,7 +882,7 @@ export default function App() {
                 );
               })}
             </nav>
-            <div className="p-4 border-t border-slate-200 text-xs flex items-center justify-between">
+            <div className="p-4 pb-safe border-t border-slate-200 text-xs flex items-center justify-between">
               <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded" role="group" aria-label="Mobile language switcher">
                 <button
                   type="button"
@@ -922,13 +923,13 @@ export default function App() {
 
       {/* Main Content Shell */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-6 no-print">
+        <header className="min-h-16 pt-safe bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-6 no-print">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-2 text-slate-600 hover:text-slate-900 rounded-md shrink-0"
+              className="lg:hidden touch-target inline-flex items-center justify-center -ml-2 text-slate-600 hover:text-slate-900 rounded-md shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -1037,8 +1038,9 @@ export default function App() {
           </div>
         )}
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1280px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-safe max-w-[1280px] w-full mx-auto">
           {activeNav === 'overview' && (
+            <ErrorBoundary sectionLabel="Overview">
             <OverviewView
               state={state}
               strings={strings}
@@ -1054,9 +1056,11 @@ export default function App() {
               onOpenGuide={handleOpenGuide}
               onFollowShortLink={handleFollowShortLink}
             />
+            </ErrorBoundary>
           )}
 
           {activeNav === 'pos' && (
+            <ErrorBoundary sectionLabel="Inventory & POS">
             <InventoryPosView
               state={state}
               language={language}
@@ -1068,9 +1072,11 @@ export default function App() {
               onBulkImportSkus={handleBulkImportSkus}
               onPostStockAdjustment={handlePostStockAdjustment}
             />
+            </ErrorBoundary>
           )}
 
           {activeNav === 'invoices' && (
+            <ErrorBoundary sectionLabel="Invoices">
             <InvoicesView
               state={state}
               language={language}
@@ -1086,9 +1092,11 @@ export default function App() {
               onIssueCreditNote={handleIssueCreditNote}
               onPrintInvoice={handlePrintInvoice}
             />
+            </ErrorBoundary>
           )}
 
           {activeNav === 'udharo' && (
+            <ErrorBoundary sectionLabel="Udharo Khata">
             <UdharoView
               state={state}
               partyBalances={partyBalances}
@@ -1103,9 +1111,11 @@ export default function App() {
               onRecordBankRecon={handleRecordBankRecon}
               onReconcileCashDrawer={handleReconcileCashDrawer}
             />
+            </ErrorBoundary>
           )}
 
           {activeNav === 'purchases' && (
+            <ErrorBoundary sectionLabel="Purchases & TDS">
             <PurchasesTdsView
               state={state}
               language={language}
@@ -1118,9 +1128,11 @@ export default function App() {
               onDepositPayrollStatutory={handleDepositPayrollStatutory}
               onPostPayroll={handlePostPayroll}
             />
+            </ErrorBoundary>
           )}
 
           {activeNav === 'reports' && (
+            <ErrorBoundary sectionLabel="Reports & Assets">
             <ReportsView
               state={state}
               language={language}
@@ -1134,9 +1146,11 @@ export default function App() {
               onPostManualJournal={handlePostManualJournal}
               onCloseFiscalYear={handleCloseFiscalYear}
             />
+            </ErrorBoundary>
           )}
 
           {activeNav === 'compliance' && (
+            <ErrorBoundary sectionLabel="IRD Compliance">
             <IrdComplianceView
               state={state}
               pendingCbmsCount={pendingCbmsCount}
@@ -1153,18 +1167,22 @@ export default function App() {
               onStartFreshLedger={handleStartFreshLedger}
               onApplyRestoredState={handleApplyRestoredState}
             />
+            </ErrorBoundary>
           )}
 
           {activeNav === 'advisor' && (
+            <ErrorBoundary sectionLabel="Tax Advisor">
             <TaxAdvisorView
               state={state}
               language={language}
               focusTarget={focusProp}
               onOpenGuide={handleOpenGuide}
             />
+            </ErrorBoundary>
           )}
 
           {activeNav === 'architecture' && (
+            <ErrorBoundary sectionLabel="Encyclopedia">
             <ArchitectureView
               state={state}
               summary={summary}
@@ -1172,59 +1190,39 @@ export default function App() {
               initialTopic={guideTopic}
               onFollowShortLink={handleFollowShortLink}
             />
+            </ErrorBoundary>
           )}
         </main>
       </div>
 
       {/* Keyboard Shortcuts Modal */}
-      {showShortcutsModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 no-print"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="shortcuts-title"
-        >
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Keyboard className="w-4 h-4 text-teal-700" aria-hidden="true" />
-                <h2 id="shortcuts-title" className="text-base font-semibold text-slate-900">
-                  {strings.actions.shortcuts}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowShortcutsModal(false)}
-                aria-label="Close keyboard shortcuts"
-                className="p-1 text-slate-500 hover:text-slate-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      <Modal
+        open={showShortcutsModal}
+        onClose={() => setShowShortcutsModal(false)}
+        labelledBy="shortcuts-title"
+        title={
+          <span className="flex items-center gap-2">
+            <Keyboard className="w-4 h-4 text-teal-700" aria-hidden="true" />
+            {strings.actions.shortcuts}
+          </span>
+        }
+        footer={
+          <Button variant="secondary" size="sm" onClick={() => setShowShortcutsModal(false)}>
+            {tx(language, 'Close', 'बन्द गर्नुहोस्')}
+          </Button>
+        }
+      >
+        <div className="divide-y divide-slate-100 text-xs">
+          {KEYBOARD_SHORTCUTS.map((item) => (
+            <div key={item.key} className="py-2.5 flex items-center justify-between gap-4">
+              <span className="text-slate-700">{tx(language, item.en, item.ne)}</span>
+              <kbd className="px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800 bg-slate-100 border border-slate-300 rounded">
+                {item.key}
+              </kbd>
             </div>
-
-            <div className="divide-y divide-slate-100 text-xs">
-              {KEYBOARD_SHORTCUTS.map((item) => (
-                <div key={item.key} className="py-2.5 flex items-center justify-between gap-4">
-                  <span className="text-slate-700">{tx(language, item.en, item.ne)}</span>
-                  <kbd className="px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800 bg-slate-100 border border-slate-300 rounded">
-                    {item.key}
-                  </kbd>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => setShowShortcutsModal(false)}
-                className="px-4 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
-              >
-                {tx(language, 'Close', 'बन्द गर्नुहोस्')}
-              </button>
-            </div>
-          </div>
+          ))}
         </div>
-      )}
+      </Modal>
     </div>
   );
 }
