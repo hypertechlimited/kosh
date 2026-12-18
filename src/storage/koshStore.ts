@@ -80,6 +80,40 @@ export async function requestPersistentStorage(): Promise<boolean> {
   return false;
 }
 
+const FY_SEQ_REF_PATTERN = /-(\d{4}\/\d{2})-(\d+)$/;
+
+function reconcileSeqByFy(
+  counters: Record<string, number> | undefined,
+  refs: Array<string | undefined>
+): Record<string, number> {
+  const result: Record<string, number> = { ...(counters ?? {}) };
+  for (const ref of refs) {
+    const match = FY_SEQ_REF_PATTERN.exec(ref ?? '');
+    if (!match) continue;
+    const fy = match[1];
+    const seq = Number(match[2]);
+    if (Number.isInteger(seq) && seq > 0 && seq >= (result[fy] ?? 1)) {
+      result[fy] = seq + 1;
+    }
+  }
+  return result;
+}
+
+function reconcileNextAssetSeq(
+  current: number | undefined,
+  assets: Array<{ assetCode?: string }>
+): number {
+  let max = 0;
+  for (const asset of assets ?? []) {
+    const match = /(\d+)$/.exec(asset?.assetCode ?? '');
+    if (match) {
+      const num = Number(match[1]);
+      if (Number.isInteger(num) && num > max) max = num;
+    }
+  }
+  return Math.max(current ?? 0, max + 1);
+}
+
 export function hydrateCompatibleState(raw: KoshLedgerState): KoshLedgerState {
   const seeded = createInitialKoshState();
   const existingAccounts = Array.isArray(raw.accounts) ? raw.accounts : [];
@@ -93,6 +127,19 @@ export function hydrateCompatibleState(raw: KoshLedgerState): KoshLedgerState {
 
   const fy = raw.company?.fiscalYear ?? seeded.company.fiscalYear;
 
+  const invoices = Array.isArray(raw.invoices) ? raw.invoices : seeded.invoices;
+  const quotations = Array.isArray(raw.quotations) ? raw.quotations : [];
+  const creditNotes = Array.isArray(raw.creditNotes) ? raw.creditNotes : [];
+  const debitNotes = Array.isArray(raw.debitNotes) ? raw.debitNotes : [];
+  const purchases = Array.isArray(raw.purchases) ? raw.purchases : seeded.purchases;
+  const udharoSettlements = Array.isArray(raw.udharoSettlements)
+    ? raw.udharoSettlements
+    : seeded.udharoSettlements;
+  const payrollRecords = Array.isArray(raw.payrollRecords) ? raw.payrollRecords : [];
+  const stockMovements = Array.isArray(raw.stockMovements) ? raw.stockMovements : seeded.stockMovements;
+  const fixedAssets = Array.isArray(raw.fixedAssets) ? raw.fixedAssets : seeded.fixedAssets;
+  const journalEntries = Array.isArray(raw.journalEntries) ? raw.journalEntries : seeded.journalEntries;
+
   return {
     ...seeded,
     ...raw,
@@ -105,26 +152,50 @@ export function hydrateCompatibleState(raw: KoshLedgerState): KoshLedgerState {
     },
     accounts: mergedAccounts,
     inventory: Array.isArray(raw.inventory) ? raw.inventory : seeded.inventory,
-    stockMovements: Array.isArray(raw.stockMovements) ? raw.stockMovements : seeded.stockMovements,
-    quotations: Array.isArray(raw.quotations) ? raw.quotations : [],
-    debitNotes: Array.isArray(raw.debitNotes) ? raw.debitNotes : [],
-    fixedAssets: Array.isArray(raw.fixedAssets) ? raw.fixedAssets : seeded.fixedAssets,
-    payrollRecords: Array.isArray(raw.payrollRecords) ? raw.payrollRecords : [],
+    stockMovements,
+    quotations,
+    debitNotes,
+    fixedAssets,
+    payrollRecords,
     bankReconEntries: Array.isArray(raw.bankReconEntries) ? raw.bankReconEntries : [],
     closedFiscalYears: Array.isArray(raw.closedFiscalYears) ? raw.closedFiscalYears : [],
-    nextQuotationSeqByFy: raw.nextQuotationSeqByFy ?? { [fy]: 1 },
-    nextDebitNoteSeqByFy: raw.nextDebitNoteSeqByFy ?? { [fy]: 1 },
-    nextPurchaseSeqByFy: raw.nextPurchaseSeqByFy ?? {
-      [fy]: (raw.purchases ?? []).filter((p) => p.fiscalYear === fy).length + 1,
-    },
-    nextUdharoSeqByFy: raw.nextUdharoSeqByFy ?? {
-      [fy]: (raw.udharoSettlements ?? []).filter((u) => u.fiscalYear === fy).length + 1,
-    },
-    nextPayrollSeqByFy: raw.nextPayrollSeqByFy ?? {
-      [fy]: (raw.payrollRecords ?? []).filter((p) => p.fiscalYear === fy).length + 1,
-    },
-    nextStockAdjSeqByFy: raw.nextStockAdjSeqByFy ?? { [fy]: 1 },
-    nextAssetSeq: raw.nextAssetSeq ?? (raw.fixedAssets?.length ?? 0) + 1,
+    nextInvoiceSeqByFy: reconcileSeqByFy(
+      raw.nextInvoiceSeqByFy,
+      invoices.map((i) => i.billNo)
+    ),
+    nextQuotationSeqByFy: reconcileSeqByFy(
+      raw.nextQuotationSeqByFy,
+      quotations.map((q) => q.quotationNo)
+    ),
+    nextCreditNoteSeqByFy: reconcileSeqByFy(
+      raw.nextCreditNoteSeqByFy,
+      creditNotes.map((c) => c.creditNoteNo)
+    ),
+    nextDebitNoteSeqByFy: reconcileSeqByFy(
+      raw.nextDebitNoteSeqByFy,
+      debitNotes.map((d) => d.debitNoteNo)
+    ),
+    nextPurchaseSeqByFy: reconcileSeqByFy(
+      raw.nextPurchaseSeqByFy,
+      purchases.map((p) => p.billRefNo)
+    ),
+    nextUdharoSeqByFy: reconcileSeqByFy(
+      raw.nextUdharoSeqByFy,
+      udharoSettlements.map((u) => u.receiptNo)
+    ),
+    nextPayrollSeqByFy: reconcileSeqByFy(
+      raw.nextPayrollSeqByFy,
+      payrollRecords.map((p) => p.payrollNo)
+    ),
+    nextStockAdjSeqByFy: reconcileSeqByFy(
+      raw.nextStockAdjSeqByFy,
+      stockMovements.map((m) => m.referenceNo)
+    ),
+    nextVoucherSeqByFy: reconcileSeqByFy(
+      raw.nextVoucherSeqByFy,
+      journalEntries.map((j) => j.voucherNo)
+    ),
+    nextAssetSeq: reconcileNextAssetSeq(raw.nextAssetSeq, fixedAssets),
   };
 }
 
