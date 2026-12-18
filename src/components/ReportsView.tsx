@@ -31,6 +31,7 @@ import {
   TaxAssetPool,
 } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
+import { DataTable } from './ui';
 import { JournalBookSection } from './JournalBookSection';
 import { YearEndClosingSection } from './YearEndClosingSection';
 
@@ -736,66 +737,70 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             )}
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                  <th className="py-2.5 px-4">{tx(language, 'Code', 'कोड')}</th>
-                  <th className="py-2.5 px-4">{tx(language, 'Account Head', 'खाताको शीर्षक')}</th>
-                  <th className="py-2.5 px-4">{tx(language, 'Class', 'वर्ग')}</th>
-                  <th className="py-2.5 px-4 text-right">{tx(language, 'Net Debit (NPR)', 'खुद डेबिट (रू)')}</th>
-                  <th className="py-2.5 px-4 text-right">{tx(language, 'Net Credit (NPR)', 'खुद क्रेडिट (रू)')}</th>
-                  <th className="py-2.5 px-4 text-right">{tx(language, 'Khata', 'खाता')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {tb.rows.map((row) => (
-                  <tr
-                    key={row.accountCode}
-                    className="hover:bg-slate-50 cursor-pointer"
-                    onClick={() => setKhataCode(row.accountCode)}
+          <DataTable
+            caption={tx(language, 'Trial Balance', 'सन्तुलन परीक्षण')}
+            rows={tb.rows}
+            rowKey={(row) => row.accountCode}
+            onRowClick={(row) => setKhataCode(row.accountCode)}
+            showFooter
+            emptyTitle={tx(language, 'No posted vouchers in the selected scope.', 'छानिएको दायरामा कुनै भौचर छैन।')}
+            columns={[
+              {
+                key: 'code',
+                header: tx(language, 'Code', 'कोड'),
+                muted: true,
+                cell: (row) => <span className="font-mono">{row.accountCode}</span>,
+              },
+              {
+                key: 'name',
+                header: tx(language, 'Account Head', 'खाताको शीर्षक'),
+                primary: true,
+                cell: (row) => (language === 'ne' ? row.accountNameNe : row.accountName),
+              },
+              {
+                key: 'class',
+                header: tx(language, 'Class', 'वर्ग'),
+                muted: true,
+                cell: (row) => row.accountType,
+              },
+              {
+                key: 'debit',
+                header: tx(language, 'Net Debit (NPR)', 'खुद डेबिट (रू)'),
+                align: 'right',
+                numeric: true,
+                hideOnMobile: true,
+                cell: (row) => (row.netDebit > 0 ? formatNpr(row.netDebit, false) : '-'),
+                footer: formatNpr(tb.totalDebit, false),
+              },
+              {
+                key: 'credit',
+                header: tx(language, 'Net Credit (NPR)', 'खुद क्रेडिट (रू)'),
+                align: 'right',
+                numeric: true,
+                cell: (row) => (row.netCredit > 0 ? formatNpr(row.netCredit, false) : '-'),
+                footer: formatNpr(tb.totalCredit, false),
+              },
+              {
+                key: 'ledger',
+                header: tx(language, 'Khata', 'खाता'),
+                align: 'right',
+                hideOnMobile: true,
+                cell: (row) => (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setKhataCode(row.accountCode);
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-700 hover:underline"
                   >
-                    <td className="py-2.5 px-4 font-mono text-slate-600">{row.accountCode}</td>
-                    <td className="py-2.5 px-4 font-medium text-slate-900">
-                      {language === 'ne' ? row.accountNameNe : row.accountName}
-                    </td>
-                    <td className="py-2.5 px-4 text-slate-500">{row.accountType}</td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-900">
-                      {row.netDebit > 0 ? formatNpr(row.netDebit, false) : '-'}
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-900">
-                      {row.netCredit > 0 ? formatNpr(row.netCredit, false) : '-'}
-                    </td>
-                    <td className="py-2.5 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setKhataCode(row.accountCode);
-                        }}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-700 hover:underline"
-                      >
-                        <Eye className="w-3 h-3" aria-hidden="true" />
-                        {tx(language, 'Ledger', 'खाता')}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t-2 border-slate-300 bg-slate-50 text-xs font-semibold text-slate-900">
-                  <td colSpan={3} className="py-3 px-4">{tx(language, 'Total', 'जम्मा')}</td>
-                  <td className="py-3 px-4 text-right font-mono tabular-nums">
-                    {formatNpr(tb.totalDebit, false)}
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono tabular-nums">
-                    {formatNpr(tb.totalCredit, false)}
-                  </td>
-                  <td />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+                    <Eye className="w-3 h-3" aria-hidden="true" />
+                    {tx(language, 'Ledger', 'खाता')}
+                  </button>
+                ),
+              },
+            ]}
+          />
         </section>
       )}
 
@@ -1476,41 +1481,62 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   {tx(language, 'No posted journal lines for this GL account in the selected scope.', 'यस खातामा कुनै भौचर प्रविष्टि भेटिएन।')}
                 </p>
               ) : (
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
-                      <th className="py-2 px-3">{tx(language, 'Date (BS)', 'मिति (बि.सं.)')}</th>
-                      <th className="py-2 px-3">{tx(language, 'Voucher', 'भौचर')}</th>
-                      <th className="py-2 px-3">{tx(language, 'Narration', 'विवरण')}</th>
-                      <th className="py-2 px-3 text-right">{tx(language, 'Debit', 'डेबिट')}</th>
-                      <th className="py-2 px-3 text-right">{tx(language, 'Credit', 'क्रेडिट')}</th>
-                      <th className="py-2 px-3 text-right">{tx(language, 'Running Bal.', 'बाँकी')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {khataLedger.rows.map((r, idx) => (
-                      <tr key={`${r.entryId}-${idx}`}>
-                        <td className="py-2 px-3 whitespace-nowrap text-slate-600">
-                          {formatBsDisplay(r.dateBs)}
-                        </td>
-                        <td className="py-2 px-3 font-mono text-slate-900">{r.voucherNo}</td>
-                        <td className="py-2 px-3 text-slate-700">{r.narration}</td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums">
-                          {r.debit > 0 ? formatNpr(r.debit, false) : '-'}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums">
-                          {r.credit > 0 ? formatNpr(r.credit, false) : '-'}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-slate-900">
+                <DataTable
+                  size="xs"
+                  caption={tx(language, 'Account ledger running balance', 'खाता लेजर क्रमशः बाँकी')}
+                  rows={khataLedger.rows}
+                  rowKey={(r, idx?) => `${r.entryId}-${idx ?? 0}`}
+                  emptyTitle={tx(language, 'No posted journal lines for this GL account in the selected scope.', 'यस खातामा कुनै भौचर प्रविष्टि भेटिएन।')}
+                  columns={[
+                    {
+                      key: 'date',
+                      header: tx(language, 'Date (BS)', 'मिति (बि.सं.)'),
+                      muted: true,
+                      cell: (r) => formatBsDisplay(r.dateBs),
+                    },
+                    {
+                      key: 'voucher',
+                      header: tx(language, 'Voucher', 'भौचर'),
+                      cell: (r) => <span className="font-mono">{r.voucherNo}</span>,
+                    },
+                    {
+                      key: 'narration',
+                      header: tx(language, 'Narration', 'विवरण'),
+                      primary: true,
+                      cell: (r) => r.narration,
+                    },
+                    {
+                      key: 'debit',
+                      header: tx(language, 'Debit', 'डेबिट'),
+                      align: 'right',
+                      numeric: true,
+                      hideOnMobile: true,
+                      cell: (r) => (r.debit > 0 ? formatNpr(r.debit, false) : '-'),
+                    },
+                    {
+                      key: 'credit',
+                      header: tx(language, 'Credit', 'क्रेडिट'),
+                      align: 'right',
+                      numeric: true,
+                      hideOnMobile: true,
+                      cell: (r) => (r.credit > 0 ? formatNpr(r.credit, false) : '-'),
+                    },
+                    {
+                      key: 'balance',
+                      header: tx(language, 'Running Bal.', 'बाँकी'),
+                      align: 'right',
+                      numeric: true,
+                      cell: (r) => (
+                        <>
                           {formatNpr(Math.abs(r.runningBalance), false)}{' '}
                           <span className="text-[10px] font-normal text-slate-500">
                             {r.runningBalance >= 0 ? 'Dr' : 'Cr'}
                           </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        </>
+                      ),
+                    },
+                  ]}
+                />
               )}
             </div>
           </div>

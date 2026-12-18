@@ -40,6 +40,12 @@ modals, or cards inside views.
 - **Modal** — portal, focus trap, Esc, scroll lock, backdrop click, bottom-sheet on mobile
   (`items-end`), centered ≥ `sm`. Every dialog in the app should use it.
 - **Card** — rounded-xl bordered surface; paddings `none | sm | md | lg`.
+- **DataTable** — the only way to render tabular ledger data. Desktop ≥`md`: real table
+  with sortable-width columns, `numeric` columns right-aligned `font-mono tabular-nums`,
+  optional totals footer. Below `md`: stacked ledger cards (primary column as title, each
+  remaining column as a label/value pair). `hideOnMobile` for columns that only make sense
+  on wide screens. Row click is keyboard-operable in both modes. Empty rows render
+  `EmptyState`. Never wrap a raw `<table>` in `overflow-x-auto` for data the user must read.
 - **Skeleton / SkeletonText** — loading placeholder that matches final layout shape.
 - **EmptyState** — icon + title + description + action.
 - **ErrorBoundary** — wraps each top-level view so a render crash never whitescreens the app.
@@ -47,8 +53,8 @@ modals, or cards inside views.
 ## Responsive rules
 
 1. Mobile-first: design for 360–430px, then enhance with `sm:`/`md:`/`lg:`.
-2. Tables are desktop artifacts: below `md`, lists render as stacked cards. `overflow-x-auto`
-   is a last resort, never the primary mobile pattern for data the user must read.
+2. Tables are desktop artifacts: below `md`, lists render as stacked cards via `DataTable`.
+   `overflow-x-auto` is a last resort, never the primary mobile pattern for data the user must read.
 3. Touch targets: ≥44px on anything reachable in the mobile shell (header, drawer, POS,
    modals). Desktop sidebar may stay dense (pointer input).
 4. Safe areas: shell chrome uses `pt-safe`/`pb-safe`; modals and sheets end with `pb-safe`.

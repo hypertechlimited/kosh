@@ -2,7 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 
 export interface EmptyStateProps {
   icon?: ComponentType<{ className?: string }>;
-  title: string;
+  title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
 }
