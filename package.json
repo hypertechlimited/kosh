@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "lint:eslint": "eslint src",
-    "test": "tsx --test src/core/engine.test.ts src/core/hardening.test.ts src/storage/store.test.ts",
+    "test": "tsx --test src/core/engine.test.ts src/core/hardening.test.ts src/core/tallyImport.test.ts src/storage/store.test.ts",
     "verify": "npm run lint && npm run lint:eslint && npm test && npm run build && npm run budget",
     "budget": "node scripts/check-bundle-budget.mjs"
   },
