@@ -6,6 +6,7 @@ import { KoshStrings, tx } from '../core/i18n';
 import { GuideTopicId, NavSection, ShortLinkSlug } from '../core/navigation';
 import { KoshLedgerState, Language } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
+import { QuickActions, type QuickAction } from './QuickActions';
 
 export type { NavSection };
 
@@ -23,6 +24,8 @@ interface OverviewViewProps {
   onSyncCbms: () => void;
   onOpenGuide?: (topic: GuideTopicId) => void;
   onFollowShortLink?: (slug: ShortLinkSlug) => void;
+  createActions?: QuickAction[];
+  onQuickAction?: (slug: ShortLinkSlug) => void;
 }
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
@@ -39,6 +42,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onSyncCbms,
   onOpenGuide,
   onFollowShortLink,
+  createActions,
+  onQuickAction,
 }) => {
   const recentInvoices = state.invoices.slice(0, 6);
   const topUdharo = partyBalances
@@ -60,6 +65,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   return (
     <div className="space-y-8">
+      {/* Quick Create Shortcuts */}
+      {createActions && onQuickAction && (
+        <section aria-label="Quick create shortcuts">
+          <QuickActions actions={createActions} language={language} onSelect={onQuickAction} />
+        </section>
+      )}
+
       {/* Primary KPI Strip */}
       <section aria-label="Key financial figures" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-lg p-5">
