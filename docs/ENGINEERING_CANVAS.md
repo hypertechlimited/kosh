@@ -1,0 +1,98 @@
+# Kosh Engineering Canvas
+
+The single reference document for Kosh's engineering state: what we know, what we fixed,
+what is still open, and why the roadmap is ordered the way it is. Every claim here is
+evidence-based (grep counts, CI runs, bundle measurements). Update this document with
+every significant PR — it is the project's memory.
+
+---
+
+## 1. Mission
+
+> Kosh is the accounting app a Nepali shop owner installs once and trusts for a decade:
+> every rupee legible in Nepali, every receipt printing perfectly, every screen usable
+> one-handed on the cheapest Android — offline, forever.
+
+The software must **never**: lose a paisa, duplicate a bill number, block the counter,
+or show a white screen. Every architectural decision is judged against these four rules.
+
+## 2. Evidence log (research → fix, in order)
+
+| # | Finding (evidence) | Root cause | Fix | Status |
+|---|---|---|---|---|
+| 1 | CI dead on `main` — both Pages deploys failed at `npm install` (`ERESOLVE`) | `esbuild@^0.25.0` pinned; Vite 8 needs `^0.27 \|\| ^0.28`; Bun masks peer conflicts locally | Bump esbuild; commit `package-lock.json` (PR #1) | ✅ merged |
+| 2 | PRs unverified before landing | Deploy workflow only triggered on `main` | `ci.yml`: test + tsc + build on every PR (PR #3) | ✅ merged |
+| 3 | Duplicate document numbers after restore/deletion — IRD sequencing violation | `hydrateCompatibleState` fabricated counters from array length / constant 1 | Reconcile counters from highest issued document number; never lower (PR #2, 3 regression tests) | ✅ merged |
+| 4 | Nepali locale rendered in unstyled system font; Devanagari not offline | No webfont covered Devanagari; fonts CDN-only | Self-hosted Noto Sans Devanagari (4 weights, unicode-range subsets) (PR #4) | ✅ merged |
+| 5 | Render crash = white screen on an accounting app | No error boundary | All 9 views wrapped; recovery panel, data untouched (PR #4) | ✅ merged |
+| 6 | Notch/home-indicator clipping in standalone PWA; sub-44px touch targets | No `viewport-fit=cover`, no safe-area utilities, `p-2` buttons | Safe-area utilities + touch-target token applied to shell (PR #4) | ✅ merged |
+| 7 | Creation actions buried; app bar crowded on every page (user screenshots) | Single CTA in header + deep sub-tab navigation | Dashboard quick-create chip row + mobile FAB speed dial; app bar cleaned (PR #5) | ✅ merged |
+| 8 | No interoperability story; manual purchase entry | No QR on bills, no camera scanning | Kosh-to-Kosh bill QR (print + codec + tests), camera barcode→POS cart, scan-to-purchase prefill (PR #5) | ✅ merged |
+| 9 | Design inconsistency by convention | 200+ hand-rolled buttons/inputs, 11 hand-rolled modals | UI primitives (`Button`, `TextField`, `Card`, `Modal`, `Skeleton`, `EmptyState`, `ErrorBoundary`) + `docs/DESIGN.md` contract (PR #4) | 🟡 primitives exist; view migration open |
+
+## 3. Current state by layer (measured)
+
+| Layer | Metric | Value | Assessment |
+|---|---|---|---|
+| Correctness | Engine properties tested (DR=CR, TB balance, GL-1300 parity, FEFO, TDS) | 28 tests, all green | Strong |
+| Hygiene | `console.log` / empty `catch {}` / `any` / `parseFloat` money | 0 / 0 / 0 / 0 | Exceptional |
+| i18n | `tx()` call sites · string keys | 906 · 173 | Bilingual by construction |
+| Tests | Test lines vs core engine lines | ~1.1k / ~10.7k (≈10%) | Thin — engines deserve per-file suites |
+| Bundle | JS chunk (single, no splitting) | 836 KB | Needs lazy-loading |
+| Weight | `dist/` total · guide jpgs | 12 MB · **4.8 MB** | Jpgs are the #1 diet target |
+| Dependencies | runtime / devDeps | 10 / 11 | Lean |
+| Dependency security | `npm audit` | 4 moderate (minimatch chain via vite-plugin-pwa; dev-time only) | Accepted risk; revisit on plugin upgrade |
+| CI | PR gate + Pages deploy | green | Enforced |
+| Structure | Largest views | ReportsView 1,855 · InvoicesView 1,654 · UdharoView 1,592 | At the extraction edge |
+| Storage | Whole ledger in one IndexedDB record + localStorage mirror | single blob | **P0 risk — see register** |
+
+## 4. Risk register
+
+| Risk | Severity | Trigger | Mitigation |
+|---|---|---|---|
+| localStorage 5MB quota wall on busy ledgers | **Critical** | ~2-3 yrs of a busy shop | Storage RFC: per-entity stores or SQLite; stop mirroring to localStorage |
+| Last-write-wins clobbering across two open tabs | **High** | Owner + cashier same device | Same RFC; document single-tab policy until fixed |
+| CBMS: payloads queued, never transmitted; no IRD certification | **Critical (commercial)** | Any customer audit | Start certification conversation now — longest lead-time item |
+| Proprietary QR format drift | Medium | Kosh-to-Kosh adoption | Format is versioned (`KOSH-QR-V1`); publish spec in docs; additive changes only |
+| Tax-rule drift (slabs, TDS rates change each FY) | **High** | Every Ashadh | Rates already versioned (`FY_2083_84_UNIFIED`); add official-example tests per FY |
+| SW update trap: 12MB re-download per release; users on stale bundles | Medium | Each deploy | Weight diet first, then review Workbox update strategy |
+| Dev-chain vulnerabilities (minimatch) | Low | Dev machines only | `npm audit` in CI as non-blocking; fix on plugin upgrade |
+| Bus factor: single repo, no releases/changelog | Medium | Any maintainer gap | CHANGELOG + semver tags from next release |
+
+## 5. The deeper questions (challenges we must answer honestly)
+
+1. **Can a ledger outgrow the browser?** Yes — one JSON blob hits the wall at ~2-3 years
+   of a busy shop. The storage rewrite is not an optimization; it is a survival fix.
+   Smarter decision: migrate to per-entity IndexedDB stores (or SQLite/WASM) behind the
+   existing `koshStore` API so views never notice.
+2. **Is "IRD-compliant" true today?** Only as data formats. Certification is the gate that
+   turns claims into sales — it outranks every feature on this list commercially.
+3. **Why would a shop switch from Tally?** Only if history moves with them. A Tally XML
+   importer is worth more than five new features.
+4. **What happens when the founder is unavailable?** CHANGELOG, semver, releases, and this
+   canvas are the institutional memory. Cheap to maintain, fatal to lack.
+5. **Is the QR format future-proof?** Versioned payload + strict parser that rejects
+   unknown versions means v2 can ship without breaking v1 readers — the same discipline
+   the ledger `version: 3` field already uses.
+
+## 6. Roadmap (order = rationale)
+
+| Phase | Scope | Why this order |
+|---|---|---|
+| **A. DataTable + ledger-first redesign** | Trial balance, journal book, party statements, VAT books: tables ≥768px, card ledgers below | Highest user visibility; kills horizontal scroll everywhere at once; the ledger is the hero of an accounting workspace |
+| **B. Weight diet** | Lazy-load 9 views; replace 4.8MB jpgs with vector/WebP (<500KB); bundle budget in CI | Fastest measurable win; 3G install seconds, not minutes |
+| **C. Modal migration** | 11 hand-rolled dialogs → `Modal` primitive | Fixes cramped headers, tiny ✕, no focus trap; pure subtraction |
+| **D. ESLint + jsx-a11y sweep** | Flat config, a11y + hooks rules; fix findings | Mechanizes the discipline that is already a strength |
+| **E. Storage RFC → implementation** | Per-entity stores, real migrations, tab policy | The last "never lose data" guarantee |
+| **F. Tally importer** | Tally XML → Kosh ledger mapping + validation report | The commercial unlock |
+| **G. CBMS certification track** | Live transmission, IRD field inspection readiness | The legal unlock — start conversations now, it has the longest lead time |
+
+## 7. Operating rules (per-PR Definition of Done)
+
+1. `npm test` · `npm run lint` · `npm run build` green in CI — merge only on green.
+2. Verified at 375px, 768px, 1280px.
+3. Dialogs: focus-trapped, Esc-closable, bottom-sheet on mobile.
+4. Money: parsed/validated once, displayed via `formatNpr` + `tabular-nums`.
+5. Nepali: every user-facing string through `tx()`.
+6. No new bundle weight above budget without discussion in this document.
+7. One way to do a thing: primitives over hand-rolled patterns, always.
