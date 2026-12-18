@@ -9,13 +9,15 @@ import {
   ShieldCheck,
   Sparkles,
   BookOpen,
-  Plus,
   Menu,
   X,
   Keyboard,
   ArrowLeft,
   AlertTriangle,
   Download,
+  Package,
+  Banknote,
+  Landmark,
 } from 'lucide-react';
 import { adToBs } from './core/bikramSambat';
 import { parseAndBuildBulkPartyImport, parseAndBuildBulkSkuImport } from './core/csvImport';
@@ -102,9 +104,21 @@ import { IrdComplianceView } from './components/IrdComplianceView';
 import { TaxAdvisorView } from './components/TaxAdvisorView';
 import { ArchitectureView } from './components/ArchitectureView';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { FabSpeedDial } from './components/FabSpeedDial';
+import { QuickActions, type QuickAction } from './components/QuickActions';
 import { Button, ErrorBoundary, Modal } from './components/ui';
 
 const LANG_STORAGE_KEY = 'kosh_lang';
+
+const CREATE_ACTIONS: QuickAction[] = [
+  { slug: 'new-invoice', icon: FileText, en: 'New Tax Invoice', ne: 'नयाँ कर बीजक' },
+  { slug: 'pos-sale', icon: ShoppingBag, en: 'POS Sale', ne: 'पोस बिक्री' },
+  { slug: 'stock-adjust', icon: Package, en: 'Stock & SKUs', ne: 'स्टक र सामान' },
+  { slug: 'party-master', icon: Users, en: 'Add Party', ne: 'पार्टी थप्नुहोस्' },
+  { slug: 'bill-tds', icon: Receipt, en: 'Record Purchase', ne: 'खरिद राख्नुहोस्' },
+  { slug: 'payroll-run', icon: Banknote, en: 'Run Payroll', ne: 'तलब चलाउनुहोस्' },
+  { slug: 'bank-recon', icon: Landmark, en: 'Bank Recon', ne: 'बैंक मिलान' },
+];
 
 const KEYBOARD_SHORTCUTS: { key: string; en: string; ne: string }[] = [
   { key: 'N', en: 'Open New Tax Invoice modal', ne: 'नयाँ कर बीजक फारम खोल्नुहोस्' },
@@ -263,6 +277,18 @@ export default function App() {
     setActiveNav('invoices');
     setShowNewInvoiceModal(true);
   }, []);
+
+  const handleQuickAction = useCallback(
+    (slug: ShortLinkSlug) => {
+      applyNavigationIntent(resolveShortLink(slug, false));
+      try {
+        window.history.replaceState(null, '', `#go/${slug}`);
+      } catch {
+        window.location.hash = `#go/${slug}`;
+      }
+    },
+    [applyNavigationIntent]
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -945,14 +971,6 @@ export default function App() {
               {todayBs} · {tx(language, 'FY', 'आ.व.')} {state.company.fiscalYear}
             </span>
             <PWAInstallButton language={language} />
-            <button
-              type="button"
-              onClick={handleOpenNewInvoice}
-              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{strings.actions.newInvoice}</span>
-            </button>
           </div>
         </header>
 
@@ -1038,7 +1056,7 @@ export default function App() {
           </div>
         )}
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-safe max-w-[1280px] w-full mx-auto">
+        <main className="flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 max-w-[1280px] w-full mx-auto">
           {activeNav === 'overview' && (
             <ErrorBoundary sectionLabel="Overview">
             <OverviewView
@@ -1055,6 +1073,8 @@ export default function App() {
               onSyncCbms={handleSyncCbms}
               onOpenGuide={handleOpenGuide}
               onFollowShortLink={handleFollowShortLink}
+              createActions={CREATE_ACTIONS}
+              onQuickAction={handleQuickAction}
             />
             </ErrorBoundary>
           )}
@@ -1194,6 +1214,8 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <FabSpeedDial actions={CREATE_ACTIONS} language={language} onSelect={handleQuickAction} />
 
       {/* Keyboard Shortcuts Modal */}
       <Modal
