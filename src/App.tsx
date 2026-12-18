@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -94,19 +94,37 @@ import {
   saveKoshState,
 } from './storage/koshStore';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
-import { OverviewView } from './components/OverviewView';
-import { InventoryPosView } from './components/InventoryPosView';
-import { InvoicesView } from './components/InvoicesView';
-import { UdharoView } from './components/UdharoView';
-import { PurchasesTdsView } from './components/PurchasesTdsView';
-import { ReportsView } from './components/ReportsView';
-import { IrdComplianceView } from './components/IrdComplianceView';
-import { TaxAdvisorView } from './components/TaxAdvisorView';
-import { ArchitectureView } from './components/ArchitectureView';
+const OverviewView = lazy(() =>
+  import('./components/OverviewView').then((m) => ({ default: m.OverviewView }))
+);
+const InventoryPosView = lazy(() =>
+  import('./components/InventoryPosView').then((m) => ({ default: m.InventoryPosView }))
+);
+const InvoicesView = lazy(() =>
+  import('./components/InvoicesView').then((m) => ({ default: m.InvoicesView }))
+);
+const UdharoView = lazy(() =>
+  import('./components/UdharoView').then((m) => ({ default: m.UdharoView }))
+);
+const PurchasesTdsView = lazy(() =>
+  import('./components/PurchasesTdsView').then((m) => ({ default: m.PurchasesTdsView }))
+);
+const ReportsView = lazy(() =>
+  import('./components/ReportsView').then((m) => ({ default: m.ReportsView }))
+);
+const IrdComplianceView = lazy(() =>
+  import('./components/IrdComplianceView').then((m) => ({ default: m.IrdComplianceView }))
+);
+const TaxAdvisorView = lazy(() =>
+  import('./components/TaxAdvisorView').then((m) => ({ default: m.TaxAdvisorView }))
+);
+const ArchitectureView = lazy(() =>
+  import('./components/ArchitectureView').then((m) => ({ default: m.ArchitectureView }))
+);
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { FabSpeedDial } from './components/FabSpeedDial';
 import { QuickActions, type QuickAction } from './components/QuickActions';
-import { Button, ErrorBoundary, Modal } from './components/ui';
+import { Button, ErrorBoundary, Modal, Skeleton, SkeletonText } from './components/ui';
 
 const LANG_STORAGE_KEY = 'kosh_lang';
 
@@ -1057,6 +1075,18 @@ export default function App() {
         )}
 
         <main className="flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 max-w-[1280px] w-full mx-auto">
+          <Suspense
+            fallback={
+              <div className="space-y-4" role="status" aria-label="Loading section">
+                <Skeleton className="h-24 w-full" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Skeleton className="h-32 w-full" />
+                  <Skeleton className="h-32 w-full" />
+                </div>
+                <SkeletonText lines={4} />
+              </div>
+            }
+          >
           {activeNav === 'overview' && (
             <ErrorBoundary sectionLabel="Overview">
             <OverviewView
@@ -1212,6 +1242,7 @@ export default function App() {
             />
             </ErrorBoundary>
           )}
+          </Suspense>
         </main>
       </div>
 

@@ -38,3 +38,6 @@ jobs:
 
       - name: Build PWA bundle
         run: npm run build
+
+      - name: Bundle budget
+        run: npm run budget

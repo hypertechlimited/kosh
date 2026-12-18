@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/core/engine.test.ts"
+    "test": "tsx --test src/core/engine.test.ts",
+    "budget": "node scripts/check-bundle-budget.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

@@ -29,6 +29,7 @@ or show a white screen. Every architectural decision is judged against these fou
 | 7 | Creation actions buried; app bar crowded on every page (user screenshots) | Single CTA in header + deep sub-tab navigation | Dashboard quick-create chip row + mobile FAB speed dial; app bar cleaned (PR #5) | ✅ merged |
 | 8 | No interoperability story; manual purchase entry | No QR on bills, no camera scanning | Kosh-to-Kosh bill QR (print + codec + tests), camera barcode→POS cart, scan-to-purchase prefill (PR #5) | ✅ merged |
 | 9 | Design inconsistency by convention | 200+ hand-rolled buttons/inputs, 11 hand-rolled modals | UI primitives (`Button`, `TextField`, `Card`, `Modal`, `Skeleton`, `EmptyState`, `ErrorBoundary`) + `docs/DESIGN.md` contract (PR #4) | 🟡 primitives exist; view migration open |
+| 10 | 836 KB single JS chunk — every view in first paint; 4.8 MB guide jpgs (`find . -name '*.jpg'`) | Static imports for all 9 views + uncompressed screenshots | 9 views lazy-loaded via `React.lazy` + Suspense skeleton (largest chunk 387 KB); jpgs → 168 KB WebP (−97%); `npm run budget` gate in CI: largest chunk ≤420 KB, assets ≤1.3 MB (PR #5) | ✅ Phase B done |
 
 ## 3. Current state by layer (measured)
 
@@ -38,8 +39,8 @@ or show a white screen. Every architectural decision is judged against these fou
 | Hygiene | `console.log` / empty `catch {}` / `any` / `parseFloat` money | 0 / 0 / 0 / 0 | Exceptional |
 | i18n | `tx()` call sites · string keys | 906 · 173 | Bilingual by construction |
 | Tests | Test lines vs core engine lines | ~1.1k / ~10.7k (≈10%) | Thin — engines deserve per-file suites |
-| Bundle | JS chunk (single, no splitting) | 836 KB | Needs lazy-loading |
-| Weight | `dist/` total · guide jpgs | 12 MB · **4.8 MB** | Jpgs are the #1 diet target |
+| Bundle | Largest JS chunk (9 views lazy-loaded) | 387 KB (was 836 KB single) | Gated by `npm run budget` in CI |
+| Weight | `dist/assets` total · guide images | 1.2 MB · 168 KB WebP (was 4.8 MB jpg) | −97% on images; budget-enforced |
 | Dependencies | runtime / devDeps | 10 / 11 | Lean |
 | Dependency security | `npm audit` | 4 moderate (minimatch chain via vite-plugin-pwa; dev-time only) | Accepted risk; revisit on plugin upgrade |
 | CI | PR gate + Pages deploy | green | Enforced |
