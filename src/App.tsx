@@ -92,6 +92,7 @@ import {
   requestPersistentStorage,
   resetKoshState,
   saveKoshState,
+  subscribeToStateUpdates,
 } from './storage/koshStore';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 const OverviewView = lazy(() =>
@@ -205,7 +206,18 @@ export default function App() {
     let mounted = true;
     loadKoshState().then((loaded) => {
       if (mounted) {
-        setState(loaded);
+        const { __recovered, ...ledger } = loaded;
+        void __recovered;
+        setState(ledger);
+        if (__recovered) {
+          setStorageWarning(
+            tx(
+              language,
+              'Primary ledger could not be opened; restored the last known-good snapshot. Please export a backup now.',
+              'मुख्य लेजर खोल्न सकिएन; पछिल्लो सुरक्षित स्न्यापसट पुनर्स्थापित भयो। कृपया तुरुन्तै ब्याकअप निर्यात गर्नुहोस्।'
+            )
+          );
+        }
         if (loaded.company.lastBackupExportIso && !getLastBackupIso()) {
           setLastBackupIso(loaded.company.lastBackupExportIso);
         }
@@ -213,6 +225,17 @@ export default function App() {
       }
     });
     void requestPersistentStorage();
+
+    const unsubscribeStateUpdates = subscribeToStateUpdates((event) => {
+      if (!mounted || event.isSelf) return;
+      loadKoshState().then((fresh) => {
+        if (mounted) {
+          const { __recovered, ...ledger } = fresh;
+          void __recovered;
+          setState(ledger);
+        }
+      });
+    });
 
     const initialHashIntent = parseKoshHash(window.location.hash);
     if (initialHashIntent) {
@@ -229,9 +252,10 @@ export default function App() {
     window.addEventListener('hashchange', onHashChange);
     return () => {
       mounted = false;
+      unsubscribeStateUpdates();
       window.removeEventListener('hashchange', onHashChange);
     };
-  }, [applyNavigationIntent]);
+  }, [applyNavigationIntent, language]);
 
   useEffect(() => {
     if (!navIntent?.focusId) return;

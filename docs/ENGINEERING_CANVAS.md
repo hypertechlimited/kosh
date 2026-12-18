@@ -32,6 +32,7 @@ or show a white screen. Every architectural decision is judged against these fou
 | 10 | 836 KB single JS chunk — every view in first paint; 4.8 MB guide jpgs (`find . -name '*.jpg'`) | Static imports for all 9 views + uncompressed screenshots | 9 views lazy-loaded via `React.lazy` + Suspense skeleton (largest chunk 387 KB); jpgs → 168 KB WebP (−97%); `npm run budget` gate in CI: largest chunk ≤420 KB, assets ≤1.3 MB (PR #5) | ✅ Phase B done |
 | 11 | 22 hand-rolled dialogs: no focus trap, no Esc close, centered card on mobile, tiny `p-1` ✕ (grep `role="dialog"`) | Every view copied its own overlay markup | 19 dialogs migrated to the `Modal` primitive (portal, focus trap, Esc, scroll lock, bottom-sheet ≤sm) across 9 files; 3 print-document dialogs (party statement, quotation print, invoice print) intentionally hand-rolled — they *are* the printed document and must stay visible at `window.print()` (PR #5) | ✅ Phase C done |
 | 12 | No lint discipline — AI-generated regressions (hook deps, a11y) reach `main` silently | `lint` was tsc only; tsc can't see hook rules or a11y | ESLint 9 flat config + `eslint-plugin-react-hooks` + `eslint-plugin-jsx-a11y`, `npm run lint:eslint` as a CI gate. typescript-eslint 8 has no TS7 peer yet, so tsc (now with `noUnusedLocals`/`noUnusedParameters`) owns TS semantics and ESLint owns hooks/a11y — 3 real findings found and fixed: drawer scrim div → keyboard-accessible button, `autoFocus` in ScanModal → explicit focus effect, dead state setter (PR #5) | ✅ Phase D done |
+| 13 | Whole ledger = one IndexedDB blob + first-written localStorage mirror: silent corruption, seed-data fallthrough on load failure, last-writer-wins across tabs, version asserted not migrated (`docs/STORAGE_RFC.md` §1) | Single-record design with no integrity check, no recovery, no migration chain, no tab policy | Envelope (`docs/STORAGE_RFC.md` option C): SHA-256 checksum over state (tamper → rejected), atomic last-known-good snapshot in the same transaction, load chain current→last_good→legacy→mirror→seed with `recovered` UI warning, pure v1→v3 migration chain (fixtures: no document loss, counters never lowered), BroadcastChannel cross-tab re-sync with self-echo suppression, mirror now written *after* IDB. 9 storage tests added (37 total). Legacy record kept in sync for one release so a revert still finds data (PR #5) | ✅ Phase E done |
 
 ## 3. Current state by layer (measured)
 
@@ -47,7 +48,7 @@ or show a white screen. Every architectural decision is judged against these fou
 | Dependency security | `npm audit` | 4 moderate (minimatch chain via vite-plugin-pwa; dev-time only) | Accepted risk; revisit on plugin upgrade |
 | CI | PR gate + Pages deploy | green | Enforced |
 | Structure | Largest views | ReportsView 1,855 · InvoicesView 1,654 · UdharoView 1,592 | At the extraction edge |
-| Storage | Whole ledger in one IndexedDB record + localStorage mirror | single blob | **P0 risk — see register** |
+| Storage | Checksummed envelope + atomic last-known-good snapshot + migration chain (`docs/STORAGE_RFC.md`) | dual-snapshot | **P0 closed — recovery tested** |
 
 ## 4. Risk register
 

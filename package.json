@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "lint:eslint": "eslint src",
-    "test": "tsx --test src/core/engine.test.ts",
+    "test": "tsx --test src/core/engine.test.ts src/storage/store.test.ts",
     "budget": "node scripts/check-bundle-budget.mjs"
   },
   "dependencies": {
