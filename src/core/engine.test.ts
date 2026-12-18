@@ -46,7 +46,7 @@ import {
   verifyAndPrepareRestore,
   verifyAuditChain,
 } from './irdEngine';
-import { computeBackupOverdueDays } from '../storage/koshStore';
+import { computeBackupOverdueDays, hydrateCompatibleState } from '../storage/koshStore';
 import {
   addFixedAsset,
   calculateNepalSalaryTds2083,
@@ -1104,3 +1104,81 @@ test('IRD Sales VAT Book, IRD Purchase VAT Book, 7-day backup reminder, and bili
 });
 
 
+
+test('Hydration rebuilds sequence counters from real document numbers instead of record counts', () => {
+  const seeded = createInitialKoshState();
+  const raw = {
+    ...seeded,
+    invoices: [
+      { ...seeded.invoices[0], billNo: 'INV-2083/84-0007', fiscalYear: '2083/84' },
+      { ...seeded.invoices[0], id: 'inv_2', billNo: 'T2-INV-2082/83-0042', fiscalYear: '2082/83' },
+    ],
+    purchases: [
+      { ...seeded.purchases[0], billRefNo: 'PUR-2083/84-0003', fiscalYear: '2083/84' },
+    ],
+    quotations: [{ id: 'qt_1', quotationNo: 'QT-2083/84-0002' }],
+    creditNotes: [{ id: 'cn_1', creditNoteNo: 'CN-2083/84-0001' }],
+    debitNotes: [{ id: 'dn_1', debitNoteNo: 'DN-2083/84-0001' }],
+    udharoSettlements: [{ id: 'udh_1', receiptNo: 'UDH-2083/84-0005' }],
+    payrollRecords: [{ id: 'pay_1', payrollNo: 'PAY-2083/84-0002' }],
+    stockMovements: [
+      { ...seeded.stockMovements[0], referenceNo: 'ADJ-2083/84-0004' },
+    ],
+    journalEntries: [{ ...seeded.journalEntries[0], voucherNo: 'JV-2083/84-0011' }],
+    fixedAssets: [{ ...seeded.fixedAssets[0], assetCode: 'FA-BUILDING-003' }],
+    nextInvoiceSeqByFy: {},
+    nextQuotationSeqByFy: undefined,
+    nextCreditNoteSeqByFy: {},
+    nextDebitNoteSeqByFy: {},
+    nextPurchaseSeqByFy: {},
+    nextUdharoSeqByFy: {},
+    nextPayrollSeqByFy: {},
+    nextStockAdjSeqByFy: {},
+    nextVoucherSeqByFy: {},
+    nextAssetSeq: undefined,
+  } as unknown as Parameters<typeof hydrateCompatibleState>[0];
+
+  const hydrated = hydrateCompatibleState(raw);
+
+  assert.equal(hydrated.nextInvoiceSeqByFy['2083/84'], 8);
+  assert.equal(hydrated.nextInvoiceSeqByFy['2082/83'], 43);
+  assert.equal(hydrated.nextPurchaseSeqByFy!['2083/84'], 4);
+  assert.equal(hydrated.nextQuotationSeqByFy!['2083/84'], 3);
+  assert.equal(hydrated.nextCreditNoteSeqByFy['2083/84'], 2);
+  assert.equal(hydrated.nextDebitNoteSeqByFy['2083/84'], 2);
+  assert.equal(hydrated.nextUdharoSeqByFy!['2083/84'], 6);
+  assert.equal(hydrated.nextPayrollSeqByFy!['2083/84'], 3);
+  assert.equal(hydrated.nextStockAdjSeqByFy!['2083/84'], 5);
+  assert.equal(hydrated.nextVoucherSeqByFy['2083/84'], 12);
+  assert.equal(hydrated.nextAssetSeq, 4);
+});
+
+test('Hydration never lowers a higher existing sequence counter', () => {
+  const seeded = createInitialKoshState();
+  const raw = {
+    ...seeded,
+    invoices: [
+      { ...seeded.invoices[0], billNo: 'INV-2083/84-0003', fiscalYear: '2083/84' },
+    ],
+    nextInvoiceSeqByFy: { '2083/84': 20 },
+  } as unknown as Parameters<typeof hydrateCompatibleState>[0];
+
+  const hydrated = hydrateCompatibleState(raw);
+
+  assert.equal(hydrated.nextInvoiceSeqByFy['2083/84'], 20);
+});
+
+test('Hydration raises a stale counter that is below the highest issued document number', () => {
+  const seeded = createInitialKoshState();
+  const raw = {
+    ...seeded,
+    invoices: [
+      { ...seeded.invoices[0], billNo: 'INV-2083/84-0009', fiscalYear: '2083/84' },
+    ],
+    nextInvoiceSeqByFy: { '2083/84': 5 },
+  } as unknown as Parameters<typeof hydrateCompatibleState>[0];
+
+  const hydrated = hydrateCompatibleState(raw);
+
+  assert.equal(hydrated.nextInvoiceSeqByFy['2083/84'], 10);
+});
