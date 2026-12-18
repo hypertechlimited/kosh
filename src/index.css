@@ -1,9 +1,20 @@
 @import "tailwindcss";
+@import "./assets/fonts/noto-sans-devanagari.css";
+
+@theme {
+  --touch-target: 44px;
+
+  --duration-fast: 150ms;
+  --duration-normal: 250ms;
+
+  --z-drawer: 50;
+  --z-modal: 50;
+}
 
 @layer base {
   :root {
-    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-display: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   }
 
@@ -23,6 +34,33 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid #0d9488;
+    outline-offset: 2px;
+  }
+}
+
+@utility touch-target {
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
+}
+
+@utility pt-safe {
+  padding-top: max(env(safe-area-inset-top), 0px);
+}
+
+@utility pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0px);
+}
+
+@utility px-safe {
+  padding-left: max(env(safe-area-inset-left), 0px);
+  padding-right: max(env(safe-area-inset-right), 0px);
 }
 
 @keyframes koshFocusPulse {
