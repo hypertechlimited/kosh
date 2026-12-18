@@ -1,5 +1,5 @@
 import { adToBs, getNepalFiscalYearFromBs } from './bikramSambat';
-import { assertBalancedJournal, assertFiscalYearOpen, computeAccountLedger, roundPaisa } from './doubleEntry';
+import { assertBalancedJournal, assertFiniteAmount, assertFiscalYearOpen, computeAccountLedger, roundPaisa } from './doubleEntry';
 import { appendAuditLog, nextSeq } from './irdEngine';
 import {
   BankReconEntry,
@@ -63,6 +63,14 @@ export interface SalaryTdsBreakdown {
  */
 export function calculateNepalSalaryTds2083(input: SalaryTdsInput): SalaryTdsBreakdown {
   const scheme: TaxSlabScheme = input.taxSlabScheme ?? 'FY_2082_83_CLASSIC';
+  assertFiniteAmount(input.annualGrossSalary, 'Annual gross salary');
+  assertFiniteAmount(input.annualRetirementContribution, 'Annual retirement contribution');
+  if (input.annualLifeInsurancePremium !== undefined) {
+    assertFiniteAmount(input.annualLifeInsurancePremium, 'Life insurance premium');
+  }
+  if (input.annualHealthInsurancePremium !== undefined) {
+    assertFiniteAmount(input.annualHealthInsurancePremium, 'Health insurance premium');
+  }
   const gross = Math.max(0, roundPaisa(input.annualGrossSalary));
   const retCap = roundPaisa(Math.min(gross / 3, 500000));
   const retirementDeduction = roundPaisa(Math.min(Math.max(0, input.annualRetirementContribution), retCap));

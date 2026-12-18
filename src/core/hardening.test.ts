@@ -7,7 +7,14 @@ import {
   formatNpr,
 } from './bikramSambat';
 import { computeTrialBalance } from './doubleEntry';
-import { issueTaxInvoice } from './irdEngine';
+import {
+  issueCreditNote,
+  issueTaxInvoice,
+  recordPurchaseWithTds,
+  settleUdharo,
+} from './irdEngine';
+import { applyStockPurchase } from './inventoryEngine';
+import { postPayrollRecord } from './nepalTaxSuite';
 import { createInitialKoshState } from './seedData';
 import { KoshLedgerState } from './types';
 import { buildKoshQrPayload, parseKoshQrPayload, KoshQrPayload } from './koshQr';
@@ -195,4 +202,96 @@ test('VAT math stays consistent at hostile paisa boundaries', () => {
   const debit = tb.rows.reduce((s, r) => s + r.totalDebit, 0);
   const credit = tb.rows.reduce((s, r) => s + r.totalCredit, 0);
   assert.ok(Math.abs(debit - credit) < 0.001);
+});
+
+test('non-finite quantities and prices are rejected, never coerced into the GL', () => {
+  const state = seededState();
+  for (const [label, lines] of [
+    ['NaN quantity', [{ itemCode: 'X', description: 'X', unit: 'Pcs', quantity: Number.NaN, unitPrice: 100 }]],
+    ['Infinity quantity', [{ itemCode: 'X', description: 'X', unit: 'Pcs', quantity: Number.POSITIVE_INFINITY, unitPrice: 100 }]],
+    ['NaN unit price', [{ itemCode: 'X', description: 'X', unit: 'Pcs', quantity: 2, unitPrice: Number.NaN }]],
+    ['Infinity unit price', [{ itemCode: 'X', description: 'X', unit: 'Pcs', quantity: 2, unitPrice: Number.POSITIVE_INFINITY }]],
+    ['NaN discount', [{ itemCode: 'X', description: 'X', unit: 'Pcs', quantity: 2, unitPrice: 100, discountAmount: Number.NaN }]],
+  ] as const) {
+    assert.throws(
+      () => issueTaxInvoice(state, { dateAd: '2026-12-17', partyId: 'p_walkin', paymentMode: 'CASH', lines: [...lines] }),
+      (err: Error) => /finite/.test(err.message),
+      `${label} must be rejected`
+    );
+  }
+});
+
+test('non-finite settlement amounts and purchase costs are rejected at the engine gate', () => {
+  const state = seededState();
+  assert.throws(
+    () => settleUdharo(state, { dateAd: '2026-12-17', partyId: 'p_walkin', direction: 'RECEIPT_FROM_CUSTOMER', amount: Number.NaN, method: 'CASH', referenceNote: 'x' }),
+    /finite/
+  );
+  assert.throws(
+    () => settleUdharo(state, { dateAd: '2026-12-17', partyId: 'p_walkin', direction: 'RECEIPT_FROM_CUSTOMER', amount: Number.POSITIVE_INFINITY, method: 'CASH', referenceNote: 'x' }),
+    /finite/
+  );
+  assert.throws(
+    () => recordPurchaseWithTds(state, { dateAd: '2026-12-17', partyId: 'p_sagarmatha', supplierInvoiceNo: 'SI-1', expenseAccountCode: '5020', baseAmount: Number.NaN, hasVatInvoice: true, tdsCategory: 'NONE', paymentStatus: 'PAYABLE' }),
+    /finite/
+  );
+  assert.throws(
+    () => recordPurchaseWithTds(state, { dateAd: '2026-12-17', partyId: 'p_sagarmatha', supplierInvoiceNo: 'SI-1', expenseAccountCode: '5020', baseAmount: 0, hasVatInvoice: true, tdsCategory: 'NONE', paymentStatus: 'PAYABLE' }),
+    /greater than 0/
+  );
+  assert.throws(
+    () => postPayrollRecord(state, { dateAd: '2026-12-17', employeeName: 'Ghost', annualGrossSalary: Number.NaN, isMarriedCouple: false, isSsfEnrolled: false, isFemaleResident: false, annualRetirementContribution: 0 }),
+    /finite/
+  );
+});
+
+test('a NaN stock purchase cannot poison weighted average cost', () => {
+  const state = seededState();
+  const sku = state.inventory[0];
+  assert.throws(
+    () => applyStockPurchase(state.inventory, state.stockMovements, {
+      itemId: sku.id,
+      qty: Number.NaN,
+      totalPurchaseCost: 1000,
+      dateAd: '2026-12-17',
+      dateBs: '2083/04/01',
+      referenceNo: 'PUR-TEST-NAN',
+    }),
+    /finite/
+  );
+  assert.throws(
+    () => applyStockPurchase(state.inventory, state.stockMovements, {
+      itemId: sku.id,
+      qty: 5,
+      totalPurchaseCost: Number.NaN,
+      dateAd: '2026-12-17',
+      dateBs: '2083/04/01',
+      referenceNo: 'PUR-TEST-NAN2',
+    }),
+    /finite/
+  );
+  assert.equal(state.inventory[0].stockQty, seededState().inventory[0].stockQty, 'inventory untouched after rejection');
+});
+
+test('online invoices are created PENDING_SYNC — no fabricated CBMS acknowledgement may exist anywhere', () => {
+  const state = seededState();
+  const sale = issueTaxInvoice(state, {
+    dateAd: '2026-12-17',
+    partyId: 'p_walkin',
+    paymentMode: 'CASH',
+    lines: [{ itemCode: 'SVC', description: 'Service', unit: 'Hr', quantity: 1, unitPrice: 2000 }],
+    isOnline: true,
+  });
+  assert.equal(sale.invoice.cbmsStatus, 'PENDING_SYNC');
+  assert.equal(sale.invoice.cbmsAckId, undefined, 'SYNCED may only come from applyCbmsAcks with a real server ack id');
+  assert.ok(!sale.state.auditLogs.some((l) => l.summary.includes('CBMS-ACK')));
+  const cn = issueCreditNote(sale.state, {
+    originalInvoiceId: sale.invoice.id,
+    dateAd: '2026-12-17',
+    reasonCode: 'DAMAGED_GOODS',
+    reasonDetail: 'test',
+    isOnline: true,
+  });
+  assert.equal(cn.creditNote.cbmsStatus, 'PENDING_SYNC');
+  assert.equal(cn.creditNote.cbmsAckId, undefined);
 });
