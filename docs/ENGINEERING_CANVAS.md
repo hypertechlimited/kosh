@@ -33,6 +33,7 @@ or show a white screen. Every architectural decision is judged against these fou
 | 11 | 22 hand-rolled dialogs: no focus trap, no Esc close, centered card on mobile, tiny `p-1` ✕ (grep `role="dialog"`) | Every view copied its own overlay markup | 19 dialogs migrated to the `Modal` primitive (portal, focus trap, Esc, scroll lock, bottom-sheet ≤sm) across 9 files; 3 print-document dialogs (party statement, quotation print, invoice print) intentionally hand-rolled — they *are* the printed document and must stay visible at `window.print()` (PR #5) | ✅ Phase C done |
 | 12 | No lint discipline — AI-generated regressions (hook deps, a11y) reach `main` silently | `lint` was tsc only; tsc can't see hook rules or a11y | ESLint 9 flat config + `eslint-plugin-react-hooks` + `eslint-plugin-jsx-a11y`, `npm run lint:eslint` as a CI gate. typescript-eslint 8 has no TS7 peer yet, so tsc (now with `noUnusedLocals`/`noUnusedParameters`) owns TS semantics and ESLint owns hooks/a11y — 3 real findings found and fixed: drawer scrim div → keyboard-accessible button, `autoFocus` in ScanModal → explicit focus effect, dead state setter (PR #5) | ✅ Phase D done |
 | 13 | Whole ledger = one IndexedDB blob + first-written localStorage mirror: silent corruption, seed-data fallthrough on load failure, last-writer-wins across tabs, version asserted not migrated (`docs/STORAGE_RFC.md` §1) | Single-record design with no integrity check, no recovery, no migration chain, no tab policy | Envelope (`docs/STORAGE_RFC.md` option C): SHA-256 checksum over state (tamper → rejected), atomic last-known-good snapshot in the same transaction, load chain current→last_good→legacy→mirror→seed with `recovered` UI warning, pure v1→v3 migration chain (fixtures: no document loss, counters never lowered), BroadcastChannel cross-tab re-sync with self-echo suppression, mirror now written *after* IDB. 9 storage tests added (37 total). Legacy record kept in sync for one release so a revert still finds data (PR #5) | ✅ Phase E done |
+| 14 | **Real bug found by hardening suite**: a truncated/damaged Kosh QR (`G=1130` cut to `G=1`) parsed into a bill with wrong amounts — scan-to-purchase would prefill a wrong total; T/V non-finite silently coerced to 0 | Parser validated structure but not arithmetic consistency between T, V, G | Codec hardened: non-finite T/V/E now rejected (never coerced), arithmetic consistency `T + V + E = G` (±0.01 paisa) enforced when components present, optional `E=` exempt-total field added for mixed VAT-exempt bills, InvoicesView emits it; 600-string fuzz + full-truncation sweep proves no throw and no false bill. Calendar hardened: BS↔AD round-trip sweep over every day of 2080–2088, month-length drift check; export→restore round-trip proves trial-balance equivalence; paisa edge tests (7 more tests, 44 total). Phase gates §6.1 installed for F and G (PR #5) | ✅ hardening pass done |
 
 ## 3. Current state by layer (measured)
 
@@ -90,6 +91,40 @@ or show a white screen. Every architectural decision is judged against these fou
 | **E. Storage RFC → implementation** | Per-entity stores, real migrations, tab policy | The last "never lose data" guarantee |
 | **F. Tally importer** | Tally XML → Kosh ledger mapping + validation report | The commercial unlock |
 | **G. CBMS certification track** | Live transmission, IRD field inspection readiness | The legal unlock — start conversations now, it has the longest lead time |
+
+### 6.1 Phase gates (Definition of Done — a phase is not done because it compiles)
+
+**`npm run verify` is the universal gate**: lint · eslint · all test suites · build · bundle
+budget. Every phase below must keep it green.
+
+**Gate F — Tally importer** (merge only when all hold):
+
+1. Fixture-driven: at least 3 real-shaped Tally XML exports (sales, purchase, journal
+   voucher with ledger creation) committed under `src/core/tallyFixtures/` and parsed in
+   node tests.
+2. **Zero silent coercion**: an account in Tally with no Kosh mapping appears in a
+   validation report as *unmapped* — the importer refuses the import or maps it to a
+   Suspense account explicitly shown in the report; it never guesses a GL code.
+3. Balance proof: imported vouchers satisfy DR=CR in the engine's own cent-integer path
+   (`postJournalEntries` would throw otherwise), and the day-one trial balance of the
+   imported ledger equals Tally's own trial balance export, row by row, in a test.
+4. Document numbering: imported bills do not collide with Kosh-issued FY sequences
+   (`reconcileSeqByFy` runs over imported refs; never lowers a counter).
+5. Round-trip: import → export JSON → re-import produces an identical ledger (idempotent).
+
+**Gate G — CBMS certification track** (merge only when all hold):
+
+1. Payload conformance: every invoice payload (offline queue + live) validates against an
+   IRD-field checklist test — PAN, FY, invoice no, buyer PAN (when >10k), fiscal-year
+   format, BS date format, amounts to paisa — no payload with a missing mandatory field
+   is ever queued.
+2. **Idempotent transmission**: a retried sync must never double-report an invoice —
+   CBMS reference numbers are stored on the invoice and resend is keyed by them.
+3. Offline queue: unsent payloads persist across restarts (survives the storage layer),
+   with retry, and a manual-fallback path that prints the payload for portal entry.
+4. Field-inspection rehearsal: a checklist document (what the IRD officer will ask to
+   see — invoice sequence, QR on print, VAT breakdown, sync log) exists in `docs/` and
+   each item links to the code or test that satisfies it.
 
 ## 7. Operating rules (per-PR Definition of Done)
 

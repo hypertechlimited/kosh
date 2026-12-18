@@ -112,6 +112,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
     }
     try {
       const firstLine = printingInvoice.lines[0];
+      const exemptAmount =
+        printingInvoice.totalAmount - printingInvoice.taxableAmount - printingInvoice.vatAmount;
       const payload = buildKoshQrPayload({
         v: 1,
         pan: state.company.panVatNo,
@@ -121,6 +123,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         taxable: printingInvoice.taxableAmount,
         vat: printingInvoice.vatAmount,
         total: printingInvoice.totalAmount,
+        exempt: exemptAmount > 0.0001 ? exemptAmount : undefined,
         item: firstLine
           ? {
               name: firstLine.description,

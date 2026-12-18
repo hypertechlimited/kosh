@@ -16,6 +16,7 @@ export interface KoshQrPayload {
   taxable: number;
   vat: number;
   total: number;
+  exempt?: number;
   item?: KoshQrItemHint;
 }
 
@@ -52,6 +53,9 @@ export function buildKoshQrPayload(input: KoshQrPayload): string {
       )}|${input.item.rate.toFixed(2)}|${input.item.isVatExempt ? 'E' : 'T'}`
     );
   }
+  if (input.exempt !== undefined && input.exempt > 0.0001) {
+    parts.push(`E=${input.exempt.toFixed(2)}`);
+  }
   return parts.join(';');
 }
 
@@ -65,6 +69,7 @@ export function parseKoshQrPayload(raw: string): KoshQrPayload | null {
   let taxable = NaN;
   let vat = NaN;
   let total = NaN;
+  let exempt = NaN;
   let item: KoshQrItemHint | undefined;
 
   for (const field of raw.split(';').slice(1)) {
@@ -94,6 +99,9 @@ export function parseKoshQrPayload(raw: string): KoshQrPayload | null {
       case 'G':
         total = Number(value);
         break;
+      case 'E':
+        exempt = Number(value);
+        break;
       case 'I': {
         const seg = value.split('|');
         const qty = Number(seg[2]);
@@ -113,8 +121,25 @@ export function parseKoshQrPayload(raw: string): KoshQrPayload | null {
     }
   }
 
-  if (!bill.trim() || !DATE_AD_PATTERN.test(dateAd) || !Number.isFinite(total) || total <= 0) {
+  if (
+    !bill.trim() ||
+    !DATE_AD_PATTERN.test(dateAd) ||
+    !Number.isFinite(total) ||
+    total <= 0 ||
+    (taxable !== undefined && !Number.isNaN(taxable) && !Number.isFinite(taxable)) ||
+    (vat !== undefined && !Number.isNaN(vat) && !Number.isFinite(vat)) ||
+    (exempt !== undefined && !Number.isNaN(exempt) && !Number.isFinite(exempt))
+  ) {
     return null;
+  }
+
+  const hasComponentAmounts = Number.isFinite(taxable) || Number.isFinite(vat);
+  if (hasComponentAmounts) {
+    const exemptTotal = Number.isFinite(exempt) ? exempt : 0;
+    const components = (Number.isFinite(taxable) ? taxable : 0) + (Number.isFinite(vat) ? vat : 0) + exemptTotal;
+    if (Math.abs(components - total) > 0.01) {
+      return null;
+    }
   }
 
   return {
@@ -126,6 +151,7 @@ export function parseKoshQrPayload(raw: string): KoshQrPayload | null {
     taxable: Number.isFinite(taxable) ? taxable : 0,
     vat: Number.isFinite(vat) ? vat : 0,
     total,
+    exempt: Number.isFinite(exempt) ? exempt : undefined,
     item,
   };
 }
