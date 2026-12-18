@@ -1,0 +1,508 @@
+export type AccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
+export type Language = 'en' | 'ne';
+export type TaxSlabScheme = 'FY_2083_84_UNIFIED' | 'FY_2082_83_CLASSIC';
+
+export interface Account {
+  code: string;
+  name: string;
+  nameNe: string;
+  type: AccountType;
+  normalBalance: 'DEBIT' | 'CREDIT';
+  isSystem?: boolean;
+}
+
+export interface JournalLine {
+  accountCode: string;
+  debit: number; // NPR (2 decimal precision)
+  credit: number; // NPR (2 decimal precision)
+  partyId?: string;
+  narration?: string;
+}
+
+export interface JournalEntry {
+  id: string;
+  voucherNo: string;
+  dateAd: string; // YYYY-MM-DD
+  dateBs: string; // YYYY-MM-DD (BS)
+  fiscalYear: string; // e.g. '2083/84'
+  sourceType:
+    | 'OPENING'
+    | 'TAX_INVOICE'
+    | 'CREDIT_NOTE'
+    | 'PURCHASE_TDS'
+    | 'DEBIT_NOTE'
+    | 'UDHARO_SETTLEMENT'
+    | 'STOCK_ADJUSTMENT'
+    | 'PAYROLL'
+    | 'STATUTORY_DEPOSIT'
+    | 'DEPRECIATION'
+    | 'BANK_RECON'
+    | 'CASH_RECON'
+    | 'MANUAL_JOURNAL'
+    | 'FISCAL_CLOSING';
+  sourceId: string;
+  narration: string;
+  lines: JournalLine[];
+  createdAtIso: string;
+  createdBy: string;
+}
+
+export type PartyRole = 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
+
+export interface Party {
+  id: string;
+  name: string;
+  panVatNo: string; // 9-digit Nepal PAN/VAT or empty for retail cash
+  isVatRegistered: boolean;
+  role: PartyRole;
+  phone: string;
+  address: string;
+  creditLimitNpr: number;
+}
+
+export interface StockBatch {
+  id: string;
+  batchNo: string;
+  expiryDateAd?: string; // YYYY-MM-DD
+  qty: number; // in SKU base unit
+  unitCost: number; // cost per base unit
+}
+
+export interface InventoryItem {
+  id: string;
+  sku: string;
+  name: string;
+  unit: string; // base unit (e.g. Kg, Pcs, Sack)
+  altUnit?: string; // bulk unit (e.g. Sack, Carton)
+  conversionFactor?: number; // 1 altUnit = conversionFactor base units
+  stockQty: number; // always tracked in base unit
+  reorderLevel: number;
+  weightedAvgCost: number; // NPR per base unit
+  sellingPrice: number; // NPR per base unit (excl. VAT)
+  isVatExempt: boolean;
+  batches?: StockBatch[];
+}
+
+export interface StockMovement {
+  id: string;
+  dateAd: string;
+  dateBs: string;
+  itemId: string;
+  sku: string;
+  itemName: string;
+  movementType:
+    | 'OPENING'
+    | 'PURCHASE_IN'
+    | 'SALE_OUT'
+    | 'CREDIT_NOTE_IN'
+    | 'DEBIT_NOTE_OUT'
+    | 'ADJUSTMENT_IN'
+    | 'ADJUSTMENT_OUT';
+  qtyDelta: number;
+  unitCost: number;
+  totalCost: number;
+  referenceNo: string;
+  batchNo?: string;
+}
+
+export interface InvoiceLine {
+  id: string;
+  itemId?: string;
+  itemCode: string;
+  description: string;
+  unit: string; // billed unit (base or altUnit)
+  quantity: number; // billed quantity
+  baseQuantity?: number; // converted quantity in base unit
+  unitPrice: number;
+  discountAmount: number;
+  isVatExempt: boolean;
+  taxableAmount: number;
+  vatAmount: number;
+  lineTotal: number;
+  cogsUnitCost?: number; // exact weighted avg unit cost at time of sale
+  cogsTotal?: number; // exact COGS posted for this line
+  batchNo?: string;
+}
+
+export type CbmsSyncStatus = 'PENDING_SYNC' | 'SYNCED';
+
+export interface TaxInvoice {
+  id: string;
+  billNo: string; // e.g. INV-2083/84-0001 or T1-INV-2083/84-0001
+  terminalId?: string;
+  fiscalYear: string;
+  dateAd: string;
+  dateBs: string;
+  partyId: string;
+  customerName: string;
+  customerPan: string;
+  paymentMode: 'CASH' | 'BANK_QR' | 'UDHARO_CREDIT';
+  lines: InvoiceLine[];
+  grossAmount: number;
+  discountAmount: number;
+  taxableAmount: number;
+  nonTaxableAmount: number;
+  vatAmount: number; // 13%
+  totalAmount: number;
+  cogsAmount?: number;
+  status: 'ISSUED' | 'PARTIALLY_REVERSED' | 'REVERSED';
+  reversedByCreditNoteId?: string;
+  creditNoteIds?: string[];
+  printCount: number; // 0 = never printed, 1 = original printed, 2+ = Copy of Original - (printCount - 1)
+  lastPrintedIso?: string;
+  cbmsStatus: CbmsSyncStatus;
+  cbmsAckId?: string;
+  cbmsSyncedAtIso?: string;
+  enteredBy: string;
+  createdAtIso: string;
+}
+
+export interface CreditNoteLine {
+  originalLineId: string;
+  itemId?: string;
+  itemCode: string;
+  description: string;
+  unit: string;
+  quantity: number; // billed unit quantity returned
+  baseQuantity?: number;
+  unitPrice: number;
+  discountAmount: number;
+  isVatExempt: boolean;
+  taxableAmount: number;
+  vatAmount: number;
+  lineTotal: number;
+  cogsRestored: number;
+}
+
+export interface CreditNote {
+  id: string;
+  creditNoteNo: string; // e.g. CN-2083/84-0001
+  fiscalYear: string;
+  originalInvoiceId: string;
+  originalBillNo: string;
+  dateAd: string;
+  dateBs: string;
+  partyId: string;
+  customerName: string;
+  customerPan: string;
+  reasonCode: 'GOODS_RETURNED' | 'DAMAGED_GOODS' | 'BILLING_ERROR' | 'PRICE_ADJUSTMENT';
+  reasonDetail: string;
+  isPartial?: boolean;
+  lines?: CreditNoteLine[];
+  taxableAmount: number;
+  nonTaxableAmount: number;
+  vatAmount: number;
+  totalAmount: number;
+  cogsReversed?: number;
+  cbmsStatus: CbmsSyncStatus;
+  cbmsAckId?: string;
+  cbmsSyncedAtIso?: string;
+  enteredBy: string;
+  createdAtIso: string;
+}
+
+export type TdsCategoryCode =
+  | 'RENT_10'
+  | 'SERVICE_VAT_1_5'
+  | 'SERVICE_NON_VAT_15'
+  | 'CONTRACT_1_5'
+  | 'TRANSPORT_VAT_1_5'
+  | 'TRANSPORT_NON_VAT_2_5'
+  | 'DIVIDEND_5'
+  | 'WINDFALL_25';
+
+export interface TdsRule {
+  code: TdsCategoryCode;
+  label: string;
+  ratePercent: number;
+  headingCode: string; // IRD e-TDS Revenue Heading
+  description: string;
+}
+
+export interface PurchaseBill {
+  id: string;
+  billRefNo: string;
+  supplierInvoiceNo: string;
+  fiscalYear: string;
+  dateAd: string;
+  dateBs: string;
+  partyId: string;
+  supplierName: string;
+  supplierPan: string;
+  expenseAccountCode: string;
+  inventoryItemId?: string;
+  inventoryQty?: number;
+  landedCostAmount?: number;
+  baseAmount: number;
+  vatAmount: number; // 13% if VAT bill, 0 otherwise
+  grossAmount: number;
+  tdsCategory: TdsCategoryCode | 'NONE';
+  tdsRatePercent: number;
+  tdsAmount: number;
+  tdsReversedAmount?: number;
+  netPayable: number;
+  returnedAmount?: number;
+  debitNoteIds?: string[];
+  tdsDueDateBs: string;
+  paymentStatus: 'PAID' | 'PAYABLE';
+  tdsDeposited: boolean;
+  enteredBy: string;
+  createdAtIso: string;
+}
+
+export interface PurchaseDebitNote {
+  id: string;
+  debitNoteNo: string; // DN-2083/84-0001
+  fiscalYear: string;
+  originalPurchaseId: string;
+  originalBillRefNo: string;
+  dateAd: string;
+  dateBs: string;
+  partyId: string;
+  supplierName: string;
+  supplierPan: string;
+  reasonDetail: string;
+  baseAmount: number;
+  vatAmount: number;
+  totalAmount: number;
+  reversedTdsAmount?: number;
+  tdsCreditAdjustmentNote?: string;
+  inventoryItemId?: string;
+  inventoryQtyReturned?: number;
+  enteredBy: string;
+  createdAtIso: string;
+}
+
+export interface UdharoSettlement {
+  id: string;
+  receiptNo: string;
+  dateAd: string;
+  dateBs: string;
+  fiscalYear: string;
+  partyId: string;
+  partyName: string;
+  direction: 'RECEIPT_FROM_CUSTOMER' | 'PAYMENT_TO_SUPPLIER';
+  amount: number;
+  method: 'CASH' | 'BANK_QR' | 'CHEQUE';
+  referenceNote: string;
+  enteredBy: string;
+  createdAtIso: string;
+}
+
+export type TaxAssetPool = 'A' | 'B' | 'C' | 'D' | 'E';
+
+export interface FixedAsset {
+  id: string;
+  assetCode: string;
+  name: string;
+  pool: TaxAssetPool;
+  ratePercent: number;
+  acquiredDateAd: string;
+  acquiredDateBs: string;
+  costBasis: number;
+  accumulatedDepreciation: number;
+  usefulLifeYears?: number; // for Pool E SLM
+  isDisposed?: boolean;
+  disposedDateAd?: string;
+  disposedDateBs?: string;
+  disposalProceeds?: number;
+}
+
+export interface PayrollRecord {
+  id: string;
+  payrollNo: string;
+  dateAd: string;
+  dateBs: string;
+  fiscalYear: string;
+  employeeName: string;
+  panNo: string;
+  isSsfEnrolled: boolean;
+  isFemaleResident: boolean;
+  taxSlabScheme?: TaxSlabScheme;
+  annualGrossSalary: number;
+  annualRetirementContribution: number;
+  monthlyGross: number;
+  monthlyRetirementEmployer: number;
+  monthlyRetirementEmployee: number;
+  monthlySalaryTds: number;
+  monthlyNetPay: number;
+  tdsDeposited?: boolean;
+  tdsDepositedDateBs?: string;
+  tdsChallanNo?: string;
+  ssfDeposited?: boolean;
+  ssfDepositedDateBs?: string;
+  ssfChallanNo?: string;
+}
+
+export interface BankReconEntry {
+  id: string;
+  dateAd: string;
+  dateBs: string;
+  channel: 'FONEPAY_QR' | 'ESEWA' | 'CONNECTIPS' | 'BANK_DEPOSIT';
+  referenceId: string;
+  grossSettlement: number;
+  mdrFee: number;
+  netCredited: number;
+  matchedVoucherNo?: string;
+  linkedDocNo?: string;
+}
+
+export interface CbmPayloadPreview {
+  username: string;
+  password: string;
+  seller_pan: string;
+  buyer_pan: string;
+  buyer_name: string;
+  fiscal_year: string;
+  invoice_number: string;
+  invoice_date: string;
+  total_sales: number;
+  taxable_sales_vat: number;
+  vat: number;
+  excisable_amount: number;
+  excise: number;
+  taxable_sales_hst: number;
+  hst: number;
+  amount_for_esf: number;
+  esf: number;
+  export_sales: number;
+  tax_exempted_sales: number;
+  isrealtime: boolean;
+  datetimeClient: string;
+}
+
+export type AuditAction =
+  | 'CREATE_INVOICE'
+  | 'ISSUE_CREDIT_NOTE'
+  | 'ISSUE_DEBIT_NOTE'
+  | 'REPRINT_INVOICE'
+  | 'SYNC_CBMS'
+  | 'RECORD_PURCHASE_TDS'
+  | 'DEPOSIT_TDS'
+  | 'DEPOSIT_PAYROLL_STATUTORY'
+  | 'SETTLE_UDHARO'
+  | 'STOCK_ADJUSTMENT'
+  | 'POST_PAYROLL'
+  | 'ADD_FIXED_ASSET'
+  | 'POST_DEPRECIATION'
+  | 'DISPOSE_FIXED_ASSET'
+  | 'BANK_RECON'
+  | 'RECONCILE_CASH'
+  | 'POST_MANUAL_JOURNAL'
+  | 'CREATE_ACCOUNT'
+  | 'UPDATE_COMPANY'
+  | 'UPDATE_PARTY'
+  | 'CLOSE_FISCAL_YEAR'
+  | 'ADD_INVENTORY_SKU'
+  | 'START_FRESH_LEDGER'
+  | 'RESTORE_BACKUP'
+  | 'SEED_LEDGER';
+
+export interface AuditLogEntry {
+  seq: number;
+  id: string;
+  timestampIso: string;
+  dateBs: string;
+  action: AuditAction;
+  entityType:
+    | 'TAX_INVOICE'
+    | 'CREDIT_NOTE'
+    | 'DEBIT_NOTE'
+    | 'PURCHASE_BILL'
+    | 'UDHARO'
+    | 'JOURNAL'
+    | 'CBMS'
+    | 'INVENTORY'
+    | 'PAYROLL'
+    | 'FIXED_ASSET'
+    | 'BANK'
+    | 'PARTY'
+    | 'ACCOUNT'
+    | 'COMPANY'
+    | 'FISCAL_YEAR'
+    | 'SYSTEM';
+  entityRef: string;
+  actor: string;
+  summary: string;
+  payloadSnapshot: string;
+  prevHash: string;
+  entryHash: string;
+}
+
+export interface MaterializedViewRow {
+  fiscalYear: string;
+  billNo: string;
+  documentType: 'TAX_INVOICE' | 'CREDIT_NOTE';
+  customerName: string;
+  customerPan: string;
+  billDateAd: string;
+  billDateBs: string;
+  amount: number;
+  discount: number;
+  taxableAmount: number;
+  taxAmount: number;
+  totalAmount: number;
+  syncedWithIrd: boolean;
+  isPrinted: boolean;
+  isActive: boolean;
+  printedTime: string;
+  enteredBy: string;
+}
+
+export interface ClosedFiscalYearRecord {
+  fiscalYear: string;
+  nextFiscalYear: string;
+  closedDateBs: string;
+  closedDateAd: string;
+  closingVoucherNo: string;
+  netProfitTransferred: number;
+  totalAssets: number;
+  totalLiabilities: number;
+  totalEquity: number;
+  closedBy: string;
+  closedAtIso: string;
+}
+
+export interface CompanyProfile {
+  legalName: string;
+  tradeName: string;
+  panVatNo: string;
+  address: string;
+  phone: string;
+  fiscalYear: string;
+  activeDateAd?: string;
+  irdAuthorizationRef: string;
+  operatorName: string;
+  terminalId?: string;
+  taxSlabScheme?: TaxSlabScheme;
+  blockOverCreditLimit?: boolean;
+}
+
+export interface KoshLedgerState {
+  version: number;
+  company: CompanyProfile;
+  accounts: Account[];
+  parties: Party[];
+  inventory: InventoryItem[];
+  stockMovements: StockMovement[];
+  invoices: TaxInvoice[];
+  creditNotes: CreditNote[];
+  purchases: PurchaseBill[];
+  debitNotes: PurchaseDebitNote[];
+  udharoSettlements: UdharoSettlement[];
+  fixedAssets: FixedAsset[];
+  payrollRecords: PayrollRecord[];
+  bankReconEntries: BankReconEntry[];
+  journalEntries: JournalEntry[];
+  closedFiscalYears?: ClosedFiscalYearRecord[];
+  auditLogs: AuditLogEntry[];
+  nextInvoiceSeqByFy: Record<string, number>;
+  nextCreditNoteSeqByFy: Record<string, number>;
+  nextDebitNoteSeqByFy: Record<string, number>;
+  nextVoucherSeqByFy: Record<string, number>;
+  nextPurchaseSeqByFy?: Record<string, number>;
+  nextUdharoSeqByFy?: Record<string, number>;
+  nextPayrollSeqByFy?: Record<string, number>;
+  nextStockAdjSeqByFy?: Record<string, number>;
+  nextAssetSeq?: number;
+}

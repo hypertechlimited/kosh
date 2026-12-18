@@ -1,0 +1,1055 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  LayoutDashboard,
+  ShoppingBag,
+  FileText,
+  Users,
+  Receipt,
+  BarChart3,
+  ShieldCheck,
+  Sparkles,
+  BookOpen,
+  Plus,
+  Menu,
+  X,
+  Keyboard,
+  ArrowLeft,
+  AlertTriangle,
+} from 'lucide-react';
+import { adToBs } from './core/bikramSambat';
+import { computeFinancialSummary, computePartyBalances, computeTrialBalance } from './core/doubleEntry';
+import { KOSH_I18N } from './core/i18n';
+import {
+  addInventorySku,
+  addParty,
+  CreateInvoiceLineInput,
+  createCustomAccount,
+  createFreshBusinessLedger,
+  issueCreditNote,
+  issuePurchaseDebitNote,
+  issueTaxInvoice,
+  markTdsDeposited,
+  postStockAdjustment,
+  recordInvoicePrint,
+  recordPurchaseWithTds,
+  settleUdharo,
+  syncCbmsQueue,
+  updateCompanyProfile,
+  updateParty,
+  verifyAuditChain,
+} from './core/irdEngine';
+import {
+  addFixedAsset,
+  depositPayrollStatutory,
+  disposeFixedAsset,
+  postPayrollRecord,
+  reconcileCashDrawer,
+  recordBankRecon,
+  runSchedule2Depreciation,
+  SalaryTdsInput,
+} from './core/nepalTaxSuite';
+import {
+  closeFiscalYearAndRollover,
+  postManualJournal,
+  PostManualJournalInput,
+} from './core/fiscalClosingEngine';
+import {
+  GuideTopicId,
+  NavSection,
+  NavigationIntent,
+  parseKoshHash,
+  resolveShortLink,
+  ShortLinkSlug,
+} from './core/navigation';
+import { createInitialKoshState } from './core/seedData';
+import {
+  Account,
+  BankReconEntry,
+  CompanyProfile,
+  CreditNote,
+  KoshLedgerState,
+  Language,
+  Party,
+  TaxAssetPool,
+  TaxInvoice,
+  TaxSlabScheme,
+  TdsCategoryCode,
+  UdharoSettlement,
+} from './core/types';
+import {
+  loadKoshState,
+  requestPersistentStorage,
+  resetKoshState,
+  saveKoshState,
+} from './storage/koshStore';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { OverviewView } from './components/OverviewView';
+import { InventoryPosView } from './components/InventoryPosView';
+import { InvoicesView } from './components/InvoicesView';
+import { UdharoView } from './components/UdharoView';
+import { PurchasesTdsView } from './components/PurchasesTdsView';
+import { ReportsView } from './components/ReportsView';
+import { IrdComplianceView } from './components/IrdComplianceView';
+import { TaxAdvisorView } from './components/TaxAdvisorView';
+import { ArchitectureView } from './components/ArchitectureView';
+import { PWAInstallButton } from './components/PWAInstallButton';
+
+const LANG_STORAGE_KEY = 'kosh_lang';
+
+const KEYBOARD_SHORTCUTS = [
+  { key: 'N', action: 'Open New Tax Invoice modal' },
+  { key: 'P', action: 'Switch to Inventory & POS Quick-Bill' },
+  { key: '/', action: 'Focus search input (invoices or SKUs)' },
+  { key: '?', action: 'Toggle this Keyboard Shortcuts dialog' },
+  { key: 'Esc', action: 'Close open modal or mobile drawer' },
+];
+
+export default function App() {
+  const [state, setState] = useState<KoshLedgerState>(() => createInitialKoshState());
+  const [hydrated, setHydrated] = useState(false);
+  const [activeNav, setActiveNav] = useState<NavSection>('overview');
+  const [navIntent, setNavIntent] = useState<NavigationIntent | null>(null);
+  const [guideTopic, setGuideTopic] = useState<GuideTopicId>('start');
+  const [showNewInvoiceModal, setShowNewInvoiceModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [language, setLanguage] = useState<Language>(() => {
+    try {
+      return window.localStorage.getItem(LANG_STORAGE_KEY) === 'ne' ? 'ne' : 'en';
+    } catch {
+      return 'en';
+    }
+  });
+  const isOnline = useOnlineStatus();
+
+  const strings = KOSH_I18N[language];
+
+  const navItems = useMemo(
+    (): { id: NavSection; label: string; icon: typeof LayoutDashboard }[] => [
+      { id: 'overview', label: strings.nav.overview, icon: LayoutDashboard },
+      { id: 'pos', label: strings.nav.pos, icon: ShoppingBag },
+      { id: 'invoices', label: strings.nav.invoices, icon: FileText },
+      { id: 'udharo', label: strings.nav.udharo, icon: Users },
+      { id: 'purchases', label: strings.nav.purchases, icon: Receipt },
+      { id: 'reports', label: strings.nav.reports, icon: BarChart3 },
+      { id: 'compliance', label: strings.nav.compliance, icon: ShieldCheck },
+      { id: 'advisor', label: strings.nav.advisor, icon: Sparkles },
+      { id: 'architecture', label: strings.nav.architecture, icon: BookOpen },
+    ],
+    [strings]
+  );
+
+  const applyNavigationIntent = useCallback((intent: NavigationIntent) => {
+    setActiveNav(intent.section);
+    setNavIntent(intent);
+    if (intent.guideTopic) {
+      setGuideTopic(intent.guideTopic);
+    }
+    if (intent.openNewInvoice) {
+      setShowNewInvoiceModal(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    loadKoshState().then((loaded) => {
+      if (mounted) {
+        setState(loaded);
+        setHydrated(true);
+      }
+    });
+    void requestPersistentStorage();
+
+    const initialHashIntent = parseKoshHash(window.location.hash);
+    if (initialHashIntent) {
+      applyNavigationIntent(initialHashIntent);
+    }
+
+    const onHashChange = () => {
+      const parsed = parseKoshHash(window.location.hash);
+      if (parsed) {
+        applyNavigationIntent(parsed);
+      }
+    };
+
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      mounted = false;
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, [applyNavigationIntent]);
+
+  useEffect(() => {
+    if (!navIntent?.focusId) return;
+    let timerId: number | undefined;
+    const rafId = window.requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => {
+        const el = document.getElementById(navIntent.focusId!);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 80);
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (timerId !== undefined) window.clearTimeout(timerId);
+    };
+  }, [activeNav, navIntent?.focusId, navIntent?.nonce]);
+
+  const handleSetLanguage = (nextLang: Language) => {
+    setLanguage(nextLang);
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, nextLang);
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  const handleSelectNav = useCallback((section: NavSection) => {
+    setActiveNav(section);
+    setNavIntent(null);
+    setMobileMenuOpen(false);
+  }, []);
+
+  const handleFollowShortLink = useCallback(
+    (slug: ShortLinkSlug) => {
+      const intent = resolveShortLink(slug, true);
+      try {
+        window.history.replaceState(null, '', `#go/${slug}`);
+      } catch {
+        window.location.hash = `#go/${slug}`;
+      }
+      applyNavigationIntent(intent);
+      setMobileMenuOpen(false);
+    },
+    [applyNavigationIntent]
+  );
+
+  const handleOpenGuide = useCallback((topic: GuideTopicId = 'start') => {
+    setGuideTopic(topic);
+    setNavIntent(null);
+    setActiveNav('architecture');
+    setMobileMenuOpen(false);
+    try {
+      window.history.replaceState(null, '', `#guide/${topic}`);
+    } catch {
+      window.location.hash = `#guide/${topic}`;
+    }
+  }, []);
+
+  const handleOpenNewInvoice = useCallback(() => {
+    setActiveNav('invoices');
+    setShowNewInvoiceModal(true);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === 'Escape') {
+        if (showShortcutsModal) {
+          setShowShortcutsModal(false);
+          return;
+        }
+        if (showNewInvoiceModal) {
+          setShowNewInvoiceModal(false);
+          return;
+        }
+        if (mobileMenuOpen) {
+          setMobileMenuOpen(false);
+          return;
+        }
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      if (e.key === '?') {
+        e.preventDefault();
+        setShowShortcutsModal((curr) => !curr);
+      } else if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        handleOpenNewInvoice();
+      } else if (e.key === 'p' || e.key === 'P') {
+        e.preventDefault();
+        handleSelectNav('pos');
+      } else if (e.key === '/') {
+        e.preventDefault();
+        const existingSearch = document.querySelector<HTMLInputElement>(
+          'input[data-kosh-search="true"], input[type="search"]'
+        );
+        if (existingSearch) {
+          existingSearch.focus();
+          existingSearch.select();
+        } else {
+          handleSelectNav('invoices');
+          window.requestAnimationFrame(() => {
+            const invoiceSearch = document.getElementById('invoice-search') as HTMLInputElement | null;
+            invoiceSearch?.focus();
+          });
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleOpenNewInvoice, handleSelectNav, mobileMenuOpen, showNewInvoiceModal, showShortcutsModal]);
+
+  const commitState = (next: KoshLedgerState, toastMsg?: string) => {
+    setState(next);
+    void saveKoshState(next).then((res) => {
+      if (!res.ok) {
+        setStorageWarning(res.error || strings.status.storageWarning);
+      } else {
+        setStorageWarning(null);
+      }
+    });
+    if (toastMsg) {
+      setNotice(toastMsg);
+      window.setTimeout(() => setNotice((curr) => (curr === toastMsg ? null : curr)), 3500);
+    }
+  };
+
+  const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
+
+  const todayBs = useMemo(() => {
+    try {
+      return adToBs(activeDateAd).display;
+    } catch {
+      return '02 Poush 2083';
+    }
+  }, [activeDateAd]);
+
+  const summary = useMemo(
+    () => computeFinancialSummary(state.accounts, state.journalEntries, state.purchases),
+    [state.accounts, state.journalEntries, state.purchases]
+  );
+
+  const partyBalances = useMemo(
+    () =>
+      computePartyBalances(
+        state.parties,
+        state.invoices,
+        state.creditNotes,
+        state.purchases,
+        state.udharoSettlements,
+        state.debitNotes ?? []
+      ),
+    [state.parties, state.invoices, state.creditNotes, state.purchases, state.udharoSettlements, state.debitNotes]
+  );
+
+  const tb = useMemo(
+    () => computeTrialBalance(state.accounts, state.journalEntries),
+    [state.accounts, state.journalEntries]
+  );
+
+  const auditCheck = useMemo(() => verifyAuditChain(state.auditLogs), [state.auditLogs]);
+
+  const pendingCbmsCount = useMemo(
+    () =>
+      state.invoices.filter((i) => i.cbmsStatus === 'PENDING_SYNC').length +
+      state.creditNotes.filter((c) => c.cbmsStatus === 'PENDING_SYNC').length,
+    [state.invoices, state.creditNotes]
+  );
+
+  const handleCreateInvoice = (input: {
+    dateAd: string;
+    partyId: string;
+    paymentMode: TaxInvoice['paymentMode'];
+    lines: CreateInvoiceLineInput[];
+    allowCreditLimitOverride?: boolean;
+  }) => {
+    const res = issueTaxInvoice(state, { ...input, isOnline });
+    commitState(
+      res.state,
+      `Posted ${res.invoice.billNo} (${res.invoice.cbmsStatus === 'SYNCED' ? 'CBMS Synced' : 'Queued Offline'})`
+    );
+  };
+
+  const handleAddSku = (input: {
+    sku: string;
+    name: string;
+    unit: string;
+    altUnit?: string;
+    conversionFactor?: number;
+    reorderLevel: number;
+    sellingPrice: number;
+    isVatExempt: boolean;
+    initialCost?: number;
+    initialQty?: number;
+  }) => {
+    const res = addInventorySku(state, input);
+    commitState(res.state, `Added SKU ${res.item.sku} (${res.item.name})`);
+  };
+
+  const handlePostStockAdjustment = (input: {
+    itemId: string;
+    direction: 'ADJUSTMENT_IN' | 'ADJUSTMENT_OUT';
+    qty: number;
+    dateAd: string;
+    reasonDetail: string;
+    batchNo?: string;
+    unitCostOverride?: number;
+  }) => {
+    const res = postStockAdjustment(state, input);
+    commitState(res.state, `Posted stock adjustment (NPR ${res.adjustmentValue.toFixed(2)})`);
+  };
+
+  const handleIssueCreditNote = (input: {
+    originalInvoiceId: string;
+    dateAd: string;
+    reasonCode: CreditNote['reasonCode'];
+    reasonDetail: string;
+    returnQuantities?: Record<string, number>;
+  }) => {
+    const res = issueCreditNote(state, { ...input, isOnline });
+    commitState(res.state, `Issued Credit Note ${res.creditNote.creditNoteNo}`);
+  };
+
+  const handlePrintInvoice = (invoiceId: string): TaxInvoice => {
+    const res = recordInvoicePrint(state, invoiceId);
+    commitState(res.state);
+    return res.invoice;
+  };
+
+  const handleSyncCbms = () => {
+    const res = syncCbmsQueue(state);
+    if (res.syncedCount > 0) {
+      commitState(res.state, `Synchronized ${res.syncedCount} document(s) with IRD CBMS`);
+    }
+  };
+
+  const handleAddParty = (party: Omit<Party, 'id'>) => {
+    const res = addParty(state, party);
+    commitState(res.state, `Added party ${res.party.name}`);
+  };
+
+  const handleUpdateParty = (partyId: string, updates: Partial<Omit<Party, 'id'>>) => {
+    const res = updateParty(state, partyId, updates);
+    commitState(res.state, `Updated party ${res.party.name}`);
+  };
+
+  const handleSettleUdharo = (input: {
+    dateAd: string;
+    partyId: string;
+    direction: UdharoSettlement['direction'];
+    amount: number;
+    method: UdharoSettlement['method'];
+    referenceNote: string;
+  }) => {
+    const res = settleUdharo(state, input);
+    commitState(res.state, `Posted ${res.settlement.receiptNo}`);
+  };
+
+  const handleRecordBankRecon = (input: {
+    dateAd: string;
+    channel: BankReconEntry['channel'];
+    referenceId: string;
+    grossSettlement: number;
+    mdrFee: number;
+    linkedDocNo?: string;
+  }) => {
+    const res = recordBankRecon(state, input);
+    commitState(res.state, `Reconciled ${res.reconEntry.referenceId}`);
+  };
+
+  const handleReconcileCashDrawer = (input: {
+    dateAd: string;
+    physicalCashCount: number;
+    depositToBankAmount?: number;
+    note?: string;
+  }) => {
+    const res = reconcileCashDrawer(state, input);
+    commitState(
+      res.state,
+      `Posted Cash Drawer Recon ${res.voucherNo} (Closing Cash NPR ${res.closingCashInHand.toFixed(2)})`
+    );
+  };
+
+  const handleRecordPurchase = (input: {
+    dateAd: string;
+    partyId: string;
+    supplierInvoiceNo: string;
+    expenseAccountCode: string;
+    baseAmount: number;
+    hasVatInvoice: boolean;
+    tdsCategory: TdsCategoryCode | 'NONE';
+    paymentStatus: 'PAID' | 'PAYABLE';
+    inventoryItemId?: string;
+    inventoryQty?: number;
+    purchaseUnit?: string;
+    landedCostAmount?: number;
+    batchNo?: string;
+    expiryDateAd?: string;
+  }) => {
+    const res = recordPurchaseWithTds(state, input);
+    commitState(res.state, `Recorded ${res.purchase.billRefNo}`);
+  };
+
+  const handleIssueDebitNote = (input: {
+    originalPurchaseId: string;
+    dateAd: string;
+    returnBaseAmount: number;
+    inventoryQtyReturned?: number;
+    reasonDetail: string;
+  }) => {
+    const res = issuePurchaseDebitNote(state, input);
+    commitState(res.state, `Issued Debit Note ${res.debitNote.debitNoteNo}`);
+  };
+
+  const handleDepositTds = (purchaseId: string) => {
+    const next = markTdsDeposited(state, purchaseId, activeDateAd);
+    commitState(next, 'Recorded TDS deposit to IRD');
+  };
+
+  const handleDepositPayrollStatutory = (input: {
+    payrollId: string;
+    depositType: 'SALARY_TDS' | 'SSF_PF' | 'BOTH';
+    challanNo?: string;
+  }) => {
+    const res = depositPayrollStatutory(state, {
+      ...input,
+      dateAd: activeDateAd,
+    });
+    commitState(
+      res.state,
+      `Deposited payroll statutory NPR ${res.depositedAmount.toFixed(2)}`
+    );
+  };
+
+  const handlePostPayroll = (
+    input: SalaryTdsInput & { dateAd: string; employeeName: string; panNo?: string }
+  ) => {
+    const res = postPayrollRecord(state, input);
+    commitState(res.state, `Posted ${res.payroll.payrollNo} for ${res.payroll.employeeName}`);
+  };
+
+  const handleAddFixedAsset = (input: {
+    name: string;
+    pool: TaxAssetPool;
+    acquiredDateAd: string;
+    costBasis: number;
+    usefulLifeYears?: number;
+  }) => {
+    const res = addFixedAsset(state, input);
+    commitState(res.state, `Capitalized ${res.asset.assetCode} (${res.asset.name})`);
+  };
+
+  const handleRunDepreciation = () => {
+    const res = runSchedule2Depreciation(state, activeDateAd);
+    commitState(res.state, `Posted Schedule 2 Depreciation NPR ${res.totalDepreciation.toFixed(2)}`);
+  };
+
+  const handleDisposeFixedAsset = (input: {
+    assetId: string;
+    disposalProceeds: number;
+    paymentMethod: 'CASH' | 'BANK_QR';
+    reasonDetail: string;
+  }) => {
+    const res = disposeFixedAsset(state, {
+      ...input,
+      dateAd: activeDateAd,
+    });
+    commitState(
+      res.state,
+      `Disposed fixed asset (${res.gainOrLoss >= 0 ? 'Gain' : 'Loss'} NPR ${Math.abs(res.gainOrLoss).toFixed(2)})`
+    );
+  };
+
+  const handleCreateCustomAccount = (input: {
+    code: string;
+    name: string;
+    nameNe?: string;
+    type: Account['type'];
+  }) => {
+    const res = createCustomAccount(state, input);
+    commitState(res.state, `Created GL Account ${res.account.code} — ${res.account.name}`);
+  };
+
+  const handlePostManualJournal = (input: PostManualJournalInput) => {
+    const res = postManualJournal(state, input);
+    commitState(res.state, `Posted Manual Journal ${res.journal.voucherNo}`);
+  };
+
+  const handleCloseFiscalYear = (allowPendingCbms: boolean) => {
+    const res = closeFiscalYearAndRollover(state, { allowPendingCbms });
+    commitState(
+      res.state,
+      `Closed FY ${res.closedRecord.fiscalYear} and rolled over into FY ${res.closedRecord.nextFiscalYear}`
+    );
+  };
+
+  const handleUpdateTerminalId = (terminalId: string) => {
+    const clean = terminalId.trim().toUpperCase();
+    const next: KoshLedgerState = {
+      ...state,
+      company: { ...state.company, terminalId: clean || undefined },
+    };
+    commitState(next, clean ? `Active Terminal ID set to ${clean}` : 'Cleared Terminal ID prefix');
+  };
+
+  const handleUpdateCompany = (updates: Partial<CompanyProfile>) => {
+    const next = updateCompanyProfile(state, updates);
+    commitState(next, `Updated business profile (${next.company.legalName})`);
+  };
+
+  const handleStartFreshLedger = (input: {
+    legalName: string;
+    tradeName?: string;
+    panVatNo: string;
+    address: string;
+    phone: string;
+    operatorName: string;
+    activeDateAd: string;
+    openingCash?: number;
+    openingBank?: number;
+    taxSlabScheme?: TaxSlabScheme;
+  }) => {
+    const fresh = createFreshBusinessLedger(input);
+    commitState(fresh, `Started clean business books for ${fresh.company.legalName}`);
+    handleSelectNav('overview');
+  };
+
+  const handleApplyRestoredState = (restoredState: KoshLedgerState) => {
+    commitState(
+      restoredState,
+      `Restored verified ledger for ${restoredState.company.legalName}`
+    );
+  };
+
+  const handleResetDemo = async () => {
+    const reset = await resetKoshState();
+    setState(reset);
+    setStorageWarning(null);
+    setNotice('Restored default Nepal FY 2083/84 demo ledger');
+    window.setTimeout(() => setNotice(null), 3500);
+  };
+
+  const activeTitle = navItems.find((n) => n.id === activeNav)?.label ?? strings.nav.overview;
+  const subTabProp = navIntent && navIntent.section === activeNav ? navIntent.subTab : undefined;
+  const focusProp = navIntent && navIntent.section === activeNav ? navIntent.focusId : undefined;
+
+  return (
+    <div className="min-h-screen flex bg-slate-50 text-slate-900" data-hydrated={hydrated ? 'true' : 'false'}>
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-r border-slate-200 no-print">
+        <div className="h-16 px-5 flex items-center gap-3 border-b border-slate-200">
+          <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="Kosh" className="w-7 h-7 rounded" referrerPolicy="no-referrer" />
+          <span className="text-lg font-bold tracking-tight text-slate-900">{strings.brand}</span>
+        </div>
+
+        <nav aria-label="Primary navigation" className="flex-1 px-3 py-4 space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeNav === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => handleSelectNav(item.id)}
+                className={`w-full flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap ${
+                  active
+                    ? 'bg-teal-50 text-teal-800'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                }`}
+              >
+                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-teal-700' : 'text-slate-400'}`} aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-slate-200 text-xs space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded" role="group" aria-label="Language switcher">
+              <button
+                type="button"
+                aria-pressed={language === 'en'}
+                onClick={() => handleSetLanguage('en')}
+                className={`px-2 py-1 text-[11px] font-medium rounded-xs ${
+                  language === 'en' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                aria-pressed={language === 'ne'}
+                onClick={() => handleSetLanguage('ne')}
+                className={`px-2 py-1 text-[11px] font-medium rounded-xs ${
+                  language === 'ne' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                ने
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowShortcutsModal(true)}
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 border border-slate-200 rounded bg-white"
+              aria-label="Open keyboard shortcuts"
+            >
+              <Keyboard className="w-3 h-3" aria-hidden="true" />
+              <span>?</span>
+            </button>
+          </div>
+
+          <div className="space-y-1">
+            <p className="font-semibold text-slate-900 truncate">{state.company.legalName}</p>
+            <p className="text-slate-500 font-mono">PAN {state.company.panVatNo} · FY {state.company.fiscalYear}</p>
+            <p className="text-slate-500">{strings.status.offlineSub}</p>
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex no-print">
+          <div className="fixed inset-0 bg-slate-900/40" onClick={() => setMobileMenuOpen(false)} />
+          <aside className="relative w-64 bg-white h-full border-r border-slate-200 flex flex-col z-10">
+            <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200">
+              <div className="flex items-center gap-2.5">
+                <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="Kosh" className="w-6 h-6 rounded" referrerPolicy="no-referrer" />
+                <span className="text-base font-bold text-slate-900">{strings.brand}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation menu"
+                className="p-1.5 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <nav aria-label="Mobile navigation" className="flex-1 p-3 space-y-1 overflow-y-auto">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeNav === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => handleSelectNav(item.id)}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 text-xs font-medium rounded-md whitespace-nowrap ${
+                      active ? 'bg-teal-50 text-teal-800' : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="p-4 border-t border-slate-200 text-xs flex items-center justify-between">
+              <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded" role="group" aria-label="Mobile language switcher">
+                <button
+                  type="button"
+                  aria-pressed={language === 'en'}
+                  onClick={() => handleSetLanguage('en')}
+                  className={`px-2 py-1 text-[11px] font-medium rounded-xs ${
+                    language === 'en' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  }`}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={language === 'ne'}
+                  onClick={() => handleSetLanguage('ne')}
+                  className={`px-2 py-1 text-[11px] font-medium rounded-xs ${
+                    language === 'ne' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  }`}
+                >
+                  ने
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setShowShortcutsModal(true);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 border border-slate-200 rounded"
+              >
+                <Keyboard className="w-3 h-3" aria-hidden="true" />
+                {strings.actions.shortcuts}
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Shell */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-6 no-print">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="lg:hidden p-2 text-slate-600 hover:text-slate-900 rounded-md shrink-0"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="flex items-center gap-2 text-sm min-w-0">
+              <span className="text-slate-400 hidden sm:inline whitespace-nowrap">{strings.brand}</span>
+              <span className="text-slate-300 hidden sm:inline" aria-hidden="true">/</span>
+              <h1 className="font-semibold text-slate-900 truncate">{activeTitle}</h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+            <span className="hidden md:inline text-xs text-slate-500 whitespace-nowrap">
+              {todayBs} · FY {state.company.fiscalYear}
+            </span>
+            <PWAInstallButton />
+            <button
+              type="button"
+              onClick={handleOpenNewInvoice}
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{strings.actions.newInvoice}</span>
+            </button>
+          </div>
+        </header>
+
+        {!isOnline && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 text-xs text-amber-900 no-print">
+            {strings.status.offlineBanner}
+          </div>
+        )}
+
+        {storageWarning && (
+          <div role="alert" className="bg-red-50 border-b border-red-200 px-4 sm:px-6 py-2 text-xs text-red-900 flex items-center gap-2 no-print">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{storageWarning}</span>
+          </div>
+        )}
+
+        {notice && (
+          <div role="status" className="bg-teal-50 border-b border-teal-200 px-4 sm:px-6 py-2 text-xs text-teal-900 no-print">
+            {notice}
+          </div>
+        )}
+
+        {navIntent?.fromGuide && activeNav !== 'architecture' && (
+          <div className="bg-slate-100 border-b border-slate-200 px-4 sm:px-6 py-2 flex items-center justify-between text-xs no-print">
+            <button
+              type="button"
+              onClick={() => handleOpenGuide(guideTopic)}
+              className="inline-flex items-center gap-1.5 font-medium text-teal-800 hover:text-teal-900"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{strings.actions.backToEncyclopedia}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setNavIntent(null)}
+              className="text-slate-500 hover:text-slate-800"
+              aria-label="Dismiss guide return strip"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1280px] w-full mx-auto">
+          {activeNav === 'overview' && (
+            <OverviewView
+              state={state}
+              strings={strings}
+              summary={summary}
+              partyBalances={partyBalances}
+              trialBalanceBalanced={tb.isBalanced}
+              auditValid={auditCheck.valid}
+              pendingCbmsCount={pendingCbmsCount}
+              language={language}
+              onNavigate={handleSelectNav}
+              onOpenNewInvoice={handleOpenNewInvoice}
+              onSyncCbms={handleSyncCbms}
+              onOpenGuide={handleOpenGuide}
+              onFollowShortLink={handleFollowShortLink}
+            />
+          )}
+
+          {activeNav === 'pos' && (
+            <InventoryPosView
+              state={state}
+              language={language}
+              requestedSubTab={subTabProp}
+              focusTarget={focusProp}
+              onOpenGuide={handleOpenGuide}
+              onPostPosInvoice={handleCreateInvoice}
+              onAddSku={handleAddSku}
+              onPostStockAdjustment={handlePostStockAdjustment}
+            />
+          )}
+
+          {activeNav === 'invoices' && (
+            <InvoicesView
+              state={state}
+              language={language}
+              focusTarget={focusProp}
+              showNewModal={showNewInvoiceModal}
+              onCloseNewModal={() => setShowNewInvoiceModal(false)}
+              onOpenNewModal={() => setShowNewInvoiceModal(true)}
+              onOpenGuide={handleOpenGuide}
+              onCreateInvoice={handleCreateInvoice}
+              onIssueCreditNote={handleIssueCreditNote}
+              onPrintInvoice={handlePrintInvoice}
+            />
+          )}
+
+          {activeNav === 'udharo' && (
+            <UdharoView
+              state={state}
+              partyBalances={partyBalances}
+              language={language}
+              requestedSubTab={subTabProp}
+              focusTarget={focusProp}
+              onOpenGuide={handleOpenGuide}
+              onAddParty={handleAddParty}
+              onUpdateParty={handleUpdateParty}
+              onSettleUdharo={handleSettleUdharo}
+              onRecordBankRecon={handleRecordBankRecon}
+              onReconcileCashDrawer={handleReconcileCashDrawer}
+            />
+          )}
+
+          {activeNav === 'purchases' && (
+            <PurchasesTdsView
+              state={state}
+              language={language}
+              requestedSubTab={subTabProp}
+              focusTarget={focusProp}
+              onOpenGuide={handleOpenGuide}
+              onRecordPurchase={handleRecordPurchase}
+              onIssueDebitNote={handleIssueDebitNote}
+              onDepositTds={handleDepositTds}
+              onDepositPayrollStatutory={handleDepositPayrollStatutory}
+              onPostPayroll={handlePostPayroll}
+            />
+          )}
+
+          {activeNav === 'reports' && (
+            <ReportsView
+              state={state}
+              language={language}
+              requestedSubTab={subTabProp}
+              focusTarget={focusProp}
+              onOpenGuide={handleOpenGuide}
+              onAddFixedAsset={handleAddFixedAsset}
+              onRunDepreciation={handleRunDepreciation}
+              onDisposeFixedAsset={handleDisposeFixedAsset}
+              onCreateCustomAccount={handleCreateCustomAccount}
+              onPostManualJournal={handlePostManualJournal}
+              onCloseFiscalYear={handleCloseFiscalYear}
+            />
+          )}
+
+          {activeNav === 'compliance' && (
+            <IrdComplianceView
+              state={state}
+              pendingCbmsCount={pendingCbmsCount}
+              language={language}
+              requestedSubTab={subTabProp}
+              focusTarget={focusProp}
+              onOpenGuide={handleOpenGuide}
+              onSyncCbms={handleSyncCbms}
+              onResetDemo={handleResetDemo}
+              onUpdateTerminalId={handleUpdateTerminalId}
+              onUpdateCompany={handleUpdateCompany}
+              onStartFreshLedger={handleStartFreshLedger}
+              onApplyRestoredState={handleApplyRestoredState}
+            />
+          )}
+
+          {activeNav === 'advisor' && (
+            <TaxAdvisorView
+              state={state}
+              language={language}
+              focusTarget={focusProp}
+              onOpenGuide={handleOpenGuide}
+            />
+          )}
+
+          {activeNav === 'architecture' && (
+            <ArchitectureView
+              state={state}
+              summary={summary}
+              language={language}
+              initialTopic={guideTopic}
+              onFollowShortLink={handleFollowShortLink}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Keyboard Shortcuts Modal */}
+      {showShortcutsModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="shortcuts-title"
+        >
+          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Keyboard className="w-4 h-4 text-teal-700" aria-hidden="true" />
+                <h2 id="shortcuts-title" className="text-base font-semibold text-slate-900">
+                  {strings.actions.shortcuts}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowShortcutsModal(false)}
+                aria-label="Close keyboard shortcuts"
+                className="p-1 text-slate-500 hover:text-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="divide-y divide-slate-100 text-xs">
+              {KEYBOARD_SHORTCUTS.map((item) => (
+                <div key={item.key} className="py-2.5 flex items-center justify-between gap-4">
+                  <span className="text-slate-700">{item.action}</span>
+                  <kbd className="px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800 bg-slate-100 border border-slate-300 rounded">
+                    {item.key}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setShowShortcutsModal(false)}
+                className="px-4 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Kosh — IRD Nepal Accounting",
+  "description": "Offline-first IRD-compliant accounting, 13% VAT e-billing, Bikram Sambat ledger, and TDS management for Nepali businesses.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

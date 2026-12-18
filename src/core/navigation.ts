@@ -1,0 +1,320 @@
+import { Language } from './types';
+
+export type NavSection =
+  | 'overview'
+  | 'pos'
+  | 'invoices'
+  | 'udharo'
+  | 'purchases'
+  | 'reports'
+  | 'compliance'
+  | 'advisor'
+  | 'architecture';
+
+export type GuideTopicId =
+  | 'start'
+  | 'sales'
+  | 'inventory'
+  | 'udharo'
+  | 'purchases'
+  | 'payroll_assets'
+  | 'reports'
+  | 'safety';
+
+export type ShortLinkSlug =
+  | 'overview'
+  | 'setup-company'
+  | 'pos-sale'
+  | 'stock-adjust'
+  | 'tax-invoice'
+  | 'new-invoice'
+  | 'udharo-settle'
+  | 'party-master'
+  | 'bank-recon'
+  | 'bill-tds'
+  | 'tds-challan'
+  | 'payroll-run'
+  | 'maskebari'
+  | 'khata-reports'
+  | 'asset-pool'
+  | 'year-end'
+  | 'backup-restore'
+  | 'ask-advisor';
+
+export interface ShortLinkTarget {
+  slug: ShortLinkSlug;
+  code: string;
+  section: NavSection;
+  subTab?: string;
+  focusId?: string;
+  openNewInvoice?: boolean;
+  guideTopic: GuideTopicId;
+  labelEn: string;
+  labelNe: string;
+  summaryEn: string;
+  summaryNe: string;
+}
+
+export const SHORT_LINK_REGISTRY: Record<ShortLinkSlug, ShortLinkTarget> = {
+  overview: {
+    slug: 'overview',
+    code: '#go/overview',
+    section: 'overview',
+    guideTopic: 'start',
+    labelEn: 'Dashboard Overview',
+    labelNe: 'मुख्य ड्यासबोर्ड',
+    summaryEn: 'See live sales, net VAT, Udharo due, and CBMS queue at a glance.',
+    summaryNe: 'बिक्री, भ्याट, उधारो र CBMS अवस्था एकै नजरमा हेर्नुहोस्।',
+  },
+  'setup-company': {
+    slug: 'setup-company',
+    code: '#go/setup-company',
+    section: 'compliance',
+    subTab: 'company',
+    focusId: 'company-profile-card',
+    guideTopic: 'start',
+    labelEn: 'Business Profile & Fresh Books',
+    labelNe: 'व्यवसाय विवरण र नयाँ खाता सुरु',
+    summaryEn: 'Edit business PAN/VAT, active Nepali date, tax slab year, or start clean books.',
+    summaryNe: 'कम्पनीको PAN/VAT, नेपाली मिति र नयाँ सफा खाता सेटअप गर्नुहोस्।',
+  },
+  'pos-sale': {
+    slug: 'pos-sale',
+    code: '#go/pos-sale',
+    section: 'pos',
+    subTab: 'pos',
+    focusId: 'pos-cart-card',
+    guideTopic: 'sales',
+    labelEn: 'Quick POS Counter',
+    labelNe: 'छिटो POS काउन्टर',
+    summaryEn: 'Tap items to bill retail customers fast with 13% VAT and 80mm thermal receipts.',
+    summaryNe: 'सामान छानेर १३% भ्याट र ८० मिमि थर्मल रसिद सहित छिटो बिल काट्नुहोस्।',
+  },
+  'stock-adjust': {
+    slug: 'stock-adjust',
+    code: '#go/stock-adjust',
+    section: 'pos',
+    subTab: 'stock',
+    focusId: 'stock-master-card',
+    guideTopic: 'inventory',
+    labelEn: 'Stock Master & Adjustments',
+    labelNe: 'स्टक र मौज्दात समायोजन',
+    summaryEn: 'Add SKUs, monitor low stock, check batch expiry (FEFO), or write off wastage.',
+    summaryNe: 'नयाँ सामान थप्नुहोस्, म्याद जाँच (FEFO) र नोक्सानी समायोजन गर्नुहोस्।',
+  },
+  'tax-invoice': {
+    slug: 'tax-invoice',
+    code: '#go/tax-invoice',
+    section: 'invoices',
+    subTab: 'register',
+    focusId: 'invoices-register-card',
+    guideTopic: 'sales',
+    labelEn: 'Tax Invoices & Credit Notes',
+    labelNe: 'कर बीजक र क्रेडिट नोट',
+    summaryEn: 'Search bills, print Original/Copy receipts, or reverse mistakes with Credit Notes.',
+    summaryNe: 'बिल खोज्नुहोस्, प्रतिलिपि छाप्नुहोस् वा क्रेडिट नोट मार्फत फिर्ता गर्नुहोस्।',
+  },
+  'new-invoice': {
+    slug: 'new-invoice',
+    code: '#go/new-invoice',
+    section: 'invoices',
+    openNewInvoice: true,
+    guideTopic: 'sales',
+    labelEn: 'Issue New Tax Invoice',
+    labelNe: 'नयाँ कर बीजक जारी',
+    summaryEn: 'Open the full multi-line B2B/B2C VAT invoice form immediately.',
+    summaryNe: 'तुरुन्तै नयाँ भ्याट बिल फारम खोल्नुहोस्।',
+  },
+  'udharo-settle': {
+    slug: 'udharo-settle',
+    code: '#go/udharo-settle',
+    section: 'udharo',
+    subTab: 'settlement',
+    focusId: 'udharo-settlement-card',
+    guideTopic: 'udharo',
+    labelEn: 'Udharo Settlements & Aging',
+    labelNe: 'उधारो असुली र बक्यौता',
+    summaryEn: 'Collect cash/QR payments from customers, pay suppliers, and inspect 30/60/90-day aging.',
+    summaryNe: 'ग्राहकबाट उधारो उठाउनुहोस् र ३०/६०/९० दिनको बक्यौता हेर्नुहोस्।',
+  },
+  'party-master': {
+    slug: 'party-master',
+    code: '#go/party-master',
+    section: 'udharo',
+    subTab: 'parties',
+    focusId: 'party-directory-card',
+    guideTopic: 'udharo',
+    labelEn: 'Customers, Suppliers & Statements',
+    labelNe: 'ग्राहक, साहु र स्टेटमेन्ट',
+    summaryEn: 'Add/edit PAN/VAT parties, set credit limits, and print full Party Statements.',
+    summaryNe: 'पार्टी विवरण, उधारो सीमा र स्टेटमेन्ट हेर्नुहोस् वा छाप्नुहोस्।',
+  },
+  'bank-recon': {
+    slug: 'bank-recon',
+    code: '#go/bank-recon',
+    section: 'udharo',
+    subTab: 'bank',
+    focusId: 'bank-recon-card',
+    guideTopic: 'udharo',
+    labelEn: 'Fonepay / QR & Bank Recon',
+    labelNe: 'फोनपे / क्यूआर र बैंक मिलान',
+    summaryEn: 'Match QR/bank settlements against invoices and automatically expense MDR fees.',
+    summaryNe: 'क्यूआर भुक्तानीलाई बिलसँग मिलाउनुहोस् र बैंक शुल्क खर्च लेख्नुहोस्।',
+  },
+  'bill-tds': {
+    slug: 'bill-tds',
+    code: '#go/bill-tds',
+    section: 'purchases',
+    subTab: 'bills',
+    focusId: 'purchase-entry-card',
+    guideTopic: 'purchases',
+    labelEn: 'Purchases, Expenses & Debit Notes',
+    labelNe: 'खरिद, खर्च र डेबिट नोट',
+    summaryEn: 'Log supplier VAT bills, auto-compute 1.5%/15%/10% TDS, and return defective stock.',
+    summaryNe: 'साहुको बिल, TDS कटौती र खरिद फिर्ता (डेबिट नोट) दर्ता गर्नुहोस्।',
+  },
+  'tds-challan': {
+    slug: 'tds-challan',
+    code: '#go/tds-challan',
+    section: 'purchases',
+    subTab: 'challan',
+    focusId: 'tds-deposit-card',
+    guideTopic: 'purchases',
+    labelEn: 'TDS & SSF Deposit Challan',
+    labelNe: 'TDS र SSF दाखिला',
+    summaryEn: 'Deposit withheld vendor, rent, and salary TDS plus SSF before the 25th BS deadline.',
+    summaryNe: 'अर्को महिनाको २५ गते भित्र बाँकी TDS र SSF दाखिला गर्नुहोस्।',
+  },
+  'payroll-run': {
+    slug: 'payroll-run',
+    code: '#go/payroll-run',
+    section: 'purchases',
+    subTab: 'payroll',
+    focusId: 'payroll-engine-card',
+    guideTopic: 'payroll_assets',
+    labelEn: 'Monthly Payroll & Salary Tax',
+    labelNe: 'मासिक तलब र आयकर',
+    summaryEn: 'Compute monthly salary TDS using FY 2083/84 unified or 2082/83 classic slabs.',
+    summaryNe: 'कर्मचारीको तलब, SSF र आयकर स्ल्याब अनुसार मासिक तलब पोस्ट गर्नुहोस्।',
+  },
+  maskebari: {
+    slug: 'maskebari',
+    code: '#go/maskebari',
+    section: 'reports',
+    subTab: 'maskebari',
+    focusId: 'vat-maskebari-card',
+    guideTopic: 'reports',
+    labelEn: 'Monthly BS VAT Maskebari & Annex 13',
+    labelNe: 'मासिक भ्याट मास्केबारी र अनुसूची १३',
+    summaryEn: 'Filter Bikri/Kharid Khata by Nepali month and review >= NPR 1 Lakh Annex 13 parties.',
+    summaryNe: 'नेपाली महिना अनुसार बिक्री/खरिद खाता र १ लाख माथिको अनुसूची १३ हेर्नुहोस्।',
+  },
+  'khata-reports': {
+    slug: 'khata-reports',
+    code: '#go/khata-reports',
+    section: 'reports',
+    subTab: 'ledger',
+    focusId: 'gl-reports-card',
+    guideTopic: 'reports',
+    labelEn: 'Account Khata, Trial Balance & P&L',
+    labelNe: 'खाता बही, ट्रायल ब्यालेन्स र नाफा-नोक्सान',
+    summaryEn: 'Drill into any GL account running balance, create custom accounts, and view Balance Sheet.',
+    summaryNe: 'प्रत्येक खाताको चलनचल्ती बाँकी, नयाँ खाता र वासलात हेर्नुहोस्।',
+  },
+  'asset-pool': {
+    slug: 'asset-pool',
+    code: '#go/asset-pool',
+    section: 'reports',
+    subTab: 'assets',
+    focusId: 'fixed-assets-card',
+    guideTopic: 'payroll_assets',
+    labelEn: 'Schedule 2 Fixed Assets & Disposal',
+    labelNe: 'अनुसूची २ स्थिर सम्पत्ति र ह्रासकट्टी',
+    summaryEn: 'Add Pools A–E assets, run annual tax depreciation once per FY, or sell/dispose assets.',
+    summaryNe: 'स्थिर सम्पत्ति थप्नुहोस्, वार्षिक ह्रासकट्टी कटाउनुहोस् वा सम्पत्ति बिक्री गर्नुहोस्।',
+  },
+  'year-end': {
+    slug: 'year-end',
+    code: '#go/year-end',
+    section: 'reports',
+    subTab: 'closing',
+    focusId: 'year-end-closing-card',
+    guideTopic: 'safety',
+    labelEn: 'Year-End Closing & Manual Journals',
+    labelNe: 'आर्थिक वर्ष बन्द र म्यानुअल भौचर',
+    summaryEn: 'Post double-entry adjustment vouchers and close Ashadh 31 books into Shrawan 1.',
+    summaryNe: 'असार मसान्तमा खाता बन्द गरी साउन १ को नयाँ वर्षमा सार्नुहोस्।',
+  },
+  'backup-restore': {
+    slug: 'backup-restore',
+    code: '#go/backup-restore',
+    section: 'compliance',
+    subTab: 'backup',
+    focusId: 'backup-restore-card',
+    guideTopic: 'safety',
+    labelEn: 'Backup Export & Verified Restore',
+    labelNe: 'ब्याकअप र प्रमाणित रिस्टोर',
+    summaryEn: 'Download full offline JSON backup or restore books with SHA-256 & Trial Balance checks.',
+    summaryNe: 'अफलाइन ब्याकअप डाउनलोड वा SHA-256 जाँच सहित सुरक्षित रिस्टोर गर्नुहोस्।',
+  },
+  'ask-advisor': {
+    slug: 'ask-advisor',
+    code: '#go/ask-advisor',
+    section: 'advisor',
+    focusId: 'tax-advisor-card',
+    guideTopic: 'reports',
+    labelEn: 'Tax & Compliance Advisor',
+    labelNe: 'कर र लेखा सल्लाहकार',
+    summaryEn: 'Ask VAT, TDS, Annex 13, or payroll questions using online AI or offline tax rules.',
+    summaryNe: 'भ्याट, TDS वा लेखा सम्बन्धी प्रश्न अनलाइन AI वा अफलाइन इन्जिनलाई सोध्नुहोस्।',
+  },
+};
+
+export interface NavigationIntent {
+  section: NavSection;
+  subTab?: string;
+  focusId?: string;
+  openNewInvoice?: boolean;
+  guideTopic?: GuideTopicId;
+  fromGuide?: boolean;
+  nonce: number;
+}
+
+export function resolveShortLink(slug: ShortLinkSlug, fromGuide = true): NavigationIntent {
+  const target = SHORT_LINK_REGISTRY[slug] ?? SHORT_LINK_REGISTRY.overview;
+  return {
+    section: target.section,
+    subTab: target.subTab,
+    focusId: target.focusId,
+    openNewInvoice: target.openNewInvoice,
+    fromGuide,
+    nonce: Date.now(),
+  };
+}
+
+export function parseKoshHash(hash: string): NavigationIntent | null {
+  const cleaned = hash.replace(/^#/, '').trim();
+  if (!cleaned) return null;
+
+  if (cleaned.startsWith('go/')) {
+    const slugPart = cleaned.slice(3).split('?')[0] as ShortLinkSlug;
+    if (slugPart in SHORT_LINK_REGISTRY) {
+      return resolveShortLink(slugPart, false);
+    }
+  }
+
+  if (cleaned.startsWith('guide/')) {
+    const topicPart = cleaned.slice(6).split('?')[0] as GuideTopicId;
+    return {
+      section: 'architecture',
+      guideTopic: topicPart,
+      nonce: Date.now(),
+    };
+  }
+
+  return null;
+}
+
+export function getShortLinkLabel(target: ShortLinkTarget, language: Language): string {
+  return language === 'ne' ? target.labelNe : target.labelEn;
+}
