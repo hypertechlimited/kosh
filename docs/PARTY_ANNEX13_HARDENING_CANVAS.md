@@ -100,12 +100,31 @@ and `Line for account 1010 cannot have a negative amount.` — covered by the ad
 Phase 1 verification: 66/66 tests pass, `tsc --noEmit`, ESLint, production build, and bundle budget
 all green.
 
-### Phase 2 — One source of truth for party balances (P0/P1)
-5. Unify party balances on the GL (journal lines with `partyId`) or add an explicit parity
-   report: party statement total = `computePartyBalances` = GL party lines, per party.
-   Include opening-balance journals in `computePartyStatement`.
-6. **B3 fix**: support opening party balances (import or manual opening voucher with `partyId`),
-   so migrated businesses can print correct opening/closing statements and Annex 13 balances.
+### Phase 2 — One source of truth for party balances (P0/P1) — ✅ implemented
+
+**Design decision (canvas §6.2):** the GL is the single source of truth. Every document posting
+already writes `partyId` on its party-account line — invoices Dr **1100** (Udharo) / Cr **2010**
+(payable purchases), credit notes Cr 1100, debit notes Dr 2010 (net of reversed TDS), settlements
+Cr 1100 / Dr 2010 — so deriving party balances from GL lines reproduces the document-based
+figures exactly while adding manual/opening journals for free. No data migration needed.
+
+5. ✅ `computePartyBalances(parties, journalEntries)` and `computePartyStatement` now both read
+   GL journal lines with `partyId` on party accounts `1100` (receivable) / `2010` (payable);
+   delta = debit − credit on either account. This resolves **B2** (statement vs GL divergence),
+   **C4** (three competing balance computations), and **B5** (orphan-note silent zeros — the
+   document-level delta paths no longer exist). Lines on non-party accounts (e.g. cash sales
+   Dr 1010 with `partyId`) are excluded, so cash transactions never inflate party balances.
+6. ✅ **B3 fix**: `OPENING`-sourced party lines become the statement's Opening Balance (Brought
+   Forward) row; other journals appear as rows. The manual journal form now offers a party
+   selector on lines using 1100/2010, so opening dues can be posted with `partyId` and flow into
+   statements and balances. **B6 fix**: the hardcoded `lastActivityBs = '2083-04-01'` default is
+   gone; empty activity renders `—`.
+
+Parity is enforced by tests: for every party, statement closing = receivable − payable, and
+`closing = opening + Σ Dr − Σ Cr`. Phase 2 verification: **69/69 tests pass**, full `verify`
+green. Remaining follow-up (not in Phase 2 scope): the Tally importer does not yet set `partyId`
+or map closing-balance ledgers to parties — imported opening party dues need a party-mapping
+step before they appear in statements.
 
 ### Phase 3 — IRD readiness (P1)
 7. **A3 fix**: stable party keying by `partyId`; orphan credit/debit notes produce an explicit
@@ -129,7 +148,9 @@ all green.
 
 1. Is the official IRD Annex 13 Excel layout available (column order, thresholds, FY conventions)?
    A8/A5 should match it exactly before we build the export.
-2. Should party balances live in the GL only (journals with `partyId` are the single source), or do
-   document-level Udharo records remain authoritative? Phase 2 depends on this answer.
+2. ~~Should party balances live in the GL only (journals with `partyId` are the single source), or do
+   document-level Udharo records remain authoritative?~~ **Answered: GL only** — implemented in
+   Phase 2; document-level Udharo records remain the source for aging buckets (FIFO open amounts),
+   which is a separate report.
 3. Do you want Phase 1 implemented next (D1 + A1 + opening/closing balances), or should this canvas
    be reviewed first?

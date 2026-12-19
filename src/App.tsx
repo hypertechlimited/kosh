@@ -434,15 +434,8 @@ export default function App() {
 
   const partyBalances = useMemo(
     () =>
-      computePartyBalances(
-        state.parties,
-        state.invoices,
-        state.creditNotes,
-        state.purchases,
-        state.udharoSettlements,
-        state.debitNotes ?? []
-      ),
-    [state.parties, state.invoices, state.creditNotes, state.purchases, state.udharoSettlements, state.debitNotes]
+      computePartyBalances(state.parties, state.journalEntries),
+    [state.parties, state.journalEntries]
   );
 
   const tb = useMemo(

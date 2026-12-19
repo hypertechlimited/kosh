@@ -49,6 +49,7 @@ import {
 } from './irdEngine';
 import { computeBackupOverdueDays, hydrateCompatibleState } from '../storage/koshStore';
 import type { CbmsAck } from './cbmsQueue';
+import type { JournalEntry } from './types';
 import {
   addFixedAsset,
   calculateNepalSalaryTds2083,
@@ -296,14 +297,7 @@ test('Purchase Debit Note reverses Input VAT, Supplier Payable, Stock, and Annex
   });
   state = pur.state;
 
-  const balancesBefore = computePartyBalances(
-    state.parties,
-    state.invoices,
-    state.creditNotes,
-    state.purchases,
-    state.udharoSettlements,
-    state.debitNotes
-  ).find((b) => b.party.id === 'p_pokhara_agro')!.payableBalance;
+  const balancesBefore = computePartyBalances(state.parties, state.journalEntries).find((b) => b.party.id === 'p_pokhara_agro')!.payableBalance;
 
   const dn = issuePurchaseDebitNote(state, {
     originalPurchaseId: pur.purchase.id,
@@ -317,14 +311,7 @@ test('Purchase Debit Note reverses Input VAT, Supplier Payable, Stock, and Annex
   assert.equal(dn.debitNote.vatAmount, 910);
   assert.equal(dn.debitNote.totalAmount, 7910);
 
-  const balancesAfter = computePartyBalances(
-    state.parties,
-    state.invoices,
-    state.creditNotes,
-    state.purchases,
-    state.udharoSettlements,
-    state.debitNotes
-  ).find((b) => b.party.id === 'p_pokhara_agro')!.payableBalance;
+  const balancesAfter = computePartyBalances(state.parties, state.journalEntries).find((b) => b.party.id === 'p_pokhara_agro')!.payableBalance;
 
   assert.equal(Math.round((balancesBefore - balancesAfter) * 100) / 100, 7910);
   assert.equal(computeBalanceSheet(state.accounts, state.journalEntries, state.purchases).isBalanced, true);
@@ -542,14 +529,7 @@ test('Purchase with TDS, Udharo balances, Financial Summary, and Annex 13 aggreg
   const afterSummary = computeFinancialSummary(state.accounts, state.journalEntries, state.purchases);
   assert.equal(afterSummary.tdsPayable - beforeSummary.tdsPayable, 4000);
 
-  const balances = computePartyBalances(
-    state.parties,
-    state.invoices,
-    state.creditNotes,
-    state.purchases,
-    state.udharoSettlements,
-    state.debitNotes
-  );
+  const balances = computePartyBalances(state.parties, state.journalEntries);
   const plaza = balances.find((b) => b.party.id === 'p_ktm_plaza');
   assert.equal(plaza?.payableBalance, 36000);
 
@@ -780,14 +760,7 @@ test('Udharo credit limit enforcement, party update, aging buckets, and monthly 
   let state = createInitialKoshState();
 
   // Set Sagarmatha credit limit to NPR 5,000 above current balance
-  const balances = computePartyBalances(
-    state.parties,
-    state.invoices,
-    state.creditNotes,
-    state.purchases,
-    state.udharoSettlements,
-    state.debitNotes
-  );
+  const balances = computePartyBalances(state.parties, state.journalEntries);
   const sagBal = balances.find((b) => b.party.id === 'p_sagarmatha')!.receivableBalance;
   state = updateParty(state, 'p_sagarmatha', { creditLimitNpr: sagBal + 5000 }).state;
 
@@ -1340,4 +1313,77 @@ test('Fiscal close audit log says balances carry forward and posts no fabricated
   assert.ok(!log.summary.includes('rolled opening balances'));
   assert.equal(closed.state.journalEntries.filter((j) => j.sourceType === 'OPENING').length, openingBefore);
   assert.equal(verifyAuditChain(closed.state.auditLogs).valid, true);
+});
+
+test('Party statement and party balances derive from the GL with full parity', () => {
+  const state = createInitialKoshState();
+  const balances = computePartyBalances(state.parties, state.journalEntries);
+  for (const party of state.parties) {
+    const statement = computePartyStatement(party.id, state);
+    const balance = balances.find((b) => b.party.id === party.id)!;
+    assertPaisaNear(statement.closingBalance, balance.receivableBalance - balance.payableBalance, `${party.id} parity`);
+    const net = statement.rows.reduce((s, r) => s + r.debitReceivableOrPayableChange - r.creditReceivableOrPayableChange, 0);
+    assertPaisaNear(statement.closingBalance, statement.openingBalance + net, `${party.id} invariant`);
+  }
+});
+
+test('Opening party balances posted with partyId flow into statements and balances', () => {
+  const state = createInitialKoshState();
+  const party = state.parties.find((p) => p.id === 'p_sagarmatha')!;
+  const beforeStatement = computePartyStatement(party.id, state);
+  const beforeBalance = computePartyBalances([party], state.journalEntries)[0];
+
+  const opening: JournalEntry = {
+    id: 'je_opening_party_probe',
+    voucherNo: 'OP-2083/84-0002',
+    dateAd: '2026-07-17',
+    dateBs: '2083-04-01',
+    fiscalYear: '2083/84',
+    sourceType: 'OPENING',
+    sourceId: 'opening-party-probe',
+    narration: 'Opening party dues',
+    lines: [
+      { accountCode: '1100', debit: 50000, credit: 0, partyId: party.id },
+      { accountCode: '2010', debit: 0, credit: 20000, partyId: party.id },
+      { accountCode: '3010', debit: 0, credit: 30000 },
+    ],
+    createdAtIso: '2026-07-17T10:00:00.000Z',
+    createdBy: 'Probe',
+  };
+  const withOpening = { ...state, journalEntries: [...state.journalEntries, opening] };
+
+  const statement = computePartyStatement(party.id, withOpening);
+  assertPaisaNear(statement.openingBalance, 30000, 'opening = Dr 1100 - Cr 2010');
+  assert.ok(!statement.rows.some((r) => r.docNo === 'OP-2083/84-0002'), 'opening voucher is represented by the opening row');
+  assertPaisaNear(statement.closingBalance, beforeStatement.closingBalance + 30000, 'closing includes opening dues');
+
+  const balance = computePartyBalances([party], withOpening.journalEntries)[0];
+  assertPaisaNear(balance.receivableBalance, beforeBalance.receivableBalance + 50000, 'receivable includes opening Dr');
+  assertPaisaNear(balance.payableBalance, beforeBalance.payableBalance + 20000, 'payable includes opening Cr');
+  assertPaisaNear(statement.closingBalance, balance.receivableBalance - balance.payableBalance, 'parity with opening dues');
+});
+
+test('Manual journal lines with partyId appear in the party statement and balances', () => {
+  let state = createInitialKoshState();
+  const party = state.parties.find((p) => p.id === 'p_sagarmatha')!;
+  const before = computePartyStatement(party.id, state);
+
+  const posted = postManualJournal(state, {
+    dateAd: '2026-12-17',
+    narration: 'Opening dues adjustment',
+    lines: [
+      { accountCode: '1100', debit: 5000, credit: 0, partyId: party.id },
+      { accountCode: '1010', debit: 0, credit: 5000 },
+    ],
+  });
+  state = posted.state;
+
+  const after = computePartyStatement(party.id, state);
+  assertPaisaNear(after.closingBalance, before.closingBalance + 5000, 'closing moves by the journal delta');
+  assert.ok(
+    after.rows.some((r) => r.docNo === posted.journal.voucherNo && r.debitReceivableOrPayableChange === 5000),
+    'journal voucher listed in the statement'
+  );
+  const balance = computePartyBalances([party], state.journalEntries)[0];
+  assertPaisaNear(balance.receivableBalance - balance.payableBalance, after.closingBalance, 'parity after manual journal');
 });

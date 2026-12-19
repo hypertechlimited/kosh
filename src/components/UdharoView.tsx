@@ -619,7 +619,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                       </p>
                     </div>
                     <span className="text-[11px] text-slate-500 whitespace-nowrap">
-                      {formatBsDisplay(row.lastActivityBs)}
+                      {row.lastActivityBs ? formatBsDisplay(row.lastActivityBs) : '—'}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 pt-1">
@@ -721,7 +721,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                           )}
                         </td>
                         <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
-                          {formatBsDisplay(row.lastActivityBs)}
+                          {row.lastActivityBs ? formatBsDisplay(row.lastActivityBs) : '—'}
                         </td>
                         <td className="py-3 px-4 text-right font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
                           {row.receivableBalance > 0 ? formatNpr(row.receivableBalance, false) : '-'}
@@ -1413,8 +1413,8 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                 <p className="text-xs text-slate-500 py-8 text-center">
                   {tx(
                     language,
-                    'No Udharo, invoice, purchase, or settlement transactions recorded for this party yet.',
-                    'यो असामीको हालसम्म कुनै कारोबार दर्ता भएको छैन।'
+                    'No party ledger transactions recorded for this party yet.',
+                    'यो असामीको हालसम्म कुनै खाता कारोबार दर्ता भएको छैन।'
                   )}
                 </p>
               ) : (

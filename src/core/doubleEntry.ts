@@ -11,7 +11,6 @@ import {
   TaxInvoice,
   TdsCategoryCode,
   TdsRule,
-  UdharoSettlement,
 } from './types';
 
 export const DEFAULT_NEPAL_ACCOUNTS: Account[] = [
@@ -449,62 +448,29 @@ export interface PartyUdharoBalance {
   lastActivityBs: string;
 }
 
+export const PARTY_RECEIVABLE_ACCOUNT_CODE = '1100';
+export const PARTY_PAYABLE_ACCOUNT_CODE = '2010';
+
+export function isPartyAccountCode(accountCode: string): boolean {
+  return accountCode === PARTY_RECEIVABLE_ACCOUNT_CODE || accountCode === PARTY_PAYABLE_ACCOUNT_CODE;
+}
+
 export function computePartyBalances(
   parties: Party[],
-  invoices: TaxInvoice[],
-  creditNotes: CreditNote[],
-  purchases: PurchaseBill[],
-  settlements: UdharoSettlement[],
-  debitNotes: PurchaseDebitNote[] = []
+  journalEntries: JournalEntry[]
 ): PartyUdharoBalance[] {
   return parties.map((party) => {
     let recCents = 0;
     let payCents = 0;
-    let lastActivityBs = '2083-04-01';
+    let lastActivityBs = '';
 
-    for (const inv of invoices) {
-      if (inv.partyId === party.id && inv.paymentMode === 'UDHARO_CREDIT') {
-        recCents += Math.round(inv.totalAmount * 100);
-        if (inv.dateBs > lastActivityBs) lastActivityBs = inv.dateBs;
-      }
-    }
-
-    for (const cn of creditNotes) {
-      if (cn.partyId === party.id) {
-        const orig = invoices.find((i) => i.id === cn.originalInvoiceId);
-        if (orig && orig.paymentMode === 'UDHARO_CREDIT') {
-          recCents -= Math.round(cn.totalAmount * 100);
-        }
-        if (cn.dateBs > lastActivityBs) lastActivityBs = cn.dateBs;
-      }
-    }
-
-    for (const p of purchases) {
-      if (p.partyId === party.id && p.paymentStatus === 'PAYABLE') {
-        payCents += Math.round(p.netPayable * 100);
-        if (p.dateBs > lastActivityBs) lastActivityBs = p.dateBs;
-      }
-    }
-
-    for (const dn of debitNotes) {
-      if (dn.partyId === party.id) {
-        const origPurchase = purchases.find((p) => p.id === dn.originalPurchaseId);
-        if (origPurchase && origPurchase.paymentStatus === 'PAYABLE') {
-          const payableReversed = roundPaisa(dn.totalAmount - (dn.reversedTdsAmount ?? 0));
-          payCents -= Math.round(payableReversed * 100);
-        }
-        if (dn.dateBs > lastActivityBs) lastActivityBs = dn.dateBs;
-      }
-    }
-
-    for (const s of settlements) {
-      if (s.partyId === party.id) {
-        if (s.direction === 'RECEIPT_FROM_CUSTOMER') {
-          recCents -= Math.round(s.amount * 100);
-        } else {
-          payCents -= Math.round(s.amount * 100);
-        }
-        if (s.dateBs > lastActivityBs) lastActivityBs = s.dateBs;
+    for (const je of journalEntries) {
+      for (const line of je.lines) {
+        if (line.partyId !== party.id || !isPartyAccountCode(line.accountCode)) continue;
+        const deltaCents = Math.round(line.debit * 100) - Math.round(line.credit * 100);
+        if (line.accountCode === PARTY_RECEIVABLE_ACCOUNT_CODE) recCents += deltaCents;
+        else payCents -= deltaCents;
+        if (je.dateBs > lastActivityBs) lastActivityBs = je.dateBs;
       }
     }
 
@@ -629,7 +595,7 @@ export interface PartyStatementRow {
   dateBs: string;
   dateAd: string;
   docNo: string;
-  type: 'TAX_INVOICE' | 'CREDIT_NOTE' | 'PURCHASE_BILL' | 'DEBIT_NOTE' | 'SETTLEMENT';
+  type: JournalEntry['sourceType'];
   description: string;
   debitReceivableOrPayableChange: number;
   creditReceivableOrPayableChange: number;
@@ -651,79 +617,28 @@ export function computePartyStatement(partyId: string, state: KoshLedgerState): 
     docNo: string;
     type: PartyStatementRow['type'];
     description: string;
-    deltaReceivable: number; // + increases customer due / reduces supplier payable
+    deltaCents: number;
   }> = [];
+  let openingCents = 0;
 
-  for (const inv of state.invoices) {
-    if (inv.partyId !== partyId) continue;
-    events.push({
-      id: inv.id,
-      dateBs: inv.dateBs,
-      dateAd: inv.dateAd,
-      createdAtIso: inv.createdAtIso,
-      docNo: inv.billNo,
-      type: 'TAX_INVOICE',
-      description: `Sales Invoice (${inv.paymentMode})`,
-      deltaReceivable: inv.paymentMode === 'UDHARO_CREDIT' ? inv.totalAmount : 0,
-    });
-  }
-
-  for (const cn of state.creditNotes) {
-    if (cn.partyId !== partyId) continue;
-    const orig = state.invoices.find((i) => i.id === cn.originalInvoiceId);
-    events.push({
-      id: cn.id,
-      dateBs: cn.dateBs,
-      dateAd: cn.dateAd,
-      createdAtIso: cn.createdAtIso,
-      docNo: cn.creditNoteNo,
-      type: 'CREDIT_NOTE',
-      description: `Credit Note vs ${cn.originalBillNo} (${cn.reasonCode})`,
-      deltaReceivable: orig?.paymentMode === 'UDHARO_CREDIT' ? -cn.totalAmount : 0,
-    });
-  }
-
-  for (const pur of state.purchases) {
-    if (pur.partyId !== partyId) continue;
-    events.push({
-      id: pur.id,
-      dateBs: pur.dateBs,
-      dateAd: pur.dateAd,
-      createdAtIso: pur.createdAtIso,
-      docNo: pur.billRefNo,
-      type: 'PURCHASE_BILL',
-      description: `Purchase Bill ${pur.supplierInvoiceNo} (${pur.paymentStatus})`,
-      deltaReceivable: pur.paymentStatus === 'PAYABLE' ? -pur.netPayable : 0,
-    });
-  }
-
-  for (const dn of state.debitNotes ?? []) {
-    if (dn.partyId !== partyId) continue;
-    const orig = state.purchases.find((p) => p.id === dn.originalPurchaseId);
-    const payableReversed = roundPaisa(dn.totalAmount - (dn.reversedTdsAmount ?? 0));
-    events.push({
-      id: dn.id,
-      dateBs: dn.dateBs,
-      dateAd: dn.dateAd,
-      createdAtIso: dn.createdAtIso,
-      docNo: dn.debitNoteNo,
-      type: 'DEBIT_NOTE',
-      description: `Debit Note vs ${dn.originalBillRefNo}`,
-      deltaReceivable: orig?.paymentStatus === 'PAYABLE' ? payableReversed : 0,
-    });
-  }
-
-  for (const s of state.udharoSettlements) {
-    if (s.partyId !== partyId) continue;
-    events.push({
-      id: s.id,
-      dateBs: s.dateBs,
-      dateAd: s.dateAd,
-      createdAtIso: s.createdAtIso,
-      docNo: s.receiptNo,
-      type: 'SETTLEMENT',
-      description: `${s.direction === 'RECEIPT_FROM_CUSTOMER' ? 'Receipt' : 'Payment'} via ${s.method}: ${s.referenceNote}`,
-      deltaReceivable: s.direction === 'RECEIPT_FROM_CUSTOMER' ? -s.amount : s.amount,
+  for (const je of state.journalEntries) {
+    je.lines.forEach((line, lineIndex) => {
+      if (line.partyId !== partyId || !isPartyAccountCode(line.accountCode)) return;
+      const deltaCents = Math.round(line.debit * 100) - Math.round(line.credit * 100);
+      if (je.sourceType === 'OPENING') {
+        openingCents += deltaCents;
+        return;
+      }
+      events.push({
+        id: `${je.id}:${lineIndex}`,
+        dateBs: je.dateBs,
+        dateAd: je.dateAd,
+        createdAtIso: je.createdAtIso,
+        docNo: je.voucherNo,
+        type: je.sourceType,
+        description: line.narration || je.narration,
+        deltaCents,
+      });
     });
   }
 
@@ -732,9 +647,10 @@ export function computePartyStatement(partyId: string, state: KoshLedgerState): 
       a.dateAd.localeCompare(b.dateAd) || a.createdAtIso.localeCompare(b.createdAtIso)
   );
 
-  let running = 0;
+  let runningCents = openingCents;
   const rows = events.map((ev) => {
-    running = roundPaisa(running + ev.deltaReceivable);
+    runningCents += ev.deltaCents;
+    const delta = ev.deltaCents / 100;
     return {
       id: ev.id,
       dateBs: ev.dateBs,
@@ -742,15 +658,15 @@ export function computePartyStatement(partyId: string, state: KoshLedgerState): 
       docNo: ev.docNo,
       type: ev.type,
       description: ev.description,
-      debitReceivableOrPayableChange: ev.deltaReceivable > 0 ? ev.deltaReceivable : 0,
-      creditReceivableOrPayableChange: ev.deltaReceivable < 0 ? Math.abs(ev.deltaReceivable) : 0,
-      runningNetReceivable: running,
+      debitReceivableOrPayableChange: delta > 0 ? delta : 0,
+      creditReceivableOrPayableChange: delta < 0 ? Math.abs(delta) : 0,
+      runningNetReceivable: runningCents / 100,
     };
   });
   return {
     rows,
-    openingBalance: 0,
-    closingBalance: rows.length ? rows[rows.length - 1].runningNetReceivable : 0,
+    openingBalance: openingCents / 100,
+    closingBalance: runningCents / 100,
   };
 }
 

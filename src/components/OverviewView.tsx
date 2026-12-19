@@ -325,7 +325,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-slate-900 truncate">{row.party.name}</p>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      {tx(language, 'PAN', 'प्यान')} {row.party.panVatNo || tx(language, 'Unregistered', 'दर्ता नभएको')} · {formatBsDisplay(row.lastActivityBs)}
+                      {tx(language, 'PAN', 'प्यान')} {row.party.panVatNo || tx(language, 'Unregistered', 'दर्ता नभएको')} · {row.lastActivityBs ? formatBsDisplay(row.lastActivityBs) : '—'}
                     </p>
                   </div>
                   <p className="text-xs font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
