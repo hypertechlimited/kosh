@@ -1,4 +1,4 @@
-)name: CI
+name: CI
 
 on:
   pull_request:
@@ -17,6 +17,8 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,48 +32,137 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Test engine.test.ts (with failure dump)
+      - name: Test src/core/engine.test.ts
         run: |
           set +e
-          npx tsx --test src/core/engine.test.ts > /tmp/eng.tap 2>&1
+          npx tsx --test src/core/engine.test.ts > /tmp/engine.tap 2>&1
           code=$?
           set -e
           if [ "$code" -ne 0 ]; then
-            tr -d '\r' < /tmp/eng.tap > /tmp/eng.clean || true
-            grep -E '^not ok' /tmp/eng.clean | head -10 | while IFS= read -r l; do echo "::error::FAIL: $l"; done || true
-            grep -E '^  (code|expected|actual|operator|message|failureType):' /tmp/eng.clean | head -10 | while IFS= read -r l; do echo "::error::DETAIL: $l"; done || true
-            echo "::error::TESTS FAILED exit=$code"
+            tr -d '\r' < /tmp/engine.tap > /tmp/engine.tap.clean || true
+            grep -E '^[[:space:]]*not ok' /tmp/engine.tap.clean | head -10 | while IFS= read -r l; do echo "::error::FAIL: $l"; done || true
+            grep -E '^[[:space:]]+(expected|actual|operator):' /tmp/engine.tap.clean | head -6 | while IFS= read -r l; do echo "::error::DETAIL: $l"; done || true
+            echo "::error::engine.test.ts FAILED exit=$code"
             exit "$code"
           fi
-      - name: Test hardening.test.ts
-        run: npx tsx --test src/core/hardening.test.ts || { echo "::error::hardening.test.ts FAILED"; exit 1; }
-      - name: Test tallyImport.test.ts
-        run: npx tsx --test src/core/tallyImport.test.ts || { echo "::error::tallyImport.test.ts FAILED"; exit 1; }
-      - name: Test cbmsQueue.test.ts
-        run: npx tsx --test src/core/cbmsQueue.test.ts || { echo "::error::cbmsQueue.test.ts FAILED"; exit 1; }
-      - name: Test automation.test.ts
-        run: npx tsx --test src/core/automation.test.ts || { echo "::error::automation.test.ts FAILED"; exit 1; }
-      - name: Test security.test.ts
-        run: npx tsx --test src/core/security.test.ts || { echo "::error::security.test.ts FAILED"; exit 1; }
 
-      - name: Test features.test.ts (with failure dump)
+      - name: Test src/core/hardening.test.ts
         run: |
           set +e
-          npx tsx --test src/core/features.test.ts > /tmp/feat.tap 2>&1
+          npx tsx --test src/core/hardening.test.ts > /tmp/hardening.tap 2>&1
           code=$?
           set -e
           if [ "$code" -ne 0 ]; then
-            tr -d '\r' < /tmp/feat.tap > /tmp/feat.tap.clean || true
-            grep -E '^not ok' /tmp/feat.tap.clean | head -10 | while IFS= read -r l; do echo "::error::FAIL: $l"; done || true
-            grep -F '✖' /tmp/feat.tap.clean | head -6 | while IFS= read -r l; do echo "::error::FAILX: $l"; done || true
-            grep -E '^  (code|expected|actual|operator|message|failureType):' /tmp/feat.tap.clean | head -10 | while IFS= read -r l; do echo "::error::DETAIL: $l"; done || true
-            echo "::error::TESTS FAILED exit=$code"
+            tr -d '\r' < /tmp/hardening.tap > /tmp/hardening.tap.clean || true
+            grep -E '^[[:space:]]*not ok' /tmp/hardening.tap.clean | head -10 | while IFS= read -r l; do echo "::error::FAIL: $l"; done || true
+            grep -E '^[[:space:]]+(expected|actual|operator):' /tmp/hardening.tap.clean | head -6 | while IFS= read -r l; do echo "::error::DETAIL: $l"; done || true
+            echo "::error::hardening.test.ts FAILED exit=$code"
+            exit "$code"
+          fi
+
+      - name: Test src/core/tallyImport.test.ts
+        run: |
+          set +e
+          npx tsx --test src/core/tallyImport.test.ts > /tmp/tallyImport.tap 2>&1
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            tr -d '\r' < /tmp/tallyImport.tap > /tmp/tallyImport.tap.clean || true
+            grep -E '^[[:space:]]*not ok' /tmp/tallyImport.tap.clean | head -10 | while IFS= read -r l; do echo "::error::FAIL: $l"; done || true
+            grep -E '^[[:space:]]+(expected|actual|operator):' /tmp/tallyImport.tap.clean | head -6 | while IFS= read -r l; do echo "::error::DETAIL: $l"; done || true
+            echo "::error::tallyImport.test.ts FAILED exit=$code"
+            exit "$code"
+          fi
+
+      - name: Test src/core/cbmsQueue.test.ts
+        run: |
+          set +e
+          npx tsx --test src/core/cbmsQueue.test.ts > /tmp/cbmsQueue.tap 2>&1
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            tr -d '\r' < /tmp/cbmsQueue.tap > /tmp/cbmsQueue.tap.clean || true
+            grep -E '^[[:space:]]*not ok' /tmp/cbmsQueue.tap.clean | head -10 | while IFS= read -r l; do echo "::error::FAIL: $l"; done || true
+            grep -E '^[[:space:]]+(expected|actual|operator):' /tmp/cbmsQueue.tap.clean | head -6 | while IFS= read -r l; do echo "::error::DETAIL: $l"; done || true
+            echo "::error::cbmsQueue.test.ts FAILED exit=$code"
+            exit "$code"
+          fi
+
+      - name: Test src/core/automation.test.ts
+        run: |
+          set +e
+          npx tsx --test src/core/automation.test.ts > /tmp/automation.tap 2>&1
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            tr -d '\r' < /tmp/automation.tap > /tmp/automation.tap.clean || true
+            grep -E '^[[:space:]]*not ok' /tmp/automation.tap.clean | head -10 | while IFS= read -r l; do echo "::error::FAIL: $l"; done || true
+            grep -E '^[[:space:]]+(expected|actual|operator):' /tmp/automation.tap.clean | head -6 | while IFS= read -r l; do echo "::error::DETAIL: $l"; done || true
+            echo "::error::automation.test.ts FAILED exit=$code"
+            exit "$code"
+          fi
+
+      - name: Test src/core/security.test.ts
+        run: |
+          set +e
+          npx tsx --test src/core/security.test.ts > /tmp/security.tap 2>&1
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            tr -d '\r' < /tmp/security.tap > /tmp/security.tap.clean || true
+            grep -E '^[[:space:]]*not ok' /tmp/security.tap.clean | head -10 | while IFS= read -r l; do echo "::error::FAIL: $l"; done || true
+            grep -E '^[[:space:]]+(expected|actual|operator):' /tmp/security.tap.clean | head -6 | while IFS= read -r l; do echo "::error::DETAIL: $l"; done || true
+            echo "::error::security.test.ts FAILED exit=$code"
+            exit "$code"
+          fi
+
+      - name: Test src/core/features.test.ts
+        run: |
+          set +e
+          npx tsx --test src/core/features.test.ts > /tmp/features.tap 2>&1
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            tr -d '\r' < /tmp/features.tap > /tmp/features.tap.clean || true
+            grep -E '^[[:space:]]*not ok' /tmp/features.tap.clean | head -10 | while IFS= read -r l; do echo "::error::FAIL: $l"; done || true
+            grep -E '^[[:space:]]+(expected|actual|operator):' /tmp/features.tap.clean | head -6 | while IFS= read -r l; do echo "::error::DETAIL: $l"; done || true
+            echo "::error::features.test.ts FAILED exit=$code"
+            exit "$code"
+          fi
+
+      - name: Test src/storage/store.test.ts
+        run: |
+          set +e
+          npx tsx --test src/storage/store.test.ts > /tmp/store.tap 2>&1
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            tr -d '\r' < /tmp/store.tap > /tmp/store.tap.clean || true
+            grep -E '^[[:space:]]*not ok' /tmp/store.tap.clean | head -10 | while IFS= read -r l; do echo "::error::FAIL: $l"; done || true
+            grep -E '^[[:space:]]+(expected|actual|operator):' /tmp/store.tap.clean | head -6 | while IFS= read -r l; do echo "::error::DETAIL: $l"; done || true
+            echo "::error::store.test.ts FAILED exit=$code"
             exit "$code"
           fi
 
 
-      - name: Test store.test.ts
-        run: npx tsx --test src/storage/store.test.ts || { echo "::error::store.test.ts FAILED"; exit 1; }
+      - name: Publish failure logs to ci-diagnostic branch
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/git/refs" \
+            -d '{"ref":"refs/heads/ci-diagnostic","sha":"'"$GITHUB_SHA"'"}' | head -c 200 || true
+          echo ""
+          for f in /tmp/*.tap; do
+            name=$(basename "$f")
+            b64=$(head -c 400000 "$f" | base64 -w0)
+            jq -n --arg b "$b64" --arg m "diag $name for run $GITHUB_RUN_NUMBER" '{message:$m, content:$b, branch:"ci-diagnostic"}' > /tmp/payload.json
+            curl -s -X PUT -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/contents/diag-${{ github.run_number }}-$name" \
+              --data @/tmp/payload.json | head -c 300
+            echo ""
+          done
 
       - name: TypeScript check
         run: npm run lint
