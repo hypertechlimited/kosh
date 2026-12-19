@@ -27,7 +27,7 @@ export const MAX_BRANDING_IMAGE_BYTES = 250 * 1024;
 
 const ALLOWED_BRANDING_MIME_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
 
-const DATA_URL_RE = /^data:([a-z]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+\/=]+)$/;
+const DATA_URL_RE = /^data:([a-z]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/;
 
 export interface BrandingImageValidation {
   ok: boolean;
