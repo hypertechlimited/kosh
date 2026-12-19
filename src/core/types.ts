@@ -128,6 +128,13 @@ export interface InvoiceLine {
 
 export type CbmsSyncStatus = 'PENDING_SYNC' | 'SYNCED';
 
+/** Portion of an invoice total settled as cash + bank/QR + udharo credit. */
+export interface SplitPaymentBreakdown {
+  cash: number;
+  bankQr: number;
+  udharo: number;
+}
+
 export interface TaxInvoice {
   id: string;
   billNo: string; // e.g. INV-2083/84-0001 or T1-INV-2083/84-0001
@@ -138,7 +145,8 @@ export interface TaxInvoice {
   partyId: string;
   customerName: string;
   customerPan: string;
-  paymentMode: 'CASH' | 'BANK_QR' | 'UDHARO_CREDIT';
+  paymentMode: 'CASH' | 'BANK_QR' | 'UDHARO_CREDIT' | 'SPLIT';
+  splitBreakdown?: SplitPaymentBreakdown; // required when paymentMode === 'SPLIT'
   lines: InvoiceLine[];
   grossAmount: number;
   discountAmount: number;

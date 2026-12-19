@@ -19,6 +19,8 @@ interface OverviewViewProps {
   trialBalanceBalanced: boolean;
   auditValid: boolean;
   pendingCbmsCount: number;
+  dueRecurringCount?: number;
+  onPostAllDueRecurring?: () => void;
   language?: Language;
   onNavigate: (section: NavSection) => void;
   onOpenNewInvoice: () => void;

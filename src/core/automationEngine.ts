@@ -322,13 +322,25 @@ export function computeDaybookSummary(state: KoshLedgerState, dateAd: string): D
 
   const dayInvoices = state.invoices.filter((inv) => inv.dateAd === dateAd && inv.status !== 'REVERSED');
   const cashSales = roundPaisa(
-    dayInvoices.filter((i) => i.paymentMode === 'CASH').reduce((s, i) => s + i.totalAmount, 0)
+    dayInvoices.reduce((s, i) => {
+      if (i.paymentMode === 'CASH') return s + i.totalAmount;
+      if (i.paymentMode === 'SPLIT' && i.splitBreakdown) return s + i.splitBreakdown.cash;
+      return s;
+    }, 0)
   );
   const qrCollections = roundPaisa(
-    dayInvoices.filter((i) => i.paymentMode === 'BANK_QR').reduce((s, i) => s + i.totalAmount, 0)
+    dayInvoices.reduce((s, i) => {
+      if (i.paymentMode === 'BANK_QR') return s + i.totalAmount;
+      if (i.paymentMode === 'SPLIT' && i.splitBreakdown) return s + i.splitBreakdown.bankQr;
+      return s;
+    }, 0)
   );
   const creditSales = roundPaisa(
-    dayInvoices.filter((i) => i.paymentMode === 'UDHARO_CREDIT').reduce((s, i) => s + i.totalAmount, 0)
+    dayInvoices.reduce((s, i) => {
+      if (i.paymentMode === 'UDHARO_CREDIT') return s + i.totalAmount;
+      if (i.paymentMode === 'SPLIT' && i.splitBreakdown) return s + i.splitBreakdown.udharo;
+      return s;
+    }, 0)
   );
 
   const cashPurchases = roundPaisa(

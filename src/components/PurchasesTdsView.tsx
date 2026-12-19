@@ -11,11 +11,21 @@ import { HowItWorksLink } from './HowItWorksLink';
 import { Modal } from './ui';
 import { ScanModal } from './ScanModal';
 
+export interface PurchasePrefill {
+  itemId: string;
+  qty: number;
+  supplierId?: string;
+  estimatedUnitCost?: number;
+  nonce: number;
+}
+
 interface PurchasesTdsViewProps {
   state: KoshLedgerState;
   language?: Language;
   requestedSubTab?: string;
   focusTarget?: string;
+  prefillPurchase?: PurchasePrefill | null;
+  onPrefillConsumed?: () => void;
   onOpenGuide?: (topic: GuideTopicId) => void;
   onRecordPurchase: (input: {
     dateAd: string;

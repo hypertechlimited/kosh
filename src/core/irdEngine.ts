@@ -40,6 +40,7 @@ import {
   ProformaQuotation,
   PurchaseBill,
   PurchaseDebitNote,
+  SplitPaymentBreakdown,
   TaxInvoice,
   TdsCategoryCode,
   UdharoSettlement,
@@ -248,6 +249,7 @@ export function issueTaxInvoice(
     dateAd: string;
     partyId: string;
     paymentMode: TaxInvoice['paymentMode'];
+    splitBreakdown?: SplitPaymentBreakdown;
     lines: CreateInvoiceLineInput[];
     isOnline?: boolean;
     terminalId?: string;
@@ -268,7 +270,32 @@ export function issueTaxInvoice(
     throw new Error('Invoice total must be greater than NPR 0.00.');
   }
 
-  if (input.paymentMode === 'UDHARO_CREDIT' && party.creditLimitNpr > 0) {
+  let splitParts: SplitPaymentBreakdown | undefined;
+  if (input.paymentMode === 'SPLIT') {
+    const sb = input.splitBreakdown;
+    if (!sb) {
+      throw new Error('Split payment requires a split breakdown (cash, bankQr, udharo).');
+    }
+    const cash = assertFiniteAmount(sb.cash, 'Split cash portion');
+    const bankQr = assertFiniteAmount(sb.bankQr, 'Split bank/QR portion');
+    const udharo = assertFiniteAmount(sb.udharo, 'Split udharo portion');
+    if (cash < 0 || bankQr < 0 || udharo < 0) {
+      throw new Error('Split payment portions cannot be negative.');
+    }
+    const splitSum = roundPaisa(cash + bankQr + udharo);
+    if (Math.abs(splitSum - calc.totalAmount) > 0.01) {
+      throw new Error(
+        'Split breakdown must add up to the invoice total: split NPR ' + splitSum.toFixed(2) + ' vs total NPR ' + calc.totalAmount.toFixed(2) + '.'
+      );
+    }
+    splitParts = { cash: roundPaisa(cash), bankQr: roundPaisa(bankQr), udharo: roundPaisa(udharo) };
+  }
+
+  const creditIncrease =
+    input.paymentMode === 'SPLIT' && splitParts
+      ? splitParts.udharo
+      : calc.totalAmount;
+  if ((input.paymentMode === 'UDHARO_CREDIT' || input.paymentMode === 'SPLIT') && party.creditLimitNpr > 0) {
     const currentBalance =
       computePartyBalances(
         [party],
@@ -278,7 +305,7 @@ export function issueTaxInvoice(
         state.udharoSettlements,
         state.debitNotes ?? []
       )[0]?.receivableBalance ?? 0;
-    const projectedBalance = roundPaisa(currentBalance + calc.totalAmount);
+    const projectedBalance = roundPaisa(currentBalance + creditIncrease);
     if (projectedBalance > party.creditLimitNpr + 0.01) {
       if (state.company.blockOverCreditLimit) {
         throw new Error(
@@ -320,6 +347,7 @@ export function issueTaxInvoice(
     customerName: party.name,
     customerPan: party.panVatNo,
     paymentMode: input.paymentMode,
+    ...(splitParts ? { splitBreakdown: splitParts } : {}),
     lines: stockResult.lines,
     grossAmount: calc.grossAmount,
     discountAmount: calc.discountAmount,
@@ -335,22 +363,54 @@ export function issueTaxInvoice(
     createdAtIso: nowIso,
   };
 
-  const debitAccount =
-    input.paymentMode === 'CASH'
-      ? '1010'
-      : input.paymentMode === 'BANK_QR'
-        ? '1020'
-        : '1100';
-
-  const netSalesRevenue = roundPaisa(calc.taxableAmount + calc.nonTaxableAmount);
-  const jLines: JournalLine[] = [
-    {
+  const debitLines: JournalLine[] = [];
+  if (input.paymentMode === 'SPLIT' && splitParts) {
+    if (splitParts.cash > 0) {
+      debitLines.push({
+        accountCode: '1010',
+        debit: splitParts.cash,
+        credit: 0,
+        partyId: party.id,
+        narration: 'Bill ' + billNo + ' (cash portion)',
+      });
+    }
+    if (splitParts.bankQr > 0) {
+      debitLines.push({
+        accountCode: '1020',
+        debit: splitParts.bankQr,
+        credit: 0,
+        partyId: party.id,
+        narration: 'Bill ' + billNo + ' (bank/QR portion)',
+      });
+    }
+    if (splitParts.udharo > 0) {
+      debitLines.push({
+        accountCode: '1100',
+        debit: splitParts.udharo,
+        credit: 0,
+        partyId: party.id,
+        narration: 'Bill ' + billNo + ' (udharo portion)',
+      });
+    }
+  } else {
+    const debitAccount =
+      input.paymentMode === 'CASH'
+        ? '1010'
+        : input.paymentMode === 'BANK_QR'
+          ? '1020'
+          : '1100';
+    debitLines.push({
       accountCode: debitAccount,
       debit: calc.totalAmount,
       credit: 0,
       partyId: party.id,
       narration: `Bill ${billNo} (${input.paymentMode})`,
-    },
+    });
+  }
+
+  const netSalesRevenue = roundPaisa(calc.taxableAmount + calc.nonTaxableAmount);
+  const jLines: JournalLine[] = [
+    ...debitLines,
     {
       accountCode: '4010',
       debit: 0,

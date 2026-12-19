@@ -463,8 +463,14 @@ export function computePartyBalances(
     let lastActivityBs = '2083-04-01';
 
     for (const inv of invoices) {
-      if (inv.partyId === party.id && inv.paymentMode === 'UDHARO_CREDIT') {
-        recCents += Math.round(inv.totalAmount * 100);
+      const udharoShare =
+        inv.paymentMode === 'UDHARO_CREDIT'
+          ? inv.totalAmount
+          : inv.paymentMode === 'SPLIT'
+            ? inv.splitBreakdown?.udharo ?? 0
+            : 0;
+      if (inv.partyId === party.id && udharoShare > 0) {
+        recCents += Math.round(udharoShare * 100);
         if (inv.dateBs > lastActivityBs) lastActivityBs = inv.dateBs;
       }
     }
@@ -474,6 +480,10 @@ export function computePartyBalances(
         const orig = invoices.find((i) => i.id === cn.originalInvoiceId);
         if (orig && orig.paymentMode === 'UDHARO_CREDIT') {
           recCents -= Math.round(cn.totalAmount * 100);
+        } else if (orig && orig.paymentMode === 'SPLIT') {
+          // A credit note against a split invoice can only unwind the udharo
+          // share that is outstanding on the party balance.
+          recCents -= Math.round(Math.min(cn.totalAmount, orig.splitBreakdown?.udharo ?? 0) * 100);
         }
         if (cn.dateBs > lastActivityBs) lastActivityBs = cn.dateBs;
       }
