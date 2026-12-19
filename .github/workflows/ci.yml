@@ -31,7 +31,12 @@ jobs:
         run: npm ci
 
       - name: Run accounting & IRD test suite
-        run: npm test
+        run: |
+          npm test > /tmp/test-output.log 2>&1 || {
+            grep -E "^✖|not ok" /tmp/test-output.log | head -n 4 | while IFS= read -r l; do echo "::error::${l:0:850}"; done
+            tail -c 6500 /tmp/test-output.log | fold -w 850 | head -n 6 | while IFS= read -r l; do echo "::error::TAIL $l"; done
+            exit 1
+          }
 
       - name: TypeScript check
         run: npm run lint
