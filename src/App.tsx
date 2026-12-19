@@ -1565,9 +1565,6 @@ export default function App() {
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') setEditingOperator(false);
                 }}
-                {/* Deliberate focus jump for the inline operator editor (jsx-a11y/no-autofocus) */}
-                {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
-                autoFocus
                 placeholder={tx(language, 'Operator / cashier name', 'अपरेटर नाम')}
                 aria-label={tx(language, 'Operator or cashier name', 'अपरेटर नाम')}
                 className="flex-1 min-w-0 px-2 py-1 text-[11px] bg-white border border-teal-400 rounded outline-none"
