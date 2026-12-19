@@ -1,4 +1,4 @@
-)# Kosh — IRD Nepal Offline-First Accounting & Automation PWA
+# Kosh — IRD Nepal Offline-First Accounting & Automation PWA
 
 Kosh is a 100% free, zero-AI, offline-first double-entry accounting, IRD-compliant 13% VAT e-billing, Bikram Sambat ledger, inventory (FEFO + weighted average cost), Udharo khata, TDS, Schedule 2 depreciation, and payroll automation workspace built for Nepali businesses.
 
@@ -25,5 +25,3 @@ npm run dev       # Start local preview server on port 3000
 ## Zero-Server Freedom
 
 Kosh requires **no backend server, no API keys, no account signup, and no subscription fees**. All accounting, automation, Excel/CSV exports, Tally XML imports, and rotating backups run 100% locally inside your browser via IndexedDB and Service Worker caching. You can deploy the static `dist/` folder anywhere (GitHub Pages, Cloudflare Pages, Netlify) or use it offline after the first load.
-
-<!-- ci-diagnostic-trigger-2 -->

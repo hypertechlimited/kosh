@@ -1,6 +1,10 @@
-))name: Deploy Kosh to GitHub Pages
+name: Deploy Kosh to GitHub Pages
 
 on:
+  push:
+    branches:
+      - main
+      - master
   workflow_dispatch:
 
 permissions:
@@ -32,21 +36,8 @@ jobs:
             npm install --no-audit --no-fund
           fi
 
-      - name: Run accounting & IRD test suite (with failure dump)
-        run: |
-          set +e
-          npx tsx --test src/core/engine.test.ts src/core/hardening.test.ts src/core/tallyImport.test.ts src/core/cbmsQueue.test.ts src/core/automation.test.ts src/core/security.test.ts src/core/features.test.ts src/storage/store.test.ts > /tmp/all.tap 2>&1
-          code=$?
-          set -e
-          if [ "$code" -ne 0 ]; then
-            tr -d '\r' < /tmp/all.tap > /tmp/all.tap.clean || true
-            grep -E '^[[:space:]]*not ok' /tmp/all.tap.clean | head -10 | while IFS= read -r l; do echo "::error::FAIL: $l"; done || true
-            grep -F '✖' /tmp/all.tap.clean | head -6 | while IFS= read -r l; do echo "::error::FAILX: $l"; done || true
-            grep -E '^[[:space:]]+(code|expected|actual|operator|message|failureType):' /tmp/all.tap.clean | head -10 | while IFS= read -r l; do echo "::error::DETAIL: $l"; done || true
-            echo "::error::TESTS FAILED exit=$code"
-            exit "$code"
-          fi
-
+      - name: Run accounting & IRD test suite
+        run: npm test
 
       - name: TypeScript check
         run: npm run lint
