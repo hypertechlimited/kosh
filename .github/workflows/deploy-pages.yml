@@ -36,8 +36,20 @@ jobs:
             npm install --no-audit --no-fund
           fi
 
-      - name: Run accounting & IRD test suite
-        run: npm test
+      - name: Run accounting & IRD test suite (with TAP failure dump)
+        run: |
+          set +e
+          npx tsx --test src/core/engine.test.ts src/core/hardening.test.ts src/core/tallyImport.test.ts src/core/cbmsQueue.test.ts src/core/automation.test.ts src/core/security.test.ts src/core/features.test.ts src/storage/store.test.ts > /tmp/all.tap 2>&1
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            awk '/^not ok/{f=1} f{printf "%s\342\217\216", $0} f&&/^[[:space:]]*\.\.\.[[:space:]]*$/{f=0}' /tmp/all.tap \
+              | fold -w 850 \
+              | sed 's/%/%25/g; s/\r/%0D/g; s/\342\217\216/%0A/g' \
+              | while IFS= read -r l; do echo "::error::$l"; done
+            echo "::error::test suite FAILED exit=$code"
+            exit "$code"
+          fi
 
       - name: TypeScript check
         run: npm run lint
