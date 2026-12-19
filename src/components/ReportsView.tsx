@@ -17,6 +17,12 @@ import {
   roundPaisa,
 } from '../core/doubleEntry';
 import { PostManualJournalInput } from '../core/fiscalClosingEngine';
+import {
+  buildIrdFilingPackWorkbook,
+  downloadTextFile,
+  escapeCsvCell,
+  withUtf8Bom,
+} from '../core/excelExport';
 import { tx } from '../core/i18n';
 import { GuideTopicId } from '../core/navigation';
 import {
@@ -319,76 +325,91 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   };
 
   const exportCsv = () => {
+    const row = (cells: Array<string | number | boolean | null | undefined>) =>
+      `${cells.map(escapeCsvCell).join(',')}\n`;
     let csv = '';
     if (tab === 'trial') {
-      csv = 'Code,Account Name,Type,Debit (NPR),Credit (NPR)\n';
+      csv = row(['Code', 'Account Name', 'Type', 'Debit (NPR)', 'Credit (NPR)']);
       tb.rows.forEach((r) => {
-        csv += `${r.accountCode},"${r.accountName}",${r.accountType},${r.netDebit.toFixed(2)},${r.netCredit.toFixed(2)}\n`;
+        csv += row([r.accountCode, r.accountName, r.accountType, r.netDebit.toFixed(2), r.netCredit.toFixed(2)]);
       });
     } else if (tab === 'balance') {
-      csv = 'Section,Code,Account,Amount (NPR)\n';
+      csv = row(['Section', 'Code', 'Account', 'Amount (NPR)']);
       balanceSheet.assets.forEach((a) => {
-        csv += `Asset,${a.code},"${a.name}",${a.amount.toFixed(2)}\n`;
+        csv += row(['Asset', a.code, a.name, a.amount.toFixed(2)]);
       });
       balanceSheet.liabilities.forEach((l) => {
-        csv += `Liability,${l.code},"${l.name}",${l.amount.toFixed(2)}\n`;
+        csv += row(['Liability', l.code, l.name, l.amount.toFixed(2)]);
       });
       balanceSheet.equity.forEach((e) => {
-        csv += `Equity,${e.code},"${e.name}",${e.amount.toFixed(2)}\n`;
+        csv += row(['Equity', e.code, e.name, e.amount.toFixed(2)]);
       });
     } else if (tab === 'sales_vat_book') {
-      csv = 'Date (BS),Date (AD),Doc Type,Bill / CN No,Customer Name,Customer PAN,Total Sales (NPR),Non-Taxable / Exempt,Taxable Sales,13% Output VAT,Original Bill Ref,Status\n';
+      csv = row(['Date (BS)', 'Date (AD)', 'Doc Type', 'Bill / CN No', 'Customer Name', 'Customer PAN', 'Total Sales (NPR)', 'Non-Taxable / Exempt', 'Taxable Sales', '13% Output VAT', 'Original Bill Ref', 'Status']);
       salesVatBook.rows.forEach((r) => {
-        csv += `${r.dateBs},${r.dateAd},${r.documentType},${r.billNo},"${r.customerName}",${r.customerPan},${r.totalSales.toFixed(2)},${r.nonTaxableSales.toFixed(2)},${r.taxableSales.toFixed(2)},${r.vatAmount.toFixed(2)},${r.originalRef ?? ''},${r.status}\n`;
+        csv += row([r.dateBs, r.dateAd, r.documentType, r.billNo, r.customerName, r.customerPan, r.totalSales.toFixed(2), r.nonTaxableSales.toFixed(2), r.taxableSales.toFixed(2), r.vatAmount.toFixed(2), r.originalRef ?? '', r.status]);
       });
-      csv += `TOTAL,,,,,,"${salesVatBook.totals.totalSales.toFixed(2)}",${salesVatBook.totals.nonTaxableSales.toFixed(2)},${salesVatBook.totals.taxableSales.toFixed(2)},${salesVatBook.totals.vatAmount.toFixed(2)},,\n`;
+      csv += row(['TOTAL', '', '', '', '', '', salesVatBook.totals.totalSales.toFixed(2), salesVatBook.totals.nonTaxableSales.toFixed(2), salesVatBook.totals.taxableSales.toFixed(2), salesVatBook.totals.vatAmount.toFixed(2), '', '']);
     } else if (tab === 'purchase_vat_book') {
-      csv = 'Date (BS),Date (AD),Doc Type,Internal Ref,Supplier Bill No,Supplier Name,Supplier PAN,Total Purchase (NPR),Non-VAT / Exempt,Taxable Purchase,13% Input VAT,Original Ref\n';
+      csv = row(['Date (BS)', 'Date (AD)', 'Doc Type', 'Internal Ref', 'Supplier Bill No', 'Supplier Name', 'Supplier PAN', 'Total Purchase (NPR)', 'Non-VAT / Exempt', 'Taxable Purchase', '13% Input VAT', 'Original Ref']);
       purchaseVatBook.rows.forEach((r) => {
-        csv += `${r.dateBs},${r.dateAd},${r.documentType},${r.internalRef},${r.supplierInvoiceNo},"${r.supplierName}",${r.supplierPan},${r.totalPurchase.toFixed(2)},${r.nonTaxablePurchase.toFixed(2)},${r.taxablePurchase.toFixed(2)},${r.vatAmount.toFixed(2)},${r.originalRef ?? ''}\n`;
+        csv += row([r.dateBs, r.dateAd, r.documentType, r.internalRef, r.supplierInvoiceNo, r.supplierName, r.supplierPan, r.totalPurchase.toFixed(2), r.nonTaxablePurchase.toFixed(2), r.taxablePurchase.toFixed(2), r.vatAmount.toFixed(2), r.originalRef ?? '']);
       });
-      csv += `TOTAL,,,,,,,"${purchaseVatBook.totals.totalPurchase.toFixed(2)}",${purchaseVatBook.totals.nonTaxablePurchase.toFixed(2)},${purchaseVatBook.totals.taxablePurchase.toFixed(2)},${purchaseVatBook.totals.vatAmount.toFixed(2)},\n`;
+      csv += row(['TOTAL', '', '', '', '', '', '', purchaseVatBook.totals.totalPurchase.toFixed(2), purchaseVatBook.totals.nonTaxablePurchase.toFixed(2), purchaseVatBook.totals.taxablePurchase.toFixed(2), purchaseVatBook.totals.vatAmount.toFixed(2), '']);
     } else if (tab === 'annex13') {
-      csv = 'PAN/VAT,Party Name,Role,Taxable,Exempt,VAT 13%,Total,Exceeds 1L\n';
+      csv = row(['PAN/VAT', 'Party Name', 'Role', 'Taxable', 'Exempt', 'VAT 13%', 'Total', 'Exceeds 1L']);
       annex13.forEach((r) => {
-        csv += `${r.panVatNo},"${r.partyName}",${r.type},${r.taxableSalesOrPurchase.toFixed(2)},${r.exemptAmount.toFixed(2)},${r.vatAmount.toFixed(2)},${r.totalAmount.toFixed(2)},${r.totalAmount >= 100000 ? 'Yes' : 'No'}\n`;
+        csv += row([r.panVatNo, r.partyName, r.type, r.taxableSalesOrPurchase.toFixed(2), r.exemptAmount.toFixed(2), r.vatAmount.toFixed(2), r.totalAmount.toFixed(2), r.totalAmount >= 100000 ? 'Yes' : 'No']);
       });
     } else if (tab === 'maskebari') {
-      csv = 'Register,Bill No,Date BS,Party,PAN,Taxable,VAT 13%,Total\n';
+      csv = row(['Register', 'Bill No', 'Date BS', 'Party', 'PAN', 'Taxable', 'VAT 13%', 'Total']);
       maskebariFiltered.invoices.forEach((i) => {
-        csv += `Sales,${i.billNo},${i.dateBs},"${i.customerName}",${i.customerPan || 'N/A'},${i.taxableAmount.toFixed(2)},${i.vatAmount.toFixed(2)},${i.totalAmount.toFixed(2)}\n`;
+        csv += row(['Sales', i.billNo, i.dateBs, i.customerName, i.customerPan || 'N/A', i.taxableAmount.toFixed(2), i.vatAmount.toFixed(2), i.totalAmount.toFixed(2)]);
       });
       maskebariFiltered.purchases.forEach((p) => {
-        csv += `Purchase,${p.billRefNo},${p.dateBs},"${p.supplierName}",${p.supplierPan || 'N/A'},${p.baseAmount.toFixed(2)},${p.vatAmount.toFixed(2)},${p.grossAmount.toFixed(2)}\n`;
+        csv += row(['Purchase', p.billRefNo, p.dateBs, p.supplierName, p.supplierPan || 'N/A', p.baseAmount.toFixed(2), p.vatAmount.toFixed(2), p.grossAmount.toFixed(2)]);
       });
     } else if (tab === 'assets') {
-      csv = 'Code,Name,Pool,Rate %,Cost Basis,Accumulated Dep,Opening WDV,Projected Dep\n';
+      csv = row(['Code', 'Name', 'Pool', 'Rate %', 'Cost Basis', 'Accumulated Dep', 'Opening WDV', 'Projected Dep']);
       schedule2.rows.forEach((r) => {
-        csv += `${r.asset.assetCode},"${r.asset.name}",${r.asset.pool},${r.asset.ratePercent},${r.asset.costBasis.toFixed(2)},${r.asset.accumulatedDepreciation.toFixed(2)},${r.wdvOpening.toFixed(2)},${r.annualDepreciation.toFixed(2)}\n`;
+        csv += row([r.asset.assetCode, r.asset.name, r.asset.pool, r.asset.ratePercent, r.asset.costBasis.toFixed(2), r.asset.accumulatedDepreciation.toFixed(2), r.wdvOpening.toFixed(2), r.annualDepreciation.toFixed(2)]);
       });
     } else if (tab === 'journal') {
-      csv = 'Voucher No,Date BS,Fiscal Year,Source,Narration,Account Code,Debit,Credit\n';
+      csv = row(['Voucher No', 'Date BS', 'Fiscal Year', 'Source', 'Narration', 'Account Code', 'Debit', 'Credit']);
       state.journalEntries.forEach((j) => {
         j.lines.forEach((l) => {
-          csv += `${j.voucherNo},${j.dateBs},${j.fiscalYear},${j.sourceType},"${j.narration}",${l.accountCode},${l.debit.toFixed(2)},${l.credit.toFixed(2)}\n`;
+          csv += row([j.voucherNo, j.dateBs, j.fiscalYear, j.sourceType, j.narration, l.accountCode, l.debit.toFixed(2), l.credit.toFixed(2)]);
         });
       });
     } else if (tab === 'closing') {
-      csv = 'Closed FY,Next FY,Closing Date BS,Closing Voucher,Net Profit Transferred,Total Assets,Total Liabilities,Total Equity\n';
+      csv = row(['Closed FY', 'Next FY', 'Closing Date BS', 'Closing Voucher', 'Net Profit Transferred', 'Total Assets', 'Total Liabilities', 'Total Equity']);
       (state.closedFiscalYears ?? []).forEach((c) => {
-        csv += `${c.fiscalYear},${c.nextFiscalYear},${c.closedDateBs},${c.closingVoucherNo},${c.netProfitTransferred.toFixed(2)},${c.totalAssets.toFixed(2)},${c.totalLiabilities.toFixed(2)},${c.totalEquity.toFixed(2)}\n`;
+        csv += row([c.fiscalYear, c.nextFiscalYear, c.closedDateBs, c.closingVoucherNo, c.netProfitTransferred.toFixed(2), c.totalAssets.toFixed(2), c.totalLiabilities.toFixed(2), c.totalEquity.toFixed(2)]);
       });
     } else {
-      csv = `Metric,Amount (NPR)\nGross Sales,${summary.totalRevenue.toFixed(2)}\nSales Returns,${summary.salesReturns.toFixed(2)}\nNet Sales,${summary.netSales.toFixed(2)}\nTotal Expenses,${summary.totalExpenses.toFixed(2)}\nNet Profit,${summary.netProfit.toFixed(2)}\n`;
+      csv = row(['Metric', 'Amount (NPR)']) +
+        row(['Gross Sales', summary.totalRevenue.toFixed(2)]) +
+        row(['Sales Returns', summary.salesReturns.toFixed(2)]) +
+        row(['Net Sales', summary.netSales.toFixed(2)]) +
+        row(['Total Expenses', summary.totalExpenses.toFixed(2)]) +
+        row(['Net Profit', summary.netProfit.toFixed(2)]);
     }
 
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kosh-${tab}-${state.company.fiscalYear.replace('/', '-')}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadTextFile(
+      `kosh-${tab}-${state.company.fiscalYear.replace('/', '-')}.csv`,
+      withUtf8Bom(csv),
+      'text/csv;charset=utf-8;'
+    );
+  };
+
+  const exportExcelPack = () => {
+    const workbookXml = buildIrdFilingPackWorkbook(state, maskebariMonth);
+    const suffix = maskebariMonth && maskebariMonth !== 'ALL' ? `-${maskebariMonth}` : '';
+    downloadTextFile(
+      `kosh-ird-filing-pack-${state.company.fiscalYear.replace('/', '-')}${suffix}.xls`,
+      workbookXml,
+      'application/vnd.ms-excel;charset=utf-8;'
+    );
   };
 
   const disposeWdv = disposeTarget
@@ -481,8 +502,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
           <button
             type="button"
+            onClick={exportExcelPack}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 w-fit whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            {tx(language, 'Excel Filing Pack (.xls)', 'एक्सेल फाइलिङ प्याक (.xls)')}
+          </button>
+
+          <button
+            type="button"
             onClick={exportCsv}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 w-fit"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 w-fit whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
             {tx(language, 'Download CSV', 'CSV डाउनलोड')}

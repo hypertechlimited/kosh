@@ -7,10 +7,11 @@ import { tx } from '../core/i18n';
 import { computeInventoryValuation } from '../core/inventoryEngine';
 import { calculateInvoiceLines, CreateInvoiceLineInput } from '../core/irdEngine';
 import { GuideTopicId } from '../core/navigation';
-import { KoshLedgerState, Language, TaxInvoice } from '../core/types';
+import { InventoryItem, KoshLedgerState, Language, StockMovement, TaxInvoice } from '../core/types';
 import { CsvImportModal } from './CsvImportModal';
 import { HowItWorksLink } from './HowItWorksLink';
-import { Modal } from './ui';
+import { ReorderExpiryPanel } from './ReorderExpiryPanel';
+import { DataTable, Modal, type DataTableColumn } from './ui';
 
 interface InventoryPosViewProps {
   state: KoshLedgerState;
@@ -48,6 +49,14 @@ interface InventoryPosViewProps {
     batchNo?: string;
     unitCostOverride?: number;
   }) => void;
+  onWriteOffBatch?: (input: {
+    itemId: string;
+    batchNo: string;
+    qty: number;
+    dateAd: string;
+    reason?: string;
+  }) => void;
+  onPrefillPurchase?: (itemId: string, qty: number, supplierId?: string) => void;
 }
 
 export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
@@ -60,12 +69,21 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   onAddSku,
   onBulkImportSkus,
   onPostStockAdjustment,
+  onWriteOffBatch,
+  onPrefillPurchase,
 }) => {
-  const [activeTab, setActiveTab] = useState<'pos' | 'stock' | 'movements'>(
-    requestedSubTab === 'stock' || requestedSubTab === 'movements' ? requestedSubTab : 'pos'
+  const [activeTab, setActiveTab] = useState<'pos' | 'stock' | 'movements' | 'alerts'>(
+    requestedSubTab === 'stock' || requestedSubTab === 'movements' || requestedSubTab === 'alerts'
+      ? requestedSubTab
+      : 'pos'
   );
   useEffect(() => {
-    if (requestedSubTab === 'pos' || requestedSubTab === 'stock' || requestedSubTab === 'movements') {
+    if (
+      requestedSubTab === 'pos' ||
+      requestedSubTab === 'stock' ||
+      requestedSubTab === 'movements' ||
+      requestedSubTab === 'alerts'
+    ) {
       setActiveTab(requestedSubTab);
     }
   }, [requestedSubTab]);
@@ -399,6 +417,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
               { id: 'pos', label: tx(language, 'POS Quick-Bill', 'POS छिटो बिल') },
               { id: 'stock', label: tx(language, 'Stock Valuation', 'मौज्दात मूल्याङ्कन') },
               { id: 'movements', label: tx(language, 'Stock Ledger', 'स्टक खाता') },
+              { id: 'alerts', label: tx(language, 'Reorder & Expiry', 'अर्डर र म्याद') },
             ] as const
           ).map((t) => (
             <button
@@ -741,98 +760,85 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
               {tx(language, 'Weighted-Average Inventory Valuation & Batches', 'भारित औसत (Weighted Average) मौज्दात र ब्याच विवरण')}
             </h2>
           </div>
-
-          {/* Mobile Card View */}
-          <div className="md:hidden divide-y divide-slate-100">
-            {state.inventory.map((item) => {
-              const totalVal = item.stockQty * item.weightedAvgCost;
-              const isLow = item.stockQty <= item.reorderLevel;
-              const activeLots = item.batches?.filter((b) => b.qty > 0) ?? [];
-              return (
-                <div key={item.id} className="p-4 space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-medium text-slate-700">
-                      {item.sku}{item.barcode ? ` · ${item.barcode}` : ''}
-                    </span>
-                    <span className={`font-mono font-semibold ${isLow ? 'text-amber-700' : 'text-slate-900'}`}>
-                      {item.stockQty} {item.unit} {isLow ? tx(language, '(Low)', '(कम)') : ''}
-                    </span>
-                  </div>
-                  <p className="font-medium text-slate-900">{item.name}</p>
-                  {item.altUnit && item.conversionFactor && (
-                    <p className="text-[11px] text-slate-500">
-                      {tx(language, 'Bulk UoM', 'थोक एकाइ')}: 1 {item.altUnit} = {item.conversionFactor} {item.unit}
-                    </p>
-                  )}
-                  {activeLots.length > 0 && (
-                    <p className="text-[11px] font-mono text-teal-800">
-                      FEFO: {activeLots.map((b) => `${b.batchNo} (${b.qty}, exp ${b.expiryDateAd ?? 'N/A'})`).join(' · ')}
-                    </p>
-                  )}
-                  <div className="flex justify-between text-slate-600 pt-1">
-                    <span>{tx(language, 'Avg Cost', 'औसत लागत')}: {formatNpr(item.weightedAvgCost, false)}</span>
-                    <span className="font-mono font-semibold text-slate-900">
-                      {tx(language, 'Val', 'मूल्य')}: {formatNpr(totalVal, false)}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Desktop Table */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500">
-                  <th className="py-2.5 px-4">{tx(language, 'SKU / Barcode', 'SKU / बारकोड')}</th>
-                  <th className="py-2.5 px-4">{tx(language, 'Product, UoM & FEFO Batches', 'सामान, एकाइ र FEFO ब्याच')}</th>
-                  <th className="py-2.5 px-4">{tx(language, 'VAT', 'भ्याट')}</th>
-                  <th className="py-2.5 px-4 text-right">{tx(language, 'Stock Qty', 'मौज्दात')}</th>
-                  <th className="py-2.5 px-4 text-right">{tx(language, 'Weighted Avg Cost', 'औसत लागत')}</th>
-                  <th className="py-2.5 px-4 text-right">{tx(language, 'Selling Rate', 'बिक्री दर')}</th>
-                  <th className="py-2.5 px-4 text-right">{tx(language, 'Stock Value (NPR)', 'मौज्दात मूल्य (रू)')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {state.inventory.map((item) => {
-                  const isLow = item.stockQty <= item.reorderLevel;
-                  const activeLots = item.batches?.filter((b) => b.qty > 0) ?? [];
-                  return (
-                    <tr key={item.id}>
-                      <td className="py-2.5 px-4 font-mono font-medium text-slate-900">
-                        <div>{item.sku}</div>
-                        {item.barcode && <div className="text-[11px] font-normal text-slate-500">{item.barcode}</div>}
-                      </td>
-                      <td className="py-2.5 px-4">
-                        <div className="font-medium text-slate-900">{item.name}</div>
-                        {item.altUnit && item.conversionFactor && (
-                          <div className="text-[11px] text-slate-500">
-                            UoM: 1 {item.altUnit} = {item.conversionFactor} {item.unit}
-                          </div>
-                        )}
+          <div className="p-3 sm:p-4">
+            <DataTable
+              columns={[
+                {
+                  key: 'item',
+                  header: tx(language, 'Product & SKU', 'सामान र SKU'),
+                  primary: true,
+                  cell: (item: InventoryItem) => {
+                    const activeLots = item.batches?.filter((b) => b.qty > 0) ?? [];
+                    return (
+                      <div>
+                        <p className="font-medium text-slate-900">{item.name}</p>
+                        <p className="text-xs font-mono text-slate-500">
+                          {item.sku}{item.barcode ? ` · ${item.barcode}` : ''}
+                          {item.altUnit && item.conversionFactor
+                            ? ` · 1 ${item.altUnit} = ${item.conversionFactor} ${item.unit}`
+                            : ''}
+                        </p>
                         {activeLots.length > 0 && (
-                          <div className="text-[11px] font-mono text-teal-800">
+                          <p className="text-xs font-mono text-teal-800 mt-0.5">
                             FEFO: {activeLots.map((b) => `${b.batchNo} (${b.qty}, exp ${b.expiryDateAd ?? 'N/A'})`).join(' · ')}
-                          </div>
+                          </p>
                         )}
-                      </td>
-                      <td className="py-2.5 px-4 text-slate-600">
-                        {item.isVatExempt ? tx(language, 'Exempt', 'छुट') : '13%'}
-                      </td>
-                      <td className={`py-2.5 px-4 text-right font-mono tabular-nums font-medium ${isLow ? 'text-amber-700' : 'text-slate-900'}`}>
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: 'vat',
+                  header: tx(language, 'VAT', 'भ्याट'),
+                  hideOnMobile: true,
+                  muted: true,
+                  cell: (item: InventoryItem) => (item.isVatExempt ? tx(language, 'Exempt', 'छुट') : '13%'),
+                },
+                {
+                  key: 'qty',
+                  header: tx(language, 'Stock Qty', 'मौज्दात'),
+                  align: 'right',
+                  numeric: true,
+                  cell: (item: InventoryItem) => {
+                    const isLow = item.stockQty <= item.reorderLevel;
+                    return (
+                      <span className={isLow ? 'text-amber-700 font-semibold' : 'text-slate-900 font-medium'}>
                         {item.stockQty} {item.unit}
-                      </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums">{formatNpr(item.weightedAvgCost, false)}</td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums">{formatNpr(item.sellingPrice, false)}</td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">
-                        {formatNpr(item.stockQty * item.weightedAvgCost, false)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: 'avgCost',
+                  header: tx(language, 'Avg Cost', 'औसत लागत'),
+                  align: 'right',
+                  numeric: true,
+                  cell: (item: InventoryItem) => formatNpr(item.weightedAvgCost, false),
+                },
+                {
+                  key: 'sellPrice',
+                  header: tx(language, 'Selling Rate', 'बिक्री दर'),
+                  align: 'right',
+                  numeric: true,
+                  hideOnMobile: true,
+                  cell: (item: InventoryItem) => formatNpr(item.sellingPrice, false),
+                },
+                {
+                  key: 'val',
+                  header: tx(language, 'Stock Value (NPR)', 'मौज्दात मूल्य (रू)'),
+                  align: 'right',
+                  numeric: true,
+                  cell: (item: InventoryItem) => (
+                    <span className="font-semibold text-slate-900">
+                      {formatNpr(item.stockQty * item.weightedAvgCost, false)}
+                    </span>
+                  ),
+                },
+              ] satisfies DataTableColumn<InventoryItem>[]}
+              rows={state.inventory}
+              rowKey={(item) => item.id}
+              caption={tx(language, 'Inventory valuation', 'मौज्दात मूल्याङ्कन')}
+            />
           </div>
         </section>
       )}
@@ -845,41 +851,85 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
               {tx(language, 'Chronological Stock Movements', 'क्रमानुसार स्टक आगत-निर्गत विवरण')}
             </h2>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500">
-                  <th className="py-2.5 px-4">{tx(language, 'Date (BS)', 'मिति (बि.सं.)')}</th>
-                  <th className="py-2.5 px-4">{tx(language, 'Ref No', 'सन्दर्भ नं.')}</th>
-                  <th className="py-2.5 px-4">{tx(language, 'SKU & Product', 'SKU र सामान')}</th>
-                  <th className="py-2.5 px-4">{tx(language, 'Type', 'प्रकार')}</th>
-                  <th className="py-2.5 px-4 text-right">{tx(language, 'Qty Delta', 'परिमाण फरक')}</th>
-                  <th className="py-2.5 px-4 text-right">{tx(language, 'Total Cost (NPR)', 'कुल लागत (रू)')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {state.stockMovements.map((m) => (
-                  <tr key={m.id}>
-                    <td className="py-2.5 px-4 whitespace-nowrap text-slate-600">{formatBsDisplay(m.dateBs)}</td>
-                    <td className="py-2.5 px-4 font-mono text-slate-900">{m.referenceNo}</td>
-                    <td className="py-2.5 px-4">
-                      <span className="font-mono text-slate-500 mr-1.5">{m.sku}</span>
-                      <span className="text-slate-900">{m.itemName}</span>
-                      {m.batchNo && <span className="ml-1.5 font-mono text-[11px] text-teal-800">[{m.batchNo}]</span>}
-                    </td>
-                    <td className="py-2.5 px-4 font-mono text-[11px] text-slate-600">{m.movementType}</td>
-                    <td className={`py-2.5 px-4 text-right font-mono tabular-nums font-medium ${m.qtyDelta < 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+          <div className="p-3 sm:p-4">
+            <DataTable
+              columns={[
+                {
+                  key: 'item',
+                  header: tx(language, 'SKU & Product', 'SKU र सामान'),
+                  primary: true,
+                  cell: (m: StockMovement) => (
+                    <div>
+                      <p className="font-medium text-slate-900">{m.itemName}</p>
+                      <p className="text-xs font-mono text-slate-500">
+                        {m.sku} · {m.referenceNo}
+                        {m.batchNo ? ` · ${m.batchNo}` : ''}
+                      </p>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'date',
+                  header: tx(language, 'Date (BS)', 'मिति (बि.सं.)'),
+                  muted: true,
+                  cell: (m: StockMovement) => formatBsDisplay(m.dateBs),
+                },
+                {
+                  key: 'type',
+                  header: tx(language, 'Type', 'प्रकार'),
+                  hideOnMobile: true,
+                  muted: true,
+                  cell: (m: StockMovement) => <span className="font-mono">{m.movementType}</span>,
+                },
+                {
+                  key: 'delta',
+                  header: tx(language, 'Qty Delta', 'परिमाण फरक'),
+                  align: 'right',
+                  numeric: true,
+                  cell: (m: StockMovement) => (
+                    <span className={m.qtyDelta < 0 ? 'text-rose-700 font-medium' : 'text-emerald-700 font-medium'}>
                       {m.qtyDelta > 0 ? `+${m.qtyDelta}` : m.qtyDelta}
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-900">
-                      {formatNpr(m.totalCost, false)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </span>
+                  ),
+                },
+                {
+                  key: 'cost',
+                  header: tx(language, 'Total Cost (NPR)', 'कुल लागत (रू)'),
+                  align: 'right',
+                  numeric: true,
+                  cell: (m: StockMovement) => formatNpr(m.totalCost, false),
+                },
+              ] satisfies DataTableColumn<StockMovement>[]}
+              rows={state.stockMovements}
+              rowKey={(m) => m.id}
+              caption={tx(language, 'Stock movement ledger', 'स्टक खाता')}
+              size="xs"
+            />
           </div>
         </section>
+      )}
+
+      {/* Automated Reorder Drafts & FEFO Expiry Action Queue */}
+      {activeTab === 'alerts' && (
+        <ReorderExpiryPanel
+          state={state}
+          language={language}
+          onWriteOffBatch={(input) => {
+            if (onWriteOffBatch) {
+              onWriteOffBatch(input);
+            } else {
+              onPostStockAdjustment({
+                itemId: input.itemId,
+                direction: 'ADJUSTMENT_OUT',
+                qty: input.qty,
+                dateAd: input.dateAd,
+                batchNo: input.batchNo,
+                reasonDetail: input.reason || `Expired batch write-off (${input.batchNo})`,
+              });
+            }
+          }}
+          onPrefillPurchase={onPrefillPurchase}
+        />
       )}
 
       {/* Add SKU Modal */}

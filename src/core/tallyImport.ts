@@ -1,5 +1,6 @@
 import { getNepalFiscalYearFromBs, adToBs } from './bikramSambat';
 import { postManualJournal } from './fiscalClosingEngine';
+import { IMPORT_LIMITS } from './security';
 import { KoshLedgerState } from './types';
 
 export interface TallyVoucherLine {
@@ -101,9 +102,15 @@ function innerText(tokens: XmlToken[], tag: string): string | undefined {
 }
 
 export function parseTallyVouchers(xml: string): TallyVoucher[] {
+  if (new TextEncoder().encode(xml).byteLength > IMPORT_LIMITS.MAX_XML_BYTES) {
+    throw new Error('Tally XML file exceeds the 5 MB safety limit. Split the export by month or quarter.');
+  }
   const tokens = tokenizeXml(xml);
   const vouchers: TallyVoucher[] = [];
   for (let i = 0; i < tokens.length; i += 1) {
+    if (vouchers.length >= IMPORT_LIMITS.MAX_TALLY_VOUCHERS) {
+      throw new Error(`Tally XML exceeds the maximum of ${IMPORT_LIMITS.MAX_TALLY_VOUCHERS} vouchers per import.`);
+    }
     if (!(tokens[i].kind === 'open' && tokens[i].tag.toUpperCase() === 'VOUCHER')) continue;
     const { inner } = collectUntil(tokens, i, 'VOUCHER');
     const lines: TallyVoucherLine[] = [];

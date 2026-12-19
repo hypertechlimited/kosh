@@ -1,19 +1,157 @@
 import { DEFAULT_NEPAL_ACCOUNTS } from '../core/doubleEntry';
+import { safeJsonParse } from '../core/security';
 import { createInitialKoshState } from '../core/seedData';
 import { KoshLedgerState } from '../core/types';
 
 const DB_NAME = 'kosh_nepal_db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const STORE_NAME = 'ledger';
+const SNAPSHOT_STORE_NAME = 'snapshots';
 const ENVELOPE_KEY = 'ledger_envelope_v1';
 const LAST_GOOD_KEY = 'ledger_last_good_v1';
 const LEGACY_RECORD_KEY = 'primary_ledger_v3';
 const LOCAL_STORAGE_KEY = 'kosh_nepal_ledger_v3';
+const WORKSPACE_REGISTRY_KEY = 'kosh_workspaces_registry_v1';
+const ACTIVE_WORKSPACE_KEY = 'kosh_active_workspace_id_v1';
 const BROADCAST_CHANNEL_NAME = 'kosh_state';
+const MAX_LOCAL_MIRROR_BYTES = 2_500_000;
+export const DEFAULT_WORKSPACE_ID = 'default';
 export const BACKUP_TIMESTAMP_KEY = 'kosh_last_backup_iso';
 export const FIRST_SEEN_KEY = 'kosh_first_seen_iso';
 
 const LEDGER_SCHEMA_VERSION = 3;
+
+export interface WorkspaceMeta {
+  id: string;
+  label: string;
+  branchName?: string;
+  panVatNo: string;
+  fiscalYear: string;
+  createdAtIso: string;
+  lastOpenedAtIso: string;
+  archived?: boolean;
+}
+
+export interface LocalBackupSnapshotMeta {
+  id: string;
+  workspaceId: string;
+  label: string;
+  trigger: 'AUTO_DAILY' | 'AUTO_VOUCHER' | 'DAYBOOK_CLOSE' | 'MANUAL';
+  savedAtIso: string;
+  checksum: string;
+  sizeBytes: number;
+  invoiceCount: number;
+  voucherCount: number;
+}
+
+export interface LocalBackupSnapshot extends LocalBackupSnapshotMeta {
+  state: KoshLedgerState;
+}
+
+export function workspaceStorageKeys(workspaceId: string): {
+  envelopeKey: string;
+  lastGoodKey: string;
+  legacyKey: string | null;
+} {
+  if (!workspaceId || workspaceId === DEFAULT_WORKSPACE_ID) {
+    return {
+      envelopeKey: ENVELOPE_KEY,
+      lastGoodKey: LAST_GOOD_KEY,
+      legacyKey: LEGACY_RECORD_KEY,
+    };
+  }
+  return {
+    envelopeKey: `ws:${workspaceId}:envelope`,
+    lastGoodKey: `ws:${workspaceId}:last_good`,
+    legacyKey: null,
+  };
+}
+
+export function getActiveWorkspaceId(): string {
+  try {
+    if (typeof window === 'undefined') return DEFAULT_WORKSPACE_ID;
+    const saved = window.localStorage.getItem(ACTIVE_WORKSPACE_KEY);
+    return saved && saved.trim() ? saved.trim() : DEFAULT_WORKSPACE_ID;
+  } catch {
+    return DEFAULT_WORKSPACE_ID;
+  }
+}
+
+export function setActiveWorkspaceId(workspaceId: string): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(ACTIVE_WORKSPACE_KEY, workspaceId);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function loadWorkspaceRegistry(): WorkspaceMeta[] {
+  try {
+    if (typeof window === 'undefined') return [];
+    const raw = window.localStorage.getItem(WORKSPACE_REGISTRY_KEY);
+    if (!raw) return [];
+    const parsed: unknown = safeJsonParse(raw, 256_000);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is WorkspaceMeta =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof (item as WorkspaceMeta).id === 'string' &&
+        typeof (item as WorkspaceMeta).label === 'string'
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveWorkspaceRegistry(workspaces: WorkspaceMeta[]): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(WORKSPACE_REGISTRY_KEY, JSON.stringify(workspaces));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function upsertWorkspaceMeta(
+  registry: WorkspaceMeta[],
+  workspaceId: string,
+  state: KoshLedgerState,
+  nowIso?: string
+): WorkspaceMeta[] {
+  const stamp = nowIso ?? new Date().toISOString();
+  const existing = registry.find((w) => w.id === workspaceId);
+  const nextMeta: WorkspaceMeta = {
+    id: workspaceId,
+    label: state.company.legalName || existing?.label || 'Kosh Business',
+    branchName: state.company.branchName || existing?.branchName || 'Main',
+    panVatNo: state.company.panVatNo || existing?.panVatNo || '',
+    fiscalYear: state.company.fiscalYear || existing?.fiscalYear || '',
+    createdAtIso: existing?.createdAtIso ?? stamp,
+    lastOpenedAtIso: stamp,
+    archived: existing?.archived ?? false,
+  };
+  const next = existing
+    ? registry.map((w) => (w.id === workspaceId ? nextMeta : w))
+    : [nextMeta, ...registry];
+  return next;
+}
+
+export function addSnapshotToVault(
+  vault: LocalBackupSnapshot[],
+  snapshot: LocalBackupSnapshot,
+  maxSnapshots = 14
+): LocalBackupSnapshot[] {
+  const limit = Math.max(1, Math.min(50, Math.floor(maxSnapshots)));
+  const filtered = vault.filter((s) => s.id !== snapshot.id);
+  const combined = [snapshot, ...filtered].sort((a, b) =>
+    b.savedAtIso.localeCompare(a.savedAtIso)
+  );
+  return combined.slice(0, limit);
+}
 
 export function computeBackupOverdueDays(
   lastBackupIso: string | null | undefined,
@@ -162,6 +300,15 @@ export function hydrateCompatibleState(raw: KoshLedgerState): KoshLedgerState {
     payrollRecords,
     bankReconEntries: Array.isArray(raw.bankReconEntries) ? raw.bankReconEntries : [],
     closedFiscalYears: Array.isArray(raw.closedFiscalYears) ? raw.closedFiscalYears : [],
+    recurringTemplates: Array.isArray(raw.recurringTemplates) ? raw.recurringTemplates : [],
+    daybookClosings: Array.isArray(raw.daybookClosings) ? raw.daybookClosings : [],
+    autoBackupPolicy: raw.autoBackupPolicy ?? {
+      schedule: 'ON_DAYBOOK_CLOSE',
+      everyNVouchers: 15,
+      maxSnapshots: 14,
+      vouchersSinceLastSnapshot: 0,
+    },
+    importedBankRefs: Array.isArray(raw.importedBankRefs) ? raw.importedBankRefs : [],
     nextInvoiceSeqByFy: reconcileSeqByFy(
       raw.nextInvoiceSeqByFy,
       invoices.map((i) => i.billNo)
@@ -225,18 +372,57 @@ export interface StoredEnvelope {
   schemaVersion: number;
   savedAt: string;
   tabId: string;
+  revision?: number;
   checksum: string;
   state: KoshLedgerState;
 }
 
-export async function makeEnvelope(state: KoshLedgerState, tabId: string, savedAt: string): Promise<StoredEnvelope> {
+export async function makeEnvelope(
+  state: KoshLedgerState,
+  tabId: string,
+  savedAt: string,
+  revision?: number
+): Promise<StoredEnvelope> {
   return {
     schemaVersion: LEDGER_SCHEMA_VERSION,
     savedAt,
     tabId,
+    ...(typeof revision === 'number' ? { revision } : {}),
     checksum: await computeChecksum(state),
     state,
   };
+}
+
+export function checkRevisionConflict(
+  expectedRevision: number | undefined,
+  currentRevision: number
+): boolean {
+  if (expectedRevision === undefined) return false;
+  return currentRevision > expectedRevision;
+}
+
+const inMemoryLocks = new Map<string, Promise<unknown>>();
+
+export async function withWorkspaceLock<T>(
+  workspaceId: string,
+  task: () => Promise<T>
+): Promise<T> {
+  const lockName = `kosh_ws_${workspaceId || DEFAULT_WORKSPACE_ID}`;
+  const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+  const locksApi = nav && 'locks' in nav ? (nav as Navigator & { locks?: LockManager }).locks : undefined;
+  if (locksApi && typeof locksApi.request === 'function') {
+    return locksApi.request(lockName, { mode: 'exclusive' }, task);
+  }
+  const previous = inMemoryLocks.get(lockName) ?? Promise.resolve();
+  const next = previous.then(task, task);
+  inMemoryLocks.set(lockName, next);
+  try {
+    return await next;
+  } finally {
+    if (inMemoryLocks.get(lockName) === next) {
+      inMemoryLocks.delete(lockName);
+    }
+  }
 }
 
 export async function verifyEnvelope(value: unknown): Promise<StoredEnvelope | null> {
@@ -350,11 +536,11 @@ function getTabId(): string {
   return id;
 }
 
-function broadcastStateUpdate(savedAt: string): void {
+function broadcastStateUpdate(savedAt: string, workspaceId: string): void {
   try {
     if (typeof BroadcastChannel === 'undefined') return;
     const channel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
-    channel.postMessage({ type: 'kosh:state-updated', savedAt, tabId: getTabId() });
+    channel.postMessage({ type: 'kosh:state-updated', savedAt, tabId: getTabId(), workspaceId });
     channel.close();
   } catch {
     // cross-tab sync is best-effort
@@ -364,6 +550,7 @@ function broadcastStateUpdate(savedAt: string): void {
 export interface StateUpdateEvent {
   savedAt: string;
   fromTabId: string;
+  workspaceId?: string;
   isSelf: boolean;
 }
 
@@ -373,9 +560,14 @@ export function subscribeToStateUpdates(callback: (event: StateUpdateEvent) => v
     const channel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
     const tabId = getTabId();
     channel.onmessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; savedAt?: string; tabId?: string };
+      const data = event.data as { type?: string; savedAt?: string; tabId?: string; workspaceId?: string };
       if (data?.type !== 'kosh:state-updated' || !data.savedAt) return;
-      callback({ savedAt: data.savedAt, fromTabId: data.tabId ?? '', isSelf: data.tabId === tabId });
+      callback({
+        savedAt: data.savedAt,
+        fromTabId: data.tabId ?? '',
+        workspaceId: data.workspaceId,
+        isSelf: data.tabId === tabId,
+      });
     };
     return () => channel.close();
   } catch {
@@ -395,6 +587,9 @@ function openDatabase(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME);
       }
+      if (!db.objectStoreNames.contains(SNAPSHOT_STORE_NAME)) {
+        db.createObjectStore(SNAPSHOT_STORE_NAME);
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB'));
@@ -404,7 +599,6 @@ function openDatabase(): Promise<IDBDatabase> {
 function idbGetAll(store: IDBObjectStore, keys: string[]): Promise<unknown[]> {
   return new Promise((resolve, reject) => {
     const results: unknown[] = [];
-    const tx = store.transaction;
     let pending = keys.length;
     if (pending === 0) {
       resolve(results);
@@ -419,139 +613,314 @@ function idbGetAll(store: IDBObjectStore, keys: string[]): Promise<unknown[]> {
       };
       getReq.onerror = () => reject(getReq.error);
     }
-    void tx;
   });
 }
 
-export async function loadKoshState(): Promise<KoshLedgerState & { __recovered?: boolean }> {
+export async function loadKoshState(
+  workspaceId: string = DEFAULT_WORKSPACE_ID
+): Promise<KoshLedgerState & { __recovered?: boolean; __revision?: number }> {
   void requestPersistentStorage();
-
+  const keys = workspaceStorageKeys(workspaceId);
   let candidates: Array<{ source: LoadSource; raw: unknown; valid: boolean }> = [];
+
+  let loadedRevision = 0;
 
   try {
     const db = await openDatabase();
     const store = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME);
-    const [envelopeRaw, lastGoodRaw, legacyRaw] = await idbGetAll(store, [
-      ENVELOPE_KEY,
-      LAST_GOOD_KEY,
-      LEGACY_RECORD_KEY,
-    ]);
+    const readKeys = keys.legacyKey
+      ? [keys.envelopeKey, keys.lastGoodKey, keys.legacyKey]
+      : [keys.envelopeKey, keys.lastGoodKey];
+    const [envelopeRaw, lastGoodRaw, legacyRaw] = await idbGetAll(store, readKeys);
     db.close();
 
     const verifiedCurrent = await verifyEnvelope(envelopeRaw);
     const verifiedLastGood = await verifyEnvelope(lastGoodRaw);
+    if (typeof verifiedCurrent?.revision === 'number') {
+      loadedRevision = verifiedCurrent.revision;
+    } else if (typeof verifiedLastGood?.revision === 'number') {
+      loadedRevision = verifiedLastGood.revision;
+    }
 
     candidates = [
       { source: 'current', raw: verifiedCurrent?.state, valid: !!verifiedCurrent },
       { source: 'last_good', raw: verifiedLastGood?.state, valid: !!verifiedLastGood },
-      { source: 'legacy_record', raw: legacyRaw, valid: isPlausibleLedgerState(legacyRaw) },
     ];
-  } catch {
-    // IndexedDB unavailable or failed: fall through to the mirror
-  }
-
-  try {
-    const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      candidates.push({ source: 'localstorage', raw: parsed, valid: isPlausibleLedgerState(parsed) });
+    if (keys.legacyKey) {
+      candidates.push({
+        source: 'legacy_record',
+        raw: legacyRaw,
+        valid: isPlausibleLedgerState(legacyRaw),
+      });
     }
   } catch {
-    // Fall through to seed
+    // IndexedDB unavailable or failed: fall through to the mirror for default workspace
+  }
+
+  if (workspaceId === DEFAULT_WORKSPACE_ID) {
+    try {
+      const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
+      if (raw) {
+        const parsed = safeJsonParse(raw);
+        candidates.push({
+          source: 'localstorage',
+          raw: parsed,
+          valid: isPlausibleLedgerState(parsed),
+        });
+      }
+    } catch {
+      // Fall through to seed
+    }
   }
 
   const resolution = resolveLoadCandidate(candidates);
   if (resolution) {
     const { state, migrationsApplied } = migrateState(resolution.raw);
-    const result = state as KoshLedgerState & { __recovered?: boolean };
+    const result = state as KoshLedgerState & { __recovered?: boolean; __revision?: number };
+    result.__revision = loadedRevision;
     if (resolution.recovered) {
       result.__recovered = true;
-      void saveKoshState(state);
+      void saveKoshState(state, workspaceId);
     }
     if (migrationsApplied.length > 0) {
-      void saveKoshState(state);
+      void saveKoshState(state, workspaceId);
     }
+    saveWorkspaceRegistry(upsertWorkspaceMeta(loadWorkspaceRegistry(), workspaceId, state));
     return result;
   }
 
   const seeded = createInitialKoshState();
-  await saveKoshState(seeded);
-  return seeded;
+  const saveRes = await saveKoshState(seeded, workspaceId);
+  const seededWithRev = seeded as KoshLedgerState & { __revision?: number };
+  seededWithRev.__revision = saveRes.revision ?? 1;
+  return seededWithRev;
 }
 
 export interface SaveStateResult {
   ok: boolean;
   backend: 'indexeddb' | 'localstorage' | 'none';
+  revision?: number;
+  conflict?: boolean;
+  latestRevision?: number;
   degraded?: boolean;
+  mirrorSkipped?: boolean;
   error?: string;
 }
 
-export async function saveKoshState(state: KoshLedgerState): Promise<SaveStateResult> {
-  const envelope = await makeEnvelope(state, getTabId(), new Date().toISOString());
-  const previousRaw = await (async () => {
+export async function saveKoshState(
+  state: KoshLedgerState,
+  workspaceId: string = DEFAULT_WORKSPACE_ID,
+  options?: { expectedRevision?: number; force?: boolean }
+): Promise<SaveStateResult> {
+  return withWorkspaceLock(workspaceId, async () => {
+    const keys = workspaceStorageKeys(workspaceId);
+    const previousRaw = await (async () => {
+      try {
+        const db = await openDatabase();
+        const store = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME);
+        const [currentRaw] = await idbGetAll(store, [keys.envelopeKey]);
+        db.close();
+        return currentRaw;
+      } catch {
+        return undefined;
+      }
+    })();
+
+    const currentRevision =
+      previousRaw &&
+      typeof previousRaw === 'object' &&
+      typeof (previousRaw as StoredEnvelope).revision === 'number'
+        ? (previousRaw as StoredEnvelope).revision!
+        : 0;
+
+    if (!options?.force && checkRevisionConflict(options?.expectedRevision, currentRevision)) {
+      return {
+        ok: false,
+        backend: 'indexeddb',
+        conflict: true,
+        latestRevision: currentRevision,
+        error: 'Another tab saved newer changes. Reload the latest ledger before posting.',
+      };
+    }
+
+    const nextRevision = currentRevision + 1;
+    const envelope = await makeEnvelope(state, getTabId(), new Date().toISOString(), nextRevision);
+
     try {
       const db = await openDatabase();
-      const store = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME);
-      const [currentRaw] = await idbGetAll(store, [ENVELOPE_KEY]);
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        store.put(envelope, keys.envelopeKey);
+        if (previousRaw !== undefined) {
+          store.put(previousRaw, keys.lastGoodKey);
+        } else {
+          store.put(envelope, keys.lastGoodKey);
+        }
+        if (keys.legacyKey) {
+          store.put(state, keys.legacyKey);
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error ?? new Error('Snapshot transaction aborted'));
+      });
       db.close();
-      return currentRaw;
-    } catch {
-      return undefined;
-    }
-  })();
 
-  try {
-    const db = await openDatabase();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      store.put(envelope, ENVELOPE_KEY);
-      if (previousRaw !== undefined) {
-        store.put(previousRaw, LAST_GOOD_KEY);
-      } else {
-        store.put(envelope, LAST_GOOD_KEY);
+      let mirrorSkipped = false;
+      if (workspaceId === DEFAULT_WORKSPACE_ID) {
+        try {
+          const serialized = JSON.stringify(state);
+          if (serialized.length <= MAX_LOCAL_MIRROR_BYTES) {
+            window.localStorage.setItem(LOCAL_STORAGE_KEY, serialized);
+          } else {
+            mirrorSkipped = true;
+          }
+        } catch {
+          mirrorSkipped = true;
+        }
       }
-      store.put(state, LEGACY_RECORD_KEY);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error ?? new Error('Snapshot transaction aborted'));
-    });
-    db.close();
 
-    try {
-      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // mirror is best-effort; the durable record succeeded
-    }
-
-    broadcastStateUpdate(envelope.savedAt);
-    return { ok: true, backend: 'indexeddb' };
-  } catch (err) {
-    try {
-      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
-      return {
-        ok: true,
-        backend: 'localstorage',
-        degraded: true,
-        error: err instanceof Error ? err.message : 'IndexedDB write failed; localStorage mirror kept',
-      };
-    } catch (localErr) {
+      saveWorkspaceRegistry(upsertWorkspaceMeta(loadWorkspaceRegistry(), workspaceId, state, envelope.savedAt));
+      broadcastStateUpdate(envelope.savedAt, workspaceId);
+      return { ok: true, backend: 'indexeddb', revision: nextRevision, mirrorSkipped };
+    } catch (err) {
+      if (workspaceId === DEFAULT_WORKSPACE_ID) {
+        try {
+          window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
+          return {
+            ok: true,
+            backend: 'localstorage',
+            revision: nextRevision,
+            degraded: true,
+            error: err instanceof Error ? err.message : 'IndexedDB write failed; localStorage mirror kept',
+          };
+        } catch (localErr) {
+          return {
+            ok: false,
+            backend: 'none',
+            error:
+              localErr instanceof Error
+                ? localErr.message
+                : err instanceof Error
+                  ? err.message
+                  : 'Browser storage unavailable',
+          };
+        }
+      }
       return {
         ok: false,
         backend: 'none',
-        error:
-          localErr instanceof Error
-            ? localErr.message
-            : err instanceof Error
-              ? err.message
-              : 'Browser storage unavailable',
+        error: err instanceof Error ? err.message : 'IndexedDB write failed for workspace',
       };
     }
+  });
+}
+
+export async function createWorkspaceRecord(
+  initialState: KoshLedgerState,
+  branchName?: string
+): Promise<{ workspaceId: string; meta: WorkspaceMeta }> {
+  const workspaceId = `ws_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const stateWithBranch: KoshLedgerState = {
+    ...initialState,
+    company: {
+      ...initialState.company,
+      branchName: branchName?.trim() || initialState.company.branchName || 'Branch',
+    },
+  };
+  await saveKoshState(stateWithBranch, workspaceId);
+  const registry = upsertWorkspaceMeta(loadWorkspaceRegistry(), workspaceId, stateWithBranch);
+  saveWorkspaceRegistry(registry);
+  const meta = registry.find((w) => w.id === workspaceId)!;
+  return { workspaceId, meta };
+}
+
+export async function deleteWorkspaceData(workspaceId: string): Promise<void> {
+  if (!workspaceId || workspaceId === DEFAULT_WORKSPACE_ID) {
+    throw new Error('Cannot delete the primary default workspace.');
+  }
+  const keys = workspaceStorageKeys(workspaceId);
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([STORE_NAME, SNAPSHOT_STORE_NAME], 'readwrite');
+      const ledgerStore = tx.objectStore(STORE_NAME);
+      ledgerStore.delete(keys.envelopeKey);
+      ledgerStore.delete(keys.lastGoodKey);
+      tx.objectStore(SNAPSHOT_STORE_NAME).delete(`vault:${workspaceId}`);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // ignore cleanup failures
+  }
+  const nextRegistry = loadWorkspaceRegistry().filter((w) => w.id !== workspaceId);
+  saveWorkspaceRegistry(nextRegistry);
+  if (getActiveWorkspaceId() === workspaceId) {
+    setActiveWorkspaceId(DEFAULT_WORKSPACE_ID);
   }
 }
 
-export async function resetKoshState(): Promise<KoshLedgerState> {
+export async function loadBackupVault(workspaceId: string): Promise<LocalBackupSnapshot[]> {
+  try {
+    const db = await openDatabase();
+    const store = db.transaction(SNAPSHOT_STORE_NAME, 'readonly').objectStore(SNAPSHOT_STORE_NAME);
+    const [raw] = await idbGetAll(store, [`vault:${workspaceId}`]);
+    db.close();
+    if (!Array.isArray(raw)) return [];
+    return raw as LocalBackupSnapshot[];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveLocalBackupSnapshot(
+  workspaceId: string,
+  state: KoshLedgerState,
+  trigger: LocalBackupSnapshotMeta['trigger'],
+  label?: string
+): Promise<LocalBackupSnapshotMeta | null> {
+  try {
+    const savedAtIso = new Date().toISOString();
+    const checksum = await computeChecksum(state);
+    const serialized = JSON.stringify(state);
+    const snapshot: LocalBackupSnapshot = {
+      id: `snap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      workspaceId,
+      label: label?.trim() || `${trigger.replace(/_/g, ' ')} · ${savedAtIso.slice(0, 10)}`,
+      trigger,
+      savedAtIso,
+      checksum,
+      sizeBytes: serialized.length,
+      invoiceCount: state.invoices.length,
+      voucherCount: state.journalEntries.length,
+      state,
+    };
+
+    const existing = await loadBackupVault(workspaceId);
+    const maxSnapshots = state.autoBackupPolicy?.maxSnapshots ?? 14;
+    const nextVault = addSnapshotToVault(existing, snapshot, maxSnapshots);
+
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(SNAPSHOT_STORE_NAME, 'readwrite');
+      tx.objectStore(SNAPSHOT_STORE_NAME).put(nextVault, `vault:${workspaceId}`);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+
+    const { state: _omit, ...meta } = snapshot;
+    void _omit;
+    return meta;
+  } catch {
+    return null;
+  }
+}
+
+export async function resetKoshState(workspaceId: string = DEFAULT_WORKSPACE_ID): Promise<KoshLedgerState> {
   const seeded = createInitialKoshState();
-  await saveKoshState(seeded);
+  await saveKoshState(seeded, workspaceId);
   return seeded;
 }

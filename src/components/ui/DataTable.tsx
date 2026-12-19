@@ -157,9 +157,9 @@ export function DataTable<T>({
             }`}
           >
             <div className="flex items-start justify-between gap-3">
-              <p className="text-sm font-medium text-slate-900">
+              <div className="text-sm font-medium text-slate-900 min-w-0">
                 {primaryColumn.cell(row)}
-              </p>
+              </div>
             </div>
             <dl className="mt-2 space-y-1.5">
               {cardColumns.map((column) => (

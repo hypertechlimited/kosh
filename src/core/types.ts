@@ -81,6 +81,7 @@ export interface InventoryItem {
   weightedAvgCost: number; // NPR per base unit
   sellingPrice: number; // NPR per base unit (excl. VAT)
   isVatExempt: boolean;
+  preferredSupplierId?: string;
   batches?: StockBatch[];
 }
 
@@ -426,6 +427,12 @@ export type AuditAction =
   | 'CONVERT_QUOTATION'
   | 'CANCEL_QUOTATION'
   | 'BULK_IMPORT'
+  | 'TALLY_IMPORT'
+  | 'POST_RECURRING'
+  | 'CLOSE_DAYBOOK'
+  | 'DAYBOOK_OVERRIDE'
+  | 'BATCH_BANK_RECON'
+  | 'EXPIRY_WRITEOFF'
   | 'START_FRESH_LEDGER'
   | 'RESTORE_BACKUP'
   | 'SEED_LEDGER';
@@ -453,6 +460,8 @@ export interface AuditLogEntry {
     | 'ACCOUNT'
     | 'COMPANY'
     | 'FISCAL_YEAR'
+    | 'RECURRING'
+    | 'DAYBOOK'
     | 'SYSTEM';
   entityRef: string;
   actor: string;
@@ -499,6 +508,7 @@ export interface ClosedFiscalYearRecord {
 export interface CompanyProfile {
   legalName: string;
   tradeName: string;
+  branchName?: string;
   panVatNo: string;
   address: string;
   phone: string;
@@ -512,6 +522,82 @@ export interface CompanyProfile {
   taxSlabScheme?: TaxSlabScheme;
   blockOverCreditLimit?: boolean;
   lastBackupExportIso?: string;
+}
+
+export type RecurringCadence = 'WEEKLY' | 'MONTHLY' | 'QUARTERLY';
+export type RecurringKind = 'TAX_INVOICE' | 'PURCHASE_TDS' | 'MANUAL_JOURNAL';
+
+export interface RecurringInvoiceLineTemplate {
+  description: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  isVatExempt: boolean;
+}
+
+export interface RecurringJournalLineTemplate {
+  accountCode: string;
+  debit: number;
+  credit: number;
+  narration?: string;
+}
+
+export interface RecurringTemplate {
+  id: string;
+  name: string;
+  kind: RecurringKind;
+  cadence: RecurringCadence;
+  dayOfMonth?: number;
+  enabled: boolean;
+  autoRemind: boolean;
+  nextDueDateAd: string;
+  nextDueDateBs: string;
+  lastPostedPeriodKey?: string;
+  lastPostedAtIso?: string;
+  lastPostedRef?: string;
+  partyId?: string;
+  paymentMode?: 'CASH' | 'BANK_QR' | 'UDHARO_CREDIT';
+  invoiceLines?: RecurringInvoiceLineTemplate[];
+  expenseAccountCode?: string;
+  baseAmount?: number;
+  vatApplicable?: boolean;
+  tdsCategory?: TdsCategoryCode | 'NONE';
+  paymentStatus?: 'PAID' | 'PAYABLE';
+  journalNarration?: string;
+  journalLines?: RecurringJournalLineTemplate[];
+  createdAtIso: string;
+}
+
+export interface DaybookClosingRecord {
+  id: string;
+  dateAd: string;
+  dateBs: string;
+  fiscalYear: string;
+  openingCash: number;
+  cashSales: number;
+  qrCollections: number;
+  creditSales: number;
+  cashPurchases: number;
+  udharoReceipts: number;
+  udharoPayments: number;
+  expectedDrawerCash: number;
+  countedDrawerCash: number;
+  variance: number;
+  varianceVoucherNo?: string;
+  snapshotId?: string;
+  note?: string;
+  closedBy: string;
+  closedAtIso: string;
+}
+
+export type AutoBackupSchedule = 'MANUAL' | 'ON_DAYBOOK_CLOSE' | 'DAILY' | 'EVERY_N_VOUCHERS';
+
+export interface AutoBackupPolicy {
+  schedule: AutoBackupSchedule;
+  everyNVouchers?: number;
+  maxSnapshots: number;
+  lastAutoBackupIso?: string;
+  vouchersSinceLastSnapshot?: number;
 }
 
 export interface KoshLedgerState {
@@ -532,6 +618,10 @@ export interface KoshLedgerState {
   bankReconEntries: BankReconEntry[];
   journalEntries: JournalEntry[];
   closedFiscalYears?: ClosedFiscalYearRecord[];
+  recurringTemplates?: RecurringTemplate[];
+  daybookClosings?: DaybookClosingRecord[];
+  autoBackupPolicy?: AutoBackupPolicy;
+  importedBankRefs?: string[];
   auditLogs: AuditLogEntry[];
   nextInvoiceSeqByFy: Record<string, number>;
   nextQuotationSeqByFy?: Record<string, number>;

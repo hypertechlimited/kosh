@@ -76,7 +76,7 @@ export const KOSH_I18N: Record<Language, KoshStrings> = {
       purchases: 'Purchases & TDS',
       reports: 'Reports & Annex 13',
       compliance: 'IRD Compliance',
-      advisor: 'Tax & IRD Advisor',
+      advisor: 'Automation Hub',
       architecture: 'Encyclopedia',
     },
     actions: {
@@ -140,7 +140,7 @@ export const KOSH_I18N: Record<Language, KoshStrings> = {
       purchases: 'खरिद र TDS',
       reports: 'रिपोर्ट र अनुसूची १३',
       compliance: 'IRD अनुपालन',
-      advisor: 'कर सल्लाहकार',
+      advisor: 'स्वचालन केन्द्र',
       architecture: 'विश्वकोश र गाइड',
     },
     actions: {

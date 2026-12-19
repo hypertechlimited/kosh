@@ -1,0 +1,399 @@
+import type { KoshLedgerState } from './types';
+
+export const IMPORT_LIMITS = {
+  MAX_BACKUP_BYTES: 10 * 1024 * 1024, // 10 MB
+  MAX_CSV_BYTES: 2 * 1024 * 1024, // 2 MB
+  MAX_CSV_ROWS: 5000,
+  MAX_XML_BYTES: 5 * 1024 * 1024, // 5 MB
+  MAX_TALLY_VOUCHERS: 5000,
+} as const;
+
+const FORMULA_TRIGGER_RE = /^[=+\-@\t\r]/;
+const UNSAFE_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const PIN_STORAGE_KEY = 'kosh_pin_lock_v1';
+const PBKDF2_BACKUP_ITERATIONS = 210_000;
+const PBKDF2_PIN_ITERATIONS = 120_000;
+
+/**
+ * Neutralizes spreadsheet formula injection in string cells opened by Excel,
+ * LibreOffice Calc, or Google Sheets while leaving genuine numbers untouched.
+ */
+export function neutralizeFormulaCell(raw: string): string {
+  if (!raw) return raw;
+  if (FORMULA_TRIGGER_RE.test(raw)) {
+    return `'${raw}`;
+  }
+  return raw;
+}
+
+/**
+ * Parses JSON safely, enforcing a byte cap and stripping prototype-pollution keys.
+ */
+export function safeJsonParse<T = unknown>(
+  rawJson: string,
+  maxBytes: number = IMPORT_LIMITS.MAX_BACKUP_BYTES
+): T {
+  const byteLength = new TextEncoder().encode(rawJson).byteLength;
+  if (byteLength > maxBytes) {
+    throw new Error(
+      `File is too large (${(byteLength / (1024 * 1024)).toFixed(1)} MB). Maximum allowed is ${(maxBytes / (1024 * 1024)).toFixed(1)} MB.`
+    );
+  }
+  return JSON.parse(rawJson, (key, value: unknown) => {
+    if (UNSAFE_JSON_KEYS.has(key)) {
+      return undefined;
+    }
+    return value;
+  }) as T;
+}
+
+/**
+ * Validates that a configured external CBMS endpoint uses HTTPS (or localhost
+ * loopback for local testing), contains no embedded credentials, and does not
+ * point to link-local/private metadata IP ranges.
+ */
+export function validateCbmsEndpointUrl(rawUrl: string): { ok: true; url: string } | { ok: false; error: string } {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'CBMS endpoint URL is empty.' };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: 'CBMS endpoint URL is not a valid URL.' };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: 'CBMS endpoint URL must not include embedded credentials.' };
+  }
+  const host = parsed.hostname.toLowerCase();
+  const isLoopback = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback)) {
+    return { ok: false, error: 'CBMS endpoint must use HTTPS to protect taxpayer data and tokens.' };
+  }
+  if (
+    host === '169.254.169.254' ||
+    host.startsWith('169.254.') ||
+    host.startsWith('10.') ||
+    host.startsWith('192.168.') ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+  ) {
+    return { ok: false, error: 'CBMS endpoint cannot target private or link-local network addresses.' };
+  }
+  return { ok: true, url: parsed.toString() };
+}
+
+/**
+ * Removes bearer tokens before exporting plain JSON backups so files can be
+ * shared safely with accountants or auditors.
+ */
+export function redactSensitiveLedgerFields(state: KoshLedgerState): KoshLedgerState {
+  if (!state.company.cbmsToken) return state;
+  const company = { ...state.company };
+  delete company.cbmsToken;
+  return {
+    ...state,
+    company,
+  };
+}
+
+/**
+ * Base64 helpers that work identically in browser and Node.js test environments.
+ */
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out;
+}
+
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function deriveAesKey(passphrase: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
+  const baseKey = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(passphrase),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  return crypto.subtle.deriveKey(
+    {
+      name: 'PBKDF2',
+      salt: toArrayBuffer(salt),
+      iterations,
+      hash: 'SHA-256',
+    },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+export interface EncryptedBackupEnvelope {
+  format: 'KOSH_ENCRYPTED_BACKUP';
+  version: 1;
+  kdf: 'PBKDF2-SHA256';
+  cipher: 'AES-256-GCM';
+  iterations: number;
+  salt: string;
+  iv: string;
+  ciphertext: string;
+  meta: {
+    companyName: string;
+    panVatNo: string;
+    fiscalYear: string;
+    exportedAtIso: string;
+  };
+}
+
+export function isEncryptedBackupEnvelope(rawText: string): boolean {
+  try {
+    const parsed = safeJsonParse<Record<string, unknown>>(rawText);
+    return (
+      !!parsed &&
+      typeof parsed === 'object' &&
+      parsed.format === 'KOSH_ENCRYPTED_BACKUP' &&
+      parsed.cipher === 'AES-256-GCM' &&
+      typeof parsed.salt === 'string' &&
+      typeof parsed.iv === 'string' &&
+      typeof parsed.ciphertext === 'string'
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function encryptBackupPayload(
+  state: KoshLedgerState,
+  passphrase: string,
+  options?: { iterations?: number; exportedAtIso?: string }
+): Promise<EncryptedBackupEnvelope> {
+  const cleanPass = passphrase.trim();
+  if (cleanPass.length < 8) {
+    throw new Error('Backup passphrase must be at least 8 characters long.');
+  }
+  const iterations = Math.max(100_000, options?.iterations ?? PBKDF2_BACKUP_ITERATIONS);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveAesKey(cleanPass, salt, iterations);
+  const plaintext = new TextEncoder().encode(JSON.stringify(state));
+  const encrypted = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: toArrayBuffer(iv) },
+    key,
+    plaintext
+  );
+  return {
+    format: 'KOSH_ENCRYPTED_BACKUP',
+    version: 1,
+    kdf: 'PBKDF2-SHA256',
+    cipher: 'AES-256-GCM',
+    iterations,
+    salt: bytesToBase64(salt),
+    iv: bytesToBase64(iv),
+    ciphertext: bytesToBase64(new Uint8Array(encrypted)),
+    meta: {
+      companyName: state.company.legalName,
+      panVatNo: state.company.panVatNo,
+      fiscalYear: state.company.fiscalYear,
+      exportedAtIso: options?.exportedAtIso ?? new Date().toISOString(),
+    },
+  };
+}
+
+export async function decryptBackupPayload(
+  envelope: EncryptedBackupEnvelope,
+  passphrase: string
+): Promise<string> {
+  if (
+    !envelope ||
+    envelope.format !== 'KOSH_ENCRYPTED_BACKUP' ||
+    envelope.cipher !== 'AES-256-GCM' ||
+    typeof envelope.salt !== 'string' ||
+    typeof envelope.iv !== 'string' ||
+    typeof envelope.ciphertext !== 'string' ||
+    typeof envelope.iterations !== 'number' ||
+    envelope.iterations < 50_000 ||
+    envelope.iterations > 1_000_000
+  ) {
+    throw new Error('Invalid encrypted backup envelope.');
+  }
+  const cleanPass = passphrase.trim();
+  if (!cleanPass) {
+    throw new Error('Enter the backup passphrase to decrypt.');
+  }
+  const salt = base64ToBytes(envelope.salt);
+  const iv = base64ToBytes(envelope.iv);
+  const ciphertext = base64ToBytes(envelope.ciphertext);
+  const key = await deriveAesKey(cleanPass, salt, envelope.iterations);
+  try {
+    const decrypted = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: toArrayBuffer(iv) },
+      key,
+      toArrayBuffer(ciphertext)
+    );
+    return new TextDecoder().decode(decrypted);
+  } catch {
+    throw new Error('Incorrect passphrase or backup file was modified.');
+  }
+}
+
+export interface PinLockConfig {
+  enabled: boolean;
+  salt: string;
+  hash: string;
+  iterations: number;
+  autoLockMinutes: number;
+  failedAttempts: number;
+  lockedUntilMs: number;
+}
+
+export async function hashPinWithSalt(
+  pin: string,
+  saltB64: string,
+  iterations: number = PBKDF2_PIN_ITERATIONS
+): Promise<string> {
+  const salt = base64ToBytes(saltB64);
+  const baseKey = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(pin),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: toArrayBuffer(salt),
+      iterations,
+      hash: 'SHA-256',
+    },
+    baseKey,
+    256
+  );
+  return bytesToBase64(new Uint8Array(bits));
+}
+
+export async function createPinLockConfig(
+  pin: string,
+  autoLockMinutes = 10
+): Promise<PinLockConfig> {
+  if (!/^\d{4,6}$/.test(pin)) {
+    throw new Error('PIN must be 4 to 6 digits.');
+  }
+  const salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
+  const hash = await hashPinWithSalt(pin, salt, PBKDF2_PIN_ITERATIONS);
+  return {
+    enabled: true,
+    salt,
+    hash,
+    iterations: PBKDF2_PIN_ITERATIONS,
+    autoLockMinutes: Math.min(120, Math.max(1, Math.floor(autoLockMinutes))),
+    failedAttempts: 0,
+    lockedUntilMs: 0,
+  };
+}
+
+export function getPinCooldownMs(failedAttempts: number): number {
+  if (failedAttempts < 5) return 0;
+  if (failedAttempts < 8) return 30_000;
+  if (failedAttempts < 10) return 120_000;
+  return 300_000;
+}
+
+export async function verifyPinAttempt(
+  config: PinLockConfig,
+  enteredPin: string,
+  nowMs: number = Date.now()
+): Promise<{ ok: boolean; updated: PinLockConfig; cooldownRemainingSec: number }> {
+  if (config.lockedUntilMs > nowMs) {
+    return {
+      ok: false,
+      updated: config,
+      cooldownRemainingSec: Math.ceil((config.lockedUntilMs - nowMs) / 1000),
+    };
+  }
+  const candidate = await hashPinWithSalt(enteredPin, config.salt, config.iterations);
+  if (constantTimeEqual(candidate, config.hash)) {
+    return {
+      ok: true,
+      updated: { ...config, failedAttempts: 0, lockedUntilMs: 0 },
+      cooldownRemainingSec: 0,
+    };
+  }
+  const failedAttempts = config.failedAttempts + 1;
+  const cooldownMs = getPinCooldownMs(failedAttempts);
+  return {
+    ok: false,
+    updated: {
+      ...config,
+      failedAttempts,
+      lockedUntilMs: cooldownMs > 0 ? nowMs + cooldownMs : 0,
+    },
+    cooldownRemainingSec: Math.ceil(cooldownMs / 1000),
+  };
+}
+
+export function loadPinLockConfig(): PinLockConfig | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const raw = window.localStorage.getItem(PIN_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = safeJsonParse<PinLockConfig>(raw, 8192);
+    if (
+      !parsed ||
+      typeof parsed.enabled !== 'boolean' ||
+      typeof parsed.salt !== 'string' ||
+      typeof parsed.hash !== 'string'
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function savePinLockConfig(config: PinLockConfig): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify(config));
+    }
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function clearPinLockConfig(): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(PIN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}

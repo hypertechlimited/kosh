@@ -33,6 +33,7 @@ import {
   Party,
   UdharoSettlement,
 } from '../core/types';
+import { BankCsvReconPanel } from './BankCsvReconPanel';
 import { CsvImportModal } from './CsvImportModal';
 import { HowItWorksLink } from './HowItWorksLink';
 import { DataTable, Modal } from './ui';
@@ -63,6 +64,16 @@ interface UdharoViewProps {
     mdrFee: number;
     linkedDocNo?: string;
   }) => void;
+  onBatchBankRecon?: (
+    items: Array<{
+      dateAd: string;
+      channel: BankReconEntry['channel'];
+      referenceId: string;
+      grossSettlement: number;
+      mdrFee: number;
+      linkedDocNo?: string;
+    }>
+  ) => void;
   onReconcileCashDrawer?: (input: {
     dateAd: string;
     physicalCashCount: number;
@@ -91,6 +102,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
   onBulkImportParties,
   onSettleUdharo,
   onRecordBankRecon,
+  onBatchBankRecon,
   onReconcileCashDrawer,
 }) => {
   const [subTab, setSubTab] = useState<UdharoSubTab>(mapUdharoSubTab(requestedSubTab));
@@ -949,6 +961,14 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
               </p>
             </div>
           </section>
+
+          {onBatchBankRecon && (
+            <BankCsvReconPanel
+              state={state}
+              language={language}
+              onPostBatch={onBatchBankRecon}
+            />
+          )}
 
           {onReconcileCashDrawer && (
             <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">

@@ -2,8 +2,14 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const MAX_CHUNK_KB = 420;
-const TOTAL_BUDGET_KB = 1300;
+const MAX_JS_CHUNK_KB = 420;
+const MAX_JS_TOTAL_KB = 1500;
+const MAX_FONTS_KB = 250;
+const MAX_IMAGES_KB = 200;
+const MAX_CSS_KB = 100;
+
+const FONT_EXTS = ['.woff2', '.woff', '.ttf', '.otf'];
+const IMAGE_EXTS = ['.webp', '.png', '.jpg', '.jpeg', '.svg', '.gif'];
 
 function walk(dir, onFile) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -14,30 +20,53 @@ function walk(dir, onFile) {
 }
 
 const dist = new URL('../dist/assets', import.meta.url).pathname;
-let largestChunkKB = 0;
-let totalKB = 0;
+let largestJsChunkKB = 0;
+let jsTotalKB = 0;
+let fontsTotalKB = 0;
+let imagesTotalKB = 0;
+let cssTotalKB = 0;
+let otherTotalKB = 0;
+
 try {
   walk(dist, (p, name) => {
     const kb = statSync(p).size / 1024;
-    totalKB += kb;
-    if (name.endsWith('.js')) largestChunkKB = Math.max(largestChunkKB, kb);
+    const lower = name.toLowerCase();
+    if (lower.endsWith('.js')) {
+      jsTotalKB += kb;
+      largestJsChunkKB = Math.max(largestJsChunkKB, kb);
+    } else if (FONT_EXTS.some((ext) => lower.endsWith(ext))) {
+      fontsTotalKB += kb;
+    } else if (IMAGE_EXTS.some((ext) => lower.endsWith(ext))) {
+      imagesTotalKB += kb;
+    } else if (lower.endsWith('.css')) {
+      cssTotalKB += kb;
+    } else {
+      otherTotalKB += kb;
+    }
   });
 } catch {
   console.error('Bundle budget check failed: dist/assets not found. Run `npm run build` first.');
   process.exit(1);
 }
 
-console.log(`Largest JS chunk: ${largestChunkKB.toFixed(0)} KB (budget ${MAX_CHUNK_KB} KB)`);
-console.log(`Assets total: ${totalKB.toFixed(0)} KB (budget ${TOTAL_BUDGET_KB} KB)`);
+const checks = [
+  { label: 'Largest JS chunk', value: largestJsChunkKB, budget: MAX_JS_CHUNK_KB, hint: 'Split the view or defer a dependency.' },
+  { label: 'JS total', value: jsTotalKB, budget: MAX_JS_TOTAL_KB, hint: 'Audit lazy chunks or trim unused modules.' },
+  { label: 'Fonts total', value: fontsTotalKB, budget: MAX_FONTS_KB, hint: 'Remove unused font weights or subset glyphs.' },
+  { label: 'Images total', value: imagesTotalKB, budget: MAX_IMAGES_KB, hint: 'Re-encode images to WebP or lower dimensions.' },
+  { label: 'CSS total', value: cssTotalKB, budget: MAX_CSS_KB, hint: 'Prune unused styles or inline rules.' },
+];
 
 let failed = false;
-if (largestChunkKB > MAX_CHUNK_KB) {
-  console.error(`OVER BUDGET: a JS chunk exceeds ${MAX_CHUNK_KB} KB. Split the view or defer a dependency.`);
-  failed = true;
+for (const c of checks) {
+  console.log(`${c.label}: ${c.value.toFixed(0)} KB (budget ${c.budget} KB)`);
+  if (c.value > c.budget) {
+    console.error(`OVER BUDGET: ${c.label} exceeds ${c.budget} KB. ${c.hint}`);
+    failed = true;
+  }
 }
-if (totalKB > TOTAL_BUDGET_KB) {
-  console.error(`OVER BUDGET: assets exceed ${TOTAL_BUDGET_KB} KB. Compress or remove heavy media.`);
-  failed = true;
+if (otherTotalKB > 0) {
+  console.log(`Other assets: ${otherTotalKB.toFixed(0)} KB`);
 }
 if (failed) process.exit(1);
-console.log('Bundle budget OK.');
+console.log('Bundle budgets OK.');

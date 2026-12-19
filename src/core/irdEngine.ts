@@ -14,6 +14,7 @@ import {
 } from './doubleEntry';
 import { sha256Hex } from './hash';
 import type { CbmsAck } from './cbmsQueue';
+import { IMPORT_LIMITS, safeJsonParse } from './security';
 import {
   applyStockAdjustment,
   applyStockCreditNoteRestoration,
@@ -2132,7 +2133,7 @@ export function verifyAndPrepareRestore(
   };
 } {
   try {
-    const parsed = JSON.parse(rawJson) as KoshLedgerState;
+    const parsed = safeJsonParse<KoshLedgerState>(rawJson, IMPORT_LIMITS.MAX_BACKUP_BYTES);
     if (
       !parsed ||
       typeof parsed !== 'object' ||

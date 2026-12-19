@@ -11,7 +11,10 @@ import {
   Sparkles,
   CheckCircle2,
   AlertTriangle,
+  Lock,
+  KeyRound,
 } from 'lucide-react';
+import { computeRetentionStatus } from '../core/automationEngine';
 import { adToBs, formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import {
   buildCbmsPayload,
@@ -19,9 +22,23 @@ import {
   verifyAndPrepareRestore,
   verifyAuditChain,
 } from '../core/irdEngine';
+import { loadCbmsQueue, manualFallbackSheet } from '../core/cbmsQueue';
+import { downloadTextFile } from '../core/excelExport';
 import { tx } from '../core/i18n';
 import { GuideTopicId } from '../core/navigation';
 import {
+  createPinLockConfig,
+  decryptBackupPayload,
+  encryptBackupPayload,
+  EncryptedBackupEnvelope,
+  IMPORT_LIMITS,
+  isEncryptedBackupEnvelope,
+  PinLockConfig,
+  redactSensitiveLedgerFields,
+  safeJsonParse,
+} from '../core/security';
+import {
+  AuditLogEntry,
   CbmPayloadPreview,
   CompanyProfile,
   KoshLedgerState,
@@ -29,7 +46,8 @@ import {
   TaxSlabScheme,
 } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
-import { Modal } from './ui';
+import { TallyImportModal } from './TallyImportModal';
+import { Button, DataTable, Modal, type DataTableColumn } from './ui';
 
 interface IrdComplianceViewProps {
   state: KoshLedgerState;
@@ -57,6 +75,10 @@ interface IrdComplianceViewProps {
     taxSlabScheme?: TaxSlabScheme;
   }) => void;
   onApplyRestoredState?: (restoredState: KoshLedgerState) => void;
+  pinConfig?: PinLockConfig | null;
+  onSavePinConfig?: (config: PinLockConfig) => void;
+  onClearPinConfig?: () => void;
+  onLockNow?: () => void;
 }
 
 type ComplianceSubTab = 'materialized' | 'audit' | 'company' | 'backup';
@@ -83,6 +105,10 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   onUpdateCompany,
   onStartFreshLedger,
   onApplyRestoredState,
+  pinConfig,
+  onSavePinConfig,
+  onClearPinConfig,
+  onLockNow,
 }) => {
   const [subTab, setSubTab] = useState<ComplianceSubTab>(
     mapComplianceSubTab(requestedSubTab)
@@ -137,8 +163,10 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   const [freshName, setFreshName] = useState('');
   const [freshPan, setFreshPan] = useState('');
   const [freshAddress, setFreshAddress] = useState('Kathmandu, Nepal');
-  const [freshPhone] = useState('');
+  const [freshPhone, setFreshPhone] = useState('');
   const [freshOperator, setFreshOperator] = useState('Owner');
+  const [showTallyImport, setShowTallyImport] = useState(false);
+  const [fallbackSheetText, setFallbackSheetText] = useState<string | null>(null);
   const [freshDateAd, setFreshDateAd] = useState(
     new Date().toISOString().slice(0, 10)
   );
@@ -151,6 +179,21 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
     ReturnType<typeof verifyAndPrepareRestore> | null
   >(null);
   const [restoreStatus, setRestoreStatus] = useState<string | null>(null);
+  const [pendingEncrypted, setPendingEncrypted] = useState<EncryptedBackupEnvelope | null>(null);
+  const [decryptPass, setDecryptPass] = useState('');
+  const [decryptError, setDecryptError] = useState('');
+  const [showEncryptModal, setShowEncryptModal] = useState(false);
+  const [encryptPass, setEncryptPass] = useState('');
+  const [encryptPassConfirm, setEncryptPassConfirm] = useState('');
+  const [encryptError, setEncryptError] = useState('');
+  const [encryptBusy, setEncryptBusy] = useState(false);
+
+  // Session PIN lock setup state
+  const [pinDraft, setPinDraft] = useState('');
+  const [pinConfirm, setPinConfirm] = useState('');
+  const [pinAutoLockMin, setPinAutoLockMin] = useState(String(pinConfig?.autoLockMinutes ?? 10));
+  const [pinMsg, setPinMsg] = useState<string | null>(null);
+  const [pinError, setPinError] = useState<string | null>(null);
 
   const materializedRows = useMemo(
     () => buildMaterializedView(state.invoices, state.creditNotes),
@@ -158,6 +201,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   );
 
   const auditCheck = useMemo(() => verifyAuditChain(state.auditLogs), [state.auditLogs]);
+  const retention = useMemo(() => computeRetentionStatus(state), [state]);
 
   const activeBsPreview = useMemo(() => {
     try {
@@ -189,7 +233,8 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   };
 
   const handleDownloadBackup = () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], {
+    const redacted = redactSensitiveLedgerFields(state);
+    const blob = new Blob([JSON.stringify(redacted, null, 2)], {
       type: 'application/json',
     });
     const url = URL.createObjectURL(blob);
@@ -199,16 +244,84 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
     a.click();
     URL.revokeObjectURL(url);
     onBackupExported?.();
+    setRestoreStatus(
+      tx(
+        language,
+        'Plain JSON backup exported (CBMS bearer tokens automatically redacted).',
+        'JSON ब्याकअप डाउनलोड भयो (CBMS टोकन स्वतः हटाइएको छ)।'
+      )
+    );
+  };
+
+  const handleDownloadEncryptedBackup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setEncryptError('');
+    if (encryptPass.trim().length < 8) {
+      setEncryptError(
+        tx(language, 'Passphrase must be at least 8 characters.', 'पासफ्रेज कम्तीमा ८ अक्षरको हुनुपर्छ।')
+      );
+      return;
+    }
+    if (encryptPass !== encryptPassConfirm) {
+      setEncryptError(
+        tx(language, 'Passphrases do not match.', 'पासफ्रेज मिलेन।')
+      );
+      return;
+    }
+    setEncryptBusy(true);
+    try {
+      const envelope = await encryptBackupPayload(state, encryptPass);
+      const blob = new Blob([JSON.stringify(envelope, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `kosh-backup-${state.company.panVatNo}-${new Date().toISOString().slice(0, 10)}.kosh.enc.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      onBackupExported?.();
+      setShowEncryptModal(false);
+      setEncryptPass('');
+      setEncryptPassConfirm('');
+      setRestoreStatus(
+        tx(
+          language,
+          'AES-256 encrypted backup exported successfully.',
+          'AES-256 इन्क्रिप्टेड ब्याकअप सफलतापूर्वक डाउनलोड भयो।'
+        )
+      );
+    } catch (err) {
+      setEncryptError(err instanceof Error ? err.message : 'Encryption failed.');
+    } finally {
+      setEncryptBusy(false);
+    }
   };
 
   const handleBackupFileSelected = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     setRestoreStatus(null);
+    setPendingEncrypted(null);
+    setDecryptPass('');
+    setDecryptError('');
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > IMPORT_LIMITS.MAX_BACKUP_BYTES) {
+      setRestoreCandidate({
+        valid: false,
+        error: 'Backup file exceeds the 10 MB safety limit.',
+      });
+      return;
+    }
     try {
       const text = await file.text();
+      if (isEncryptedBackupEnvelope(text)) {
+        const env = safeJsonParse<EncryptedBackupEnvelope>(text, IMPORT_LIMITS.MAX_BACKUP_BYTES);
+        setRestoreCandidate(null);
+        setPendingEncrypted(env);
+        return;
+      }
       const result = verifyAndPrepareRestore(text);
       setRestoreCandidate(result);
     } catch {
@@ -216,6 +329,21 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
         valid: false,
         error: 'Unable to read selected backup file.',
       });
+    }
+  };
+
+  const handleDecryptRestore = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingEncrypted) return;
+    setDecryptError('');
+    try {
+      const decryptedJson = await decryptBackupPayload(pendingEncrypted, decryptPass);
+      const result = verifyAndPrepareRestore(decryptedJson);
+      setRestoreCandidate(result);
+      setPendingEncrypted(null);
+      setDecryptPass('');
+    } catch (err) {
+      setDecryptError(err instanceof Error ? err.message : 'Decryption failed.');
     }
   };
 
@@ -228,6 +356,36 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
       `Restored verified books for ${restoreCandidate.summary?.companyName ?? 'company'} (${restoreCandidate.summary?.voucherCount ?? 0} vouchers).`
     );
     setRestoreCandidate(null);
+  };
+
+  const handleSavePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSavePinConfig) return;
+    setPinError(null);
+    setPinMsg(null);
+    if (!/^\d{4,6}$/.test(pinDraft)) {
+      setPinError(tx(language, 'PIN must be 4 to 6 digits.', 'पिन ४ देखि ६ अंकको हुनुपर्छ।'));
+      return;
+    }
+    if (pinDraft !== pinConfirm) {
+      setPinError(tx(language, 'PIN confirmation does not match.', 'पिन पुष्टि मिलेन।'));
+      return;
+    }
+    try {
+      const cfg = await createPinLockConfig(pinDraft, Number(pinAutoLockMin) || 10);
+      onSavePinConfig(cfg);
+      setPinDraft('');
+      setPinConfirm('');
+      setPinMsg(
+        tx(
+          language,
+          `Session PIN lock enabled (auto-lock after ${cfg.autoLockMinutes} min idle).`,
+          `सत्र पिन लक सक्रिय भयो (${cfg.autoLockMinutes} मिनेटपछि स्वतः लक)।`
+        )
+      );
+    } catch (err) {
+      setPinError(err instanceof Error ? err.message : 'Could not enable PIN lock.');
+    }
   };
 
   const handleSaveCompany = (e: React.FormEvent) => {
@@ -498,91 +656,113 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
 
       {subTab === 'materialized' && (
         <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200">
+          <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-slate-900">
               {tx(language, 'Invoice Materialized View & CBMS API Payload Inspector', 'बीजक मटेरियलाइज्ड भ्यू र CBMS JSON जाँच')}
             </h3>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                const queue = loadCbmsQueue(window.localStorage);
+                setFallbackSheetText(manualFallbackSheet(queue));
+              }}
+            >
+              <Code2 className="w-3.5 h-3.5" aria-hidden="true" />
+              {tx(language, 'CBMS Manual Fallback Sheet', 'CBMS म्यानुअल सिट')}
+            </Button>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500">
-                  <th className="py-2.5 px-3">{tx(language, 'FY', 'आ.व.')}</th>
-                  <th className="py-2.5 px-3">{tx(language, 'Bill No', 'बिल नं')}</th>
-                  <th className="py-2.5 px-3">{tx(language, 'Customer / PAN', 'ग्राहक / प्यान')}</th>
-                  <th className="py-2.5 px-3">{tx(language, 'Date (BS / AD)', 'मिति (वि.सं. / AD)')}</th>
-                  <th className="py-2.5 px-3 text-right">{tx(language, 'Taxable', 'करयोग्य')}</th>
-                  <th className="py-2.5 px-3 text-right">{tx(language, 'VAT', 'भ्याट')}</th>
-                  <th className="py-2.5 px-3 text-right">{tx(language, 'Total', 'जम्मा')}</th>
-                  <th className="py-2.5 px-3">{tx(language, 'Synced', 'सिंक')}</th>
-                  <th className="py-2.5 px-3">{tx(language, 'Active', 'सक्रिय')}</th>
-                  <th className="py-2.5 px-3 text-right">CBMS JSON</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {materializedRows.map((row) => (
-                  <tr key={row.billNo} className="hover:bg-slate-50/80">
-                    <td className="py-2.5 px-3 font-mono text-slate-600">
-                      {row.fiscalYear}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono font-medium text-slate-900 whitespace-nowrap">
-                      {row.billNo}
-                    </td>
-                    <td className="py-2.5 px-3">
+          <div className="p-3 sm:p-4">
+            <DataTable
+              rows={materializedRows}
+              rowKey={(row) => row.billNo}
+              columns={[
+                {
+                  key: 'fy',
+                  header: tx(language, 'FY', 'आ.व.'),
+                  cell: (row) => <span className="font-mono text-slate-600">{row.fiscalYear}</span>,
+                },
+                {
+                  key: 'billNo',
+                  header: tx(language, 'Bill No', 'बिल नं'),
+                  primary: true,
+                  cell: (row) => <span className="font-mono font-medium text-slate-900 whitespace-nowrap">{row.billNo}</span>,
+                },
+                {
+                  key: 'customer',
+                  header: tx(language, 'Customer / PAN', 'ग्राहक / प्यान'),
+                  cell: (row) => (
+                    <span>
                       <span className="text-slate-900">{row.customerName}</span>
-                      <span className="text-slate-400 font-mono ml-1.5">
-                        ({row.customerPan})
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap text-slate-600">
-                      {formatBsDisplay(row.billDateBs)} ·{' '}
-                      <span className="font-mono text-[11px]">{row.billDateAd}</span>
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums">
-                      {formatNpr(row.taxableAmount, false)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums">
-                      {formatNpr(row.taxAmount, false)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-medium">
-                      {formatNpr(row.totalAmount, false)}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <span
-                        className={
-                          row.syncedWithIrd
-                            ? 'text-emerald-700 font-medium'
-                            : 'text-amber-700 font-medium'
-                        }
-                      >
-                        {row.syncedWithIrd ? tx(language, 'Yes', 'छ') : tx(language, 'Queued', 'लाममा')}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      <span
-                        className={
-                          row.isActive ? 'text-slate-800' : 'text-red-700 font-medium'
-                        }
-                      >
-                        {row.isActive ? tx(language, 'Yes', 'सक्रिय') : tx(language, 'No (CN)', 'रद्द (CN)')}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleInspectCbmsJson(row.billNo, row.documentType)
-                        }
-                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50"
-                      >
-                        <Code2 className="w-3 h-3" aria-hidden="true" />
-                        JSON
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      <span className="text-slate-400 font-mono ml-1.5">({row.customerPan})</span>
+                    </span>
+                  ),
+                },
+                {
+                  key: 'date',
+                  header: tx(language, 'Date (BS / AD)', 'मिति (वि.सं. / AD)'),
+                  cell: (row) => (
+                    <span className="whitespace-nowrap text-slate-600">
+                      {formatBsDisplay(row.billDateBs)} · <span className="font-mono text-[11px]">{row.billDateAd}</span>
+                    </span>
+                  ),
+                },
+                {
+                  key: 'taxable',
+                  header: tx(language, 'Taxable', 'करयोग्य'),
+                  align: 'right',
+                  numeric: true,
+                  cell: (row) => formatNpr(row.taxableAmount, false),
+                },
+                {
+                  key: 'vat',
+                  header: tx(language, 'VAT', 'भ्याट'),
+                  align: 'right',
+                  numeric: true,
+                  cell: (row) => formatNpr(row.taxAmount, false),
+                },
+                {
+                  key: 'total',
+                  header: tx(language, 'Total', 'जम्मा'),
+                  align: 'right',
+                  numeric: true,
+                  cell: (row) => <span className="font-medium">{formatNpr(row.totalAmount, false)}</span>,
+                },
+                {
+                  key: 'synced',
+                  header: tx(language, 'Synced', 'सिंक'),
+                  cell: (row) => (
+                    <span className={row.syncedWithIrd ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
+                      {row.syncedWithIrd ? tx(language, 'Yes', 'छ') : tx(language, 'Queued', 'लाममा')}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'active',
+                  header: tx(language, 'Active', 'सक्रिय'),
+                  cell: (row) => (
+                    <span className={`whitespace-nowrap ${row.isActive ? 'text-slate-800' : 'text-red-700 font-medium'}`}>
+                      {row.isActive ? tx(language, 'Yes', 'सक्रिय') : tx(language, 'No (CN)', 'रद्द (CN)')}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'json',
+                  header: 'CBMS JSON',
+                  align: 'right',
+                  cell: (row) => (
+                    <button
+                      type="button"
+                      onClick={() => handleInspectCbmsJson(row.billNo, row.documentType)}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50"
+                    >
+                      <Code2 className="w-3 h-3" aria-hidden="true" />
+                      JSON
+                    </button>
+                  ),
+                },
+              ]}
+            />
           </div>
         </section>
       )}
@@ -594,46 +774,60 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               {tx(language, 'Tamper-Evident Forensic Activity Log', 'अपरिवर्तनीय फरेन्सिक गतिविधि लग')}
             </h3>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500">
-                  <th className="py-2.5 px-3">{tx(language, 'Seq', 'क्रम')}</th>
-                  <th className="py-2.5 px-3">{tx(language, 'Timestamp (BS / ISO)', 'समय (वि.सं. / ISO)')}</th>
-                  <th className="py-2.5 px-3">{tx(language, 'Action', 'कार्य')}</th>
-                  <th className="py-2.5 px-3">{tx(language, 'Reference', 'सन्दर्भ')}</th>
-                  <th className="py-2.5 px-3">{tx(language, 'Summary', 'विवरण')}</th>
-                  <th className="py-2.5 px-3">{tx(language, 'SHA-256 Chain', 'SHA-256 ह्यास')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {[...state.auditLogs].reverse().map((log) => (
-                  <tr key={log.id}>
-                    <td className="py-2.5 px-3 font-mono text-slate-500">
-                      #{log.seq}
-                    </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap text-slate-600">
+          <div className="p-3 sm:p-4">
+            <DataTable
+              columns={[
+                {
+                  key: 'seq',
+                  header: tx(language, 'Seq', 'क्रम'),
+                  numeric: true,
+                  muted: true,
+                  hideOnMobile: true,
+                  cell: (log: AuditLogEntry) => `#${log.seq}`,
+                },
+                {
+                  key: 'action',
+                  header: tx(language, 'Action & Ref', 'कार्य र सन्दर्भ'),
+                  primary: true,
+                  cell: (log: AuditLogEntry) => (
+                    <div>
+                      <p className="font-mono font-medium text-slate-900">{log.entityRef}</p>
+                      <p className="text-xs font-mono text-slate-500">{log.action}</p>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'time',
+                  header: tx(language, 'Date (BS)', 'मिति (बि.सं.)'),
+                  muted: true,
+                  cell: (log: AuditLogEntry) => (
+                    <div>
                       <div>{formatBsDisplay(log.dateBs)}</div>
-                      <div className="font-mono text-[11px] text-slate-400">
+                      <div className="font-mono text-xs text-slate-400">
                         {log.timestampIso.slice(0, 19).replace('T', ' ')}
                       </div>
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-[11px] text-slate-800">
-                      {log.action}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono font-medium text-slate-900">
-                      {log.entityRef}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-700 max-w-md">
-                      {log.summary}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500">
-                      {log.entryHash.slice(0, 14)}…
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'summary',
+                  header: tx(language, 'Summary', 'विवरण'),
+                  cell: (log: AuditLogEntry) => <span className="text-slate-700">{log.summary}</span>,
+                },
+                {
+                  key: 'hash',
+                  header: tx(language, 'SHA-256 Chain', 'SHA-256 ह्यास'),
+                  hideOnMobile: true,
+                  numeric: true,
+                  muted: true,
+                  cell: (log: AuditLogEntry) => `${log.entryHash.slice(0, 14)}…`,
+                },
+              ] satisfies DataTableColumn<AuditLogEntry>[]}
+              rows={[...state.auditLogs].reverse()}
+              rowKey={(log) => log.id}
+              caption={tx(language, 'Forensic audit trail', 'अडिट लग')}
+              size="xs"
+            />
           </div>
         </section>
       )}
@@ -927,6 +1121,32 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                     />
                   </div>
                 </div>
+                <div>
+                  <label htmlFor="fresh-phone" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Business Phone', 'फोन नम्बर')}
+                  </label>
+                  <input
+                    id="fresh-phone"
+                    type="text"
+                    value={freshPhone}
+                    onChange={(e) => setFreshPhone(e.target.value)}
+                    placeholder="98XXXXXXXX"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="fresh-phone" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Business Phone', 'फोन नम्बर')}
+                  </label>
+                  <input
+                    id="fresh-phone"
+                    type="text"
+                    value={freshPhone}
+                    onChange={(e) => setFreshPhone(e.target.value)}
+                    placeholder="98XXXXXXXX"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono"
+                  />
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="fresh-cash" className="block font-medium text-slate-700 mb-1">
@@ -994,21 +1214,44 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   'ब्याकअप रिस्टोर गर्नु अघि SHA-256 ह्यास चेन, ट्रायल ब्यालेन्स र वासलात सन्तुलन स्वतः प्रमाणित हुन्छ।'
                 )}
               </p>
-              <p className="text-[11px] font-mono text-slate-600 mt-1">
-                {tx(language, 'Last Exported Backup:', 'अन्तिम डाउनलोड ब्याकअप:')}{' '}
+              <p className="text-[11px] font-mono tabular-nums text-slate-600 mt-1">
+                {tx(language, 'Last Backup:', 'अन्तिम ब्याकअप:')}{' '}
                 {lastBackupIso
                   ? lastBackupIso.slice(0, 16).replace('T', ' ')
-                  : tx(language, 'Never exported yet', 'अहिलेसम्म ब्याकअप लिइएको छैन')}
+                  : tx(language, 'Never', 'छैन')}{' '}
+                · {tx(language, 'Retention:', 'संरक्षण:')} {retention.spanYears}/{retention.targetYears} yrs ·{' '}
+                {retention.totalAuditRecords} {tx(language, 'audit logs', 'अडिट अभिलेख')}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleDownloadBackup}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx(language, 'Download Full JSON Backup', 'पूर्ण JSON ब्याकअप डाउनलोड')}
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setShowTallyImport(true)}
+              >
+                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'Import Tally XML', 'Tally XML आयात')}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={handleDownloadBackup}
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'Plain JSON (Redacted)', 'JSON ब्याकअप')}
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  setEncryptError('');
+                  setShowEncryptModal(true);
+                }}
+              >
+                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'Encrypted Backup', 'इन्क्रिप्टेड ब्याकअप')}
+              </Button>
+            </div>
           </div>
 
           {restoreStatus && (
@@ -1025,7 +1268,11 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
             >
               <Upload className="w-4 h-4 text-teal-700" aria-hidden="true" />
               <span>
-                {tx(language, 'Select a Kosh `.json` Backup File to Verify & Restore', 'जाँच र रिस्टोर गर्न कोष `.json` ब्याकअप फाइल छान्नुहोस्')}
+                {tx(
+                  language,
+                  'Select a Kosh `.json` or `.kosh.enc.json` Backup File (max 10 MB)',
+                  'जाँच र रिस्टोर गर्न `.json` वा `.kosh.enc.json` ब्याकअप छान्नुहोस्'
+                )}
               </span>
             </label>
             <input
@@ -1036,6 +1283,39 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border file:border-slate-300 file:text-xs file:font-medium file:bg-white file:text-slate-700 hover:file:bg-slate-100"
             />
           </div>
+
+          {pendingEncrypted && (
+            <form
+              onSubmit={handleDecryptRestore}
+              className="p-4 bg-slate-50 border border-slate-300 rounded-lg space-y-3 text-xs"
+            >
+              <div className="flex items-start gap-2 text-slate-800">
+                <KeyRound className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <p className="font-semibold">
+                    {tx(language, 'Encrypted Backup Detected (AES-256-GCM)', 'इन्क्रिप्टेड ब्याकअप भेटियो')}
+                  </p>
+                  <p className="text-slate-600 font-mono mt-0.5">
+                    {pendingEncrypted.meta.companyName} · PAN {pendingEncrypted.meta.panVatNo} · FY {pendingEncrypted.meta.fiscalYear}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="password"
+                  value={decryptPass}
+                  onChange={(e) => setDecryptPass(e.target.value)}
+                  placeholder={tx(language, 'Enter backup passphrase', 'पासफ्रेज राख्नुहोस्')}
+                  aria-label={tx(language, 'Backup passphrase', 'ब्याकअप पासफ्रेज')}
+                  className="flex-1 h-10 px-3 border border-slate-300 rounded-md bg-white text-xs"
+                />
+                <Button type="submit" size="sm" variant="primary">
+                  {tx(language, 'Decrypt & Verify', 'खोल्नुहोस् र जाँच्नुहोस्')}
+                </Button>
+              </div>
+              {decryptError && <p className="text-rose-700">{decryptError}</p>}
+            </form>
+          )}
 
           {restoreCandidate && (
             <div
@@ -1099,8 +1379,163 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               )}
             </div>
           )}
+          {onSavePinConfig && (
+            <div className="pt-5 border-t border-slate-200 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                    <Lock className="w-4 h-4 text-teal-700" aria-hidden="true" />
+                    {tx(language, 'Session PIN Lock (Shared Counter Protection)', 'सत्र पिन लक')}
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {pinConfig?.enabled
+                      ? tx(
+                          language,
+                          `Enabled · Auto-locks after ${pinConfig.autoLockMinutes} min idle`,
+                          `सक्रिय · ${pinConfig.autoLockMinutes} मिनेट निष्क्रियपछि स्वतः लक`
+                        )
+                      : tx(
+                          language,
+                          'Optional 4–6 digit PIN to lock this device screen when stepping away from the shop.',
+                          'पसलबाट बाहिर जाँदा स्क्रिन सुरक्षित राख्न ऐच्छिक ४–६ अंकको पिन सेट गर्नुहोस्।'
+                        )}
+                  </p>
+                </div>
+                {pinConfig?.enabled && (
+                  <div className="flex items-center gap-2">
+                    {onLockNow && (
+                      <Button size="sm" variant="secondary" onClick={onLockNow}>
+                        {tx(language, 'Lock Now', 'अहिले लक')}
+                      </Button>
+                    )}
+                    {onClearPinConfig && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          onClearPinConfig();
+                          setPinMsg(tx(language, 'Session PIN lock disabled.', 'पिन लक बन्द गरियो।'));
+                        }}
+                      >
+                        {tx(language, 'Disable PIN', 'पिन हटाउनुहोस्')}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <form onSubmit={handleSavePin} className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs items-end">
+                <div>
+                  <label htmlFor="pin-new" className="block font-medium text-slate-700 mb-1">
+                    {pinConfig?.enabled
+                      ? tx(language, 'New PIN (4–6 digits)', 'नयाँ पिन')
+                      : tx(language, 'PIN (4–6 digits)', 'पिन (४–६ अंक)')}
+                  </label>
+                  <input
+                    id="pin-new"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={pinDraft}
+                    onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className="w-full h-10 px-3 font-mono border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pin-confirm" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Confirm PIN', 'पिन पुष्टि')}
+                  </label>
+                  <input
+                    id="pin-confirm"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={pinConfirm}
+                    onChange={(e) => setPinConfirm(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className="w-full h-10 px-3 font-mono border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pin-timeout" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Auto-Lock (min)', 'स्वतः लक (मिनेट)')}
+                  </label>
+                  <input
+                    id="pin-timeout"
+                    type="number"
+                    min={1}
+                    max={120}
+                    value={pinAutoLockMin}
+                    onChange={(e) => setPinAutoLockMin(e.target.value)}
+                    className="w-full h-10 px-3 font-mono border border-slate-300 rounded-md"
+                  />
+                </div>
+                <Button type="submit" size="sm" variant="primary" className="h-10">
+                  {pinConfig?.enabled
+                    ? tx(language, 'Update PIN', 'पिन बदल्नुहोस्')
+                    : tx(language, 'Enable PIN Lock', 'पिन लक राख्नुहोस्')}
+                </Button>
+              </form>
+              {pinError && <p className="text-xs text-rose-700">{pinError}</p>}
+              {pinMsg && <p className="text-xs text-emerald-700">{pinMsg}</p>}
+            </div>
+          )}
         </section>
       )}
+
+      <Modal
+        open={showEncryptModal}
+        onClose={() => {
+          setShowEncryptModal(false);
+          setEncryptError('');
+        }}
+        title={tx(language, 'Export AES-256 Encrypted Backup', 'AES-256 इन्क्रिप्टेड ब्याकअप निर्यात')}
+        size="md"
+      >
+        <form onSubmit={handleDownloadEncryptedBackup} className="space-y-3 text-xs">
+          <p className="text-slate-600">
+            {tx(
+              language,
+              'Your ledger is encrypted locally in your browser with PBKDF2-SHA256 and AES-256-GCM. Keep this passphrase safe — it cannot be recovered if lost.',
+              'तपाईंको खाता ब्राउजरमै AES-256-GCM बाट इन्क्रिप्ट हुन्छ। पासफ्रेज सुरक्षित राख्नुहोस् — हराएमा पुन: प्राप्ति हुँदैन।'
+            )}
+          </p>
+          <div>
+            <label htmlFor="enc-pass" className="block font-medium text-slate-700 mb-1">
+              {tx(language, 'Passphrase (min 8 chars)', 'पासफ्रेज (कम्तीमा ८ अक्षर)')}
+            </label>
+            <input
+              id="enc-pass"
+              type="password"
+              value={encryptPass}
+              onChange={(e) => setEncryptPass(e.target.value)}
+              className="w-full h-11 px-3 border border-slate-300 rounded-md"
+            />
+          </div>
+          <div>
+            <label htmlFor="enc-pass-confirm" className="block font-medium text-slate-700 mb-1">
+              {tx(language, 'Confirm Passphrase', 'पासफ्रेज पुष्टि')}
+            </label>
+            <input
+              id="enc-pass-confirm"
+              type="password"
+              value={encryptPassConfirm}
+              onChange={(e) => setEncryptPassConfirm(e.target.value)}
+              className="w-full h-11 px-3 border border-slate-300 rounded-md"
+            />
+          </div>
+          {encryptError && <p className="text-rose-700">{encryptError}</p>}
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+            <Button type="button" variant="secondary" onClick={() => setShowEncryptModal(false)}>
+              {tx(language, 'Cancel', 'रद्द')}
+            </Button>
+            <Button type="submit" variant="primary" disabled={encryptBusy}>
+              {encryptBusy
+                ? tx(language, 'Encrypting...', 'इन्क्रिप्ट हुँदैछ...')
+                : tx(language, 'Encrypt & Download', 'इन्क्रिप्ट गरी डाउनलोड')}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* CBMS JSON Inspector Modal */}
       <Modal
@@ -1134,6 +1569,66 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
           </button>
         </div>
       </Modal>
+
+      {/* CBMS Manual Fallback Sheet Modal */}
+      <Modal
+        open={fallbackSheetText !== null}
+        onClose={() => setFallbackSheetText(null)}
+        title={tx(language, 'CBMS Manual Fallback Sheet', 'CBMS म्यानुअल पोर्टल सिट')}
+        size="lg"
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-slate-600">
+            {tx(
+              language,
+              'Use these validated payload fields to file queued bills manually on the IRD CBMS portal whenever automated transmission is offline.',
+              'अफलाइन हुँदा IRD CBMS पोर्टलमा म्यानुअल दाखिला गर्न तलका प्रमाणित विवरण प्रयोग गर्नुहोस्।'
+            )}
+          </p>
+          <pre className="p-3 bg-slate-900 text-slate-100 rounded-md text-xs font-mono overflow-x-auto max-h-80 whitespace-pre">
+            {fallbackSheetText ?? ''}
+          </pre>
+          <div className="flex justify-end gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                if (!fallbackSheetText) return;
+                void navigator.clipboard?.writeText(fallbackSheetText);
+              }}
+            >
+              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+              {tx(language, 'Copy Sheet', 'कपी')}
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => {
+                if (!fallbackSheetText) return;
+                downloadTextFile(
+                  `kosh-cbms-fallback-${state.company.panVatNo}.txt`,
+                  fallbackSheetText,
+                  'text/plain;charset=utf-8;'
+                );
+              }}
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              {tx(language, 'Download .txt', 'डाउनलोड')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Tally XML Import Wizard */}
+      <TallyImportModal
+        open={showTallyImport}
+        onClose={() => setShowTallyImport(false)}
+        state={state}
+        language={language}
+        onApplyImportedState={(nextState) => {
+          onApplyRestoredState?.(nextState);
+        }}
+      />
     </div>
   );
 };

@@ -1,17 +1,25 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+const SIZE_MAX_WIDTH = {
+  sm: 'max-w-sm',
+  md: 'max-w-md',
+  lg: 'max-w-2xl',
+  xl: 'max-w-4xl',
+} as const;
+
 export interface ModalProps {
   open: boolean;
   onClose: () => void;
-  labelledBy: string;
+  labelledBy?: string;
   title: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  size?: keyof typeof SIZE_MAX_WIDTH;
   maxWidthClass?: string;
 }
 
@@ -22,8 +30,12 @@ export function Modal({
   title,
   children,
   footer,
-  maxWidthClass = 'max-w-md',
+  size,
+  maxWidthClass,
 }: ModalProps) {
+  const autoId = useId();
+  const titleId = labelledBy ?? `modal-title-${autoId}`;
+  const resolvedMaxWidth = maxWidthClass ?? (size ? SIZE_MAX_WIDTH[size] : 'max-w-md');
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -73,12 +85,12 @@ export function Modal({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={labelledBy}
+        aria-labelledby={titleId}
         tabIndex={-1}
-        className={`relative bg-white border border-slate-200 rounded-t-2xl sm:rounded-lg w-full ${maxWidthClass} p-5 sm:p-6 space-y-4 max-h-[85dvh] overflow-y-auto pb-safe sm:pb-0`}
+        className={`relative bg-white border border-slate-200 rounded-t-2xl sm:rounded-lg w-full ${resolvedMaxWidth} p-5 sm:p-6 space-y-4 max-h-[85dvh] overflow-y-auto pb-safe sm:pb-0`}
       >
         <div className="flex items-center justify-between gap-4">
-          <h2 id={labelledBy} className="text-base font-semibold text-slate-900">
+          <h2 id={titleId} className="text-base font-semibold text-slate-900">
             {title}
           </h2>
           <button

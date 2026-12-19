@@ -1,0 +1,177 @@
+import React, { useEffect, useState } from 'react';
+import { Delete, Lock, ShieldCheck } from 'lucide-react';
+import { tx } from '../core/i18n';
+import { PinLockConfig, verifyPinAttempt } from '../core/security';
+import { Language } from '../core/types';
+
+interface PinLockScreenProps {
+  config: PinLockConfig;
+  companyName: string;
+  language: Language;
+  onUnlock: (updated: PinLockConfig) => void;
+  onUpdateConfig: (updated: PinLockConfig) => void;
+}
+
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'] as const;
+
+export const PinLockScreen: React.FC<PinLockScreenProps> = ({
+  config,
+  companyName,
+  language,
+  onUnlock,
+  onUpdateConfig,
+}) => {
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [cooldownSec, setCooldownSec] = useState(() =>
+    config.lockedUntilMs > Date.now()
+      ? Math.ceil((config.lockedUntilMs - Date.now()) / 1000)
+      : 0
+  );
+
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const id = window.setInterval(() => {
+      const rem = Math.max(0, Math.ceil((config.lockedUntilMs - Date.now()) / 1000));
+      setCooldownSec(rem);
+      if (rem === 0) setError('');
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [cooldownSec, config.lockedUntilMs]);
+
+  const submitPin = async (candidate: string) => {
+    if (candidate.length < 4 || checking || cooldownSec > 0) return;
+    setChecking(true);
+    setError('');
+    try {
+      const res = await verifyPinAttempt(config, candidate);
+      onUpdateConfig(res.updated);
+      if (res.ok) {
+        setPin('');
+        onUnlock(res.updated);
+      } else {
+        setPin('');
+        if (res.cooldownRemainingSec > 0) {
+          setCooldownSec(res.cooldownRemainingSec);
+          setError(
+            tx(
+              language,
+              `Too many attempts. Try again in ${res.cooldownRemainingSec}s.`,
+              `धेरै पटक गलत प्रयास। ${res.cooldownRemainingSec} सेकेन्डपछि प्रयास गर्नुहोस्।`
+            )
+          );
+        } else {
+          setError(tx(language, 'Incorrect PIN. Please try again.', 'गलत पिन। कृपया फेरि प्रयास गर्नुहोस्।'));
+        }
+      }
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (cooldownSec > 0 || checking) return;
+      if (/^\d$/.test(e.key)) {
+        setPin((curr) => (curr.length < 6 ? `${curr}${e.key}` : curr));
+      } else if (e.key === 'Backspace') {
+        setPin((curr) => curr.slice(0, -1));
+      } else if (e.key === 'Enter' && pin.length >= 4) {
+        e.preventDefault();
+        void submitPin(pin);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pin, cooldownSec, checking]);
+
+  const handleKeyPress = (k: (typeof KEYS)[number]) => {
+    if (k === '' || cooldownSec > 0 || checking) return;
+    if (k === 'del') {
+      setPin((curr) => curr.slice(0, -1));
+      return;
+    }
+    setPin((curr) => (curr.length < 6 ? `${curr}${k}` : curr));
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={tx(language, 'Workspace PIN Lock', 'कार्यक्षेत्र पिन लक')}
+      className="fixed inset-0 z-[100] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div className="w-full max-w-sm bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+        <div className="text-center space-y-1.5">
+          <div className="w-11 h-11 mx-auto rounded-full bg-teal-50 border border-teal-200 flex items-center justify-center">
+            <Lock className="w-5 h-5 text-teal-700" aria-hidden="true" />
+          </div>
+          <h2 className="text-base font-semibold text-slate-900">
+            {tx(language, 'Kosh Session Locked', 'कोष सत्र लक गरिएको छ')}
+          </h2>
+          <p className="text-xs text-slate-500 truncate">{companyName}</p>
+        </div>
+
+        <div className="flex items-center justify-center gap-2.5 h-8" aria-live="polite">
+          {Array.from({ length: Math.max(4, pin.length) }).map((_, idx) => (
+            <span
+              key={idx}
+              className={`w-3 h-3 rounded-full border transition-colors ${
+                idx < pin.length
+                  ? 'bg-teal-700 border-teal-700'
+                  : 'bg-slate-100 border-slate-300'
+              }`}
+            />
+          ))}
+        </div>
+
+        {error && (
+          <p role="alert" className="text-xs text-center text-rose-700 font-medium">
+            {error}
+          </p>
+        )}
+
+        <div className="grid grid-cols-3 gap-2">
+          {KEYS.map((k, idx) =>
+            k === '' ? (
+              <div key={`empty-${idx}`} />
+            ) : (
+              <button
+                key={k}
+                type="button"
+                disabled={cooldownSec > 0 || checking}
+                onClick={() => handleKeyPress(k)}
+                aria-label={k === 'del' ? 'Backspace' : k}
+                className="h-12 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-50 font-mono text-base font-semibold text-slate-900 flex items-center justify-center"
+              >
+                {k === 'del' ? <Delete className="w-4 h-4 text-slate-600" aria-hidden="true" /> : k}
+              </button>
+            )
+          )}
+        </div>
+
+        <button
+          type="button"
+          disabled={pin.length < 4 || cooldownSec > 0 || checking}
+          onClick={() => void submitPin(pin)}
+          className="w-full h-11 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+        >
+          <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+          {checking
+            ? tx(language, 'Verifying...', 'जाँच हुँदैछ...')
+            : tx(language, 'Unlock Workspace', 'कार्यक्षेत्र खोल्नुहोस्')}
+        </button>
+
+        <p className="text-[11px] text-center text-slate-500">
+          {tx(
+            language,
+            'PIN lock protects shared-counter access. Use Encrypted Backups for file-level AES-256 protection.',
+            'पिन लकले साझा काउन्टर सुरक्षित राख्छ। फाइल सुरक्षाका लागि इन्क्रिप्टेड ब्याकअप प्रयोग गर्नुहोस्।'
+          )}
+        </p>
+      </div>
+    </div>
+  );
+};

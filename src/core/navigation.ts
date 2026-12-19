@@ -263,10 +263,10 @@ export const SHORT_LINK_REGISTRY: Record<ShortLinkSlug, ShortLinkTarget> = {
     section: 'advisor',
     focusId: 'tax-advisor-card',
     guideTopic: 'reports',
-    labelEn: 'Tax & Compliance Advisor',
-    labelNe: 'कर र लेखा सल्लाहकार',
-    summaryEn: 'Ask VAT, TDS, Annex 13, or payroll questions using online AI or offline tax rules.',
-    summaryNe: 'भ्याट, TDS वा लेखा सम्बन्धी प्रश्न अनलाइन AI वा अफलाइन इन्जिनलाई सोध्नुहोस्।',
+    labelEn: 'Automation & Compliance Hub',
+    labelNe: 'स्वचालन तथा अनुपालन केन्द्र',
+    summaryEn: 'Run deterministic audits, recurring vouchers, local backup snapshots, and offline Nepal tax checks.',
+    summaryNe: 'अफलाइन अडिट, नियमित भौचर, स्थानीय ब्याकअप भल्ट र नेपाल कर नियम जाँच गर्नुहोस्।',
   },
 };
 

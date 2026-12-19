@@ -7,6 +7,7 @@ import { GuideTopicId, NavSection, ShortLinkSlug } from '../core/navigation';
 import { KoshLedgerState, Language } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
 import { QuickActions, type QuickAction } from './QuickActions';
+import { DataTable } from './ui';
 
 export type { NavSection };
 
@@ -229,73 +230,65 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </button>
             </div>
           ) : (
-            <>
-              {/* Compact Mobile Cards */}
-              <div className="md:hidden divide-y divide-slate-100">
-                {recentInvoices.map((inv) => (
-                  <div key={inv.id} className="p-4 space-y-1 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono font-medium text-slate-900">{inv.billNo}</span>
-                      <span className="font-mono tabular-nums font-semibold text-slate-900">
-                        {formatNpr(inv.totalAmount)}
+            <div className="p-3 sm:p-4">
+              <DataTable
+                rows={recentInvoices}
+                rowKey={(inv) => inv.id}
+                columns={[
+                  {
+                    key: 'billNo',
+                    header: tx(language, 'Bill No', 'बिल नं'),
+                    primary: true,
+                    cell: (inv) => (
+                      <span className="font-mono font-medium text-slate-900 whitespace-nowrap">
+                        {inv.billNo}
                       </span>
-                    </div>
-                    <div className="flex items-center justify-between text-slate-500">
-                      <span className="truncate max-w-[180px]">{inv.customerName}</span>
-                      <span>
-                        {inv.status === 'REVERSED'
-                          ? strings.status.reversedCn
-                          : inv.cbmsStatus === 'SYNCED'
-                            ? strings.status.synced
-                            : strings.status.pendingSync}
+                    ),
+                  },
+                  {
+                    key: 'date',
+                    header: tx(language, 'Date (BS)', 'मिति (वि.सं.)'),
+                    cell: (inv) => (
+                      <span className="text-slate-600 whitespace-nowrap">
+                        {formatBsDisplay(inv.dateBs)}
                       </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Desktop Table */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                      <th className="py-2.5 px-4">{tx(language, 'Bill No', 'बिल नं')}</th>
-                      <th className="py-2.5 px-4">{tx(language, 'Date (BS)', 'मिति (वि.सं.)')}</th>
-                      <th className="py-2.5 px-4">{tx(language, 'Customer', 'ग्राहक')}</th>
-                      <th className="py-2.5 px-4 text-right">{tx(language, 'Total (NPR)', 'जम्मा (रु.)')}</th>
-                      <th className="py-2.5 px-4">{tx(language, 'Status', 'अवस्था')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm">
-                    {recentInvoices.map((inv) => (
-                      <tr key={inv.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-2.5 px-4 font-mono text-xs font-medium text-slate-900 whitespace-nowrap">
-                          {inv.billNo}
-                        </td>
-                        <td className="py-2.5 px-4 text-xs text-slate-600 whitespace-nowrap">
-                          {formatBsDisplay(inv.dateBs)}
-                        </td>
-                        <td className="py-2.5 px-4 text-xs text-slate-800 max-w-[200px] truncate">
-                          {inv.customerName}
-                        </td>
-                        <td className="py-2.5 px-4 text-xs font-mono tabular-nums text-right font-medium text-slate-900 whitespace-nowrap">
-                          {formatNpr(inv.totalAmount, false)}
-                        </td>
-                        <td className="py-2.5 px-4 text-xs whitespace-nowrap">
-                          {inv.status === 'REVERSED' ? (
-                            <span className="text-red-700 font-medium">{strings.status.reversedCn}</span>
-                          ) : inv.cbmsStatus === 'SYNCED' ? (
-                            <span className="text-emerald-700 font-medium">{strings.status.synced}</span>
-                          ) : (
-                            <span className="text-amber-700 font-medium">{strings.status.pendingSync}</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
+                    ),
+                  },
+                  {
+                    key: 'customer',
+                    header: tx(language, 'Customer', 'ग्राहक'),
+                    cell: (inv) => (
+                      <span className="text-slate-800 max-w-[200px] truncate block">
+                        {inv.customerName}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'total',
+                    header: tx(language, 'Total (NPR)', 'जम्मा (रु.)'),
+                    align: 'right',
+                    numeric: true,
+                    cell: (inv) => (
+                      <span className="font-medium text-slate-900">
+                        {formatNpr(inv.totalAmount, false)}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'status',
+                    header: tx(language, 'Status', 'अवस्था'),
+                    cell: (inv) =>
+                      inv.status === 'REVERSED' ? (
+                        <span className="text-red-700 font-medium">{strings.status.reversedCn}</span>
+                      ) : inv.cbmsStatus === 'SYNCED' ? (
+                        <span className="text-emerald-700 font-medium">{strings.status.synced}</span>
+                      ) : (
+                        <span className="text-amber-700 font-medium">{strings.status.pendingSync}</span>
+                      ),
+                  },
+                ]}
+              />
+            </div>
           )}
         </section>
 
