@@ -1,4 +1,4 @@
-name: CI
+)name: CI
 
 on:
   pull_request:
@@ -30,8 +30,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Test engine.test.ts
-        run: npx tsx --test src/core/engine.test.ts || { echo "::error::engine.test.ts FAILED"; exit 1; }
+      - name: Test engine.test.ts (with failure dump)
+        run: |
+          set +e
+          npx tsx --test src/core/engine.test.ts > /tmp/eng.tap 2>&1
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            tr -d '\r' < /tmp/eng.tap > /tmp/eng.clean || true
+            grep -E '^not ok' /tmp/eng.clean | head -10 | while IFS= read -r l; do echo "::error::FAIL: $l"; done || true
+            grep -E '^  (code|expected|actual|operator|message|failureType):' /tmp/eng.clean | head -10 | while IFS= read -r l; do echo "::error::DETAIL: $l"; done || true
+            echo "::error::TESTS FAILED exit=$code"
+            exit "$code"
+          fi
       - name: Test hardening.test.ts
         run: npx tsx --test src/core/hardening.test.ts || { echo "::error::hardening.test.ts FAILED"; exit 1; }
       - name: Test tallyImport.test.ts
