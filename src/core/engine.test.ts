@@ -19,6 +19,7 @@ import {
   computeFinancialSummary,
   computeMonthlyVatMaskebari,
   computePartyBalances,
+  computePartyStatement,
   computeTrialBalance,
   computeUdharoAging,
 } from './doubleEntry';
@@ -1237,4 +1238,106 @@ test('Kosh QR parser rejects foreign payloads and malformed data', () => {
   assert.ok(noItem);
   assert.equal(noItem.item, undefined);
   assert.equal(noItem.total, 113);
+});
+
+function assertPaisaNear(actual: number, expected: number, label = '') {
+  assert.ok(Math.abs(actual - expected) < 0.01, `${label} ${actual} != ${expected}`);
+}
+
+test('Annex 13 summary scopes to a single fiscal year', () => {
+  const state = createInitialKoshState();
+  const original = state.invoices[0];
+  const nextFyInvoice = {
+    ...original,
+    id: 'inv_next_fy_probe',
+    billNo: 'INV-2084/85-0001',
+    fiscalYear: '2084/85',
+    dateBs: '2084-01-15',
+    dateAd: '2027-04-28',
+  };
+  const invoices = [...state.invoices, nextFyInvoice];
+  const dns = state.debitNotes ?? [];
+
+  const all = buildAnnex13Summary(invoices, state.creditNotes, state.purchases, dns);
+  const currentFy = buildAnnex13Summary(invoices, state.creditNotes, state.purchases, dns, '2083/84');
+  const nextFy = buildAnnex13Summary(invoices, state.creditNotes, state.purchases, dns, '2084/85');
+
+  const customerTotal = (rows: typeof all) =>
+    rows.filter((r) => r.type === 'CUSTOMER').reduce((s, r) => s + r.totalAmount, 0);
+  const supplierTotal = (rows: typeof all) =>
+    rows.filter((r) => r.type === 'SUPPLIER').reduce((s, r) => s + r.totalAmount, 0);
+
+  assertPaisaNear(customerTotal(nextFy), nextFyInvoice.totalAmount, 'next FY customer total');
+  assert.equal(nextFy.filter((r) => r.type === 'CUSTOMER').length, 1);
+  assert.equal(nextFy.find((r) => r.type === 'CUSTOMER')!.txCount, 1);
+  assertPaisaNear(customerTotal(all) - customerTotal(currentFy), nextFyInvoice.totalAmount, 'FY filter excludes other years');
+  assertPaisaNear(supplierTotal(all), supplierTotal(currentFy), 'suppliers unaffected by customer invoice in another FY');
+  assertPaisaNear(supplierTotal(nextFy), 0, 'no supplier documents in probe FY');
+});
+
+test('Annex 13 fiscal-year totals reconcile with the VAT Maskebari', () => {
+  const state = createInitialKoshState();
+  const fy = state.company.fiscalYear;
+  const annex = buildAnnex13Summary(state.invoices, state.creditNotes, state.purchases, state.debitNotes ?? [], fy);
+  const maskebari = computeMonthlyVatMaskebari(state, fy);
+  const sum = (type: 'CUSTOMER' | 'SUPPLIER', field: 'taxableSalesOrPurchase' | 'exemptAmount' | 'vatAmount') =>
+    annex.filter((r) => r.type === type).reduce((s, r) => s + r[field], 0);
+
+  assertPaisaNear(sum('CUSTOMER', 'taxableSalesOrPurchase'), maskebari.netTaxableSales, 'customer taxable = net taxable sales');
+  assertPaisaNear(sum('CUSTOMER', 'exemptAmount'), maskebari.salesExempt, 'customer exempt = net exempt sales');
+  assertPaisaNear(sum('CUSTOMER', 'vatAmount'), maskebari.netOutputVat, 'customer VAT = net output VAT');
+  assertPaisaNear(sum('SUPPLIER', 'taxableSalesOrPurchase'), maskebari.netTaxablePurchases, 'supplier taxable = net taxable purchases');
+  assertPaisaNear(sum('SUPPLIER', 'exemptAmount'), maskebari.purchasesNonVatOrExempt, 'supplier exempt = non-VAT purchases');
+  assertPaisaNear(sum('SUPPLIER', 'vatAmount'), maskebari.netInputVat, 'supplier VAT = net input VAT');
+});
+
+test('Account ledger brings forward the opening balance under a fiscal-year filter', () => {
+  let state = createInitialKoshState();
+  const posted = postManualJournal(state, {
+    dateAd: '2027-07-20',
+    narration: 'Next FY bank withdrawal',
+    lines: [
+      { accountCode: '1010', debit: 10000, credit: 0 },
+      { accountCode: '1020', debit: 0, credit: 10000 },
+    ],
+  });
+  state = posted.state;
+
+  const all = computeAccountLedger('1010', state.accounts, state.journalEntries);
+  const priorFy = computeAccountLedger('1010', state.accounts, state.journalEntries, '2083/84');
+  const nextFy = computeAccountLedger('1010', state.accounts, state.journalEntries, '2084/85');
+
+  assert.equal(priorFy.openingBalance, 0);
+  assertPaisaNear(nextFy.openingBalance, priorFy.closingBalance, 'next FY opening = prior FY closing');
+  assertPaisaNear(nextFy.closingBalance, all.closingBalance, 'FY closing = cumulative closing');
+  assertPaisaNear(nextFy.openingBalance + nextFy.totalDebit - nextFy.totalCredit, nextFy.closingBalance, 'closing = opening + Dr - Cr');
+  assertPaisaNear(priorFy.openingBalance + priorFy.totalDebit - priorFy.totalCredit, priorFy.closingBalance, 'prior FY invariant');
+  assert.ok(nextFy.rows.length > 0);
+  const first = nextFy.rows[0];
+  assertPaisaNear(first.runningBalance, nextFy.openingBalance + first.debit - first.credit, 'running balance includes opening');
+});
+
+test('Party statement exposes opening and closing balances that reconcile with its rows', () => {
+  const state = createInitialKoshState();
+  for (const party of state.parties) {
+    const statement = computePartyStatement(party.id, state);
+    assert.equal(statement.openingBalance, 0);
+    const net = statement.rows.reduce((s, r) => s + r.debitReceivableOrPayableChange - r.creditReceivableOrPayableChange, 0);
+    assertPaisaNear(statement.closingBalance, statement.openingBalance + net, party.id);
+    if (statement.rows.length > 0) {
+      assertPaisaNear(statement.closingBalance, statement.rows[statement.rows.length - 1].runningNetReceivable, party.id);
+    }
+  }
+});
+
+test('Fiscal close audit log says balances carry forward and posts no fabricated opening vouchers', () => {
+  const state = createInitialKoshState();
+  const openingBefore = state.journalEntries.filter((j) => j.sourceType === 'OPENING').length;
+  const closed = closeFiscalYearAndRollover(state, { allowPendingCbms: true, timestampIso: '2027-07-16T18:00:00.000Z' });
+  const log = closed.state.auditLogs.find((l) => l.action === 'CLOSE_FISCAL_YEAR');
+  assert.ok(log);
+  assert.match(log.summary, /carry forward/);
+  assert.ok(!log.summary.includes('rolled opening balances'));
+  assert.equal(closed.state.journalEntries.filter((j) => j.sourceType === 'OPENING').length, openingBefore);
+  assert.equal(verifyAuditChain(closed.state.auditLogs).valid, true);
 });

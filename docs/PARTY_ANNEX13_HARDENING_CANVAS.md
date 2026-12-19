@@ -70,18 +70,35 @@ negative debit   => POSTED despite negative. Lines: [{"a":"1010","d":0,"c":100},
 
 A hardened engine must reject both with a named error and never post a transformed voucher.
 
+**Fixed in Phase 1:** `postManualJournal` now validates with `assertFiniteAmount` and rejects
+negatives. The same reproduction now returns `Debit for account 1010 must be a finite number (got NaN).`
+and `Line for account 1010 cannot have a negative amount.` — covered by the adversarial test in
+`src/core/hardening.test.ts`.
+
 ## 5. Hardening roadmap (ordered by risk)
 
-### Phase 1 — Correctness (P0)
-1. **D1 fix**: validate manual journal lines with `assertFiniteAmount` and reject negatives;
-   add adversarial tests (NaN, ±Infinity, negative, string input) proving rejection.
-2. **A1 fix**: add a fiscal-year argument to `buildAnnex13Summary` (or filter at the call site) and
-   label exports with the actual aggregated period; test that other FYs are excluded.
-3. **B1/C1/C3 fix**: introduce opening balance + closing balance everywhere a balance is printed:
-   `computeAccountLedger` returns `openingBalance` (brought forward from prior entries when a FY
-   filter is active), party statement prints an opening row and a closing total with Dr/Cr.
-4. **C2 fix**: either post real opening-balance vouchers at FY rollover or correct the audit-log
-   wording; add a test asserting the log matches actual posted entries.
+### Phase 1 — Correctness (P0) — ✅ implemented
+
+1. **D1 fix** ✅ `fiscalClosingEngine.ts` validates every manual journal line with
+   `assertFiniteAmount` and rejects negatives; adversarial tests cover NaN, ±Infinity, negative,
+   and non-numeric input, and prove no voucher posts from coerced input.
+2. **A1 fix** ✅ `buildAnnex13Summary` accepts an optional `fiscalYear` scope; ReportsView has an
+   Annex 13 FY selector (default: current FY, plus an explicit "All Fiscal Years" option), the CSV
+   download name reflects the actual aggregated period, and the offline compliance answers now
+   aggregate the FY they label. Tests prove other FYs are excluded and that per-FY Annex 13 totals
+   reconcile with the VAT Maskebari (taxable / exempt / VAT, customers and suppliers).
+3. **B1/C1/C3 fix** ✅ `computeAccountLedger` returns `openingBalance` (brought forward from prior
+   entries when a FY filter is active) and running balances now include it; the GL khata modal
+   prints Opening and Closing Balance with Dr/Cr. `computePartyStatement` returns
+   `{ rows, openingBalance, closingBalance }` and the printable party statement renders an Opening
+   Balance (Brought Forward) row and a Closing Balance total row with Dr/Cr. Tests prove
+   `closing = opening + Σ Dr − Σ Cr` and `next FY opening = prior FY closing`.
+4. **C2 fix** ✅ the FY-close audit log now states that balances *carry forward cumulatively* and
+   that no separate opening vouchers are posted (posting real opening vouchers would double-count
+   the cumulative ledger); a test asserts the wording and that no OPENING vouchers are fabricated.
+
+Phase 1 verification: 66/66 tests pass, `tsc --noEmit`, ESLint, production build, and bundle budget
+all green.
 
 ### Phase 2 — One source of truth for party balances (P0/P1)
 5. Unify party balances on the GL (journal lines with `partyId`) or add an explicit parity

@@ -636,7 +636,13 @@ export interface PartyStatementRow {
   runningNetReceivable: number; // positive = customer owes us; negative = we owe supplier
 }
 
-export function computePartyStatement(partyId: string, state: KoshLedgerState): PartyStatementRow[] {
+export interface PartyStatement {
+  rows: PartyStatementRow[];
+  openingBalance: number;
+  closingBalance: number;
+}
+
+export function computePartyStatement(partyId: string, state: KoshLedgerState): PartyStatement {
   const events: Array<{
     id: string;
     dateBs: string;
@@ -727,7 +733,7 @@ export function computePartyStatement(partyId: string, state: KoshLedgerState): 
   );
 
   let running = 0;
-  return events.map((ev) => {
+  const rows = events.map((ev) => {
     running = roundPaisa(running + ev.deltaReceivable);
     return {
       id: ev.id,
@@ -741,6 +747,11 @@ export function computePartyStatement(partyId: string, state: KoshLedgerState): 
       runningNetReceivable: running,
     };
   });
+  return {
+    rows,
+    openingBalance: 0,
+    closingBalance: rows.length ? rows[rows.length - 1].runningNetReceivable : 0,
+  };
 }
 
 export interface AccountLedgerRow {
@@ -763,22 +774,36 @@ export function computeAccountLedger(
 ): {
   account: Account | undefined;
   rows: AccountLedgerRow[];
+  openingBalance: number;
   totalDebit: number;
   totalCredit: number;
   closingBalance: number;
 } {
   const account = accounts.find((a) => a.code === accountCode);
-  const filtered = journalEntries
-    .filter((je) => (!fiscalYear || je.fiscalYear === fiscalYear) && je.lines.some((l) => l.accountCode === accountCode))
+  const sorted = journalEntries
+    .filter((je) => je.lines.some((l) => l.accountCode === accountCode))
     .slice()
     .sort((a, b) => a.dateAd.localeCompare(b.dateAd) || a.createdAtIso.localeCompare(b.createdAtIso));
+  const inScope = (je: JournalEntry) => !fiscalYear || je.fiscalYear === fiscalYear;
 
   let runningCents = 0;
+  let openingCents = 0;
   let totalDebitCents = 0;
   let totalCreditCents = 0;
   const rows: AccountLedgerRow[] = [];
+  let scopeStarted = false;
 
-  for (const je of filtered) {
+  for (const je of sorted) {
+    if (!inScope(je)) {
+      if (!scopeStarted) {
+        for (const line of je.lines) {
+          if (line.accountCode !== accountCode) continue;
+          openingCents += Math.round(line.debit * 100) - Math.round(line.credit * 100);
+        }
+      }
+      continue;
+    }
+    scopeStarted = true;
     for (const line of je.lines) {
       if (line.accountCode !== accountCode) continue;
       const dCents = Math.round(line.debit * 100);
@@ -795,7 +820,7 @@ export function computeAccountLedger(
         narration: line.narration || je.narration,
         debit: dCents / 100,
         credit: cCents / 100,
-        runningBalance: runningCents / 100,
+        runningBalance: (openingCents + runningCents) / 100,
       });
     }
   }
@@ -803,9 +828,10 @@ export function computeAccountLedger(
   return {
     account,
     rows,
+    openingBalance: openingCents / 100,
     totalDebit: totalDebitCents / 100,
     totalCredit: totalCreditCents / 100,
-    closingBalance: runningCents / 100,
+    closingBalance: (openingCents + runningCents) / 100,
   };
 }
 
@@ -908,11 +934,14 @@ export function buildAnnex13Summary(
   invoices: TaxInvoice[],
   creditNotes: CreditNote[],
   purchases: PurchaseBill[],
-  debitNotes: PurchaseDebitNote[] = []
+  debitNotes: PurchaseDebitNote[] = [],
+  fiscalYear?: string
 ): Annex13Row[] {
+  const inScope = (doc: { fiscalYear: string }) => !fiscalYear || doc.fiscalYear === fiscalYear;
   const map = new Map<string, Annex13Row>();
 
   for (const inv of invoices) {
+    if (!inScope(inv)) continue;
     const key = `C::${inv.customerPan || inv.customerName}`;
     const row = map.get(key) ?? {
       panVatNo: inv.customerPan || 'Unregistered',
@@ -933,6 +962,7 @@ export function buildAnnex13Summary(
   }
 
   for (const cn of creditNotes) {
+    if (!inScope(cn)) continue;
     const key = `C::${cn.customerPan || cn.customerName}`;
     const row = map.get(key);
     if (row) {
@@ -944,6 +974,7 @@ export function buildAnnex13Summary(
   }
 
   for (const p of purchases) {
+    if (!inScope(p)) continue;
     const key = `S::${p.supplierPan || p.supplierName}`;
     const row = map.get(key) ?? {
       panVatNo: p.supplierPan || 'PAN-Only',
@@ -967,6 +998,7 @@ export function buildAnnex13Summary(
   }
 
   for (const dn of debitNotes) {
+    if (!inScope(dn)) continue;
     const key = `S::${dn.supplierPan || dn.supplierName}`;
     const row = map.get(key);
     if (row) {

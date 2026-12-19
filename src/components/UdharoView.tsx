@@ -230,10 +230,11 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
     return [...invDocs, ...settleDocs];
   }, [state.invoices, state.udharoSettlements, state.bankReconEntries]);
 
-  const statementRows = useMemo(() => {
-    if (!statementParty) return [];
+  const statement = useMemo(() => {
+    if (!statementParty) return null;
     return computePartyStatement(statementParty.id, state);
   }, [statementParty, state]);
+  const statementRows = statement?.rows ?? [];
 
   const glCashInHand = useMemo(
     () => computeAccountLedger('1010', state.accounts, state.journalEntries).closingBalance,
@@ -1429,6 +1430,25 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
+                    <tr className="bg-slate-50/70">
+                      <td className="py-2 px-3 whitespace-nowrap text-slate-600">—</td>
+                      <td className="py-2 px-3 font-mono text-slate-900">—</td>
+                      <td className="py-2 px-3 font-medium text-slate-700">
+                        {tx(language, 'Opening Balance (Brought Forward)', 'प्रारम्भिक मौज्दात (अगाडिको बाँकी)')}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono tabular-nums">
+                        {statement && statement.openingBalance > 0 ? formatNpr(statement.openingBalance, false) : '-'}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono tabular-nums">
+                        {statement && statement.openingBalance < 0 ? formatNpr(Math.abs(statement.openingBalance), false) : '-'}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-slate-900">
+                        {formatNpr(Math.abs(statement?.openingBalance ?? 0), false)}{' '}
+                        <span className="text-[10px] font-normal text-slate-500">
+                          {(statement?.openingBalance ?? 0) >= 0 ? 'Dr' : 'Cr'}
+                        </span>
+                      </td>
+                    </tr>
                     {statementRows.map((row) => (
                       <tr key={row.id}>
                         <td className="py-2 px-3 whitespace-nowrap text-slate-600">
@@ -1454,6 +1474,18 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                         </td>
                       </tr>
                     ))}
+                    <tr className="bg-teal-50/50">
+                      <td colSpan={3} className="py-2 px-3 font-medium text-slate-700">
+                        {tx(language, 'Closing Balance', 'अन्तिम मौज्दात')}
+                      </td>
+                      <td colSpan={2} />
+                      <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-slate-900">
+                        {formatNpr(Math.abs(statement?.closingBalance ?? 0), false)}{' '}
+                        <span className="text-[10px] font-normal text-slate-500">
+                          {(statement?.closingBalance ?? 0) >= 0 ? 'Dr' : 'Cr'}
+                        </span>
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
               )}

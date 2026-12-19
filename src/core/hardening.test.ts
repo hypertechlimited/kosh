@@ -15,6 +15,7 @@ import {
 } from './irdEngine';
 import { applyStockPurchase } from './inventoryEngine';
 import { postPayrollRecord } from './nepalTaxSuite';
+import { postManualJournal } from './fiscalClosingEngine';
 import { createInitialKoshState } from './seedData';
 import { KoshLedgerState } from './types';
 import { buildKoshQrPayload, parseKoshQrPayload, KoshQrPayload } from './koshQr';
@@ -294,4 +295,54 @@ test('online invoices are created PENDING_SYNC — no fabricated CBMS acknowledg
   });
   assert.equal(cn.creditNote.cbmsStatus, 'PENDING_SYNC');
   assert.equal(cn.creditNote.cbmsAckId, undefined);
+});
+
+test('manual journals reject non-finite, negative, and non-numeric amounts instead of coercing them', () => {
+  const state = seededState();
+  const journalCount = state.journalEntries.length;
+  const base = { dateAd: '2026-12-17', narration: 'adversarial amount probe' };
+
+  assert.throws(
+    () => postManualJournal(state, {
+      ...base,
+      lines: [
+        { accountCode: '1010', debit: Number.NaN, credit: 0 },
+        { accountCode: '1020', debit: 100, credit: 0 },
+        { accountCode: '3010', debit: 0, credit: 100 },
+      ],
+    }),
+    /finite/
+  );
+  assert.throws(
+    () => postManualJournal(state, {
+      ...base,
+      lines: [
+        { accountCode: '1010', debit: -5000, credit: 100 },
+        { accountCode: '1020', debit: 100, credit: 0 },
+      ],
+    }),
+    /negative/
+  );
+  assert.throws(
+    () => postManualJournal(state, {
+      ...base,
+      lines: [
+        { accountCode: '1010', debit: Number.POSITIVE_INFINITY, credit: 0 },
+        { accountCode: '1020', debit: 100, credit: 0 },
+        { accountCode: '3010', debit: 0, credit: 100 },
+      ],
+    }),
+    /finite/
+  );
+  assert.throws(
+    () => postManualJournal(state, {
+      ...base,
+      lines: [
+        { accountCode: '1010', debit: 'not-a-number' as unknown as number, credit: 0 },
+        { accountCode: '3010', debit: 0, credit: 100 },
+      ],
+    }),
+    /finite/
+  );
+  assert.equal(state.journalEntries.length, journalCount, 'no voucher may be posted from coerced input');
 });

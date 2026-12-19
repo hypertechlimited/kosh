@@ -8,6 +8,7 @@ import {
 } from './bikramSambat';
 import {
   assertBalancedJournal,
+  assertFiniteAmount,
   assertFiscalYearOpen,
   computeBalanceSheet,
   computeFinancialSummary,
@@ -54,8 +55,13 @@ export function postManualJournal(
   const cleanLines: JournalLine[] = [];
 
   for (const raw of input.lines) {
-    const debit = roundPaisa(Math.max(0, Number(raw.debit) || 0));
-    const credit = roundPaisa(Math.max(0, Number(raw.credit) || 0));
+    const rawDebit = assertFiniteAmount(Number(raw.debit), `Debit for account ${raw.accountCode}`);
+    const rawCredit = assertFiniteAmount(Number(raw.credit), `Credit for account ${raw.accountCode}`);
+    if (rawDebit < 0 || rawCredit < 0) {
+      throw new Error(`Line for account ${raw.accountCode} cannot have a negative amount.`);
+    }
+    const debit = roundPaisa(rawDebit);
+    const credit = roundPaisa(rawCredit);
     if (debit === 0 && credit === 0) continue;
 
     if (!accountCodes.has(raw.accountCode)) {
@@ -319,7 +325,7 @@ export function closeFiscalYearAndRollover(
     entityType: 'FISCAL_YEAR',
     entityRef: preview.closingFiscalYear,
     actor: state.company.operatorName,
-    summary: `Closed FY ${preview.closingFiscalYear} (${closingVoucherNo}) and rolled opening balances into FY ${preview.nextFiscalYear}`,
+    summary: `Closed FY ${preview.closingFiscalYear} (${closingVoucherNo}); P&L closed to Retained Earnings and balances carry forward cumulatively into FY ${preview.nextFiscalYear} (no separate opening vouchers posted)`,
     payloadSnapshot: JSON.stringify(closedRecord),
   });
 
