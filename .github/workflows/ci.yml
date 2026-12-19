@@ -8,7 +8,7 @@ on:
       - master
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -30,45 +30,34 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: TEMP gated steps with diagnostics
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          FAILED=""
-          run_gate() {
-            NAME="$1"; shift
-            if ! "$@" > "/tmp/$NAME.log" 2>&1; then
-              echo "$NAME" >> /tmp/failed-gates.txt
-            fi
-          }
-          run_gate test npm test
-          run_gate tsc npm run lint
-          run_gate eslint npm run lint:eslint
-          run_gate build npm run build
-          run_gate budget npm run budget
-          if [ -f /tmp/failed-gates.txt ]; then
-            {
-              echo "Failed gates on commit $GITHUB_SHA:"
-              cat /tmp/failed-gates.txt
-              for G in test tsc eslint build budget; do
-                if grep -q "^$G$" /tmp/failed-gates.txt 2>/dev/null; then
-                  echo
-                  echo "===== $G (last 12000 chars) ====="
-                  tail -c 12000 "/tmp/$G.log"
-                fi
-              done
-            } > /tmp/diag.md
-            SHA=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/ci-diagnostic.log?ref=ci-diagnostic" | jq -r ".sha // empty")
-            if [ -n "$SHA" ]; then
-              jq -Rs --arg msg "ci diagnostic $GITHUB_SHA" --arg sha "$SHA" '{message: $msg, content: ., branch: "ci-diagnostic", sha: $sha}' /tmp/diag.md > /tmp/payload.json
-            else
-              jq -Rs --arg msg "ci diagnostic $GITHUB_SHA" '{message: $msg, content: ., branch: "ci-diagnostic"}' /tmp/diag.md > /tmp/payload.json
-            fi
-            curl -sS -X PUT \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/ci-diagnostic.log" \
-              -d @/tmp/payload.json > /dev/null
-            echo "::error::Gates failed - see ci-diagnostic.log on branch ci-diagnostic"
-            exit 1
-          fi
+      - name: PROBE annotation channel
+        run: echo '::error::PROBE diagnostic channel check'
+
+      - name: Test engine.test.ts
+        run: npx tsx --test src/core/engine.test.ts || { echo "::error::engine.test.ts FAILED"; exit 1; }
+      - name: Test hardening.test.ts
+        run: npx tsx --test src/core/hardening.test.ts || { echo "::error::hardening.test.ts FAILED"; exit 1; }
+      - name: Test tallyImport.test.ts
+        run: npx tsx --test src/core/tallyImport.test.ts || { echo "::error::tallyImport.test.ts FAILED"; exit 1; }
+      - name: Test cbmsQueue.test.ts
+        run: npx tsx --test src/core/cbmsQueue.test.ts || { echo "::error::cbmsQueue.test.ts FAILED"; exit 1; }
+      - name: Test automation.test.ts
+        run: npx tsx --test src/core/automation.test.ts || { echo "::error::automation.test.ts FAILED"; exit 1; }
+      - name: Test security.test.ts
+        run: npx tsx --test src/core/security.test.ts || { echo "::error::security.test.ts FAILED"; exit 1; }
+      - name: Test features.test.ts
+        run: npx tsx --test src/core/features.test.ts || { echo "::error::features.test.ts FAILED"; exit 1; }
+      - name: Test store.test.ts
+        run: npx tsx --test src/storage/store.test.ts || { echo "::error::store.test.ts FAILED"; exit 1; }
+
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: ESLint (hooks + a11y)
+        run: npm run lint:eslint
+
+      - name: Build PWA bundle
+        run: npm run build
+
+      - name: Bundle budget
+        run: npm run budget
