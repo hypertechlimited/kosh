@@ -521,6 +521,7 @@ export interface CompanyProfile {
   cbmsToken?: string;
   taxSlabScheme?: TaxSlabScheme;
   blockOverCreditLimit?: boolean;
+  bankDetailsText?: string; // free-text bank account line used on share messages and printouts
   lastBackupExportIso?: string;
 }
 
