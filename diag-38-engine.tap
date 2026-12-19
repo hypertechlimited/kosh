@@ -1,0 +1,40 @@
+TAP version 13
+# node:internal/modules/run_main:123
+#     triggerUncaughtException(
+#     ^
+# Error: Transform failed with 1 error:
+# /home/runner/work/kosh/kosh/src/core/irdEngine.ts:1:0: ERROR: Unexpected ")"
+#     at failureErrorWithLog (/home/runner/work/kosh/kosh/node_modules/esbuild/lib/main.js:1752:15)
+#     at /home/runner/work/kosh/kosh/node_modules/esbuild/lib/main.js:1019:50
+#     at responseCallbacks.<computed> (/home/runner/work/kosh/kosh/node_modules/esbuild/lib/main.js:886:9)
+#     at handleIncomingPacket (/home/runner/work/kosh/kosh/node_modules/esbuild/lib/main.js:941:12)
+#     at Socket.readFromStdout (/home/runner/work/kosh/kosh/node_modules/esbuild/lib/main.js:864:7)
+#     at Socket.emit (node:events:519:28)
+#     at addChunk (node:internal/streams/readable:561:12)
+#     at readableAddChunkPushByteMode (node:internal/streams/readable:512:3)
+#     at Readable.push (node:internal/streams/readable:392:5)
+#     at Pipe.onStreamRead (node:internal/stream_base_commons:189:23) {
+#   name: 'TransformError'
+# }
+# Node.js v22.24.0
+# Subtest: src/core/engine.test.ts
+not ok 1 - src/core/engine.test.ts
+  ---
+  duration_ms: 219.917545
+  type: 'test'
+  location: '/home/runner/work/kosh/kosh/src/core/engine.test.ts:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 225.313391
