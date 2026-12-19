@@ -8,8 +8,7 @@ on:
       - master
 
 permissions:
-  contents: read
-  issues: write
+  contents: write
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -31,46 +30,45 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run accounting & IRD test suite
-        id: tests
-        run: |
-          if npm test > /tmp/test-output.log 2>&1; then
-            echo "result=pass" >> "$GITHUB_OUTPUT"
-          else
-            echo "result=fail" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: TEMP publish test failure details as issue
-        if: steps.tests.outputs.result == 'fail'
+      - name: TEMP gated steps with diagnostics
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          {
-            echo "npm test failed on commit $GITHUB_SHA"
-            echo ""
-            echo '```'
-            tail -c 20000 /tmp/test-output.log
-            echo '```'
-          } > /tmp/body.md
-          jq -Rs '{title: "CI DIAGNOSTIC: npm test failure output (auto, transient)", body: .}' /tmp/body.md > /tmp/payload.json
-          curl -sS -X POST \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/hypertechlimited/kosh/issues \
-            -d @/tmp/payload.json > /dev/null
-
-      - name: TypeScript check
-        run: npm run lint
-
-      - name: ESLint (hooks + a11y)
-        run: npm run lint:eslint
-
-      - name: Build PWA bundle
-        run: npm run build
-
-      - name: Bundle budget
-        run: npm run budget
-
-      - name: TEMP fail if tests failed
-        if: steps.tests.outputs.result == 'fail'
-        run: exit 1
+          FAILED=""
+          run_gate() {
+            NAME="$1"; shift
+            if ! "$@" > "/tmp/$NAME.log" 2>&1; then
+              echo "$NAME" >> /tmp/failed-gates.txt
+            fi
+          }
+          run_gate test npm test
+          run_gate tsc npm run lint
+          run_gate eslint npm run lint:eslint
+          run_gate build npm run build
+          run_gate budget npm run budget
+          if [ -f /tmp/failed-gates.txt ]; then
+            {
+              echo "Failed gates on commit $GITHUB_SHA:"
+              cat /tmp/failed-gates.txt
+              for G in test tsc eslint build budget; do
+                if grep -q "^$G$" /tmp/failed-gates.txt 2>/dev/null; then
+                  echo
+                  echo "===== $G (last 12000 chars) ====="
+                  tail -c 12000 "/tmp/$G.log"
+                fi
+              done
+            } > /tmp/diag.md
+            SHA=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/ci-diagnostic.log?ref=ci-diagnostic" | jq -r ".sha // empty")
+            if [ -n "$SHA" ]; then
+              jq -Rs --arg msg "ci diagnostic $GITHUB_SHA" --arg sha "$SHA" '{message: $msg, content: ., branch: "ci-diagnostic", sha: $sha}' /tmp/diag.md > /tmp/payload.json
+            else
+              jq -Rs --arg msg "ci diagnostic $GITHUB_SHA" '{message: $msg, content: ., branch: "ci-diagnostic"}' /tmp/diag.md > /tmp/payload.json
+            fi
+            curl -sS -X PUT \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/ci-diagnostic.log" \
+              -d @/tmp/payload.json > /dev/null
+            echo "::error::Gates failed - see ci-diagnostic.log on branch ci-diagnostic"
+            exit 1
+          fi
