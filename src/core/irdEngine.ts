@@ -1,4 +1,4 @@
-import {
+)import {
   adToBs,
   formatBsForCbms,
   formatFyForCbms,
@@ -452,6 +452,7 @@ export function issueTaxInvoice(
     fiscalYear,
     sourceType: 'TAX_INVOICE',
     sourceId: invoice.id,
+    referenceNo: billNo,
     narration: `Tax Invoice ${billNo} to ${party.name}`,
     lines: jLines,
     createdAtIso: nowIso,

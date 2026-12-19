@@ -1,4 +1,4 @@
-export type AccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
+)export type AccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
 export type Language = 'en' | 'ne';
 export type TaxSlabScheme = 'FY_2083_84_UNIFIED' | 'FY_2082_83_CLASSIC';
 
@@ -41,6 +41,7 @@ export interface JournalEntry {
     | 'MANUAL_JOURNAL'
     | 'FISCAL_CLOSING';
   sourceId: string;
+  referenceNo?: string;
   narration: string;
   lines: JournalLine[];
   createdAtIso: string;
