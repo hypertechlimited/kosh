@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -31,12 +32,32 @@ jobs:
         run: npm ci
 
       - name: Run accounting & IRD test suite
+        id: tests
         run: |
-          npm test > /tmp/test-output.log 2>&1 || {
-            grep -E "^✖|not ok" /tmp/test-output.log | head -n 4 | while IFS= read -r l; do echo "::error::${l:0:850}"; done
-            tail -c 6500 /tmp/test-output.log | fold -w 850 | head -n 6 | while IFS= read -r l; do echo "::error::TAIL $l"; done
-            exit 1
-          }
+          if npm test > /tmp/test-output.log 2>&1; then
+            echo "result=pass" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=fail" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: TEMP publish test failure details as issue
+        if: steps.tests.outputs.result == 'fail'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "npm test failed on commit $GITHUB_SHA"
+            echo ""
+            echo '```'
+            tail -c 20000 /tmp/test-output.log
+            echo '```'
+          } > /tmp/body.md
+          jq -Rs '{title: "CI DIAGNOSTIC: npm test failure output (auto, transient)", body: .}' /tmp/body.md > /tmp/payload.json
+          curl -sS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/hypertechlimited/kosh/issues \
+            -d @/tmp/payload.json > /dev/null
 
       - name: TypeScript check
         run: npm run lint
@@ -49,3 +70,7 @@ jobs:
 
       - name: Bundle budget
         run: npm run budget
+
+      - name: TEMP fail if tests failed
+        if: steps.tests.outputs.result == 'fail'
+        run: exit 1
