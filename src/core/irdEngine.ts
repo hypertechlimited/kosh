@@ -269,14 +269,7 @@ export function issueTaxInvoice(
 
   if (input.paymentMode === 'UDHARO_CREDIT' && party.creditLimitNpr > 0) {
     const currentBalance =
-      computePartyBalances(
-        [party],
-        state.invoices,
-        state.creditNotes,
-        state.purchases,
-        state.udharoSettlements,
-        state.debitNotes ?? []
-      )[0]?.receivableBalance ?? 0;
+      computePartyBalances([party], state.journalEntries)[0]?.receivableBalance ?? 0;
     const projectedBalance = roundPaisa(currentBalance + calc.totalAmount);
     if (projectedBalance > party.creditLimitNpr + 0.01) {
       if (state.company.blockOverCreditLimit) {

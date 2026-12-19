@@ -230,10 +230,11 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
     return [...invDocs, ...settleDocs];
   }, [state.invoices, state.udharoSettlements, state.bankReconEntries]);
 
-  const statementRows = useMemo(() => {
-    if (!statementParty) return [];
+  const statement = useMemo(() => {
+    if (!statementParty) return null;
     return computePartyStatement(statementParty.id, state);
   }, [statementParty, state]);
+  const statementRows = statement?.rows ?? [];
 
   const glCashInHand = useMemo(
     () => computeAccountLedger('1010', state.accounts, state.journalEntries).closingBalance,
@@ -618,7 +619,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                       </p>
                     </div>
                     <span className="text-[11px] text-slate-500 whitespace-nowrap">
-                      {formatBsDisplay(row.lastActivityBs)}
+                      {row.lastActivityBs ? formatBsDisplay(row.lastActivityBs) : '—'}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 pt-1">
@@ -720,7 +721,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                           )}
                         </td>
                         <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
-                          {formatBsDisplay(row.lastActivityBs)}
+                          {row.lastActivityBs ? formatBsDisplay(row.lastActivityBs) : '—'}
                         </td>
                         <td className="py-3 px-4 text-right font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
                           {row.receivableBalance > 0 ? formatNpr(row.receivableBalance, false) : '-'}
@@ -1412,8 +1413,8 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                 <p className="text-xs text-slate-500 py-8 text-center">
                   {tx(
                     language,
-                    'No Udharo, invoice, purchase, or settlement transactions recorded for this party yet.',
-                    'यो असामीको हालसम्म कुनै कारोबार दर्ता भएको छैन।'
+                    'No party ledger transactions recorded for this party yet.',
+                    'यो असामीको हालसम्म कुनै खाता कारोबार दर्ता भएको छैन।'
                   )}
                 </p>
               ) : (
@@ -1429,6 +1430,25 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
+                    <tr className="bg-slate-50/70">
+                      <td className="py-2 px-3 whitespace-nowrap text-slate-600">—</td>
+                      <td className="py-2 px-3 font-mono text-slate-900">—</td>
+                      <td className="py-2 px-3 font-medium text-slate-700">
+                        {tx(language, 'Opening Balance (Brought Forward)', 'प्रारम्भिक मौज्दात (अगाडिको बाँकी)')}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono tabular-nums">
+                        {statement && statement.openingBalance > 0 ? formatNpr(statement.openingBalance, false) : '-'}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono tabular-nums">
+                        {statement && statement.openingBalance < 0 ? formatNpr(Math.abs(statement.openingBalance), false) : '-'}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-slate-900">
+                        {formatNpr(Math.abs(statement?.openingBalance ?? 0), false)}{' '}
+                        <span className="text-[10px] font-normal text-slate-500">
+                          {(statement?.openingBalance ?? 0) >= 0 ? 'Dr' : 'Cr'}
+                        </span>
+                      </td>
+                    </tr>
                     {statementRows.map((row) => (
                       <tr key={row.id}>
                         <td className="py-2 px-3 whitespace-nowrap text-slate-600">
@@ -1454,6 +1474,18 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                         </td>
                       </tr>
                     ))}
+                    <tr className="bg-teal-50/50">
+                      <td colSpan={3} className="py-2 px-3 font-medium text-slate-700">
+                        {tx(language, 'Closing Balance', 'अन्तिम मौज्दात')}
+                      </td>
+                      <td colSpan={2} />
+                      <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-slate-900">
+                        {formatNpr(Math.abs(statement?.closingBalance ?? 0), false)}{' '}
+                        <span className="text-[10px] font-normal text-slate-500">
+                          {(statement?.closingBalance ?? 0) >= 0 ? 'Dr' : 'Cr'}
+                        </span>
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
               )}

@@ -46,7 +46,8 @@ export function runDeterministicComplianceAudit(state: KoshLedgerState): Determi
     state.invoices,
     state.creditNotes,
     state.purchases,
-    state.debitNotes ?? []
+    state.debitNotes ?? [],
+    state.company.fiscalYear
   );
   const invValuation = computeInventoryValuation(state.inventory, activeDateAd);
 
@@ -178,7 +179,8 @@ export function answerOfflineTaxQuery(query: string, state: KoshLedgerState): st
     state.invoices,
     state.creditNotes,
     state.purchases,
-    state.debitNotes ?? []
+    state.debitNotes ?? [],
+    state.company.fiscalYear
   );
   const invValuation = computeInventoryValuation(state.inventory, activeDateAd);
   const pendingTds = state.purchases.filter(

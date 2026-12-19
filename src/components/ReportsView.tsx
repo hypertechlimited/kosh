@@ -128,6 +128,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   // Annex 13 threshold filter
   const [annexThresholdOnly, setAnnexThresholdOnly] = useState(false);
+  const [annexFy, setAnnexFy] = useState<string>(state.company.fiscalYear);
+  useEffect(() => {
+    setAnnexFy(state.company.fiscalYear);
+  }, [state.company.fiscalYear]);
 
   // Account Khata drilldown modal
   const [khataCode, setKhataCode] = useState<string | null>(null);
@@ -214,12 +218,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       state.invoices,
       state.creditNotes,
       state.purchases,
-      state.debitNotes ?? []
+      state.debitNotes ?? [],
+      annexFy === 'ALL' ? undefined : annexFy
     );
     return annexThresholdOnly
       ? all.filter((r) => r.totalAmount >= 100000)
       : all;
-  }, [state.invoices, state.creditNotes, state.purchases, state.debitNotes, annexThresholdOnly]);
+  }, [state.invoices, state.creditNotes, state.purchases, state.debitNotes, annexThresholdOnly, annexFy]);
 
   const schedule2 = useMemo(
     () => calculateSchedule2Depreciation(state.fixedAssets ?? [], state.company.fiscalYear),
@@ -320,6 +325,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const exportCsv = () => {
     let csv = '';
+    let csvPeriod = state.company.fiscalYear.replace('/', '-');
     if (tab === 'trial') {
       csv = 'Code,Account Name,Type,Debit (NPR),Credit (NPR)\n';
       tb.rows.forEach((r) => {
@@ -349,6 +355,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       });
       csv += `TOTAL,,,,,,,"${purchaseVatBook.totals.totalPurchase.toFixed(2)}",${purchaseVatBook.totals.nonTaxablePurchase.toFixed(2)},${purchaseVatBook.totals.taxablePurchase.toFixed(2)},${purchaseVatBook.totals.vatAmount.toFixed(2)},\n`;
     } else if (tab === 'annex13') {
+      csvPeriod = annexFy === 'ALL' ? 'ALL-FYs' : annexFy.replace('/', '-');
       csv = 'PAN/VAT,Party Name,Role,Taxable,Exempt,VAT 13%,Total,Exceeds 1L\n';
       annex13.forEach((r) => {
         csv += `${r.panVatNo},"${r.partyName}",${r.type},${r.taxableSalesOrPurchase.toFixed(2)},${r.exemptAmount.toFixed(2)},${r.vatAmount.toFixed(2)},${r.totalAmount.toFixed(2)},${r.totalAmount >= 100000 ? 'Yes' : 'No'}\n`;
@@ -386,7 +393,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `kosh-${tab}-${state.company.fiscalYear.replace('/', '-')}.csv`;
+    a.download = `kosh-${tab}-${csvPeriod}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -465,6 +472,22 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   {tx(language, `FY ${fy} (Pre-Close)`, `आ.व. ${fy}`)}
                 </option>
               ))}
+            </select>
+          )}
+
+          {tab === 'annex13' && (
+            <select
+              aria-label={tx(language, 'Filter Annex 13 by Fiscal Year', 'अनुसूची १३ आर्थिक वर्ष छान्नुहोस्')}
+              value={annexFy}
+              onChange={(e) => setAnnexFy(e.target.value)}
+              className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
+            >
+              {availableFys.map((fy) => (
+                <option key={fy} value={fy}>
+                  {tx(language, `FY ${fy}`, `आ.व. ${fy}`)}
+                </option>
+              ))}
+              <option value="ALL">{tx(language, 'All Fiscal Years (Cumulative)', 'सबै आर्थिक वर्ष (एकीकृत)')}</option>
             </select>
           )}
 
@@ -1205,7 +1228,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   language,
                   'Annual PAN-grouped totals net of Credit Notes & Debit Notes. Highlighted rows exceed the NPR 1,00,000 IRD disclosure threshold.',
                   'क्रेडिट र डेबिट नोट घटाएर वार्षिक PAN अनुसारको कुल कारोबार। रू १,००,००० भन्दा माथिका पङ्क्ति हाइलाइट गरिएको छ।'
-                )}
+                )}{' '}
+                <span className="font-medium text-slate-600">
+                  {annexFy === 'ALL'
+                    ? tx(language, 'Period: All Fiscal Years (Cumulative)', 'अवधि: सबै आर्थिक वर्ष (एकीकृत)')
+                    : tx(language, `Period: FY ${annexFy}`, `अवधि: आ.व. ${annexFy}`)}
+                </span>
               </p>
             </div>
             <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
@@ -1527,6 +1555,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 />
               )}
         </div>
+        {khataLedger && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 pt-3 border-t border-slate-200 text-xs">
+            <span className="text-slate-600">
+              {tx(language, 'Opening Balance', 'प्रारम्भिक मौज्दात')}:{' '}
+              <span className="font-mono font-semibold text-slate-900">
+                {formatNpr(Math.abs(khataLedger.openingBalance), false)}{' '}
+                {khataLedger.openingBalance >= 0 ? 'Dr' : 'Cr'}
+              </span>
+            </span>
+            <span className="text-slate-600">
+              {tx(language, 'Closing Balance', 'अन्तिम मौज्दात')}:{' '}
+              <span className="font-mono font-semibold text-slate-900">
+                {formatNpr(Math.abs(khataLedger.closingBalance), false)}{' '}
+                {khataLedger.closingBalance >= 0 ? 'Dr' : 'Cr'}
+              </span>
+            </span>
+          </div>
+        )}
       </Modal>
 
       {/* Add Custom GL Account Modal */}

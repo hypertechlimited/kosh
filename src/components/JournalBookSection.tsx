@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Plus, Trash2 } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { ManualJournalLineInput, PostManualJournalInput } from '../core/fiscalClosingEngine';
+import { PARTY_PAYABLE_ACCOUNT_CODE, PARTY_RECEIVABLE_ACCOUNT_CODE } from '../core/doubleEntry';
 import { tx } from '../core/i18n';
 import { KoshLedgerState, Language } from '../core/types';
 import { Modal } from './ui';
@@ -377,7 +378,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                       <select
                         aria-label={`Account for line ${idx + 1}`}
                         value={line.accountCode}
-                        onChange={(e) => handleUpdateLine(idx, { accountCode: e.target.value })}
+                        onChange={(e) => handleUpdateLine(idx, { accountCode: e.target.value, partyId: undefined })}
                         className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded"
                       >
                         {state.accounts.map((acc) => (
@@ -386,6 +387,21 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                           </option>
                         ))}
                       </select>
+                      {(line.accountCode === PARTY_RECEIVABLE_ACCOUNT_CODE || line.accountCode === PARTY_PAYABLE_ACCOUNT_CODE) && (
+                        <select
+                          aria-label={`Party for line ${idx + 1}`}
+                          value={line.partyId ?? ''}
+                          onChange={(e) => handleUpdateLine(idx, { partyId: e.target.value || undefined })}
+                          className="w-full mt-1.5 px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs"
+                        >
+                          <option value="">{tx(language, 'No party (GL only)', 'असामी बिना (GL मात्र)')}</option>
+                          {state.parties.map((party) => (
+                            <option key={party.id} value={party.id}>
+                              {party.name}{party.panVatNo ? ` (${party.panVatNo})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                     <div className="sm:col-span-3">
                       <input
