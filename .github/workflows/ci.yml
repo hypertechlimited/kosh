@@ -30,9 +30,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: PROBE annotation channel
-        run: echo '::error::PROBE diagnostic channel check'
-
       - name: Test engine.test.ts
         run: npx tsx --test src/core/engine.test.ts || { echo "::error::engine.test.ts FAILED"; exit 1; }
       - name: Test hardening.test.ts
@@ -45,8 +42,22 @@ jobs:
         run: npx tsx --test src/core/automation.test.ts || { echo "::error::automation.test.ts FAILED"; exit 1; }
       - name: Test security.test.ts
         run: npx tsx --test src/core/security.test.ts || { echo "::error::security.test.ts FAILED"; exit 1; }
-      - name: Test features.test.ts
-        run: npx tsx --test src/core/features.test.ts || { echo "::error::features.test.ts FAILED"; exit 1; }
+
+      - name: Test features.test.ts (with TAP failure dump)
+        run: |
+          set +e
+          npx tsx --test src/core/features.test.ts > /tmp/feat.tap 2>&1
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            awk '/^not ok/{f=1} f{printf "%s\342\217\216", $0} f&&/^[[:space:]]*\.\.\.[[:space:]]*$/{f=0}' /tmp/feat.tap \
+              | fold -w 850 \
+              | sed 's/%/%25/g; s/\r/%0D/g; s/\342\217\216/%0A/g' \
+              | while IFS= read -r l; do echo "::error::$l"; done
+            echo "::error::features.test.ts FAILED exit=$code"
+            exit "$code"
+          fi
+
       - name: Test store.test.ts
         run: npx tsx --test src/storage/store.test.ts || { echo "::error::store.test.ts FAILED"; exit 1; }
 
