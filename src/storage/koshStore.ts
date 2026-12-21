@@ -4,8 +4,9 @@ import { createInitialKoshState } from '../core/seedData';
 import { KoshLedgerState } from '../core/types';
 
 const DB_NAME = 'kosh_nepal_db';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 const STORE_NAME = 'ledger';
+const ENTITY_STORE_NAME = 'entities';
 const SNAPSHOT_STORE_NAME = 'snapshots';
 const ENVELOPE_KEY = 'ledger_envelope_v1';
 const LAST_GOOD_KEY = 'ledger_last_good_v1';
@@ -222,6 +223,39 @@ export async function requestPersistentStorage(): Promise<boolean> {
   return false;
 }
 
+export interface StorageCapacityStatus {
+  supported: boolean;
+  usageBytes: number;
+  quotaBytes: number;
+  usedPercent: number;
+  level: 'ok' | 'warning' | 'critical';
+}
+
+export function evaluateStorageHealth(usageBytes: number, quotaBytes: number): StorageCapacityStatus {
+  if (!Number.isFinite(usageBytes) || !Number.isFinite(quotaBytes) || quotaBytes <= 0) {
+    return { supported: false, usageBytes: 0, quotaBytes: 0, usedPercent: 0, level: 'ok' };
+  }
+  const safeUsage = Math.max(0, usageBytes);
+  const usedPercent = Math.min(100, Math.round((safeUsage / quotaBytes) * 1000) / 10);
+  const level: StorageCapacityStatus['level'] =
+    usedPercent >= 95 ? 'critical' : usedPercent >= 80 ? 'warning' : 'ok';
+  return { supported: true, usageBytes: safeUsage, quotaBytes, usedPercent, level };
+}
+
+export async function estimateStorageCapacity(): Promise<StorageCapacityStatus> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+      const estimate = await navigator.storage.estimate();
+      if (typeof estimate.usage === 'number' && typeof estimate.quota === 'number') {
+        return evaluateStorageHealth(estimate.usage, estimate.quota);
+      }
+    }
+  } catch {
+    // ignore unsupported environments
+  }
+  return { supported: false, usageBytes: 0, quotaBytes: 0, usedPercent: 0, level: 'ok' };
+}
+
 const FY_SEQ_REF_PATTERN = /-(\d{4}\/\d{2})-(\d+)$/;
 
 function reconcileSeqByFy(
@@ -430,6 +464,92 @@ export async function withWorkspaceLock<T>(
   }
 }
 
+export const SPLIT_ENTITY_COLLECTIONS = [
+  'parties',
+  'inventory',
+  'stockMovements',
+  'invoices',
+  'creditNotes',
+  'purchases',
+  'debitNotes',
+  'udharoSettlements',
+  'journalEntries',
+  'auditLogs',
+  'quotations',
+  'purchaseOrders',
+  'grnRecords',
+  'pdcCheques',
+  'advances',
+] as const;
+
+export type SplitEntityCollectionKey = (typeof SPLIT_ENTITY_COLLECTIONS)[number];
+
+export type SplitLedgerManifestState = KoshLedgerState & {
+  __splitEntities?: boolean;
+  __absentEntityKeys?: SplitEntityCollectionKey[];
+};
+
+export function entityStorageKey(
+  workspaceId: string,
+  collection: SplitEntityCollectionKey
+): string {
+  const ws = workspaceId && workspaceId.trim() ? workspaceId.trim() : DEFAULT_WORKSPACE_ID;
+  return `${ws}::${collection}`;
+}
+
+export function splitStateForEntityStore(state: KoshLedgerState): {
+  manifest: SplitLedgerManifestState;
+  entities: Record<SplitEntityCollectionKey, unknown[]>;
+} {
+  const entities = {} as Record<SplitEntityCollectionKey, unknown[]>;
+  const absentKeys: SplitEntityCollectionKey[] = [];
+  const manifestRecord: Record<string, unknown> = { ...state, __splitEntities: true };
+  for (const key of SPLIT_ENTITY_COLLECTIONS) {
+    const val = state[key];
+    if (Array.isArray(val)) {
+      entities[key] = val;
+    } else {
+      entities[key] = [];
+      absentKeys.push(key);
+    }
+    manifestRecord[key] = [];
+  }
+  if (absentKeys.length > 0) {
+    manifestRecord.__absentEntityKeys = absentKeys;
+  }
+  return {
+    manifest: manifestRecord as unknown as SplitLedgerManifestState,
+    entities,
+  };
+}
+
+export function reassembleStateFromEntityStore(
+  manifest: unknown,
+  entities: Partial<Record<SplitEntityCollectionKey, unknown>>
+): KoshLedgerState | null {
+  if (!manifest || typeof manifest !== 'object') return null;
+  const raw = manifest as SplitLedgerManifestState;
+  if (!raw.__splitEntities) {
+    return raw as KoshLedgerState;
+  }
+  const absentSet = new Set(raw.__absentEntityKeys ?? []);
+  const rebuilt: Record<string, unknown> = { ...raw };
+  delete rebuilt.__splitEntities;
+  delete rebuilt.__absentEntityKeys;
+  for (const key of SPLIT_ENTITY_COLLECTIONS) {
+    const chunk = entities[key];
+    if (!Array.isArray(chunk)) {
+      return null;
+    }
+    if (absentSet.has(key) && chunk.length === 0) {
+      delete rebuilt[key];
+    } else {
+      rebuilt[key] = chunk;
+    }
+  }
+  return rebuilt as unknown as KoshLedgerState;
+}
+
 export async function verifyEnvelope(value: unknown): Promise<StoredEnvelope | null> {
   if (!value || typeof value !== 'object') return null;
   const envelope = value as StoredEnvelope;
@@ -598,6 +718,9 @@ function openDatabase(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME);
       }
+      if (!db.objectStoreNames.contains(ENTITY_STORE_NAME)) {
+        db.createObjectStore(ENTITY_STORE_NAME);
+      }
       if (!db.objectStoreNames.contains(SNAPSHOT_STORE_NAME)) {
         db.createObjectStore(SNAPSHOT_STORE_NAME);
       }
@@ -627,6 +750,28 @@ function idbGetAll(store: IDBObjectStore, keys: string[]): Promise<unknown[]> {
   });
 }
 
+async function readEnvelopeWithEntities(
+  db: IDBDatabase,
+  workspaceId: string,
+  rawEnvelope: unknown
+): Promise<unknown> {
+  if (!rawEnvelope || typeof rawEnvelope !== 'object') return rawEnvelope;
+  const env = rawEnvelope as StoredEnvelope;
+  const maybeSplit = env.state as SplitLedgerManifestState | undefined;
+  if (!maybeSplit || !maybeSplit.__splitEntities) return rawEnvelope;
+  if (!db.objectStoreNames.contains(ENTITY_STORE_NAME)) return null;
+  const entityStore = db.transaction(ENTITY_STORE_NAME, 'readonly').objectStore(ENTITY_STORE_NAME);
+  const entityKeys = SPLIT_ENTITY_COLLECTIONS.map((col) => entityStorageKey(workspaceId, col));
+  const entityValues = await idbGetAll(entityStore, entityKeys);
+  const entityMap: Partial<Record<SplitEntityCollectionKey, unknown>> = {};
+  SPLIT_ENTITY_COLLECTIONS.forEach((col, idx) => {
+    entityMap[col] = entityValues[idx];
+  });
+  const rebuilt = reassembleStateFromEntityStore(maybeSplit, entityMap);
+  if (!rebuilt) return null;
+  return { ...env, state: rebuilt };
+}
+
 export async function loadKoshState(
   workspaceId: string = DEFAULT_WORKSPACE_ID
 ): Promise<KoshLedgerState & { __recovered?: boolean; __revision?: number }> {
@@ -643,10 +788,12 @@ export async function loadKoshState(
       ? [keys.envelopeKey, keys.lastGoodKey, keys.legacyKey]
       : [keys.envelopeKey, keys.lastGoodKey];
     const [envelopeRaw, lastGoodRaw, legacyRaw] = await idbGetAll(store, readKeys);
+    const reassembledCurrentRaw = await readEnvelopeWithEntities(db, workspaceId, envelopeRaw);
+    const reassembledLastGoodRaw = await readEnvelopeWithEntities(db, workspaceId, lastGoodRaw);
     db.close();
 
-    const verifiedCurrent = await verifyEnvelope(envelopeRaw);
-    const verifiedLastGood = await verifyEnvelope(lastGoodRaw);
+    const verifiedCurrent = await verifyEnvelope(reassembledCurrentRaw);
+    const verifiedLastGood = await verifyEnvelope(reassembledLastGoodRaw);
     if (typeof verifiedCurrent?.revision === 'number') {
       loadedRevision = verifiedCurrent.revision;
     } else if (typeof verifiedLastGood?.revision === 'number') {
@@ -730,8 +877,9 @@ export async function saveKoshState(
         const db = await openDatabase();
         const store = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME);
         const [currentRaw] = await idbGetAll(store, [keys.envelopeKey]);
+        const reassembledPrev = await readEnvelopeWithEntities(db, workspaceId, currentRaw);
         db.close();
-        return currentRaw;
+        return reassembledPrev ?? currentRaw;
       } catch {
         return undefined;
       }
@@ -756,13 +904,29 @@ export async function saveKoshState(
 
     const nextRevision = currentRevision + 1;
     const envelope = await makeEnvelope(state, getTabId(), new Date().toISOString(), nextRevision);
+    const { manifest, entities } = splitStateForEntityStore(state);
+    const manifestEnvelope = {
+      ...envelope,
+      state: manifest,
+    };
 
     try {
       const db = await openDatabase();
       await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const storeNames = db.objectStoreNames.contains(ENTITY_STORE_NAME)
+          ? [STORE_NAME, ENTITY_STORE_NAME]
+          : [STORE_NAME];
+        const tx = db.transaction(storeNames, 'readwrite');
         const store = tx.objectStore(STORE_NAME);
-        store.put(envelope, keys.envelopeKey);
+        if (db.objectStoreNames.contains(ENTITY_STORE_NAME)) {
+          const entityStore = tx.objectStore(ENTITY_STORE_NAME);
+          for (const col of SPLIT_ENTITY_COLLECTIONS) {
+            entityStore.put(entities[col], entityStorageKey(workspaceId, col));
+          }
+          store.put(manifestEnvelope, keys.envelopeKey);
+        } else {
+          store.put(envelope, keys.envelopeKey);
+        }
         if (previousRaw !== undefined) {
           store.put(previousRaw, keys.lastGoodKey);
         } else {
@@ -852,11 +1016,20 @@ export async function deleteWorkspaceData(workspaceId: string): Promise<void> {
   try {
     const db = await openDatabase();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([STORE_NAME, SNAPSHOT_STORE_NAME], 'readwrite');
+      const stores = db.objectStoreNames.contains(ENTITY_STORE_NAME)
+        ? [STORE_NAME, SNAPSHOT_STORE_NAME, ENTITY_STORE_NAME]
+        : [STORE_NAME, SNAPSHOT_STORE_NAME];
+      const tx = db.transaction(stores, 'readwrite');
       const ledgerStore = tx.objectStore(STORE_NAME);
       ledgerStore.delete(keys.envelopeKey);
       ledgerStore.delete(keys.lastGoodKey);
       tx.objectStore(SNAPSHOT_STORE_NAME).delete(`vault:${workspaceId}`);
+      if (db.objectStoreNames.contains(ENTITY_STORE_NAME)) {
+        const entityStore = tx.objectStore(ENTITY_STORE_NAME);
+        for (const col of SPLIT_ENTITY_COLLECTIONS) {
+          entityStore.delete(entityStorageKey(workspaceId, col));
+        }
+      }
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });

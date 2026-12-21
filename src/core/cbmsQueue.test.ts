@@ -221,29 +221,60 @@ test('Gate G.6 — CBMS queue isolates workspaces and routes dual IRD endpoints 
   assert.equal(resolveCbmsEndpointUrl('https://proxy.example.com/cbms-hook', 'INVOICE'), 'https://proxy.example.com/cbms-hook');
 });
 
+test('Gate G.7 — CBMS validator enforces excise rules and supports configurable FY wire format', () => {
+  // Slash format accepted only when explicitly configured
+  assert.ok(validateCbmsPayload(payload({ fiscal_year: '2083/084' })).some((e) => e.includes('fiscal_year')));
+  assert.deepEqual(
+    validateCbmsPayload(payload({ fiscal_year: '2083/084' }), { fiscalYearFormat: 'slash' }),
+    []
+  );
 
-test('Gate G.6 — CBMS queue isolates workspaces and routes dual IRD endpoints (/api/bill vs /api/billreturn)', () => {
-  const { storage } = mockStorage();
-  assert.equal(getCbmsQueueKey(), CBMS_QUEUE_KEY);
-  assert.equal(getCbmsQueueKey('default'), CBMS_QUEUE_KEY);
-  assert.equal(getCbmsQueueKey('ws_pokhara'), `${CBMS_QUEUE_KEY}:ws_pokhara`);
+  // Excise charged without excisable_amount is rejected
+  const orphanExcise = validateCbmsPayload(
+    payload({ excisable_amount: 0, excise: 500 })
+  );
+  assert.ok(orphanExcise.some((e) => e.includes('excisable_amount')));
 
-  const invA = enqueueCbmsDocument([], item({ docNo: 'INV-A-0001' })).queue;
-  const invB = enqueueCbmsDocument([], item({ docNo: 'INV-B-0001' })).queue;
-  saveCbmsQueue(storage, invA, 'ws_kathmandu');
-  saveCbmsQueue(storage, invB, 'ws_pokhara');
+  // Excise-inclusive gross total passes when includeExciseInTotal is enabled
+  const exciseBill = payload({
+    total_sales: 113500,
+    taxable_sales_vat: 100000,
+    vat: 13000,
+    excisable_amount: 10000,
+    excise: 500,
+  });
+  assert.ok(validateCbmsPayload(exciseBill).some((e) => e.includes('total_sales must equal')));
+  assert.deepEqual(validateCbmsPayload(exciseBill, { includeExciseInTotal: true }), []);
 
-  assert.equal(loadCbmsQueue(storage, 'ws_kathmandu')[0]?.docNo, 'INV-A-0001');
-  assert.equal(loadCbmsQueue(storage, 'ws_pokhara')[0]?.docNo, 'INV-B-0001');
-  assert.equal(loadCbmsQueue(storage, 'default').length, 0, 'other workspaces must never leak into default');
-
-  clearCbmsQueue(storage, 'ws_kathmandu');
-  assert.equal(loadCbmsQueue(storage, 'ws_kathmandu').length, 0);
-  assert.equal(loadCbmsQueue(storage, 'ws_pokhara')[0]?.docNo, 'INV-B-0001');
-
-  assert.equal(resolveCbmsEndpointUrl('https://cbapi.ird.gov.np', 'INVOICE'), 'https://cbapi.ird.gov.np/api/bill');
-  assert.equal(resolveCbmsEndpointUrl('https://cbapi.ird.gov.np', 'CREDIT_NOTE'), 'https://cbapi.ird.gov.np/api/billreturn');
-  assert.equal(resolveCbmsEndpointUrl('https://cbapi.ird.gov.np/api/bill', 'CREDIT_NOTE'), 'https://cbapi.ird.gov.np/api/billreturn');
-  assert.equal(resolveCbmsEndpointUrl('https://proxy.example.com/cbms-hook', 'INVOICE'), 'https://proxy.example.com/cbms-hook');
+  // Tiny 3-paisa discrepancy is caught by integer-paisa check
+  const threePaisaDrift = validateCbmsPayload(
+    payload({ total_sales: 113000.03 })
+  );
+  assert.ok(threePaisaDrift.some((e) => e.includes('total_sales must equal')));
 });
 
+test('Gate G.8 — CBMS queue rejects unsafe URL schemes and malformed stored records safely', () => {
+  assert.equal(resolveCbmsEndpointUrl('javascript:alert(1)', 'INVOICE'), '');
+  assert.equal(resolveCbmsEndpointUrl('data:text/html,hi', 'CREDIT_NOTE'), '');
+  assert.equal(resolveCbmsEndpointUrl('not a url', 'INVOICE'), '');
+
+  const { storage } = mockStorage();
+  storage.setItem(
+    CBMS_QUEUE_KEY,
+    JSON.stringify([
+      { docType: 'INVOICE', docNo: 'INV-OK', attempts: 0, payload: payload() },
+      { docType: 'INVOICE', docNo: 'INV-NO-PAYLOAD', attempts: 0 },
+      { docType: 'INVOICE', docNo: 'INV-NEG-ATTEMPTS', attempts: -1, payload: payload() },
+      { docType: 'INVOICE', docNo: '   ', attempts: 0, payload: payload() },
+    ])
+  );
+  const loaded = loadCbmsQueue(storage);
+  assert.equal(loaded.length, 1);
+  assert.equal(loaded[0].docNo, 'INV-OK');
+
+  assert.ok(
+    validateCbmsPayload(null as unknown as ReturnType<typeof payload>).some((e) =>
+      e.includes('non-null object')
+    )
+  );
+});

@@ -8,11 +8,13 @@ import {
 } from '../core/irdEngine';
 import {
   addFixedAsset,
+  applyTaxRulePack,
   depositPayrollStatutory,
   disposeFixedAsset,
   postPayrollRecord,
   runSchedule2Depreciation,
   SalaryTdsInput,
+  validateAndParseTaxRulePack,
 } from '../core/nepalTaxSuite';
 import {
   cancelPurchaseOrder,
@@ -21,6 +23,8 @@ import {
   type CreatePoLineInput,
   receiveGrnForPo,
 } from '../core/procurementEngine';
+import { togglePluginInLedger } from '../core/plugins/harness';
+import { isReadOnlyRole } from '../core/security';
 import { Account, TaxAssetPool, TdsCategoryCode } from '../core/types';
 import type { LedgerActionDeps } from './types';
 
@@ -30,6 +34,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     language,
     activeDateAd,
     activeActorName,
+    activeStaffRole,
     commitState,
     withActiveActor,
     restoreCompanyOperator,
@@ -37,6 +42,18 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
   } = deps;
 
   const actorName = activeActorName ?? state.company.operatorName;
+
+  const assertMutable = () => {
+    if (isReadOnlyRole(activeStaffRole)) {
+      throw new Error(
+        tx(
+          language,
+          'Read-only Auditor account cannot record purchases or post vouchers.',
+          'अडिटर (हेर्ने मात्र) खाताबाट खरिद वा भौचर प्रविष्ट गर्न मिल्दैन।'
+        )
+      );
+    }
+  };
 
   const handleRecordPurchase = (input: {
     dateAd: string;
@@ -54,6 +71,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     batchNo?: string;
     expiryDateAd?: string;
   }) => {
+    assertMutable();
     runWithDaybookGuard(input.dateAd, 'Record Purchase', (base) => {
       const res = recordPurchaseWithTds(withActiveActor(base), input);
       return {
@@ -70,6 +88,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     lines: CreatePoLineInput[];
     note?: string;
   }) => {
+    assertMutable();
     const res = createPurchaseOrder(state, { ...input, actor: actorName });
     commitState(res.state, tx(language, `Created PO ${res.po.poNo}`, `खरिद अर्डर ${res.po.poNo} तयार भयो`));
   };
@@ -80,6 +99,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     quantitiesByLineId: Record<string, number>;
     note?: string;
   }) => {
+    assertMutable();
     const res = receiveGrnForPo(state, { ...input, actor: actorName });
     commitState(res.state, tx(language, `Received GRN ${res.grn.grnNo}`, `सामान प्राप्त (${res.grn.grnNo})`));
   };
@@ -92,6 +112,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     tdsCategory: TdsCategoryCode | 'NONE';
     paymentStatus: 'PAID_CASH' | 'PAID_BANK' | 'PAYABLE';
   }) => {
+    assertMutable();
     runWithDaybookGuard(input.dateAd, 'Convert GRN to Purchase Bill', (base) => {
       const res = convertGrnToPurchaseBill(base, {
         ...input,
@@ -109,6 +130,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
   };
 
   const handleCancelPo = (poId: string) => {
+    assertMutable();
     const poNo = (state.purchaseOrders ?? []).find((p) => p.id === poId)?.poNo ?? 'PO';
     const next = cancelPurchaseOrder(state, poId, actorName);
     commitState(next, tx(language, `Cancelled PO ${poNo}`, `खरिद अर्डर ${poNo} रद्द भयो`));
@@ -121,11 +143,13 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     inventoryQtyReturned?: number;
     reasonDetail: string;
   }) => {
+    assertMutable();
     const res = issuePurchaseDebitNote(state, input);
     commitState(res.state, `Issued Debit Note ${res.debitNote.debitNoteNo}`);
   };
 
   const handleDepositTds = (purchaseId: string) => {
+    assertMutable();
     const next = markTdsDeposited(state, purchaseId, activeDateAd);
     commitState(next, 'Recorded TDS deposit to IRD');
   };
@@ -135,6 +159,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     depositType: 'SALARY_TDS' | 'SSF_PF' | 'BOTH';
     challanNo?: string;
   }) => {
+    assertMutable();
     const res = depositPayrollStatutory(state, { ...input, dateAd: activeDateAd });
     commitState(res.state, `Deposited payroll statutory NPR ${res.depositedAmount.toFixed(2)}`);
   };
@@ -142,6 +167,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
   const handlePostPayroll = (
     input: SalaryTdsInput & { dateAd: string; employeeName: string; panNo?: string }
   ) => {
+    assertMutable();
     const res = postPayrollRecord(state, input);
     commitState(res.state, `Posted ${res.payroll.payrollNo} for ${res.payroll.employeeName}`);
   };
@@ -153,11 +179,13 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     costBasis: number;
     usefulLifeYears?: number;
   }) => {
+    assertMutable();
     const res = addFixedAsset(state, input);
     commitState(res.state, `Capitalized ${res.asset.assetCode} (${res.asset.name})`);
   };
 
   const handleRunDepreciation = () => {
+    assertMutable();
     const res = runSchedule2Depreciation(state, activeDateAd);
     commitState(res.state, `Posted Schedule 2 Depreciation NPR ${res.totalDepreciation.toFixed(2)}`);
   };
@@ -168,6 +196,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     paymentMethod: 'CASH' | 'BANK_QR';
     reasonDetail: string;
   }) => {
+    assertMutable();
     const res = disposeFixedAsset(state, { ...input, dateAd: activeDateAd });
     commitState(
       res.state,
@@ -181,11 +210,13 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     nameNe?: string;
     type: Account['type'];
   }) => {
+    assertMutable();
     const res = createCustomAccount(state, input);
     commitState(res.state, `Created GL Account ${res.account.code} — ${res.account.name}`);
   };
 
   const handlePostManualJournal = (input: PostManualJournalInput) => {
+    assertMutable();
     runWithDaybookGuard(input.dateAd, 'Post Manual Journal', (base) => {
       const res = postManualJournal(base, input);
       return {
@@ -196,10 +227,44 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
   };
 
   const handleCloseFiscalYear = (allowPendingCbms: boolean) => {
+    assertMutable();
     const res = closeFiscalYearAndRollover(state, { allowPendingCbms });
     commitState(
       res.state,
       `Closed FY ${res.closedRecord.fiscalYear} and rolled over into FY ${res.closedRecord.nextFiscalYear}`
+    );
+  };
+
+  const handleApplyTaxRulePack = (rawJson: string) => {
+    assertMutable();
+    const parsed = validateAndParseTaxRulePack(rawJson);
+    if (!parsed.valid || !parsed.pack) {
+      throw new Error(
+        parsed.error ||
+          tx(language, 'Invalid Nepal Tax Rule Pack JSON.', 'अमान्य कर नियम प्याक JSON।')
+      );
+    }
+    const next = applyTaxRulePack(withActiveActor(state), parsed.pack);
+    commitState(
+      restoreCompanyOperator(next, state),
+      tx(
+        language,
+        `Applied Tax Rule Pack: ${parsed.pack.title} (FY ${parsed.pack.effectiveFy})`,
+        `कर नियम प्याक लागू भयो: ${parsed.pack.title} (आ.व. ${parsed.pack.effectiveFy})`
+      )
+    );
+  };
+
+  const handleTogglePlugin = (pluginId: string, enabled: boolean) => {
+    assertMutable();
+    const next = togglePluginInLedger(withActiveActor(state), pluginId, enabled, actorName);
+    commitState(
+      restoreCompanyOperator(next, state),
+      tx(
+        language,
+        `${enabled ? 'Enabled' : 'Disabled'} plugin "${pluginId}".`,
+        `प्लग "${pluginId}" ${enabled ? 'सक्रिय' : 'बन्द'} गरियो।`
+      )
     );
   };
 
@@ -219,5 +284,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     handleCreateCustomAccount,
     handlePostManualJournal,
     handleCloseFiscalYear,
+    handleApplyTaxRulePack,
+    handleTogglePlugin,
   };
 }

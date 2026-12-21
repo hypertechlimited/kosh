@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Copy, FileCheck2, Plus, Printer, RotateCcw, Search } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
+import { getBusinessModeProfile, sanitizeCustomFieldValues } from '../core/customization';
 import { tx } from '../core/i18n';
 import {
   calculateInvoiceLines,
   CreateInvoiceLineInput,
   getInvoiceRemainingLineQuantities,
 } from '../core/irdEngine';
+import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
+import { isReadOnlyRole, StaffRole } from '../core/security';
 import {
   CreditNote,
   KoshLedgerState,
@@ -26,6 +29,7 @@ import { Button, DataTable, EmptyState, SegmentedTabs, StatusLabel } from './ui'
 interface InvoicesViewProps {
   state: KoshLedgerState;
   language?: Language;
+  activeStaffRole?: StaffRole | null;
   focusTarget?: string;
   showNewModal: boolean;
   onCloseNewModal: () => void;
@@ -39,6 +43,10 @@ interface InvoicesViewProps {
     paymentReferenceId?: string;
     lines: CreateInvoiceLineInput[];
     allowCreditLimitOverride?: boolean;
+    salesman?: string;
+    area?: string;
+    projectTag?: string;
+    customFields?: Record<string, string>;
   }) => void;
   onCreateQuotation?: (input: {
     dateAd: string;
@@ -76,6 +84,7 @@ const DEFAULT_LINE: CreateInvoiceLineInput = {
 export const InvoicesView: React.FC<InvoicesViewProps> = ({
   state,
   language = 'en',
+  activeStaffRole,
   focusTarget,
   showNewModal,
   onCloseNewModal,
@@ -88,6 +97,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   onIssueCreditNote,
   onPrintInvoice,
 }) => {
+  const readOnlyAuditor = isReadOnlyRole(activeStaffRole);
+  const modeProfile = getBusinessModeProfile(state.company.businessMode);
   const [filter, setFilter] = useState<'all' | 'issued' | 'reversed' | 'pending' | 'quotations'>('all');
   const [search, setSearch] = useState('');
   const [composerMode, setComposerMode] = useState<'INVOICE' | 'QUOTATION'>('INVOICE');
@@ -107,6 +118,10 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const [paymentChannel, setPaymentChannel] = useState<PaymentChannel>('FONEPAY_QR');
   const [paymentReferenceId, setPaymentReferenceId] = useState('');
   const [showCheckoutQr, setShowCheckoutQr] = useState(false);
+  const [salesman, setSalesman] = useState('');
+  const [area, setArea] = useState('');
+  const [projectTag, setProjectTag] = useState('');
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({});
   const [lines, setLines] = useState<CreateInvoiceLineInput[]>([{ ...DEFAULT_LINE }]);
   const [formError, setFormError] = useState('');
   const [creditLimitWarning, setCreditLimitWarning] = useState('');
@@ -160,14 +175,21 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
 
   const liveTotals = useMemo(() => {
     try {
-      const validLines = lines.map((l) => ({
-        ...l,
-        description: l.description || 'Draft Item',
-        quantity: Number(l.quantity) || 0,
-        unitPrice: Number(l.unitPrice) || 0,
-        discountAmount: Number(l.discountAmount) || 0,
-      }));
-      if (validLines.some((l) => l.quantity <= 0)) return null;
+      const validLines: CreateInvoiceLineInput[] = [];
+      for (const l of lines) {
+        const qty = parseStrictAmount(String(l.quantity), { allowZero: false, maxDecimals: 4 });
+        const price = parseStrictAmount(String(l.unitPrice), { allowEmpty: true, emptyValue: 0, allowZero: true });
+        const disc = parseStrictAmount(String(l.discountAmount), { allowEmpty: true, emptyValue: 0, allowZero: true });
+        if (!qty.ok || !price.ok || !disc.ok) return null;
+        validLines.push({
+          ...l,
+          description: l.description || 'Draft Item',
+          quantity: qty.value,
+          unitPrice: price.value,
+          discountAmount: disc.value,
+        });
+      }
+      if (validLines.length === 0) return null;
       return calculateInvoiceLines(validLines, { panOnly: isPanOnlyCompany });
     } catch {
       return null;
@@ -200,14 +222,22 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       inv.lines.map((line) => ({
         itemId: line.itemId,
         itemCode: line.itemCode,
+        hsCode: line.hsCode,
         description: line.description,
         unit: line.unit,
         quantity: line.quantity,
         unitPrice: line.unitPrice,
         discountAmount: line.discountAmount,
         isVatExempt: line.isVatExempt,
+        exciseRatePercent: line.exciseRatePercent,
+        isHstApplicable: line.isHstApplicable,
+        esfRatePercent: line.esfRatePercent,
+        isExportSale: line.isExportSale,
       }))
     );
+    setSalesman(inv.salesman ?? '');
+    setArea(inv.area ?? '');
+    setProjectTag(inv.projectTag ?? '');
     setFormError('');
     setCreditLimitWarning('');
     onOpenNewModal();
@@ -257,10 +287,18 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
               }),
           lines,
           allowCreditLimitOverride: allowOverride,
+          ...(salesman.trim() ? { salesman: salesman.trim() } : {}),
+          ...(area.trim() ? { area: area.trim() } : {}),
+          ...(projectTag.trim() ? { projectTag: projectTag.trim() } : {}),
+          customFields: sanitizeCustomFieldValues(customFieldValues),
         });
       }
       setLines([{ ...DEFAULT_LINE }]);
       setPaymentReferenceId('');
+      setSalesman('');
+      setArea('');
+      setProjectTag('');
+      setCustomFieldValues({});
       setCreditLimitWarning('');
       onCloseNewModal();
     } catch (err) {
@@ -390,40 +428,42 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
               className="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700 w-full"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {lastInvoice && (
+          {!readOnlyAuditor && (
+            <div className="flex flex-wrap items-center gap-2">
+              {lastInvoice && (
+                <Button
+                  size="sm"
+                  variant="subtle"
+                  onClick={() => handleRepeatInvoice(lastInvoice)}
+                  title={tx(language, `Clone ${lastInvoice.billNo} into composer`, `${lastInvoice.billNo} दोहोर्‍याउनुहोस्`)}
+                  className="whitespace-nowrap shrink-0"
+                >
+                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                  {tx(language, 'Repeat Last Bill', 'अन्तिम बिल दोहोर्‍याउनुहोस्')}
+                </Button>
+              )}
+              {onCreateQuotation && modeProfile.features.showQuotations && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => openComposer('QUOTATION')}
+                  className="whitespace-nowrap shrink-0"
+                >
+                  <FileCheck2 className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+                  {tx(language, 'New Quotation', 'नयाँ कोटेसन')}
+                </Button>
+              )}
               <Button
                 size="sm"
-                variant="subtle"
-                onClick={() => handleRepeatInvoice(lastInvoice)}
-                title={tx(language, `Clone ${lastInvoice.billNo} into composer`, `${lastInvoice.billNo} दोहोर्‍याउनुहोस्`)}
+                variant="primary"
+                onClick={() => openComposer('INVOICE')}
                 className="whitespace-nowrap shrink-0"
               >
-                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'Repeat Last Bill', 'अन्तिम बिल दोहोर्‍याउनुहोस्')}
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'New Tax Invoice', 'नयाँ कर बीजक')}
               </Button>
-            )}
-            {onCreateQuotation && (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => openComposer('QUOTATION')}
-                className="whitespace-nowrap shrink-0"
-              >
-                <FileCheck2 className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
-                {tx(language, 'New Quotation', 'नयाँ कोटेसन')}
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => openComposer('INVOICE')}
-              className="whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx(language, 'New Tax Invoice', 'नयाँ कर बीजक')}
-            </Button>
-          </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -589,26 +629,28 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     align: 'right',
                     cell: (inv) => (
                       <div className="inline-flex flex-wrap justify-end items-center gap-1.5 whitespace-nowrap">
+                        {!readOnlyAuditor && (
+                          <Button
+                            size="xs"
+                            variant="secondary"
+                            onClick={() => handleRepeatInvoice(inv)}
+                            aria-label={`Repeat ${inv.billNo}`}
+                            title={tx(language, 'Repeat this invoice', 'यो बिल दोहोर्‍याउनुहोस्')}
+                          >
+                            <Copy className="w-3 h-3" aria-hidden="true" />
+                            {tx(language, 'Repeat', 'दोहोर्‍याउनु')}
+                          </Button>
+                        )}
                         <Button
                           size="xs"
                           variant="secondary"
-                          onClick={() => handleRepeatInvoice(inv)}
-                          aria-label={`Repeat ${inv.billNo}`}
-                          title={tx(language, 'Repeat this invoice', 'यो बिल दोहोर्‍याउनुहोस्')}
-                        >
-                          <Copy className="w-3 h-3" aria-hidden="true" />
-                          {tx(language, 'Repeat', 'दोहोर्‍याउनु')}
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="secondary"
-                          onClick={() => setPrintingInvoice(onPrintInvoice(inv.id))}
+                          onClick={() => setPrintingInvoice(readOnlyAuditor ? inv : onPrintInvoice(inv.id))}
                           aria-label={`Print ${inv.billNo}`}
                         >
                           <Printer className="w-3 h-3" aria-hidden="true" />
                           {tx(language, 'Print', 'प्रिन्ट')}
                         </Button>
-                        {inv.status !== 'REVERSED' && (
+                        {inv.status !== 'REVERSED' && !readOnlyAuditor && (
                           <Button
                             size="xs"
                             variant="ghost"
@@ -734,6 +776,14 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         onSetPaymentReferenceId={setPaymentReferenceId}
         showCheckoutQr={showCheckoutQr}
         onSetShowCheckoutQr={setShowCheckoutQr}
+        salesman={salesman}
+        onSetSalesman={setSalesman}
+        area={area}
+        onSetArea={setArea}
+        projectTag={projectTag}
+        onSetProjectTag={setProjectTag}
+        customFieldValues={customFieldValues}
+        onSetCustomFieldValues={setCustomFieldValues}
         lines={lines}
         onSetLines={setLines}
         defaultLine={DEFAULT_LINE}

@@ -6,3 +6,5 @@
 export * from './tax/payrollTds';
 export * from './tax/schedule2Assets';
 export * from './tax/bankCashRecon';
+export * from './tax/taxRulePack';
+

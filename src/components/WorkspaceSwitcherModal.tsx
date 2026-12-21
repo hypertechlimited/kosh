@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Building2, Check, Plus, Trash2 } from 'lucide-react';
 import { tx } from '../core/i18n';
+import { parseStrictAmount } from '../core/money';
 import { Language } from '../core/types';
 import { DEFAULT_WORKSPACE_ID, WorkspaceMeta } from '../storage/koshStore';
 import { Button, Modal } from './ui';
@@ -57,14 +58,24 @@ export const WorkspaceSwitcherModal: React.FC<WorkspaceSwitcherModalProps> = ({
       setError(tx(language, 'Enter a valid 9-digit PAN/VAT number.', 'मान्य ९ अंकको PAN/VAT नम्बर राख्नुहोस्।'));
       return;
     }
+    const parsedCash = parseStrictAmount(openingCash, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    if (!parsedCash.ok) {
+      setError(tx(language, `Opening cash: ${parsedCash.error}`, `प्रारम्भिक नगद: ${parsedCash.error}`));
+      return;
+    }
+    const parsedBank = parseStrictAmount(openingBank, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    if (!parsedBank.ok) {
+      setError(tx(language, `Opening bank: ${parsedBank.error}`, `प्रारम्भिक बैंक: ${parsedBank.error}`));
+      return;
+    }
     onCreateWorkspace({
       legalName: legalName.trim(),
       branchName: branchName.trim() || 'Branch',
       panVatNo: panVatNo.trim(),
       address: address.trim() || 'Nepal',
       phone: phone.trim(),
-      openingCash: Math.max(0, Number(openingCash) || 0),
-      openingBank: Math.max(0, Number(openingBank) || 0),
+      openingCash: parsedCash.value,
+      openingBank: parsedBank.value,
       cloneChartOnly,
     });
     setCreating(false);

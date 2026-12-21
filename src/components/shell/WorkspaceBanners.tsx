@@ -118,7 +118,7 @@ export const WorkspaceBanners: React.FC<WorkspaceBannersProps> = ({
       {storageWarning && (
         <div
           role="alert"
-          className="bg-red-50 border-b border-red-200 px-4 sm:px-6 py-2 text-xs text-red-900 flex items-center gap-2 no-print"
+          className="bg-rose-50 border-b border-rose-200 px-4 sm:px-6 py-2 text-xs text-rose-900 flex items-center gap-2 no-print"
         >
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>{storageWarning}</span>

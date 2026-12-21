@@ -1,18 +1,26 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, RotateCcw, X, Landmark, Printer } from 'lucide-react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Plus, RotateCcw, X, Landmark, Printer, Download, Upload } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { calculateTdsBreakdown, NEPAL_TDS_RULES, roundPaisa } from '../core/doubleEntry';
-import { calculateNepalSalaryTds2083, SalaryTdsInput } from '../core/nepalTaxSuite';
+import { downloadTextFile } from '../core/excelExport';
+import { calculateNepalSalaryTds2083, getDefaultTaxRulePack, SalaryTdsInput } from '../core/nepalTaxSuite';
 import { tx } from '../core/i18n';
+import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
 import type { CreatePoLineInput } from '../core/procurementEngine';
+import { isReadOnlyRole, StaffRole } from '../core/security';
 import { KoshLedgerState, Language, PayrollRecord, PurchaseBill, TaxSlabScheme, TdsCategoryCode } from '../core/types';
 import { parseKoshQrPayload, type KoshQrPayload } from '../core/koshQr';
 import { HowItWorksLink } from './HowItWorksLink';
-import { PayslipModal } from './purchases/PayslipModal';
-import { PurchaseOrdersPanel } from './purchases/PurchaseOrdersPanel';
-import { Button, DataTable, Modal, SegmentedTabs, StatusLabel } from './ui';
+import { Button, DataTable, Modal, SegmentedTabs, Skeleton, StatusLabel } from './ui';
 import { ScanModal } from './ScanModal';
+
+const PayslipModal = lazy(() =>
+  import('./purchases/PayslipModal').then((m) => ({ default: m.PayslipModal }))
+);
+const PurchaseOrdersPanel = lazy(() =>
+  import('./purchases/PurchaseOrdersPanel').then((m) => ({ default: m.PurchaseOrdersPanel }))
+);
 
 export interface PurchasePrefill {
   itemId: string;
@@ -88,6 +96,8 @@ interface PurchasesTdsViewProps {
     paymentStatus: 'PAID_CASH' | 'PAID_BANK' | 'PAYABLE';
   }) => void;
   onCancelPo?: (poId: string) => void;
+  onApplyTaxRulePack?: (rawJson: string) => void;
+  activeStaffRole?: StaffRole | null;
 }
 
 type PurchasesSubTab = 'purchases' | 'orders' | 'challan' | 'payroll';
@@ -114,7 +124,11 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
   onReceiveGrn,
   onConvertGrn,
   onCancelPo,
+  onApplyTaxRulePack,
+  activeStaffRole,
 }) => {
+  const readOnlyAuditor = isReadOnlyRole(activeStaffRole);
+  const [rulePackMsg, setRulePackMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [subTab, setSubTab] = useState<PurchasesSubTab>(mapPurchasesSubTab(requestedSubTab));
   useEffect(() => {
     if (requestedSubTab) {
@@ -267,20 +281,28 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
     }
   }, [baseAmount, hasVatInvoice, tdsCategory]);
 
-  const liveSalary = useMemo(
-    () =>
-      calculateNepalSalaryTds2083({
-        annualGrossSalary: Number(annualGross) || 0,
-        isMarriedCouple: isCouple,
-        isSsfEnrolled: isSsf,
-        isFemaleResident: isFemale,
-        annualRetirementContribution: Number(annualRet) || 0,
-        annualLifeInsurancePremium: Number(annualLifeIns) || 0,
-        annualHealthInsurancePremium: Number(annualHealthIns) || 0,
-        taxSlabScheme,
-      }),
-    [annualGross, isCouple, isSsf, isFemale, annualRet, annualLifeIns, annualHealthIns, taxSlabScheme]
-  );
+  const parseSalaryFields = () => {
+    const gross = parseStrictAmount(annualGross, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    const ret = parseStrictAmount(annualRet, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    const life = parseStrictAmount(annualLifeIns, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    const health = parseStrictAmount(annualHealthIns, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    return { gross, ret, life, health };
+  };
+
+  const liveSalary = useMemo(() => {
+    const { gross, ret, life, health } = parseSalaryFields();
+    return calculateNepalSalaryTds2083({
+      annualGrossSalary: gross.ok ? gross.value : 0,
+      isMarriedCouple: isCouple,
+      isSsfEnrolled: isSsf,
+      isFemaleResident: isFemale,
+      annualRetirementContribution: ret.ok ? ret.value : 0,
+      annualLifeInsurancePremium: life.ok ? life.value : 0,
+      annualHealthInsurancePremium: health.ok ? health.value : 0,
+      taxSlabScheme,
+      rulePack: state.taxRulePack,
+    });
+  }, [annualGross, isCouple, isSsf, isFemale, annualRet, annualLifeIns, annualHealthIns, taxSlabScheme, state.taxRulePack]);
 
   const pendingVendorTdsBills = useMemo(
     () =>
@@ -332,6 +354,13 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
       );
       return;
     }
+    const parsedLanded = inventoryItemId
+      ? parseStrictAmount(landedCostAmount, { allowEmpty: true, emptyValue: 0, allowZero: true })
+      : null;
+    if (parsedLanded && !parsedLanded.ok) {
+      setFormError(tx(language, `Landed cost: ${parsedLanded.error}`, `ढुवानी/अन्य लागत: ${parsedLanded.error}`));
+      return;
+    }
     try {
       onRecordPurchase({
         dateAd,
@@ -345,7 +374,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
         inventoryItemId: inventoryItemId || undefined,
         inventoryQty: inventoryItemId ? qtyNum : undefined,
         purchaseUnit: inventoryItemId ? purchaseUnit || selectedRestockSku?.unit : undefined,
-        landedCostAmount: inventoryItemId ? Number(landedCostAmount) || 0 : undefined,
+        landedCostAmount: parsedLanded ? parsedLanded.value : undefined,
         batchNo: inventoryItemId && batchNo.trim() ? batchNo.trim() : undefined,
         expiryDateAd: inventoryItemId && expiryDateAd ? expiryDateAd : undefined,
       });
@@ -373,12 +402,24 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
     e.preventDefault();
     if (!dnTarget) return;
     setDnError('');
+    const parsedDnBase = parseStrictAmount(dnBaseAmount, { allowZero: false });
+    if (!parsedDnBase.ok) {
+      setDnError(tx(language, `Return base amount: ${parsedDnBase.error}`, `फिर्ता आधार रकम: ${parsedDnBase.error}`));
+      return;
+    }
+    const parsedDnQty = dnTarget.inventoryItemId
+      ? parseStrictAmount(dnQtyReturned, { allowZero: false, maxDecimals: 4 })
+      : null;
+    if (parsedDnQty && !parsedDnQty.ok) {
+      setDnError(tx(language, `Return quantity: ${parsedDnQty.error}`, `फिर्ता परिमाण: ${parsedDnQty.error}`));
+      return;
+    }
     try {
       onIssueDebitNote({
         originalPurchaseId: dnTarget.id,
         dateAd: activeDateAd,
-        returnBaseAmount: Number(dnBaseAmount) || 0,
-        inventoryQtyReturned: dnTarget.inventoryItemId ? Number(dnQtyReturned) || 0 : undefined,
+        returnBaseAmount: parsedDnBase.value,
+        inventoryQtyReturned: parsedDnQty ? parsedDnQty.value : undefined,
         reasonDetail: dnReason,
       });
       setDnTarget(null);
@@ -390,18 +431,27 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
   const handleSubmitPayroll = (e: React.FormEvent) => {
     e.preventDefault();
     setPayrollError('');
+    const { gross, ret, life, health } = parseSalaryFields();
+    if (!gross.ok || gross.value <= 0) {
+      setPayrollError(tx(language, 'Enter a valid positive annual gross salary.', 'मान्य वार्षिक कुल तलब राख्नुहोस्।'));
+      return;
+    }
+    if (!ret.ok || !life.ok || !health.ok) {
+      setPayrollError(tx(language, 'Enter valid non-negative retirement and insurance amounts.', 'मान्य अवकाश कोष र बीमा रकम राख्नुहोस्।'));
+      return;
+    }
     try {
       onPostPayroll({
         dateAd: activeDateAd,
         employeeName: empName,
         panNo: empPan,
-        annualGrossSalary: Number(annualGross) || 0,
+        annualGrossSalary: gross.value,
         isMarriedCouple: isCouple,
         isSsfEnrolled: isSsf,
         isFemaleResident: isFemale,
-        annualRetirementContribution: Number(annualRet) || 0,
-        annualLifeInsurancePremium: Number(annualLifeIns) || 0,
-        annualHealthInsurancePremium: Number(annualHealthIns) || 0,
+        annualRetirementContribution: ret.value,
+        annualLifeInsurancePremium: life.value,
+        annualHealthInsurancePremium: health.value,
         taxSlabScheme,
       });
       setEmpName('');
@@ -484,14 +534,16 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
       </div>
 
       {subTab === 'orders' && onCreatePo && onReceiveGrn && onConvertGrn && onCancelPo && (
-        <PurchaseOrdersPanel
-          state={state}
-          language={language}
-          onCreatePo={onCreatePo}
-          onReceiveGrn={onReceiveGrn}
-          onConvertGrn={onConvertGrn}
-          onCancelPo={onCancelPo}
-        />
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <PurchaseOrdersPanel
+            state={state}
+            language={language}
+            onCreatePo={onCreatePo}
+            onReceiveGrn={onReceiveGrn}
+            onConvertGrn={onConvertGrn}
+            onCancelPo={onCancelPo}
+          />
+        </Suspense>
       )}
 
       {subTab === 'purchases' && (
@@ -755,7 +807,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
             </div>
 
             {challanError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{challanError}</div>
+              <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">{challanError}</div>
             )}
 
             <div className="space-y-4">
@@ -952,7 +1004,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
             </div>
 
             {payrollError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{payrollError}</div>
+              <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">{payrollError}</div>
             )}
 
             <form onSubmit={handleSubmitPayroll} className="space-y-3 text-xs">
@@ -1062,10 +1114,102 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                 </div>
               </div>
 
-              <Button type="submit" size="sm" variant="primary" className="w-full">
+              <Button type="submit" size="sm" variant="primary" className="w-full" disabled={readOnlyAuditor}>
                 {tx(language, 'Post Monthly Payroll Voucher', 'मासिक तलब भौचर पोस्ट गर्नुहोस्')}
               </Button>
             </form>
+
+            {/* Versioned FY Tax Rule Pack JSON Override */}
+            <div className="pt-4 border-t border-slate-200 space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-slate-900">
+                    {tx(language, 'Versioned FY Tax Rule Pack', 'संस्करणकृत आ.व. कर नियम प्याक')}
+                  </p>
+                  <p className="text-slate-500">
+                    {state.taxRulePack
+                      ? `${state.taxRulePack.title} (FY ${state.taxRulePack.effectiveFy})`
+                      : tx(
+                          language,
+                          'Built-in Finance Act 2083/84 Unified Slabs',
+                          'आन्तरिक आर्थिक ऐन २०८३/८४ स्ल्याब'
+                        )}
+                  </p>
+                </div>
+                <StatusLabel tone={state.taxRulePack ? 'positive' : 'neutral'} showIcon={false}>
+                  {state.taxRulePack ? state.taxRulePack.packId : 'BUILT-IN'}
+                </StatusLabel>
+              </div>
+
+              {rulePackMsg && (
+                <div
+                  className={`p-2 rounded border ${
+                    rulePackMsg.ok
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                  }`}
+                >
+                  {rulePackMsg.text}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  onClick={() => {
+                    const pack = state.taxRulePack ?? getDefaultTaxRulePack(state.company.fiscalYear);
+                    downloadTextFile(
+                      `kosh-tax-rule-pack-${pack.effectiveFy.replace('/', '-')}.json`,
+                      JSON.stringify(pack, null, 2),
+                      'application/json;charset=utf-8;'
+                    );
+                  }}
+                >
+                  <Download className="w-3 h-3" aria-hidden="true" />
+                  {tx(language, 'Download Rule JSON', 'नियम JSON डाउनलोड')}
+                </Button>
+
+                {onApplyTaxRulePack && !readOnlyAuditor && (
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded cursor-pointer hover:bg-teal-100">
+                    <Upload className="w-3 h-3" aria-hidden="true" />
+                    <span>{tx(language, 'Import Custom FY JSON', 'नयाँ आ.व. JSON आयात')}</span>
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      className="sr-only"
+                      onChange={async (e) => {
+                        setRulePackMsg(null);
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        try {
+                          const raw = await file.text();
+                          onApplyTaxRulePack(raw);
+                          setRulePackMsg({
+                            ok: true,
+                            text: tx(
+                              language,
+                              `Loaded rule pack "${file.name}".`,
+                              `कर नियम प्याक "${file.name}" लागू गरियो।`
+                            ),
+                          });
+                        } catch (err) {
+                          setRulePackMsg({
+                            ok: false,
+                            text:
+                              err instanceof Error
+                                ? err.message
+                                : tx(language, 'Invalid Tax Rule Pack JSON.', 'अमान्य कर नियम JSON।'),
+                          });
+                        }
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
           </section>
 
           <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden">
@@ -1191,7 +1335,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
         </div>
 
             {formError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{formError}</div>
+              <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">{formError}</div>
             )}
 
             {scannedBill && (
@@ -1418,7 +1562,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
           {tx(language, 'Returns goods/expense to', 'सामान वा खर्च फिर्ता:')} <span className="font-medium text-slate-900">{dnTarget?.supplierName}</span> — {tx(language, 'reverses proportional Input VAT & Annex 13 totals.', 'समानुपातिक खरिद भ्याट र अनुसूची १३ मिलान गर्छ।')}
         </p>
         {dnError && (
-          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">{dnError}</div>
+          <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">{dnError}</div>
         )}
         <form onSubmit={handleSubmitDebitNote} className="space-y-3 text-xs">
               <div>
@@ -1452,12 +1596,16 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
             </form>
       </Modal>
 
-      <PayslipModal
-        record={payslipRecord}
-        company={state.company}
-        language={language}
-        onClose={() => setPayslipRecord(null)}
-      />
+      {payslipRecord && (
+        <Suspense fallback={null}>
+          <PayslipModal
+            record={payslipRecord}
+            company={state.company}
+            language={language}
+            onClose={() => setPayslipRecord(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

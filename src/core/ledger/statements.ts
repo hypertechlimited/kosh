@@ -1,4 +1,4 @@
-import type { Account, JournalEntry, PurchaseBill } from '../types';
+import type { Account, JournalEntry, KoshLedgerState, PurchaseBill } from '../types';
 import { roundPaisa } from './constantsAndGuards';
 
 export interface TrialBalanceRow {
@@ -319,3 +319,102 @@ export function computeAccountLedger(
     closingBalance: runningCents / 100,
   };
 }
+
+export type ProfitabilityTagDimension = 'salesman' | 'area' | 'projectTag';
+
+export interface TagProfitabilityRow {
+  tag: string;
+  invoiceCount: number;
+  creditNoteCount: number;
+  netSalesRevenue: number;
+  cogsAmount: number;
+  grossProfit: number;
+  marginPercent: number;
+  grossBilledInclTax: number;
+}
+
+export function computeTagProfitability(
+  state: Pick<KoshLedgerState, 'invoices' | 'creditNotes'>,
+  dimension: ProfitabilityTagDimension,
+  fiscalYear?: string
+): TagProfitabilityRow[] {
+  const buckets = new Map<
+    string,
+    {
+      invoiceCount: number;
+      creditNoteCount: number;
+      netSalesRevenue: number;
+      cogsAmount: number;
+      grossBilledInclTax: number;
+    }
+  >();
+
+  const ensureBucket = (tag: string) => {
+    const existing = buckets.get(tag);
+    if (existing) return existing;
+    const created = {
+      invoiceCount: 0,
+      creditNoteCount: 0,
+      netSalesRevenue: 0,
+      cogsAmount: 0,
+      grossBilledInclTax: 0,
+    };
+    buckets.set(tag, created);
+    return created;
+  };
+
+  const invTagMap = new Map<string, string>();
+  for (const inv of state.invoices) {
+    if (fiscalYear && fiscalYear !== 'ALL' && inv.fiscalYear !== fiscalYear) continue;
+    const rawTag = inv[dimension]?.trim() || '(Unassigned)';
+    invTagMap.set(inv.id, rawTag);
+    const b = ensureBucket(rawTag);
+    const netRev = roundPaisa(
+      inv.totalAmount -
+        inv.vatAmount -
+        (inv.exciseAmount ?? 0) -
+        (inv.hstAmount ?? 0) -
+        (inv.esfAmount ?? 0)
+    );
+    b.invoiceCount += 1;
+    b.netSalesRevenue = roundPaisa(b.netSalesRevenue + netRev);
+    b.cogsAmount = roundPaisa(b.cogsAmount + (inv.cogsAmount ?? 0));
+    b.grossBilledInclTax = roundPaisa(b.grossBilledInclTax + inv.totalAmount);
+  }
+
+  for (const cn of state.creditNotes) {
+    if (fiscalYear && fiscalYear !== 'ALL' && cn.fiscalYear !== fiscalYear) continue;
+    const tag = invTagMap.get(cn.originalInvoiceId) ?? '(Unassigned)';
+    const b = ensureBucket(tag);
+    const cnNetRev = roundPaisa(
+      cn.totalAmount -
+        cn.vatAmount -
+        (cn.exciseAmount ?? 0) -
+        (cn.hstAmount ?? 0) -
+        (cn.esfAmount ?? 0)
+    );
+    b.creditNoteCount += 1;
+    b.netSalesRevenue = roundPaisa(b.netSalesRevenue - cnNetRev);
+    b.cogsAmount = roundPaisa(b.cogsAmount - (cn.cogsReversed ?? 0));
+    b.grossBilledInclTax = roundPaisa(b.grossBilledInclTax - cn.totalAmount);
+  }
+
+  return Array.from(buckets.entries())
+    .map(([tag, b]) => {
+      const grossProfit = roundPaisa(b.netSalesRevenue - b.cogsAmount);
+      const marginPercent =
+        b.netSalesRevenue > 0 ? Math.round((grossProfit / b.netSalesRevenue) * 1000) / 10 : 0;
+      return {
+        tag,
+        invoiceCount: b.invoiceCount,
+        creditNoteCount: b.creditNoteCount,
+        netSalesRevenue: b.netSalesRevenue,
+        cogsAmount: b.cogsAmount,
+        grossProfit,
+        marginPercent,
+        grossBilledInclTax: b.grossBilledInclTax,
+      };
+    })
+    .sort((a, b) => b.netSalesRevenue - a.netSalesRevenue);
+}
+

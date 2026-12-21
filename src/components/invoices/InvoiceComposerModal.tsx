@@ -1,6 +1,11 @@
 import type React from 'react';
 import { Trash2 } from 'lucide-react';
 import { formatNpr } from '../../core/bikramSambat';
+import {
+  getBusinessModeProfile,
+  getCustomFieldsForEntity,
+  resolveItemPriceForParty,
+} from '../../core/customization';
 import { tx } from '../../core/i18n';
 import type { CreateInvoiceLineInput } from '../../core/irdEngine';
 import { getPaymentChannelMeta, PAYMENT_CHANNELS } from '../../core/paymentsEngine';
@@ -41,6 +46,14 @@ export interface InvoiceComposerModalProps {
   onSetPaymentReferenceId: (r: string) => void;
   showCheckoutQr: boolean;
   onSetShowCheckoutQr: (open: boolean) => void;
+  salesman: string;
+  onSetSalesman: (s: string) => void;
+  area: string;
+  onSetArea: (a: string) => void;
+  projectTag: string;
+  onSetProjectTag: (p: string) => void;
+  customFieldValues: Record<string, string>;
+  onSetCustomFieldValues: (vals: Record<string, string>) => void;
   lines: CreateInvoiceLineInput[];
   onSetLines: (lines: CreateInvoiceLineInput[]) => void;
   defaultLine: CreateInvoiceLineInput;
@@ -48,6 +61,10 @@ export interface InvoiceComposerModalProps {
     taxableAmount: number;
     nonTaxableAmount: number;
     vatAmount: number;
+    exciseAmount?: number;
+    hstAmount?: number;
+    esfAmount?: number;
+    exportSalesAmount?: number;
     totalAmount: number;
   } | null;
   formError: string;
@@ -82,6 +99,14 @@ export function InvoiceComposerModal({
   onSetPaymentReferenceId,
   showCheckoutQr,
   onSetShowCheckoutQr,
+  salesman,
+  onSetSalesman,
+  area,
+  onSetArea,
+  projectTag,
+  onSetProjectTag,
+  customFieldValues,
+  onSetCustomFieldValues,
   lines,
   onSetLines,
   defaultLine,
@@ -91,6 +116,12 @@ export function InvoiceComposerModal({
   onSubmit,
   onOverridePost,
 }: InvoiceComposerModalProps) {
+  const selectedParty = customers.find((c) => c.id === partyId) ?? null;
+  const invoiceCustomFields = getCustomFieldsForEntity(state.company, 'INVOICE');
+  const modeProfile = getBusinessModeProfile(state.company.businessMode);
+  const showTagFields =
+    modeProfile.features.showProjectTags || Boolean(selectedParty?.salesman || selectedParty?.area);
+
   return (
     <>
       <Modal
@@ -160,13 +191,31 @@ export function InvoiceComposerModal({
               <select
                 id="inv-customer"
                 value={partyId}
-                onChange={(e) => onSetPartyId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  onSetPartyId(nextId);
+                  const nextParty = customers.find((c) => c.id === nextId) ?? null;
+                  if (nextParty?.salesman) onSetSalesman(nextParty.salesman);
+                  if (nextParty?.area) onSetArea(nextParty.area);
+                  if (lines.some((l) => l.itemId)) {
+                    onSetLines(
+                      lines.map((l) => {
+                        if (!l.itemId) return l;
+                        const inv = state.inventory.find((i) => i.id === l.itemId);
+                        return inv
+                          ? { ...l, unitPrice: resolveItemPriceForParty(inv, nextParty, l.unit) }
+                          : l;
+                      })
+                    );
+                  }
+                }}
                 className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700"
               >
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}{' '}
                     {c.panVatNo ? `(PAN ${c.panVatNo})` : tx(language, '(Retail)', '(खुद्रा)')}
+                    {c.priceTier && c.priceTier !== 'RETAIL' ? ` · ${c.priceTier}` : ''}
                   </option>
                 ))}
               </select>
@@ -303,6 +352,71 @@ export function InvoiceComposerModal({
             </div>
           )}
 
+          {composerMode === 'INVOICE' && (showTagFields || invoiceCustomFields.length > 0) && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-md">
+              {showTagFields && (
+                <>
+                  <div>
+                    <label htmlFor="inv-salesman" className="block text-xs font-medium text-slate-600 mb-1">
+                      {tx(language, 'Salesman (Optional)', 'बिक्रीकर्ता (ऐच्छिक)')}
+                    </label>
+                    <input
+                      id="inv-salesman"
+                      type="text"
+                      value={salesman}
+                      onChange={(e) => onSetSalesman(e.target.value)}
+                      placeholder={tx(language, 'e.g. Hari', 'जस्तै हरि')}
+                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="inv-area" className="block text-xs font-medium text-slate-600 mb-1">
+                      {tx(language, 'Area / Route (Optional)', 'क्षेत्र / रुट (ऐच्छिक)')}
+                    </label>
+                    <input
+                      id="inv-area"
+                      type="text"
+                      value={area}
+                      onChange={(e) => onSetArea(e.target.value)}
+                      placeholder={tx(language, 'e.g. Pokhara', 'जस्तै पोखरा')}
+                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="inv-project" className="block text-xs font-medium text-slate-600 mb-1">
+                      {tx(language, 'Project / Cost Center', 'परियोजना / लागत केन्द्र')}
+                    </label>
+                    <input
+                      id="inv-project"
+                      type="text"
+                      value={projectTag}
+                      onChange={(e) => onSetProjectTag(e.target.value)}
+                      placeholder={tx(language, 'e.g. Site A', 'जस्तै साइट A')}
+                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded"
+                    />
+                  </div>
+                </>
+              )}
+              {invoiceCustomFields.map((cf) => (
+                <div key={cf.id}>
+                  <label htmlFor={`inv-cf-${cf.id}`} className="block text-xs font-medium text-slate-600 mb-1">
+                    {language === 'ne' && cf.labelNe ? cf.labelNe : cf.label}
+                  </label>
+                  <input
+                    id={`inv-cf-${cf.id}`}
+                    type="text"
+                    value={customFieldValues[cf.id] ?? ''}
+                    onChange={(e) =>
+                      onSetCustomFieldValues({ ...customFieldValues, [cf.id]: e.target.value })
+                    }
+                    placeholder={cf.placeholder ?? ''}
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold text-slate-800">
@@ -347,9 +461,10 @@ export function InvoiceComposerModal({
                                   ...line,
                                   itemId: inv.id,
                                   itemCode: inv.sku,
+                                  hsCode: inv.hsCode,
                                   description: inv.name,
                                   unit: inv.unit,
-                                  unitPrice: inv.sellingPrice,
+                                  unitPrice: resolveItemPriceForParty(inv, selectedParty, inv.unit),
                                   isVatExempt: inv.isVatExempt,
                                 };
                               }
@@ -392,10 +507,7 @@ export function InvoiceComposerModal({
                           value={line.unit}
                           onChange={(e) => {
                             const nextUnit = e.target.value;
-                            const isAlt = nextUnit === invItem.altUnit;
-                            const nextPrice = isAlt
-                              ? invItem.sellingPrice * (invItem.conversionFactor ?? 1)
-                              : invItem.sellingPrice;
+                            const nextPrice = resolveItemPriceForParty(invItem, selectedParty, nextUnit);
                             const next = [...lines];
                             next[idx] = { ...line, unit: nextUnit, unitPrice: nextPrice };
                             onSetLines(next);
@@ -465,29 +577,105 @@ export function InvoiceComposerModal({
                       />
                     </div>
 
-                    <div className="col-span-12 md:col-span-2 flex items-center justify-between gap-2 pb-1">
-                      <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(line.isVatExempt)}
+                    <div className="col-span-12 md:col-span-2 flex flex-col gap-1.5 pb-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <label htmlFor={`line-tax-${idx}`} className="sr-only">
+                          {tx(language, 'Tax treatment', 'कर प्रकार')}
+                        </label>
+                        <select
+                          id={`line-tax-${idx}`}
+                          value={
+                            line.isExportSale
+                              ? 'EXPORT0'
+                              : line.isHstApplicable
+                                ? 'HST5'
+                                : (line.esfRatePercent ?? 0) > 0
+                                  ? 'ESF'
+                                  : (line.exciseRatePercent ?? 0) > 0
+                                    ? 'EXCISE_VAT'
+                                    : line.isVatExempt
+                                      ? 'EXEMPT'
+                                      : 'VAT13'
+                          }
                           onChange={(e) => {
+                            const mode = e.target.value;
                             const next = [...lines];
-                            next[idx] = { ...line, isVatExempt: e.target.checked };
+                            const baseLine: typeof line = {
+                              ...line,
+                              isVatExempt: false,
+                              exciseRatePercent: undefined,
+                              isHstApplicable: false,
+                              esfRatePercent: undefined,
+                              isExportSale: false,
+                            };
+                            if (mode === 'EXEMPT') {
+                              baseLine.isVatExempt = true;
+                            } else if (mode === 'EXCISE_VAT') {
+                              baseLine.exciseRatePercent =
+                                line.exciseRatePercent && line.exciseRatePercent > 0
+                                  ? line.exciseRatePercent
+                                  : 10;
+                            } else if (mode === 'HST5') {
+                              baseLine.isHstApplicable = true;
+                              baseLine.isVatExempt = true;
+                            } else if (mode === 'ESF') {
+                              baseLine.esfRatePercent =
+                                line.esfRatePercent && line.esfRatePercent > 0
+                                  ? line.esfRatePercent
+                                  : 5;
+                              baseLine.isVatExempt = true;
+                            } else if (mode === 'EXPORT0') {
+                              baseLine.isExportSale = true;
+                              baseLine.isVatExempt = true;
+                            }
+                            next[idx] = baseLine;
                             onSetLines(next);
                           }}
-                        />
-                        {tx(language, 'Exempt', 'छुट')}
-                      </label>
-                      {lines.length > 1 && (
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          onClick={() => onSetLines(lines.filter((_, i) => i !== idx))}
-                          aria-label={`Remove line ${idx + 1}`}
-                          className="px-1.5 text-slate-400 hover:text-rose-600"
+                          className="w-full px-2 py-1 text-xs bg-white border border-slate-300 rounded"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
+                          <option value="VAT13">{tx(language, '13% VAT', '१३% भ्याट')}</option>
+                          <option value="EXEMPT">{tx(language, 'Exempt', 'भ्याट छुट')}</option>
+                          <option value="EXCISE_VAT">{tx(language, 'Excise + VAT', 'अन्तःशुल्क + भ्याट')}</option>
+                          <option value="HST5">{tx(language, '5% HST (Health)', '५% स्वास्थ्य सेवा कर')}</option>
+                          <option value="ESF">{tx(language, 'ESF % (Edu)', 'ESF % (शिक्षा)')}</option>
+                          <option value="EXPORT0">{tx(language, '0% Export', '०% निर्यात')}</option>
+                        </select>
+                        {lines.length > 1 && (
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            onClick={() => onSetLines(lines.filter((_, i) => i !== idx))}
+                            aria-label={`Remove line ${idx + 1}`}
+                            className="px-1.5 text-slate-400 hover:text-rose-600 shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                      {((line.exciseRatePercent ?? 0) > 0 || (line.esfRatePercent ?? 0) > 0) && (
+                        <div className="flex items-center gap-1">
+                          <label htmlFor={`line-tax-rate-${idx}`} className="text-xs text-slate-500 whitespace-nowrap">
+                            {(line.esfRatePercent ?? 0) > 0 ? 'ESF %' : 'Excise %'}
+                          </label>
+                          <input
+                            id={`line-tax-rate-${idx}`}
+                            type="number"
+                            min="0.1"
+                            max={(line.esfRatePercent ?? 0) > 0 ? 50 : 300}
+                            step="0.5"
+                            value={(line.esfRatePercent ?? 0) > 0 ? line.esfRatePercent : line.exciseRatePercent}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              const next = [...lines];
+                              next[idx] =
+                                (line.esfRatePercent ?? 0) > 0
+                                  ? { ...line, esfRatePercent: val }
+                                  : { ...line, exciseRatePercent: val };
+                              onSetLines(next);
+                            }}
+                            className="w-full px-2 py-1 text-xs bg-white border border-slate-300 rounded font-mono"
+                          />
+                        </div>
                       )}
                     </div>
                   </div>
@@ -512,6 +700,12 @@ export function InvoiceComposerModal({
                     )}
               </p>
               <div className="w-full sm:w-64 space-y-1.5 text-xs">
+                {(liveTotals.exciseAmount ?? 0) > 0 && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>{tx(language, 'Excise Duty (GL 2110)', 'अन्तःशुल्क (GL 2110)')}</span>
+                    <span className="font-mono tabular-nums">{formatNpr(liveTotals.exciseAmount ?? 0)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-slate-600">
                   <span>{tx(language, 'Taxable Amount', 'करयोग्य रकम')}</span>
                   <span className="font-mono tabular-nums">{formatNpr(liveTotals.taxableAmount)}</span>
@@ -520,6 +714,24 @@ export function InvoiceComposerModal({
                   <div className="flex justify-between text-slate-600">
                     <span>{tx(language, 'VAT Exempt', 'भ्याट छुट')}</span>
                     <span className="font-mono tabular-nums">{formatNpr(liveTotals.nonTaxableAmount)}</span>
+                  </div>
+                )}
+                {(liveTotals.exportSalesAmount ?? 0) > 0 && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>{tx(language, '0% Export Sales', '०% निर्यात बिक्री')}</span>
+                    <span className="font-mono tabular-nums">{formatNpr(liveTotals.exportSalesAmount ?? 0)}</span>
+                  </div>
+                )}
+                {(liveTotals.hstAmount ?? 0) > 0 && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>{tx(language, 'Health Service Tax (5%)', 'स्वास्थ्य सेवा कर (५%)')}</span>
+                    <span className="font-mono tabular-nums">{formatNpr(liveTotals.hstAmount ?? 0)}</span>
+                  </div>
+                )}
+                {(liveTotals.esfAmount ?? 0) > 0 && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>{tx(language, 'Education Service Fee', 'शिक्षा सेवा शुल्क')}</span>
+                    <span className="font-mono tabular-nums">{formatNpr(liveTotals.esfAmount ?? 0)}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-slate-600">

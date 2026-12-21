@@ -38,12 +38,14 @@ import {
   TdsCategoryCode,
 } from '../core/types';
 import { LocalBackupSnapshot } from '../storage/koshStore';
+import { MonthEndClosePanel } from './compliance/MonthEndClosePanel';
 import { HowItWorksLink } from './HowItWorksLink';
 import { Button, DataTable, Modal, SegmentedTabs, type DataTableColumn } from './ui';
 
 interface TaxAdvisorViewProps {
   state: KoshLedgerState;
   language: Language;
+  requestedSubTab?: string;
   focusTarget?: string;
   snapshots: LocalBackupSnapshot[];
   onOpenGuide?: (topic: GuideTopicId) => void;
@@ -59,7 +61,7 @@ interface TaxAdvisorViewProps {
   onExportBackupFile?: () => void;
 }
 
-type HubTab = 'actions' | 'recurring' | 'vault' | 'rules';
+type HubTab = 'actions' | 'close' | 'recurring' | 'vault' | 'rules';
 
 const SAMPLE_QUESTIONS: { en: string; ne: string }[] = [
   {
@@ -83,6 +85,7 @@ const SAMPLE_QUESTIONS: { en: string; ne: string }[] = [
 export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
   state,
   language,
+  requestedSubTab,
   focusTarget,
   snapshots,
   onOpenGuide,
@@ -97,7 +100,25 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
   onRestoreSnapshot,
   onExportBackupFile,
 }) => {
-  const [tab, setTab] = useState<HubTab>('actions');
+  const [tab, setTab] = useState<HubTab>(() =>
+    requestedSubTab === 'close' ||
+    requestedSubTab === 'recurring' ||
+    requestedSubTab === 'vault' ||
+    requestedSubTab === 'rules'
+      ? requestedSubTab
+      : 'actions'
+  );
+  useEffect(() => {
+    if (
+      requestedSubTab === 'actions' ||
+      requestedSubTab === 'close' ||
+      requestedSubTab === 'recurring' ||
+      requestedSubTab === 'vault' ||
+      requestedSubTab === 'rules'
+    ) {
+      setTab(requestedSubTab);
+    }
+  }, [requestedSubTab]);
   const [question, setQuestion] = useState(SAMPLE_QUESTIONS[0].en);
   const [answer, setAnswer] = useState(() => answerOfflineTaxQuery(SAMPLE_QUESTIONS[0].en, state));
 
@@ -481,6 +502,10 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
             ),
           },
           {
+            id: 'close',
+            label: tx(language, 'Month-End Close', 'महिना-अन्त्य बन्द'),
+          },
+          {
             id: 'recurring',
             label: tx(language, `Recurring (${recurringRows.length})`, `नियमित (${recurringRows.length})`),
           },
@@ -491,6 +516,15 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
           { id: 'rules', label: tx(language, 'Nepal Tax Rules', 'कर नियम जाँच') },
         ]}
       />
+
+      {tab === 'close' && (
+        <MonthEndClosePanel
+          state={state}
+          language={language}
+          onNavigate={onNavigate}
+          onOpenDaybookClose={onOpenDaybookClose}
+        />
+      )}
 
       {tab === 'actions' && (
         <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">

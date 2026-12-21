@@ -70,7 +70,7 @@ export function Schedule2AssetsSection({
         </div>
 
         {depError && (
-          <div className="mx-5 mt-4 p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+          <div className="mx-5 mt-4 p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
             {depError}
           </div>
         )}

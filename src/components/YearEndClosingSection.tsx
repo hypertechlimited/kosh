@@ -63,21 +63,21 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
           <div className="border border-slate-200 rounded-md divide-y divide-slate-100 text-xs">
             <div className="px-4 py-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-700">{tx(language, 'Double-Entry Trial Balance', 'दोहोरो-प्रविष्टि सन्तुलन परीक्षण')}</span>
-              <span className={`inline-flex items-center gap-1 font-medium ${preview.trialBalanceBalanced ? 'text-emerald-700' : 'text-red-700'}`}>
+              <span className={`inline-flex items-center gap-1 font-medium ${preview.trialBalanceBalanced ? 'text-emerald-700' : 'text-rose-700'}`}>
                 {preview.trialBalanceBalanced ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
                 {preview.trialBalanceBalanced ? tx(language, 'Balanced (Dr = Cr)', 'सन्तुलित (Dr = Cr)') : tx(language, 'Unbalanced', 'असन्तुलित')}
               </span>
             </div>
             <div className="px-4 py-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-700">{tx(language, 'Balance Sheet Equality (Assets = L + E)', 'वासलात समता (सम्पत्ति = दायित्व + पूँजी)')}</span>
-              <span className={`inline-flex items-center gap-1 font-medium ${preview.balanceSheetBalanced ? 'text-emerald-700' : 'text-red-700'}`}>
+              <span className={`inline-flex items-center gap-1 font-medium ${preview.balanceSheetBalanced ? 'text-emerald-700' : 'text-rose-700'}`}>
                 {preview.balanceSheetBalanced ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
                 {preview.balanceSheetBalanced ? tx(language, 'Verified', 'प्रमाणित') : tx(language, 'Variance Found', 'फरक भेटियो')}
               </span>
             </div>
             <div className="px-4 py-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-700">{tx(language, 'SHA-256 Audit Chain Integrity', 'SHA-256 अडिट चेन शुद्धता')}</span>
-              <span className={`inline-flex items-center gap-1 font-medium ${preview.auditChainValid ? 'text-emerald-700' : 'text-red-700'}`}>
+              <span className={`inline-flex items-center gap-1 font-medium ${preview.auditChainValid ? 'text-emerald-700' : 'text-rose-700'}`}>
                 {preview.auditChainValid ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
                 {preview.auditChainValid ? tx(language, 'Intact', 'अखण्ड') : tx(language, 'Broken', 'त्रुटिपूर्ण')}
               </span>
@@ -112,7 +112,7 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
               </div>
               <div className="flex justify-between gap-2 font-semibold border-t border-slate-200 pt-1.5">
                 <span className="text-slate-900">{tx(language, 'To 3020 Retained', '३०२० संचित नाफामा')}</span>
-                <span className={`font-mono tabular-nums shrink-0 ${preview.netProfitToTransfer >= 0 ? 'text-teal-800' : 'text-red-700'}`}>
+                <span className={`font-mono tabular-nums shrink-0 ${preview.netProfitToTransfer >= 0 ? 'text-teal-800' : 'text-rose-700'}`}>
                   {formatNpr(preview.netProfitToTransfer)}
                 </span>
               </div>
@@ -160,7 +160,7 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
           )}
 
           {closeError && (
-            <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+            <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
               {closeError}
             </div>
           )}

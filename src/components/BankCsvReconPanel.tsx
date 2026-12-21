@@ -9,9 +9,10 @@ import {
 } from '../core/bankCsvImport';
 import { formatNpr } from '../core/bikramSambat';
 import { tx } from '../core/i18n';
+import { fromPaisa, parseStrictAmount, toPaisa } from '../core/money';
 import { IMPORT_LIMITS } from '../core/security';
 import { BankReconEntry, KoshLedgerState, Language } from '../core/types';
-import { Button, DataTable, type DataTableColumn } from './ui';
+import { Button, DataTable, SegmentedTabs, type DataTableColumn } from './ui';
 
 interface BankCsvReconPanelProps {
   state: KoshLedgerState;
@@ -28,6 +29,8 @@ interface BankCsvReconPanelProps {
   ) => void;
 }
 
+type ReconFilter = 'all' | 'exceptions' | 'matched' | 'duplicates';
+
 const SAMPLE_CSV = `Date,PRN,Description,Gross,MDR,Net
 2026-12-17,FP-AUTO-101,INV-2083/84-0001 QR payment,11300.00,113.00,11187.00
 2026-12-17,KHL-88201,Counter Khalti settlement,2500.00,25.00,2475.00`;
@@ -38,6 +41,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
   onPostBatch,
 }) => {
   const [preset, setPreset] = useState<StatementPreset>('FONEPAY');
+  const [filter, setFilter] = useState<ReconFilter>('all');
   const [error, setError] = useState<string | null>(null);
   const [matches, setMatches] = useState<MatchedStatementRow[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -56,6 +60,8 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
     }
     const result = matchStatementRowsToLedger(parsed.rows, state);
     setMatches(result);
+    const hasExceptions = result.some((m) => m.status === 'REVIEW' || m.status === 'SUGGESTED' || m.status === 'UNMATCHED');
+    setFilter(hasExceptions ? 'exceptions' : 'all');
     const autoPick = new Set<number>();
     result.forEach((m) => {
       if (m.status !== 'DUPLICATE' && m.status !== 'SUGGESTED') autoPick.add(m.row.rowIndex);
@@ -98,35 +104,95 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
     });
   };
 
+  const feeValidation = useMemo(() => {
+    const invalidRows = new Set<number>();
+    const resolvedFee = new Map<number, number>();
+    for (const m of matches) {
+      const raw = feeOverrides[m.row.rowIndex];
+      if (raw === undefined || raw.trim() === '') {
+        resolvedFee.set(m.row.rowIndex, m.suggestedMdrFee);
+        continue;
+      }
+      const check = parseStrictAmount(raw, { label: 'MDR fee', allowEmpty: false });
+      if (!check.ok || check.value >= m.row.grossAmount) {
+        invalidRows.add(m.row.rowIndex);
+      } else {
+        resolvedFee.set(m.row.rowIndex, check.value);
+      }
+    }
+    return { invalidRows, resolvedFee };
+  }, [matches, feeOverrides]);
+
   const summary = useMemo(() => {
     const autoMatched = matches.filter((m) => m.status === 'AUTO_MATCHED').length;
-    const review = matches.filter((m) => m.status === 'REVIEW').length;
-    const suggested = matches.filter((m) => m.status === 'SUGGESTED').length;
-    const duplicates = matches.filter((m) => m.status === 'DUPLICATE').length;
-    const selectedCount = matches.filter(
-      (m) => m.status !== 'DUPLICATE' && selected.has(m.row.rowIndex)
+    const exceptions = matches.filter(
+      (m) => m.status === 'REVIEW' || m.status === 'SUGGESTED' || m.status === 'UNMATCHED'
     ).length;
-    return { autoMatched, review, suggested, duplicates, selectedCount };
-  }, [matches, selected]);
+    const duplicates = matches.filter((m) => m.status === 'DUPLICATE').length;
+    let grossPaisa = 0;
+    let mdrPaisa = 0;
+    let selectedCount = 0;
+    let selectedHasInvalidFee = false;
+
+    for (const m of matches) {
+      if (m.status === 'DUPLICATE' || !selected.has(m.row.rowIndex)) continue;
+      selectedCount += 1;
+      grossPaisa += toPaisa(m.row.grossAmount);
+      if (feeValidation.invalidRows.has(m.row.rowIndex)) {
+        selectedHasInvalidFee = true;
+      } else {
+        mdrPaisa += toPaisa(feeValidation.resolvedFee.get(m.row.rowIndex) ?? m.suggestedMdrFee);
+      }
+    }
+    return {
+      autoMatched,
+      exceptions,
+      duplicates,
+      selectedCount,
+      selectedHasInvalidFee,
+      selectedGross: fromPaisa(grossPaisa),
+      selectedMdr: fromPaisa(mdrPaisa),
+      selectedNet: fromPaisa(grossPaisa - mdrPaisa),
+    };
+  }, [matches, selected, feeValidation]);
+
+  const visibleMatches = useMemo(() => {
+    if (filter === 'exceptions') {
+      return matches.filter(
+        (m) => m.status === 'REVIEW' || m.status === 'SUGGESTED' || m.status === 'UNMATCHED'
+      );
+    }
+    if (filter === 'matched') {
+      return matches.filter((m) => m.status === 'AUTO_MATCHED');
+    }
+    if (filter === 'duplicates') {
+      return matches.filter((m) => m.status === 'DUPLICATE');
+    }
+    return matches;
+  }, [matches, filter]);
 
   const handlePostSelected = () => {
+    if (summary.selectedHasInvalidFee) {
+      setError(
+        tx(
+          language,
+          'Fix invalid MDR fee overrides (must be a non-negative number less than gross settlement) before posting.',
+          'पोस्ट गर्नुअघि अमान्य MDR शुल्क सच्याउनुहोस्।'
+        )
+      );
+      return;
+    }
+    setError(null);
     const items = matches
       .filter((m) => m.status !== 'DUPLICATE' && selected.has(m.row.rowIndex))
-      .map((m) => {
-        const override = feeOverrides[m.row.rowIndex];
-        const mdrFee =
-          override !== undefined && override.trim() !== ''
-            ? Math.max(0, Number(override) || 0)
-            : m.suggestedMdrFee;
-        return {
-          dateAd: m.row.dateAd,
-          channel: m.row.channel,
-          referenceId: m.row.referenceId,
-          grossSettlement: m.row.grossAmount,
-          mdrFee: mdrFee >= m.row.grossAmount ? 0 : mdrFee,
-          linkedDocNo: m.matchedDocNo,
-        };
-      });
+      .map((m) => ({
+        dateAd: m.row.dateAd,
+        channel: m.row.channel,
+        referenceId: m.row.referenceId,
+        grossSettlement: m.row.grossAmount,
+        mdrFee: feeValidation.resolvedFee.get(m.row.rowIndex) ?? m.suggestedMdrFee,
+        linkedDocNo: m.matchedDocNo,
+      }));
     if (items.length === 0) return;
     onPostBatch(items);
     setMatches([]);
@@ -173,7 +239,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
                 : m.status === 'REVIEW'
                   ? 'text-amber-700'
                   : m.status === 'SUGGESTED'
-                    ? 'text-sky-700'
+                    ? 'text-teal-700'
                     : m.status === 'DUPLICATE'
                       ? 'text-slate-400'
                       : 'text-slate-700'
@@ -182,12 +248,8 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
             {m.status === 'AUTO_MATCHED'
               ? tx(
                   language,
-                  m.prnExactMatch
-                    ? `PRN Exact Match (${m.confidence}%)`
-                    : `Auto-Matched (${m.confidence}%)`,
-                  m.prnExactMatch
-                    ? `PRN ठ्याक्कै मिल्यो (${m.confidence}%)`
-                    : `स्वतः मिल्यो (${m.confidence}%)`
+                  m.prnExactMatch ? `PRN Exact (${m.confidence}%)` : `Auto-Matched (${m.confidence}%)`,
+                  m.prnExactMatch ? `PRN मिल्यो (${m.confidence}%)` : `स्वतः मिल्यो (${m.confidence}%)`
                 )
               : m.status === 'REVIEW'
                 ? tx(language, `Review (${m.confidence}%)`, `जाँच (${m.confidence}%)`)
@@ -216,20 +278,26 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
       header: tx(language, 'MDR Fee', 'MDR शुल्क'),
       align: 'right',
       numeric: true,
-      cell: (m) => (
-        <input
-          type="number"
-          step="0.01"
-          min={0}
-          disabled={m.status === 'DUPLICATE'}
-          value={feeOverrides[m.row.rowIndex] ?? String(m.suggestedMdrFee)}
-          onChange={(e) =>
-            setFeeOverrides((prev) => ({ ...prev, [m.row.rowIndex]: e.target.value }))
-          }
-          aria-label={`MDR fee for ${m.row.referenceId}`}
-          className="w-24 text-right font-mono text-xs px-2 py-1 border border-slate-300 rounded disabled:bg-slate-50"
-        />
-      ),
+      cell: (m) => {
+        const isInvalid = feeValidation.invalidRows.has(m.row.rowIndex);
+        return (
+          <input
+            type="text"
+            inputMode="decimal"
+            disabled={m.status === 'DUPLICATE'}
+            aria-invalid={isInvalid}
+            value={feeOverrides[m.row.rowIndex] ?? String(m.suggestedMdrFee)}
+            onChange={(e) => {
+              setError(null);
+              setFeeOverrides((prev) => ({ ...prev, [m.row.rowIndex]: e.target.value }));
+            }}
+            aria-label={`MDR fee for ${m.row.referenceId}`}
+            className={`w-24 text-right font-mono tabular-nums text-xs px-2 py-1 border rounded disabled:bg-slate-50 ${
+              isInvalid ? 'border-rose-500 bg-rose-50/40' : 'border-slate-300'
+            }`}
+          />
+        );
+      },
     },
   ];
 
@@ -240,15 +308,15 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
           <h3 className="text-sm font-semibold text-slate-900">
             {tx(
               language,
-              'Auto Bank & Wallet CSV Reconciliation',
+              'Exception-First Bank & Wallet Reconciliation',
               'बैंक र वालेट CSV स्वतः मिलान'
             )}
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             {tx(
               language,
-              'Supports Fonepay, eSewa, Khalti, IME Pay, connectIPS, Nabil, NIC Asia & Global IME. Matching PRN rows verify invoices as Statement Matched.',
-              'Fonepay, eSewa, Khalti, IME Pay, connectIPS, Nabil, NIC Asia र Global IME समर्थन गर्दछ। मिल्ने PRN बिलहरू स्टेटमेन्ट मिलान हुन्छन्।'
+              'Exceptions surface first. Matching PRN rows verify invoices as Statement Matched with strict MDR fee validation.',
+              'पहिले जाँच गर्नुपर्ने विवरण देखिन्छ। मिल्ने PRN बिलहरू स्टेटमेन्ट मिलान हुन्छन्।'
             )}
           </p>
         </div>
@@ -291,7 +359,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
           <Button
             size="md"
             variant="primary"
-            disabled={summary.selectedCount === 0}
+            disabled={summary.selectedCount === 0 || summary.selectedHasInvalidFee}
             onClick={handlePostSelected}
           >
             <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
@@ -304,20 +372,35 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
         )}
       </div>
 
-      {error && <p className="text-xs text-rose-700">{error}</p>}
+      {error && (
+        <p role="alert" className="text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded px-3 py-2">
+          {error}
+        </p>
+      )}
 
       {matches.length > 0 && (
         <div className="space-y-3">
-          <p className="text-xs text-slate-600 font-mono tabular-nums">
-            {tx(language, 'Auto-matched:', 'स्वतः मिलान:')} {summary.autoMatched} ·{' '}
-            {tx(language, 'Review:', 'जाँच:')} {summary.review} ·{' '}
-            {tx(language, 'Suggested:', 'सुझाव:')} {summary.suggested} ·{' '}
-            {tx(language, 'Duplicates skipped:', 'दोहोरिएका:')} {summary.duplicates}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <SegmentedTabs
+              value={filter}
+              onChange={setFilter}
+              ariaLabel={tx(language, 'Filter reconciliation rows', 'मिलान विवरण छान्नुहोस्')}
+              items={[
+                { id: 'all', label: tx(language, `All (${matches.length})`, `सबै (${matches.length})`) },
+                { id: 'exceptions', label: tx(language, `Exceptions (${summary.exceptions})`, `जाँच (${summary.exceptions})`) },
+                { id: 'matched', label: tx(language, `Matched (${summary.autoMatched})`, `मिलेका (${summary.autoMatched})`) },
+                { id: 'duplicates', label: tx(language, `Duplicates (${summary.duplicates})`, `दोहोरिएका (${summary.duplicates})`) },
+              ]}
+            />
+            <p className="text-xs text-slate-600 font-mono tabular-nums">
+              {tx(language, 'Selected Net:', 'छानिएको खुद:')} {formatNpr(summary.selectedNet)} ({tx(language, 'MDR', 'MDR')} {formatNpr(summary.selectedMdr)})
+            </p>
+          </div>
           <DataTable
             columns={columns}
-            rows={matches}
+            rows={visibleMatches}
             rowKey={(m) => `${m.row.rowIndex}-${m.row.referenceId}`}
+            emptyTitle={tx(language, 'No statement rows in this filter.', 'यस फिल्टरमा कुनै विवरण भेटिएन।')}
             caption={tx(language, 'Parsed bank statement rows', 'बैंक स्टेटमेन्ट विवरण')}
           />
         </div>

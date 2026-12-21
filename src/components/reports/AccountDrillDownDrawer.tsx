@@ -1,0 +1,277 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Download, Search, X } from 'lucide-react';
+import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
+import { downloadTextFile, escapeCsvCell, withUtf8Bom } from '../../core/excelExport';
+import { tx } from '../../core/i18n';
+import type { Account, Language } from '../../core/types';
+import { Button, DataTable } from '../ui';
+
+export interface AccountLedgerRow {
+  entryId: string;
+  dateBs: string;
+  dateAd?: string;
+  voucherNo: string;
+  narration: string;
+  debit: number;
+  credit: number;
+  runningBalance: number;
+}
+
+export interface AccountDrillDownDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  account: Account | null | undefined;
+  rows: AccountLedgerRow[];
+  totalDebit: number;
+  totalCredit: number;
+  fiscalYearLabel: string;
+  language?: Language;
+}
+
+/**
+ * Context-preserving right-hand slide-over inspector (bottom sheet on mobile)
+ * for drilling from Trial Balance / statements straight into an account's
+ * chronological journal lines without losing parent report filters.
+ */
+export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
+  open,
+  onClose,
+  account,
+  rows,
+  totalDebit,
+  totalCredit,
+  fiscalYearLabel,
+  language = 'en',
+}) => {
+  const [filterQuery, setFilterQuery] = useState('');
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setFilterQuery('');
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const focusTimer = window.setTimeout(() => closeBtnRef.current?.focus(), 20);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, onClose]);
+
+  const filteredRows = useMemo(() => {
+    const q = filterQuery.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      (r) =>
+        r.voucherNo.toLowerCase().includes(q) ||
+        r.narration.toLowerCase().includes(q) ||
+        r.dateBs.toLowerCase().includes(q)
+    );
+  }, [rows, filterQuery]);
+
+  const closingBalance = rows.length > 0 ? rows[rows.length - 1].runningBalance : 0;
+
+  const handleExportCsv = () => {
+    if (!account) return;
+    const header = ['Date (BS)', 'Voucher No', 'Narration', 'Debit (NPR)', 'Credit (NPR)', 'Running Balance (NPR)', 'Side'];
+    const csvLines = [
+      header.map(escapeCsvCell).join(','),
+      ...filteredRows.map((r) =>
+        [
+          r.dateBs,
+          r.voucherNo,
+          r.narration,
+          r.debit.toFixed(2),
+          r.credit.toFixed(2),
+          Math.abs(r.runningBalance).toFixed(2),
+          r.runningBalance >= 0 ? 'Dr' : 'Cr',
+        ]
+          .map(escapeCsvCell)
+          .join(',')
+      ),
+    ];
+    downloadTextFile(
+      `kosh-ledger-${account.code}-${fiscalYearLabel.replace(/\//g, '-')}.csv`,
+      withUtf8Bom(csvLines.join('\n')),
+      'text/csv;charset=utf-8'
+    );
+  };
+
+  if (!open || !account || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="drilldown-drawer-title"
+    >
+      <button
+        type="button"
+        aria-label={tx(language, 'Close account ledger drawer', 'लेजर विवरण बन्द गर्नुहोस्')}
+        onClick={onClose}
+        className="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+      />
+      <div className="relative z-10 w-full sm:max-w-3xl max-h-[88vh] sm:max-h-full bg-white border-t sm:border-t-0 sm:border-l border-slate-200 flex flex-col rounded-t-xl sm:rounded-none shadow-xl">
+        {/* Header */}
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4 shrink-0">
+          <div className="min-w-0">
+            <h2
+              id="drilldown-drawer-title"
+              className="text-base font-semibold text-slate-900 truncate"
+            >
+              {account.code} · {language === 'ne' ? account.nameNe : account.name}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5 truncate">
+              {language === 'ne' ? account.name : account.nameNe} · {account.type} · {fiscalYearLabel}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              onClick={handleExportCsv}
+              disabled={filteredRows.length === 0}
+              className="whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              CSV
+            </Button>
+            <button
+              ref={closeBtnRef}
+              type="button"
+              onClick={onClose}
+              aria-label={tx(language, 'Close', 'बन्द')}
+              className="touch-target inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        {/* Summary strip */}
+        <div className="grid grid-cols-3 divide-x divide-slate-200 border-b border-slate-200 bg-slate-50 text-xs shrink-0">
+          <div className="px-4 py-3">
+            <p className="text-slate-500">{tx(language, 'Total Debit', 'कुल डेबिट')}</p>
+            <p className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5">
+              {formatNpr(totalDebit)}
+            </p>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-slate-500">{tx(language, 'Total Credit', 'कुल क्रेडिट')}</p>
+            <p className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5">
+              {formatNpr(totalCredit)}
+            </p>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-slate-500">{tx(language, 'Closing Balance', 'अन्तिम बाँकी')}</p>
+            <p className="font-mono tabular-nums font-semibold text-teal-800 mt-0.5">
+              {formatNpr(Math.abs(closingBalance))} {closingBalance >= 0 ? 'Dr' : 'Cr'}
+            </p>
+          </div>
+        </div>
+
+        {/* Search filter */}
+        <div className="px-4 sm:px-6 py-3 border-b border-slate-100 shrink-0">
+          <div className="relative">
+            <Search
+              className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
+              placeholder={tx(
+                language,
+                'Filter by voucher number, BS date, or narration…',
+                'भौचर नं., मिति वा विवरण खोज्नुहोस्…'
+              )}
+              aria-label={tx(language, 'Filter account ledger rows', 'लेजर प्रविष्टि खोज्नुहोस्')}
+              className="w-full h-10 pl-9 pr-3 text-xs border border-slate-300 rounded-md bg-white focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+            />
+          </div>
+        </div>
+
+        {/* Scrollable ledger body */}
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 pb-safe">
+          {filteredRows.length === 0 ? (
+            <p className="text-xs text-slate-500 py-10 text-center">
+              {rows.length === 0
+                ? tx(language, 'No posted journal lines for this GL account in the selected scope.', 'यस खातामा कुनै भौचर प्रविष्टि भेटिएन।')
+                : tx(language, 'No ledger lines match your filter.', 'तपाईंको खोज अनुसार कुनै विवरण भेटिएन।')}
+            </p>
+          ) : (
+            <DataTable
+              size="xs"
+              caption={tx(language, 'Account ledger running balance', 'खाता लेजर क्रमशः बाँकी')}
+              rows={filteredRows}
+              rowKey={(r, idx?) => `${r.entryId}-${idx ?? 0}`}
+              emptyTitle={tx(language, 'No posted journal lines for this GL account.', 'यस खातामा कुनै भौचर प्रविष्टि भेटिएन।')}
+              columns={[
+                {
+                  key: 'date',
+                  header: tx(language, 'Date (BS)', 'मिति (बि.सं.)'),
+                  muted: true,
+                  cell: (r) => <span className="font-mono tabular-nums">{formatBsDisplay(r.dateBs)}</span>,
+                },
+                {
+                  key: 'voucher',
+                  header: tx(language, 'Voucher', 'भौचर'),
+                  cell: (r) => <span className="font-mono tabular-nums">{r.voucherNo}</span>,
+                },
+                {
+                  key: 'narration',
+                  header: tx(language, 'Narration', 'विवरण'),
+                  primary: true,
+                  cell: (r) => r.narration,
+                },
+                {
+                  key: 'debit',
+                  header: tx(language, 'Debit', 'डेबिट'),
+                  align: 'right',
+                  numeric: true,
+                  hideOnMobile: true,
+                  cell: (r) => (r.debit > 0 ? formatNpr(r.debit, false) : '-'),
+                },
+                {
+                  key: 'credit',
+                  header: tx(language, 'Credit', 'क्रेडिट'),
+                  align: 'right',
+                  numeric: true,
+                  hideOnMobile: true,
+                  cell: (r) => (r.credit > 0 ? formatNpr(r.credit, false) : '-'),
+                },
+                {
+                  key: 'balance',
+                  header: tx(language, 'Balance', 'बाँकी'),
+                  align: 'right',
+                  numeric: true,
+                  cell: (r) => (
+                    <>
+                      {formatNpr(Math.abs(r.runningBalance), false)}{' '}
+                      <span className="text-xs font-normal text-slate-500">
+                        {r.runningBalance >= 0 ? 'Dr' : 'Cr'}
+                      </span>
+                    </>
+                  ),
+                },
+              ]}
+            />
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};

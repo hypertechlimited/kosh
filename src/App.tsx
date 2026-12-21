@@ -19,23 +19,14 @@ import {
   UserCheck,
 } from 'lucide-react';
 import {
-  closeDaybook,
-  createRecurringTemplate,
   findClosedDaybookConflict,
   getDueRecurringTemplates,
-  postDueRecurringBatch,
   recordDaybookOverrideAudit,
-  writeOffExpiredBatch,
 } from './core/automationEngine';
-import { postMatchedBankReconBatch } from './core/bankCsvImport';
 import { adToBs } from './core/bikramSambat';
 import { computeFinancialSummary, computePartyBalances, computeTrialBalance } from './core/doubleEntry';
 import { KOSH_I18N, tx } from './core/i18n';
-import {
-  createFreshBusinessLedger,
-  updateCompanyProfile,
-  verifyAuditChain,
-} from './core/irdEngine';
+import { verifyAuditChain } from './core/irdEngine';
 import {
   GuideTopicId,
   NavSection,
@@ -50,9 +41,9 @@ import {
   canPerformAction,
   clearPinLockConfig,
   getStaffRoleLabel,
+  isReadOnlyRole,
   loadPinLockConfig,
   PinLockConfig,
-  redactSensitiveLedgerFields,
   RestrictedAction,
   savePinLockConfig,
 } from './core/security';
@@ -61,35 +52,26 @@ import type { UnlockedStaffSession } from './components/PinLockScreen';
 import { useSalesActions } from './hooks/useSalesActions';
 import { useUdharoPaymentActions } from './hooks/useUdharoPaymentActions';
 import { usePurchaseComplianceActions } from './hooks/usePurchaseComplianceActions';
+import { useWorkspaceActions } from './hooks/useWorkspaceActions';
 import {
-  AutoBackupPolicy,
-  BankReconEntry,
-  CompanyProfile,
   DaybookClosingRecord,
   KoshLedgerState,
   Language,
-  RecurringTemplate,
-  TaxSlabScheme,
 } from './core/types';
 import {
   computeBackupOverdueDays,
-  createWorkspaceRecord,
-  DEFAULT_WORKSPACE_ID,
-  deleteWorkspaceData,
   ensureFirstSeenIso,
+  estimateStorageCapacity,
   getActiveWorkspaceId,
   getLastBackupIso,
   loadBackupVault,
   loadKoshState,
   loadWorkspaceRegistry,
   LocalBackupSnapshot,
-  recordLastBackupIso,
   requestPersistentStorage,
-  resetKoshState,
   saveKoshState,
   saveLocalBackupSnapshot,
   saveWorkspaceRegistry,
-  setActiveWorkspaceId,
   subscribeToStateUpdates,
   upsertWorkspaceMeta,
   WorkspaceMeta,
@@ -137,6 +119,9 @@ const PinLockScreen = lazy(() =>
 const CommandPalette = lazy(() =>
   import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
 );
+const ManualQuickDrawer = lazy(() =>
+  import('./components/guide/ManualQuickDrawer').then((m) => ({ default: m.ManualQuickDrawer }))
+);
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { FabSpeedDial } from './components/FabSpeedDial';
 import { ErrorBoundary, Skeleton, SkeletonText } from './components/ui';
@@ -151,6 +136,7 @@ export default function App() {
   const [activeNav, setActiveNav] = useState<NavSection>('overview');
   const [navIntent, setNavIntent] = useState<NavigationIntent | null>(null);
   const [guideTopic, setGuideTopic] = useState<GuideTopicId>('start');
+  const [showManualDrawer, setShowManualDrawer] = useState(false);
   const [activeWorkspaceId, setActiveWorkspaceIdState] = useState<string>(() =>
     getActiveWorkspaceId()
   );
@@ -293,6 +279,17 @@ export default function App() {
       }
     });
     void requestPersistentStorage();
+    void estimateStorageCapacity().then((cap) => {
+      if (!mounted || !cap.supported || cap.level === 'ok') return;
+      setStorageWarning((existing) =>
+        existing ??
+        tx(
+          language,
+          `Device storage is ${cap.usedPercent}% full. Export an offline JSON backup and prune old snapshots soon.`,
+          `यन्त्रको स्टोरेज ${cap.usedPercent}% भरिएको छ। अफलाइन JSON ब्याकअप डाउनलोड गरी पुराना स्न्यापसट हटाउनुहोस्।`
+        )
+      );
+    });
 
     const unsubscribeStateUpdates = subscribeToStateUpdates((event) => {
       if (!mounted || event.isSelf) return;
@@ -392,6 +389,12 @@ export default function App() {
 
   const handleOpenGuide = useCallback((topic: GuideTopicId = 'start') => {
     setGuideTopic(topic);
+    setShowManualDrawer(true);
+  }, []);
+
+  const handleOpenFullManual = useCallback((topic: GuideTopicId = 'start') => {
+    setShowManualDrawer(false);
+    setGuideTopic(topic);
     setNavIntent(null);
     setActiveNav('architecture');
     setMobileMenuOpen(false);
@@ -403,9 +406,10 @@ export default function App() {
   }, []);
 
   const handleOpenNewInvoice = useCallback(() => {
+    if (isReadOnlyRole(activeStaff?.role)) return;
     setActiveNav('invoices');
     setShowNewInvoiceModal(true);
-  }, []);
+  }, [activeStaff?.role]);
 
   const handleQuickAction = useCallback(
     (slug: ShortLinkSlug) => {
@@ -512,6 +516,17 @@ export default function App() {
   }, []);
 
   const commitState = (next: KoshLedgerState, toastMsg?: string, options?: { force?: boolean }) => {
+    if (isReadOnlyRole(activeStaff?.role)) {
+      showToast(
+        tx(
+          language,
+          'Read-only Auditor access cannot modify accounting books.',
+          'अडिटर (हेर्ने मात्र) खाताबाट विवरण परिवर्तन गर्न मिल्दैन।'
+        ),
+        4000
+      );
+      return;
+    }
     setState(next);
     void saveKoshState(
       next,
@@ -733,6 +748,7 @@ export default function App() {
     activeWorkspaceId,
     activeDateAd,
     activeActorName: activeStaff?.name,
+    activeStaffRole: activeStaff?.role ?? null,
     isOnline,
     commitState,
     setNotice,
@@ -746,6 +762,8 @@ export default function App() {
     handleAddSku,
     handleBulkImportSkus,
     handlePostStockAdjustment,
+    handleAddGodown,
+    handleTransferGodown,
     handleCreateQuotation,
     handleConvertQuotation,
     handleCancelQuotation,
@@ -787,346 +805,57 @@ export default function App() {
     handleCreateCustomAccount,
     handlePostManualJournal,
     handleCloseFiscalYear,
+    handleApplyTaxRulePack,
+    handleTogglePlugin,
   } = usePurchaseComplianceActions(ledgerActionDeps);
 
-  const handleUpdateTerminalId = (terminalId: string) => {
-    const clean = terminalId.trim().toUpperCase();
-    const next: KoshLedgerState = {
-      ...state,
-      company: { ...state.company, terminalId: clean || undefined },
-    };
-    commitState(next, clean ? `Active Terminal ID set to ${clean}` : 'Cleared Terminal ID prefix');
-  };
-
-  const handleUpdateCompany = (updates: Partial<CompanyProfile>) => {
-    if (!requirePermission('EDIT_COMPANY')) return;
-    const next = updateCompanyProfile(state, updates);
-    commitState(next, `Updated business profile (${next.company.legalName})`);
-  };
-
-  const handleStartFreshLedger = (input: {
-    legalName: string;
-    tradeName?: string;
-    panVatNo: string;
-    address: string;
-    phone: string;
-    operatorName: string;
-    activeDateAd: string;
-    openingCash?: number;
-    openingBank?: number;
-    taxSlabScheme?: TaxSlabScheme;
-  }) => {
-    if (!requirePermission('START_FRESH', 'Owner PIN required to start fresh books.', 'नयाँ खाता सुरु गर्न मालिकको पिन चाहिन्छ।')) {
-      return;
-    }
-    const fresh = createFreshBusinessLedger(input);
-    commitState(fresh, `Started clean business books for ${fresh.company.legalName}`);
-    handleSelectNav('overview');
-  };
-
-  const handleApplyRestoredState = (restoredState: KoshLedgerState) => {
-    if (!requirePermission('RESTORE_BACKUP', 'Owner PIN required to restore backups.', 'ब्याकअप रिस्टोर गर्न मालिकको पिन चाहिन्छ।')) {
-      return;
-    }
-    commitState(
-      restoredState,
-      `Restored verified ledger for ${restoredState.company.legalName}`,
-      { force: true }
-    );
-  };
-
-  const handleBackupExported = () => {
-    const stamp = recordLastBackupIso();
-    setLastBackupIso(stamp);
-    setDismissedBackupBanner(true);
-    setState((prev) => {
-      const next = {
-        ...prev,
-        company: { ...prev.company, lastBackupExportIso: stamp },
-      };
-      void saveKoshState(next, activeWorkspaceId, { expectedRevision: revisionRef.current }).then((res) => {
-        if (typeof res.revision === 'number') revisionRef.current = res.revision;
-      });
-      return next;
-    });
-  };
-
-  const handleDirectExportBackupJson = () => {
-    const sanitized = redactSensitiveLedgerFields(state);
-    const blob = new Blob([JSON.stringify(sanitized, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kosh-backup-${state.company.panVatNo}-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    handleBackupExported();
-    showToast(
-      tx(
-        language,
-        'Offline JSON backup exported (CBMS token redacted).',
-        'अफलाइन JSON ब्याकअप डाउनलोड भयो (CBMS टोकन हटाइएको)।'
-      )
-    );
-  };
-
-  const handleVerifyHealth = () => {
-    const freshAudit = verifyAuditChain(state.auditLogs);
-    const freshTb = computeTrialBalance(state.accounts, state.journalEntries);
-    const ok = freshAudit.valid && freshTb.isBalanced;
-    showToast(
-      ok
-        ? tx(
-            language,
-            `Ledger health OK — Trial Balance balanced & SHA-256 chain verified (${state.auditLogs.length} events).`,
-            `खाता स्वास्थ्य ठीक छ — ट्रायल ब्यालेन्स सन्तुलित र SHA-256 चेन प्रमाणित (${state.auditLogs.length} इभेन्ट)।`
-          )
-        : tx(
-            language,
-            `Health warning — Trial Balance: ${freshTb.isBalanced ? 'OK' : 'Mismatch'}, Audit Chain: ${freshAudit.valid ? 'OK' : 'Broken'}.`,
-            `स्वास्थ्य चेतावनी — ट्रायल ब्यालेन्स: ${freshTb.isBalanced ? 'ठीक' : 'असन्तुलित'}, अडिट चेन: ${freshAudit.valid ? 'ठीक' : 'त्रुटि'}।`
-          )
-    );
-  };
-
-  const handleResetDemo = async () => {
-    if (!requirePermission('START_FRESH', 'Owner PIN required to reset demo data.', 'डेमो रिसेट गर्न मालिकको पिन चाहिन्छ।')) {
-      return;
-    }
-    const reset = await resetKoshState(activeWorkspaceId);
-    revisionRef.current = 0;
-    setState(reset);
-    setConflictBanner(null);
-    setStorageWarning(null);
-    setWorkspaces(loadWorkspaceRegistry());
-    showToast(
-      tx(language, 'Restored default Nepal FY 2083/84 demo ledger', 'नेपाल आ.व. २०८३/८४ नमूना डेमो खाता पुन:स्थापना भयो')
-    );
-  };
-
-  const handleSwitchWorkspace = (workspaceId: string) => {
-    setActiveWorkspaceId(workspaceId);
-    setActiveWorkspaceIdState(workspaceId);
-    setStorageWarning(null);
-    setNotice(null);
-    handleSelectNav('overview');
-  };
-
-  const handleCreateWorkspace = async (input: {
-    legalName: string;
-    branchName: string;
-    panVatNo: string;
-    address: string;
-    phone: string;
-    openingCash: number;
-    openingBank: number;
-    cloneChartOnly: boolean;
-  }) => {
-    const fresh = createFreshBusinessLedger({
-      legalName: input.legalName,
-      panVatNo: input.panVatNo,
-      address: input.address,
-      phone: input.phone,
-      operatorName: state.company.operatorName || 'Owner',
-      activeDateAd,
-      openingCash: input.openingCash,
-      openingBank: input.openingBank,
-    });
-    const initial: KoshLedgerState = input.cloneChartOnly
-      ? { ...fresh, accounts: state.accounts }
-      : fresh;
-    const created = await createWorkspaceRecord(initial, input.branchName);
-    setWorkspaces(loadWorkspaceRegistry());
-    setActiveWorkspaceId(created.workspaceId);
-    setActiveWorkspaceIdState(created.workspaceId);
-    showToast(
-      tx(
-        language,
-        `Created workspace ${input.legalName} (${input.branchName})`,
-        `नयाँ कार्यक्षेत्र तयार भयो: ${input.legalName}`
-      )
-    );
-  };
-
-  const handleDeleteWorkspace = async (workspaceId: string) => {
-    if (!requirePermission('START_FRESH', 'Owner PIN required to delete a workspace.', 'कार्यक्षेत्र हटाउन मालिकको पिन चाहिन्छ।')) {
-      return;
-    }
-    if (workspaceId === DEFAULT_WORKSPACE_ID) return;
-    await deleteWorkspaceData(workspaceId);
-    setWorkspaces(loadWorkspaceRegistry());
-    showToast(tx(language, 'Workspace removed from browser storage.', 'कार्यक्षेत्र हटाइयो।'));
-  };
-
-  const handleCreateRecurring = (
-    input: Omit<RecurringTemplate, 'id' | 'createdAtIso' | 'nextDueDateBs'>
-  ) => {
-    const res = createRecurringTemplate(state, input);
-    commitState(
-      res.state,
-      tx(language, `Scheduled recurring: ${res.template.name}`, `आवर्ती तालिका थपियो: ${res.template.name}`)
-    );
-  };
-
-  const handleToggleRecurring = (templateId: string) => {
-    const next: KoshLedgerState = {
-      ...state,
-      recurringTemplates: (state.recurringTemplates ?? []).map((t) =>
-        t.id === templateId ? { ...t, enabled: !t.enabled } : t
-      ),
-    };
-    commitState(next);
-  };
-
-  const handleDeleteRecurring = (templateId: string) => {
-    const next: KoshLedgerState = {
-      ...state,
-      recurringTemplates: (state.recurringTemplates ?? []).filter((t) => t.id !== templateId),
-    };
-    commitState(next, tx(language, 'Deleted recurring schedule.', 'आवर्ती तालिका हटाइयो।'));
-  };
-
-  const handlePostRecurring = (templateIds: string[]) => {
-    const res = postDueRecurringBatch(state, templateIds, { asOfDateAd: activeDateAd });
-    if (res.posted.length > 0) {
-      commitState(
-        res.state,
-        tx(
-          language,
-          `Auto-posted ${res.posted.length} recurring voucher(s)${res.errors.length > 0 ? ` (${res.errors.length} failed)` : ''}.`,
-          `${res.posted.length} आवर्ती भौचर पोस्ट भयो।`
-        )
-      );
-    } else if (res.errors.length > 0) {
-      showToast(tx(language, `Recurring failed: ${res.errors[0].error}`, `त्रुटि: ${res.errors[0].error}`), 5000);
-    } else {
-      showToast(tx(language, 'All selected schedules were already posted for this period.', 'सबै तालिका यस अवधिका लागि पोस्ट भइसकेका छन्।'));
-    }
-  };
-
-  const handleUpdateBackupPolicy = (policy: AutoBackupPolicy) => {
-    commitState(
-      { ...state, autoBackupPolicy: policy },
-      tx(language, 'Updated local auto-backup policy.', 'स्थानीय स्वचालित ब्याकअप सेटिङ सुरक्षित भयो।')
-    );
-  };
-
-  const handleSaveSnapshotNow = async () => {
-    const meta = await saveLocalBackupSnapshot(activeWorkspaceId, state, 'MANUAL');
-    if (meta) {
-      await refreshVault(activeWorkspaceId);
-      showToast(tx(language, `Saved vault snapshot (${meta.voucherCount} vouchers).`, 'भल्ट स्न्यापसट सुरक्षित भयो।'));
-    } else {
-      showToast(tx(language, 'Could not write snapshot to browser IndexedDB.', 'स्न्यापसट सुरक्षित गर्न सकिएन।'));
-    }
-  };
-
-  const handleRestoreSnapshot = (snapshot: LocalBackupSnapshot) => {
-    commitState(
-      snapshot.state,
-      tx(language, `Restored snapshot from ${snapshot.savedAtIso.slice(0, 10)}.`, 'स्न्यापसट पुनर्स्थापना भयो।')
-    );
-  };
-
-  const handleConfirmCloseDaybook = async (input: {
-    dateAd: string;
-    countedDrawerCash: number;
-    depositToBankAmount: number;
-    note: string;
-  }) => {
-    if (!requirePermission('CLOSE_DAYBOOK')) return;
-    const snapMeta = await saveLocalBackupSnapshot(
-      activeWorkspaceId,
-      state,
-      'DAYBOOK_CLOSE',
-      `Daybook Close · ${input.dateAd}`
-    );
-    const res = closeDaybook(state, {
-      ...input,
-      snapshotId: snapMeta?.id,
-    });
-    commitState(
-      res.state,
-      tx(
-        language,
-        `Closed Daybook ${res.closing.dateBs}${snapMeta ? ' & saved vault snapshot' : ''}.`,
-        `दिन खाता ${res.closing.dateBs} बन्द भयो।`
-      )
-    );
-    if (snapMeta) {
-      await refreshVault(activeWorkspaceId);
-    }
-  };
-
-  const handleBatchBankRecon = (
-    items: Array<{
-      dateAd: string;
-      channel: BankReconEntry['channel'];
-      referenceId: string;
-      grossSettlement: number;
-      mdrFee: number;
-      linkedDocNo?: string;
-    }>
-  ) => {
-    if (!requirePermission('BANK_RECON')) return;
-    const res = postMatchedBankReconBatch(state, items);
-    if (res.postedCount > 0) {
-      commitState(
-        res.state,
-        tx(
-          language,
-          `Reconciled ${res.postedCount} statement row(s)${res.verifiedInvoiceCount > 0 ? ` · ${res.verifiedInvoiceCount} invoice(s) Statement Matched` : ''}${res.autoSettledUdharoCount > 0 ? ` · ${res.autoSettledUdharoCount} Udharo bill(s) settled` : ''}${res.skippedCount > 0 ? ` · ${res.skippedCount} duplicate(s) skipped` : ''}.`,
-          `${res.postedCount} बैंक विवरण मिलान भयो${res.verifiedInvoiceCount > 0 ? ` · ${res.verifiedInvoiceCount} बीजक प्रमाणित` : ''}${res.autoSettledUdharoCount > 0 ? ` · ${res.autoSettledUdharoCount} उधारो असुली` : ''}।`
-        )
-      );
-    } else {
-      showToast(
-        res.errors[0] || tx(language, 'No new rows posted (all skipped as duplicates).', 'कुनै नयाँ विवरण पोस्ट भएन।'),
-        4500
-      );
-    }
-  };
-
-  const handleWriteOffBatch = (input: {
-    itemId: string;
-    batchNo: string;
-    qty: number;
-    dateAd: string;
-    reason?: string;
-  }) => {
-    const res = writeOffExpiredBatch(state, input);
-    commitState(
-      res.state,
-      tx(
-        language,
-        `Wrote off batch ${input.batchNo} (NPR ${res.adjustmentValue.toFixed(2)}).`,
-        `ब्याच ${input.batchNo} अपलेखन भयो।`
-      )
-    );
-  };
-
-  const handlePostAllDueRecurring = () => {
-    const dueIds = getDueRecurringTemplates(state, activeDateAd).map((t) => t.id);
-    if (dueIds.length > 0) {
-      handlePostRecurring(dueIds);
-    }
-  };
-
-  const handleSaveOperatorName = () => {
-    const clean = operatorDraft.trim();
-    if (!clean) {
-      setEditingOperator(false);
-      return;
-    }
-    const next = updateCompanyProfile(state, { operatorName: clean });
-    commitState(
-      next,
-      tx(language, `Active operator set to ${clean}.`, `सक्रिय अपरेटर: ${clean}`)
-    );
-    setEditingOperator(false);
-  };
+  const {
+    handleUpdateTerminalId,
+    handleUpdateCompany,
+    handleStartFreshLedger,
+    handleApplyRestoredState,
+    handleBackupExported,
+    handleDirectExportBackupJson,
+    handleVerifyHealth,
+    handleResetDemo,
+    handleSwitchWorkspace,
+    handleCreateWorkspace,
+    handleDeleteWorkspace,
+    handleCreateRecurring,
+    handleToggleRecurring,
+    handleDeleteRecurring,
+    handlePostRecurring,
+    handleUpdateBackupPolicy,
+    handleSaveSnapshotNow,
+    handleRestoreSnapshot,
+    handleConfirmCloseDaybook,
+    handleBatchBankRecon,
+    handleWriteOffBatch,
+    handlePostAllDueRecurring,
+    handleSaveOperatorName,
+  } = useWorkspaceActions({
+    state,
+    setState,
+    language,
+    activeWorkspaceId,
+    activeDateAd,
+    activeStaffRole: activeStaff?.role ?? null,
+    revisionRef,
+    commitState,
+    showToast,
+    requirePermission,
+    setActiveWorkspaceIdState,
+    setWorkspaces,
+    setLastBackupIso,
+    setDismissedBackupBanner,
+    setConflictBanner,
+    setStorageWarning,
+    setNotice,
+    handleSelectNav,
+    refreshVault,
+    operatorDraft,
+    setEditingOperator,
+  });
 
   const handlePrefillPurchase = (itemId: string, qty: number, supplierId?: string) => {
     const item = state.inventory.find((i) => i.id === itemId);
@@ -1550,6 +1279,7 @@ export default function App() {
             <InventoryPosView
               state={state}
               language={language}
+              activeStaffRole={activeStaff?.role ?? null}
               activeOperatorName={activeStaff?.name ?? state.company.operatorName}
               requestedSubTab={subTabProp}
               focusTarget={focusProp}
@@ -1560,6 +1290,8 @@ export default function App() {
               onPostStockAdjustment={handlePostStockAdjustment}
               onWriteOffBatch={handleWriteOffBatch}
               onPrefillPurchase={handlePrefillPurchase}
+              onAddGodown={handleAddGodown}
+              onTransferGodown={handleTransferGodown}
             />
             </ErrorBoundary>
           )}
@@ -1569,6 +1301,7 @@ export default function App() {
             <InvoicesView
               state={state}
               language={language}
+              activeStaffRole={activeStaff?.role ?? null}
               focusTarget={focusProp}
               showNewModal={showNewInvoiceModal}
               onCloseNewModal={() => setShowNewInvoiceModal(false)}
@@ -1631,6 +1364,8 @@ export default function App() {
               onReceiveGrn={handleReceiveGrn}
               onConvertGrn={handleConvertGrn}
               onCancelPo={handleCancelPo}
+              onApplyTaxRulePack={handleApplyTaxRulePack}
+              activeStaffRole={activeStaff?.role ?? null}
             />
             </ErrorBoundary>
           )}
@@ -1671,6 +1406,7 @@ export default function App() {
               onUpdateCompany={handleUpdateCompany}
               onStartFreshLedger={handleStartFreshLedger}
               onApplyRestoredState={handleApplyRestoredState}
+              onTogglePlugin={handleTogglePlugin}
               pinConfig={pinConfig}
               activeStaffRole={activeStaff?.role ?? null}
               onSavePinConfig={handleSavePinConfig}
@@ -1688,6 +1424,7 @@ export default function App() {
             <TaxAdvisorView
               state={state}
               language={language}
+              requestedSubTab={subTabProp}
               focusTarget={focusProp}
               snapshots={snapshots}
               onOpenGuide={handleOpenGuide}
@@ -1734,7 +1471,7 @@ export default function App() {
         </main>
       </div>
 
-      {!mobileMenuOpen && (
+      {!mobileMenuOpen && !isReadOnlyRole(activeStaff?.role) && (
         <FabSpeedDial actions={visibleCreateActions} language={language} onSelect={handleQuickAction} />
       )}
 
@@ -1804,6 +1541,16 @@ export default function App() {
               savePinLockConfig(updated);
               setPinConfig(updated);
             }}
+          />
+        )}
+        {showManualDrawer && (
+          <ManualQuickDrawer
+            open={showManualDrawer}
+            topic={guideTopic}
+            language={language}
+            onClose={() => setShowManualDrawer(false)}
+            onOpenFullManual={handleOpenFullManual}
+            onFollowShortLink={handleFollowShortLink}
           />
         )}
       </Suspense>

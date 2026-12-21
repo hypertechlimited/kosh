@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   RefreshCw,
   ShieldCheck,
@@ -23,6 +23,7 @@ import {
 } from '../core/irdEngine';
 import { loadCbmsQueue, manualFallbackSheet } from '../core/cbmsQueue';
 import { tx } from '../core/i18n';
+import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
 import { buildAnnex3ReadinessPack, type Annex3ReadinessPack } from '../core/paymentsEngine';
 import {
@@ -33,6 +34,7 @@ import {
   EncryptedBackupEnvelope,
   IMPORT_LIMITS,
   isEncryptedBackupEnvelope,
+  isReadOnlyRole,
   PinLockConfig,
   redactSensitiveLedgerFields,
   safeJsonParse,
@@ -44,6 +46,7 @@ import {
   CompanyProfile,
   KoshLedgerState,
   Language,
+  PrintFormatPreset,
   TaxSlabScheme,
 } from '../core/types';
 import { BrandingSettingsPanel } from './compliance/BrandingSettingsPanel';
@@ -51,7 +54,14 @@ import { CbmsModals } from './compliance/CbmsModals';
 import { StaffRolesPanel } from './compliance/StaffRolesPanel';
 import { HowItWorksLink } from './HowItWorksLink';
 import { TallyImportModal } from './TallyImportModal';
-import { Button, DataTable, Modal, SegmentedTabs, StatusLabel, type DataTableColumn } from './ui';
+import { Button, DataTable, Modal, SegmentedTabs, Skeleton, StatusLabel, type DataTableColumn } from './ui';
+
+const CustomizationStudioPanel = lazy(() =>
+  import('./compliance/CustomizationStudioPanel').then((m) => ({ default: m.CustomizationStudioPanel }))
+);
+const PlugHarnessPanel = lazy(() =>
+  import('./compliance/PlugHarnessPanel').then((m) => ({ default: m.PlugHarnessPanel }))
+);
 
 interface IrdComplianceViewProps {
   state: KoshLedgerState;
@@ -80,6 +90,7 @@ interface IrdComplianceViewProps {
     taxSlabScheme?: TaxSlabScheme;
   }) => void;
   onApplyRestoredState?: (restoredState: KoshLedgerState) => void;
+  onTogglePlugin?: (pluginId: string, enabled: boolean) => void;
   pinConfig?: PinLockConfig | null;
   activeStaffRole?: StaffRole | null;
   onSavePinConfig?: (config: PinLockConfig) => void;
@@ -87,11 +98,13 @@ interface IrdComplianceViewProps {
   onLockNow?: () => void;
 }
 
-type ComplianceSubTab = 'materialized' | 'audit' | 'company' | 'backup';
+type ComplianceSubTab = 'materialized' | 'audit' | 'company' | 'studio' | 'plugs' | 'backup';
 
 function mapComplianceSubTab(req?: string): ComplianceSubTab {
   if (req === 'audit') return 'audit';
   if (req === 'company') return 'company';
+  if (req === 'studio') return 'studio';
+  if (req === 'plugs') return 'plugs';
   if (req === 'backup') return 'backup';
   return 'materialized';
 }
@@ -112,6 +125,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   onUpdateCompany,
   onStartFreshLedger,
   onApplyRestoredState,
+  onTogglePlugin,
   pinConfig,
   activeStaffRole,
   onSavePinConfig,
@@ -127,6 +141,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
     }
   }, [requestedSubTab]);
 
+  const readOnlyAuditor = isReadOnlyRole(activeStaffRole);
   const [chainReport, setChainReport] = useState<string | null>(null);
   const [terminalDraft, setTerminalDraft] = useState(state.company.terminalId ?? '');
   const [cbmsPreview, setCbmsPreview] = useState<{
@@ -154,7 +169,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   const [isVatRegistered, setIsVatRegistered] = useState(
     state.company.isVatRegistered !== false
   );
-  const [defaultPrintFormat, setDefaultPrintFormat] = useState<'a4' | '80mm' | '58mm'>(
+  const [defaultPrintFormat, setDefaultPrintFormat] = useState<PrintFormatPreset>(
     state.company.defaultPrintFormat ?? 'a4'
   );
   const [companyMsg, setCompanyMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -447,6 +462,24 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
     setFreshError('');
     try {
       adToBs(freshDateAd);
+      const cashCheck = parseStrictAmount(freshCash, {
+        label: tx(language, 'Opening cash', 'प्रारम्भिक नगद'),
+        allowEmpty: true,
+        emptyValue: 0,
+      });
+      if (!cashCheck.ok) {
+        setFreshError(cashCheck.error ?? 'Invalid opening cash amount.');
+        return;
+      }
+      const bankCheck = parseStrictAmount(freshBank, {
+        label: tx(language, 'Opening bank', 'प्रारम्भिक बैंक'),
+        allowEmpty: true,
+        emptyValue: 0,
+      });
+      if (!bankCheck.ok) {
+        setFreshError(bankCheck.error ?? 'Invalid opening bank amount.');
+        return;
+      }
       onStartFreshLedger({
         legalName: freshName,
         tradeName: freshName,
@@ -455,8 +488,8 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
         phone: freshPhone || '-',
         operatorName: freshOperator || 'Administrator',
         activeDateAd: freshDateAd,
-        openingCash: Number(freshCash) || 0,
-        openingBank: Number(freshBank) || 0,
+        openingCash: cashCheck.value,
+        openingBank: bankCheck.value,
         taxSlabScheme,
       });
       setShowFreshWizard(false);
@@ -525,7 +558,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 className={
                   auditCheck.valid
                     ? 'text-emerald-700 font-medium'
-                    : 'text-red-700 font-medium'
+                    : 'text-rose-700 font-medium'
                 }
               >
                 {auditCheck.valid ? tx(language, 'Intact', 'सुरक्षित') : tx(language, 'Broken', 'बिग्रिएको')}
@@ -538,7 +571,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               size="sm"
               variant="primary"
               onClick={onSyncCbms}
-              disabled={pendingCbmsCount === 0}
+              disabled={pendingCbmsCount === 0 || readOnlyAuditor}
               className="whitespace-nowrap"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -571,6 +604,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               size="sm"
               variant="secondary"
               onClick={onResetDemo}
+              disabled={readOnlyAuditor}
               className="whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -593,14 +627,16 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               type="text"
               maxLength={6}
               aria-label="Terminal ID Prefix"
+              disabled={readOnlyAuditor}
               value={terminalDraft}
               onChange={(e) => setTerminalDraft(e.target.value.toUpperCase())}
               placeholder={tx(language, 'e.g. T1 (optional)', 'जस्तै T1 (ऐच्छिक)')}
-              className="w-32 px-2.5 py-1 text-xs font-mono border border-slate-300 rounded"
+              className="w-32 px-2.5 py-1 text-xs font-mono border border-slate-300 rounded disabled:bg-slate-50"
             />
             <Button
               size="xs"
               variant="secondary"
+              disabled={readOnlyAuditor}
               onClick={() => onUpdateTerminalId(terminalDraft)}
             >
               {tx(language, 'Save Terminal', 'टर्मिनल राख्नुहोस्')}
@@ -635,6 +671,14 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               label: tx(language, 'Business Profile & Start Fresh', 'व्यवसाय विवरण र नयाँ खाता'),
             },
             {
+              id: 'studio',
+              label: tx(language, 'Customization Studio', 'कस्टमाइजेशन स्टुडियो'),
+            },
+            {
+              id: 'plugs',
+              label: tx(language, 'Plug Harness & CA Audit', 'प्लग हार्नेस र CA अडिट'),
+            },
+            {
               id: 'backup',
               label: tx(language, 'Backup & Verified Restore', 'ब्याकअप र प्रमाणित रिस्टोर'),
             },
@@ -643,7 +687,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
 
         {onOpenGuide && (
           <HowItWorksLink
-            topic={subTab === 'company' ? 'start' : 'safety'}
+            topic={subTab === 'company' || subTab === 'studio' ? 'start' : 'safety'}
             language={language}
             onOpenGuide={onOpenGuide}
           />
@@ -868,7 +912,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 className={`p-2.5 text-xs rounded border ${
                   companyMsg.ok
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : 'bg-red-50 border-red-200 text-red-800'
+                    : 'bg-rose-50 border-rose-200 text-rose-800'
                 }`}
               >
                 {companyMsg.text}
@@ -929,10 +973,11 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   <select
                     id="comp-print-format"
                     value={defaultPrintFormat}
-                    onChange={(e) => setDefaultPrintFormat(e.target.value as 'a4' | '80mm' | '58mm')}
+                    onChange={(e) => setDefaultPrintFormat(e.target.value as PrintFormatPreset)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
                   >
                     <option value="a4">{tx(language, 'A4 B2B Invoice', 'A4 B2B बीजक')}</option>
+                    <option value="a5">{tx(language, 'A5 Half-Sheet Bill', 'A5 आधा पाना बीजक')}</option>
                     <option value="80mm">{tx(language, '80mm Thermal POS', '८० मिमी थर्मल POS')}</option>
                     <option value="58mm">{tx(language, '58mm Compact Thermal', '५८ मिमी कम्प्याक्ट थर्मल')}</option>
                   </select>
@@ -1027,42 +1072,6 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="comp-tax-mode" className="block font-medium text-slate-700 mb-1">
-                    {tx(language, 'Business Tax Mode', 'व्यवसाय कर प्रणाली')}
-                  </label>
-                  <select
-                    id="comp-tax-mode"
-                    value={isVatRegistered ? 'VAT' : 'PAN'}
-                    onChange={(e) => setIsVatRegistered(e.target.value === 'VAT')}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
-                  >
-                    <option value="VAT">
-                      {tx(language, 'VAT Registered (13% VAT Tax Invoice)', 'भ्याट दर्ता (१३% भ्याट कर बीजक)')}
-                    </option>
-                    <option value="PAN">
-                      {tx(language, 'PAN-Only (Non-VAT Invoice)', 'पान मात्र (भ्याट नलाग्ने बीजक)')}
-                    </option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="comp-print-format" className="block font-medium text-slate-700 mb-1">
-                    {tx(language, 'Default Print Layout', 'डिफल्ट प्रिन्ट साइज')}
-                  </label>
-                  <select
-                    id="comp-print-format"
-                    value={defaultPrintFormat}
-                    onChange={(e) => setDefaultPrintFormat(e.target.value as 'a4' | '80mm' | '58mm')}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
-                  >
-                    <option value="a4">{tx(language, 'A4 B2B Invoice', 'A4 B2B बीजक')}</option>
-                    <option value="80mm">{tx(language, '80mm Thermal POS', '८० मिमी थर्मल POS')}</option>
-                    <option value="58mm">{tx(language, '58mm Compact Thermal', '५८ मिमी कम्प्याक्ट थर्मल')}</option>
-                  </select>
-                </div>
-              </div>
-
               <label className="flex items-start gap-2 pt-1 text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
@@ -1081,7 +1090,12 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
 
               {onUpdateCompany && (
                 <div className="pt-2">
-                  <Button type="submit" size="sm" variant="primary">
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="primary"
+                    disabled={!canPerformAction(activeStaffRole, 'EDIT_COMPANY')}
+                  >
                     {tx(language, 'Save Business Profile', 'व्यवसाय विवरण सुरक्षित गर्नुहोस्')}
                   </Button>
                 </div>
@@ -1145,7 +1159,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
             ) : (
               <form onSubmit={handleSubmitFreshBooks} className="space-y-3 text-xs">
                 {freshError && (
-                  <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+                  <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
                     {freshError}
                   </div>
                 )}
@@ -1275,6 +1289,28 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
         </div>
       )}
 
+      {subTab === 'studio' && (
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <CustomizationStudioPanel
+            state={state}
+            language={language}
+            disabled={!canPerformAction(activeStaffRole, 'EDIT_COMPANY')}
+            onUpdateCompany={(updates) => onUpdateCompany?.(updates)}
+          />
+        </Suspense>
+      )}
+
+      {subTab === 'plugs' && (
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <PlugHarnessPanel
+            state={state}
+            language={language}
+            activeStaffRole={activeStaffRole}
+            onTogglePlugin={onTogglePlugin}
+          />
+        </Suspense>
+      )}
+
       {/* Offline Backup Export & Verified Restore */}
       {subTab === 'backup' && (
         <section
@@ -1401,11 +1437,11 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               className={`p-4 rounded-lg border text-xs space-y-3 ${
                 restoreCandidate.valid
                   ? 'bg-emerald-50/50 border-emerald-300'
-                  : 'bg-red-50 border-red-200'
+                  : 'bg-rose-50 border-rose-200'
               }`}
             >
               {!restoreCandidate.valid ? (
-                <div className="flex items-start gap-2 text-red-800">
+                <div className="flex items-start gap-2 text-rose-800">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div>
                     <p className="font-semibold">
@@ -1418,22 +1454,72 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 <>
                   <div className="flex items-start gap-2 text-emerald-900">
                     <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-semibold">
-                        {tx(
-                          language,
-                          'Backup Passed SHA-256 Chain, Trial Balance & Balance Sheet Verification',
-                          'ब्याकअपले SHA-256 चेन, ट्रायल ब्यालेन्स र वासलात जाँच पास गर्यो'
+                    <div className="w-full space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-semibold">
+                          {tx(
+                            language,
+                            'Backup Passed SHA-256 Chain, Trial Balance & Balance Sheet Verification',
+                            'ब्याकअपले SHA-256 चेन, ट्रायल ब्यालेन्स र वासलात जाँच पास गर्यो'
+                          )}
+                        </p>
+                        {restoreCandidate.summary?.panVatNo &&
+                        restoreCandidate.summary.panVatNo !== state.company.panVatNo ? (
+                          <StatusLabel tone="caution">
+                            {tx(language, 'Different PAN / Business', 'फरक PAN / व्यवसाय')}
+                          </StatusLabel>
+                        ) : (
+                          <StatusLabel tone="positive">
+                            {tx(language, 'Same PAN Matched', 'उही PAN मिल्यो')}
+                          </StatusLabel>
                         )}
-                      </p>
-                      <p className="mt-1 text-slate-700">
-                        {tx(language, 'Company:', 'व्यवसाय:')} <span className="font-semibold">{restoreCandidate.summary?.companyName}</span> · {tx(language, 'PAN', 'प्यान')}{' '}
-                        <span className="font-mono">{restoreCandidate.summary?.panVatNo}</span> · {tx(language, 'FY', 'आ.व.')}{' '}
-                        <span className="font-mono">{restoreCandidate.summary?.fiscalYear}</span> ·{' '}
-                        {restoreCandidate.summary?.invoiceCount} {tx(language, 'invoices', 'बीजक')} ·{' '}
-                        {restoreCandidate.summary?.voucherCount} {tx(language, 'vouchers', 'भौचर')} ·{' '}
-                        {restoreCandidate.summary?.auditEntries} {tx(language, 'audit records', 'अडिट अभिलेख')}
-                      </p>
+                      </div>
+
+                      {/* Side-by-Side Comparison Preview: Current Device vs Incoming Sync Bundle */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 bg-white border border-emerald-200 rounded-md p-3 text-slate-700">
+                        <div>
+                          <p className="text-slate-500">{tx(language, 'Company & PAN', 'व्यवसाय र PAN')}</p>
+                          <p className="font-semibold text-slate-900 truncate">
+                            {restoreCandidate.summary?.companyName}
+                          </p>
+                          <p className="font-mono text-slate-600">
+                            {restoreCandidate.summary?.panVatNo} · {tx(language, 'Current:', 'हाल:')} {state.company.panVatNo}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-slate-500">{tx(language, 'Fiscal Year', 'आर्थिक वर्ष')}</p>
+                          <p className="font-mono font-semibold text-slate-900">
+                            {restoreCandidate.summary?.fiscalYear}
+                          </p>
+                          <p className="font-mono text-slate-500">
+                            {tx(language, 'Current:', 'हाल:')} {state.company.fiscalYear}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-slate-500">{tx(language, 'Invoices (Incoming vs Current)', 'बीजक तुलना')}</p>
+                          <p className="font-mono font-semibold text-slate-900">
+                            {restoreCandidate.summary?.invoiceCount ?? 0}{' '}
+                            <span className="text-slate-500 font-normal">
+                              ({(() => {
+                                const d = (restoreCandidate.summary?.invoiceCount ?? 0) - state.invoices.length;
+                                return d >= 0 ? `+${d}` : String(d);
+                              })()})
+                            </span>
+                          </p>
+                          <p className="font-mono text-slate-500">
+                            {tx(language, 'Current:', 'हाल:')} {state.invoices.length}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-slate-500">{tx(language, 'Vouchers & Audit', 'भौचर र अडिट')}</p>
+                          <p className="font-mono font-semibold text-slate-900">
+                            {restoreCandidate.summary?.voucherCount ?? 0} JV · {restoreCandidate.summary?.auditEntries ?? 0} logs
+                          </p>
+                          <p className="font-mono text-slate-500">
+                            {tx(language, 'Current:', 'हाल:')} {state.journalEntries.length} JV · {state.auditLogs.length} logs
+                          </p>
+                        </div>
+                      </div>
                     </div>
                   </div>
                   {onApplyRestoredState && (

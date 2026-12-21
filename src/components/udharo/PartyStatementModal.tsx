@@ -148,8 +148,8 @@ export const PartyStatementModal: React.FC<PartyStatementModalProps> = ({
                 <p className="text-xs text-amber-800 font-sans">31–60 days</p>
                 <p className="font-semibold">{formatNpr(aging.d31_60, false)}</p>
               </div>
-              <div className="p-2 bg-orange-50 border border-orange-200 rounded">
-                <p className="text-xs text-orange-800 font-sans">61–90 days</p>
+              <div className="p-2 bg-amber-50 border border-amber-200 rounded">
+                <p className="text-xs text-amber-800 font-sans">61–90 days</p>
                 <p className="font-semibold">{formatNpr(aging.d61_90, false)}</p>
               </div>
               <div className="p-2 bg-rose-50 border border-rose-200 rounded">

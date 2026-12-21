@@ -52,6 +52,8 @@ export interface JournalEntry {
 
 export type PartyRole = 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
 
+export type PriceTier = 'MRP' | 'RETAIL' | 'WHOLESALE' | 'DEALER' | 'VIP';
+
 export interface Party {
   id: string;
   name: string;
@@ -61,6 +63,10 @@ export interface Party {
   phone: string;
   address: string;
   creditLimitNpr: number;
+  priceTier?: PriceTier;
+  salesman?: string;
+  area?: string;
+  customFields?: Record<string, string>;
 }
 
 export interface StockBatch {
@@ -83,9 +89,21 @@ export interface InventoryItem {
   reorderLevel: number;
   weightedAvgCost: number; // NPR per base unit
   sellingPrice: number; // NPR per base unit (excl. VAT)
+  tierPrices?: Partial<Record<PriceTier, number>>;
+  hsCode?: string;
+  rackLocation?: string;
+  genericName?: string;
+  customFields?: Record<string, string>;
   isVatExempt: boolean;
   preferredSupplierId?: string;
   batches?: StockBatch[];
+  stockByGodown?: Record<string, number>;
+}
+
+export interface GodownDefinition {
+  id: string;
+  name: string;
+  location?: string;
 }
 
 export interface StockMovement {
@@ -102,18 +120,22 @@ export interface StockMovement {
     | 'CREDIT_NOTE_IN'
     | 'DEBIT_NOTE_OUT'
     | 'ADJUSTMENT_IN'
-    | 'ADJUSTMENT_OUT';
+    | 'ADJUSTMENT_OUT'
+    | 'GODOWN_TRANSFER';
   qtyDelta: number;
   unitCost: number;
   totalCost: number;
   referenceNo: string;
   batchNo?: string;
+  godownId?: string;
+  toGodownId?: string;
 }
 
 export interface InvoiceLine {
   id: string;
   itemId?: string;
   itemCode: string;
+  hsCode?: string;
   description: string;
   unit: string; // billed unit (base or altUnit)
   quantity: number; // billed quantity
@@ -121,12 +143,20 @@ export interface InvoiceLine {
   unitPrice: number;
   discountAmount: number;
   isVatExempt: boolean;
+  exciseRatePercent?: number;
+  exciseAmount?: number;
+  isHstApplicable?: boolean;
+  hstAmount?: number;
+  esfRatePercent?: number;
+  esfAmount?: number;
+  isExportSale?: boolean;
   taxableAmount: number;
   vatAmount: number;
   lineTotal: number;
   cogsUnitCost?: number; // exact weighted avg unit cost at time of sale
   cogsTotal?: number; // exact COGS posted for this line
   batchNo?: string;
+  batchExpiryAd?: string;
 }
 
 export type CbmsSyncStatus = 'PENDING_SYNC' | 'SYNCED';
@@ -208,7 +238,64 @@ export interface AdvanceDepositRecord {
   createdAtIso: string;
 }
 
-export type PrintFormatPreset = '80mm' | '58mm' | 'a4';
+export type PrintFormatPreset = '80mm' | '58mm' | 'a5' | 'a4';
+
+export type BusinessModePreset =
+  | 'ALL'
+  | 'KIRANA_RETAIL'
+  | 'PHARMACY'
+  | 'WHOLESALE_HARDWARE'
+  | 'SERVICE_CONTRACTOR';
+
+export type InvoiceAccentTone = 'teal' | 'slate' | 'indigo' | 'amber' | 'rose';
+export type InvoiceFontScale = 'compact' | 'normal' | 'large';
+export type InvoicePrintLanguage = 'en' | 'ne' | 'bilingual';
+
+export interface InvoicePrintColumnsConfig {
+  showSku: boolean;
+  showHsCode: boolean;
+  showBatchExpiry: boolean;
+  showDiscount: boolean;
+  showUnit: boolean;
+  showAmountInWords: boolean;
+  showQr: boolean;
+  showStamp: boolean;
+  showBankDetails: boolean;
+}
+
+export interface InvoiceDesignConfig {
+  ecoBwMode: boolean;
+  printLanguage: InvoicePrintLanguage;
+  accentTone: InvoiceAccentTone;
+  fontScale: InvoiceFontScale;
+  columns: InvoicePrintColumnsConfig;
+  headerTagline?: string;
+  footerTerms?: string;
+}
+
+export type CustomFieldEntity = 'INVOICE' | 'PARTY' | 'INVENTORY';
+
+export interface CustomFieldDefinition {
+  id: string;
+  entity: CustomFieldEntity;
+  label: string;
+  labelNe?: string;
+  placeholder?: string;
+  showOnPrint?: boolean;
+}
+
+export interface ShareTemplateConfig {
+  invoiceEn?: string;
+  invoiceNe?: string;
+  udharoEn?: string;
+  udharoNe?: string;
+}
+
+export interface StaffGuardrailsConfig {
+  maxCashierDiscountPercent?: number;
+  hideCostAndMarginFromCashier?: boolean;
+  blockCashierBackdate?: boolean;
+}
 
 export interface TaxInvoice {
   id: string;
@@ -232,8 +319,19 @@ export interface TaxInvoice {
   taxableAmount: number;
   nonTaxableAmount: number;
   vatAmount: number; // 13%
+  excisableAmount?: number;
+  exciseAmount?: number;
+  hstTaxableAmount?: number;
+  hstAmount?: number;
+  esfBaseAmount?: number;
+  esfAmount?: number;
+  exportSalesAmount?: number;
   totalAmount: number;
   cogsAmount?: number;
+  salesman?: string;
+  area?: string;
+  projectTag?: string;
+  customFields?: Record<string, string>;
   status: 'ISSUED' | 'PARTIALLY_REVERSED' | 'REVERSED';
   reversedByCreditNoteId?: string;
   creditNoteIds?: string[];
@@ -284,6 +382,12 @@ export interface CreditNoteLine {
   unitPrice: number;
   discountAmount: number;
   isVatExempt: boolean;
+  exciseAmount?: number;
+  hstTaxableAmount?: number;
+  hstAmount?: number;
+  esfBaseAmount?: number;
+  esfAmount?: number;
+  isExportSale?: boolean;
   taxableAmount: number;
   vatAmount: number;
   lineTotal: number;
@@ -308,6 +412,13 @@ export interface CreditNote {
   taxableAmount: number;
   nonTaxableAmount: number;
   vatAmount: number;
+  excisableAmount?: number;
+  exciseAmount?: number;
+  hstTaxableAmount?: number;
+  hstAmount?: number;
+  esfBaseAmount?: number;
+  esfAmount?: number;
+  exportSalesAmount?: number;
   totalAmount: number;
   cogsReversed?: number;
   cbmsStatus: CbmsSyncStatus;
@@ -540,6 +651,10 @@ export type AuditAction =
   | 'RECEIVE_GRN'
   | 'CONVERT_GRN'
   | 'CANCEL_PO'
+  | 'GODOWN_TRANSFER'
+  | 'UPDATE_TAX_RULE_PACK'
+  | 'PLUGIN_TOGGLED'
+  | 'CA_AUDIT_VERIFIED'
   | 'SEED_LEDGER';
 
 export interface AuditLogEntry {
@@ -571,6 +686,7 @@ export interface AuditLogEntry {
     | 'DAYBOOK'
     | 'PURCHASE_ORDER'
     | 'GRN'
+    | 'PLUGIN'
     | 'SYSTEM';
   entityRef: string;
   actor: string;
@@ -634,6 +750,12 @@ export interface CompanyProfile {
   merchantQrImages?: Partial<Record<MerchantQrChannel, string>>;
   merchantEmvCoPayloads?: Partial<Record<MerchantQrChannel, string>>;
   defaultPrintFormat?: PrintFormatPreset;
+  businessMode?: BusinessModePreset;
+  invoiceDesign?: InvoiceDesignConfig;
+  customFields?: CustomFieldDefinition[];
+  shareTemplates?: ShareTemplateConfig;
+  staffGuardrails?: StaffGuardrailsConfig;
+  enabledPluginIds?: string[];
   bankDetailsText?: string; // free-text bank account line used on share messages and printouts
   logoDataUrl?: string; // validated PNG/JPEG/WebP data URL (<= 250 KB)
   stampSignatureDataUrl?: string; // validated PNG/JPEG/WebP data URL (<= 250 KB)
@@ -780,12 +902,33 @@ export interface AutoBackupPolicy {
   vouchersSinceLastSnapshot?: number;
 }
 
+export interface TaxSlabRuleEntry {
+  /** Maximum NPR width of this income band, or null for unlimited top bracket. */
+  limitWidthNpr: number | null;
+  rate: number; // e.g. 0.01, 0.1, 0.2, 0.27, 0.29
+}
+
+export interface TaxRulePack {
+  version: 1;
+  packId: string;
+  title: string;
+  effectiveFy: string;
+  updatedAtIso: string;
+  unifiedSalarySlabs: TaxSlabRuleEntry[];
+  classicSingleSlabs: TaxSlabRuleEntry[];
+  classicMarriedSlabs: TaxSlabRuleEntry[];
+  femaleRebateRate: number;
+  tdsRates: Partial<Record<TdsCategoryCode, number>>;
+}
+
 export interface KoshLedgerState {
   version: number;
   company: CompanyProfile;
   accounts: Account[];
   parties: Party[];
   inventory: InventoryItem[];
+  godowns?: GodownDefinition[];
+  taxRulePack?: TaxRulePack;
   stockMovements: StockMovement[];
   invoices: TaxInvoice[];
   quotations?: ProformaQuotation[];

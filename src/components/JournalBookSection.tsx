@@ -1,15 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Plus, Trash2 } from 'lucide-react';
+import { BookOpen, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { ManualJournalLineInput, PostManualJournalInput } from '../core/fiscalClosingEngine';
 import { tx } from '../core/i18n';
-import { KoshLedgerState, Language } from '../core/types';
-import { DataTable, Modal } from './ui';
+import { fromPaisa, parseStrictAmount, toPaisa } from '../core/money';
+import { JournalEntry, KoshLedgerState, Language } from '../core/types';
+import { Button, DataTable, Modal } from './ui';
 
 interface JournalBookSectionProps {
   state: KoshLedgerState;
   language?: Language;
   onPostManualJournal: (input: PostManualJournalInput) => void;
+}
+
+interface DraftJournalLine {
+  accountCode: string;
+  debit: string;
+  credit: string;
+  narration: string;
 }
 
 const SOURCE_LABELS: Record<string, { en: string; ne: string }> = {
@@ -29,6 +37,15 @@ const SOURCE_LABELS: Record<string, { en: string; ne: string }> = {
   FISCAL_CLOSING: { en: 'FY Closing Entry', ne: 'आर्थिक वर्ष बन्द' },
 };
 
+function toDraftLines(lines: ManualJournalLineInput[]): DraftJournalLine[] {
+  return lines.map((l) => ({
+    accountCode: l.accountCode,
+    debit: l.debit > 0 ? String(l.debit) : '',
+    credit: l.credit > 0 ? String(l.credit) : '',
+    narration: l.narration ?? '',
+  }));
+}
+
 export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
   state,
   language = 'en',
@@ -37,6 +54,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
   const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'MANUAL' | 'CLOSING'>('ALL');
   const [showModal, setShowModal] = useState(false);
+  const [modalNotice, setModalNotice] = useState('');
 
   const [dateAd, setDateAd] = useState(activeDateAd);
   useEffect(() => {
@@ -44,9 +62,9 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
   }, [activeDateAd]);
 
   const [narration, setNarration] = useState('');
-  const [lines, setLines] = useState<ManualJournalLineInput[]>([
-    { accountCode: '1020', debit: 5000, credit: 0, narration: '' },
-    { accountCode: '1010', debit: 0, credit: 5000, narration: '' },
+  const [lines, setLines] = useState<DraftJournalLine[]>([
+    { accountCode: '1020', debit: '5000', credit: '', narration: '' },
+    { accountCode: '1010', debit: '', credit: '5000', narration: '' },
   ]);
   const [formError, setFormError] = useState('');
 
@@ -63,62 +81,195 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
     });
   }, [state.journalEntries, sourceFilter]);
 
-  const draftTotals = useMemo(() => {
-    let debitCents = 0;
-    let creditCents = 0;
-    for (const l of lines) {
-      debitCents += Math.round((Number(l.debit) || 0) * 100);
-      creditCents += Math.round((Number(l.credit) || 0) * 100);
+  const parsedLines = useMemo(() => {
+    let debitPaisa = 0;
+    let creditPaisa = 0;
+    let firstError = '';
+    const numeric: ManualJournalLineInput[] = [];
+    const lineInvalid: boolean[] = [];
+
+    for (let i = 0; i < lines.length; i += 1) {
+      const l = lines[i];
+      const dCheck = parseStrictAmount(l.debit, {
+        label: `Line ${i + 1} Debit`,
+        allowEmpty: true,
+        emptyValue: 0,
+      });
+      const cCheck = parseStrictAmount(l.credit, {
+        label: `Line ${i + 1} Credit`,
+        allowEmpty: true,
+        emptyValue: 0,
+      });
+      const invalid = !dCheck.ok || !cCheck.ok || (dCheck.value > 0 && cCheck.value > 0);
+      lineInvalid.push(invalid);
+      if (!firstError) {
+        if (!dCheck.ok) firstError = dCheck.error ?? `Line ${i + 1} debit invalid.`;
+        else if (!cCheck.ok) firstError = cCheck.error ?? `Line ${i + 1} credit invalid.`;
+        else if (dCheck.value > 0 && cCheck.value > 0) {
+          firstError = tx(
+            language,
+            `Line ${i + 1} cannot have both Debit and Credit.`,
+            `पङ्क्ति ${i + 1} मा डेबिट र क्रेडिट दुवै राख्न मिल्दैन।`
+          );
+        }
+      }
+      if (dCheck.ok && cCheck.ok) {
+        debitPaisa += toPaisa(dCheck.value);
+        creditPaisa += toPaisa(cCheck.value);
+        numeric.push({
+          accountCode: l.accountCode,
+          debit: dCheck.value,
+          credit: cCheck.value,
+          narration: l.narration,
+        });
+      }
     }
-    const diff = (debitCents - creditCents) / 100;
+
+    const diffPaisa = debitPaisa - creditPaisa;
     return {
-      totalDebit: debitCents / 100,
-      totalCredit: creditCents / 100,
-      diff,
-      isBalanced: debitCents > 0 && debitCents === creditCents,
+      numeric,
+      lineInvalid,
+      hasError: Boolean(firstError),
+      firstError,
+      totalDebit: fromPaisa(debitPaisa),
+      totalCredit: fromPaisa(creditPaisa),
+      diff: fromPaisa(diffPaisa),
+      diffPaisa,
+      isBalanced: !firstError && debitPaisa > 0 && diffPaisa === 0,
     };
-  }, [lines]);
+  }, [lines, language]);
 
   const applyPreset = (preset: 'CASH_BANK' | 'DRAWINGS' | 'ACCRUED_RENT') => {
     setFormError('');
+    setModalNotice('');
     if (preset === 'CASH_BANK') {
       setNarration('Cash deposited into business bank account');
-      setLines([
-        { accountCode: '1020', debit: 10000, credit: 0, narration: 'Bank deposit' },
-        { accountCode: '1010', debit: 0, credit: 10000, narration: 'Cash contra' },
-      ]);
+      setLines(
+        toDraftLines([
+          { accountCode: '1020', debit: 10000, credit: 0, narration: 'Bank deposit' },
+          { accountCode: '1010', debit: 0, credit: 10000, narration: 'Cash contra' },
+        ])
+      );
     } else if (preset === 'DRAWINGS') {
       setNarration('Owner personal drawings via bank transfer');
-      setLines([
-        { accountCode: '3030', debit: 15000, credit: 0, narration: 'Owner drawings' },
-        { accountCode: '1020', debit: 0, credit: 15000, narration: 'Bank payout' },
-      ]);
+      setLines(
+        toDraftLines([
+          { accountCode: '3030', debit: 15000, credit: 0, narration: 'Owner drawings' },
+          { accountCode: '1020', debit: 0, credit: 15000, narration: 'Bank payout' },
+        ])
+      );
     } else {
       setNarration('Monthly shop utility / petty expense settlement');
-      setLines([
-        { accountCode: '5050', debit: 4500, credit: 0, narration: 'Utility & admin expense' },
-        { accountCode: '1010', debit: 0, credit: 4500, narration: 'Petty cash paid' },
-      ]);
+      setLines(
+        toDraftLines([
+          { accountCode: '5050', debit: 4500, credit: 0, narration: 'Utility & admin expense' },
+          { accountCode: '1010', debit: 0, credit: 4500, narration: 'Petty cash paid' },
+        ])
+      );
     }
   };
 
-  const handleUpdateLine = (index: number, patch: Partial<ManualJournalLineInput>) => {
+  const handleUpdateLine = (index: number, patch: Partial<DraftJournalLine>) => {
+    setFormError('');
     setLines((curr) => curr.map((item, idx) => (idx === index ? { ...item, ...patch } : item)));
+  };
+
+  const handleAutoBalanceLine = (index: number) => {
+    if (parsedLines.diffPaisa === 0) return;
+    const absDiff = fromPaisa(Math.abs(parsedLines.diffPaisa)).toFixed(2);
+    if (parsedLines.diffPaisa > 0) {
+      // More debit than credit -> put remaining balance on credit side
+      handleUpdateLine(index, { debit: '', credit: absDiff });
+    } else {
+      // More credit than debit -> put remaining balance on debit side
+      handleUpdateLine(index, { debit: absDiff, credit: '' });
+    }
+  };
+
+  const handleCellKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, index: number) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      if (index === lines.length - 1 && !parsedLines.isBalanced) {
+        e.preventDefault();
+        setLines((curr) => [
+          ...curr,
+          { accountCode: state.accounts[0]?.code ?? '1010', debit: '', credit: '', narration: '' },
+        ]);
+      }
+    }
+  };
+
+  const handleReverseAndRepost = (entry: JournalEntry) => {
+    try {
+      // 1. Post exact inverse reversing voucher (append-only double-entry integrity)
+      onPostManualJournal({
+        dateAd: activeDateAd,
+        narration: `Reversal of ${entry.voucherNo}: ${entry.narration}`,
+        lines: entry.lines.map((l) => ({
+          accountCode: l.accountCode,
+          debit: l.credit,
+          credit: l.debit,
+          narration: `Reverse ${entry.voucherNo}${l.narration ? ` · ${l.narration}` : ''}`,
+        })),
+      });
+      // 2. Open modal prefilled with original lines so accountant corrects and reposts
+      setDateAd(entry.dateAd);
+      setNarration(`Corrected ${entry.voucherNo}: ${entry.narration}`);
+      setLines(
+        toDraftLines(
+          entry.lines.map((l) => ({
+            accountCode: l.accountCode,
+            debit: l.debit,
+            credit: l.credit,
+            narration: l.narration ?? '',
+          }))
+        )
+      );
+      setFormError('');
+      setModalNotice(
+        tx(
+          language,
+          `Posted reversing entry for ${entry.voucherNo}. Edit the lines below and post the corrected voucher.`,
+          `${entry.voucherNo} को उल्टो भौचर पोस्ट भयो। तल विवरण सच्याएर नयाँ भौचर पोस्ट गर्नुहोस्।`
+        )
+      );
+      setShowModal(true);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not reverse voucher.');
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+    if (parsedLines.hasError) {
+      setFormError(parsedLines.firstError);
+      return;
+    }
+    if (!parsedLines.isBalanced) {
+      setFormError(
+        tx(
+          language,
+          'Journal voucher must have positive totals and satisfy Debit = Credit.',
+          'भौचरमा डेबिट र क्रेडिट बराबर र शून्यभन्दा बढी हुनुपर्छ।'
+        )
+      );
+      return;
+    }
     try {
       onPostManualJournal({
         dateAd,
         narration,
-        lines,
+        lines: parsedLines.numeric,
       });
       setNarration('');
+      setModalNotice('');
       setShowModal(false);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : tx(language, 'Unable to post manual journal voucher.', 'म्यानुअल भौचर प्रविष्ट गर्न सकिएन।'));
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : tx(language, 'Unable to post manual journal voucher.', 'म्यानुअल भौचर प्रविष्ट गर्न सकिएन।')
+      );
     }
   };
 
@@ -133,8 +284,8 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
             <p className="text-xs text-slate-500 mt-0.5">
               {tx(
                 language,
-                'Immutable chronological Dr/Cr ledger across automated system postings and manual vouchers.',
-                'स्वचालित प्रणाली प्रविष्टि र म्यानुअल भौचरहरूको अपरिवर्तनीय डेबिट/क्रेडिट अभिलेख।'
+                'Append-only Dr/Cr ledger. Correct manual vouchers with one-click Reverse & Repost.',
+                'अपरिवर्तनीय डेबिट/क्रेडिट अभिलेख। म्यानुअल भौचर उल्टो र पुनः पोस्ट गरी सच्याउनुहोस्।'
               )}
             </p>
           </div>
@@ -178,17 +329,20 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
               ))}
             </div>
 
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant="primary"
               onClick={() => {
                 setFormError('');
+                setModalNotice('');
                 setShowModal(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 whitespace-nowrap"
+              className="whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               {tx(language, 'New Manual Voucher', 'नयाँ म्यानुअल भौचर')}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -202,20 +356,36 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
             {filteredEntries.map((entry) => {
               const entryDebit = entry.lines.reduce((s, l) => s + l.debit, 0);
               const srcLabel = SOURCE_LABELS[entry.sourceType];
+              const isManual = entry.sourceType === 'MANUAL_JOURNAL' && !entry.narration.startsWith('Reversal of ');
               return (
                 <div key={entry.id} className="p-4 sm:px-5 space-y-2.5 text-xs">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-500">
                       <span className="font-mono font-semibold text-slate-900">{entry.voucherNo}</span>
-                      <span className="text-slate-500">{formatBsDisplay(entry.dateBs)}</span>
-                      <span className="font-mono text-slate-400">FY {entry.fiscalYear}</span>
-                      <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded font-medium">
+                      <span aria-hidden="true">·</span>
+                      <span>{formatBsDisplay(entry.dateBs)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono">FY {entry.fiscalYear}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-slate-700 font-medium">
                         {srcLabel ? (language === 'ne' ? srcLabel.ne : srcLabel.en) : entry.sourceType}
                       </span>
                     </div>
-                    <span className="font-mono tabular-nums font-semibold text-slate-900">
-                      {formatNpr(entryDebit)}
-                    </span>
+                    <div className="flex items-center gap-3 shrink-0">
+                      {isManual && (
+                        <button
+                          type="button"
+                          onClick={() => handleReverseAndRepost(entry)}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-900 hover:underline whitespace-nowrap"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                          {tx(language, 'Reverse & Repost', 'उल्टो र पुनः पोस्ट')}
+                        </button>
+                      )}
+                      <span className="font-mono tabular-nums font-semibold text-slate-900">
+                        {formatNpr(entryDebit)}
+                      </span>
+                    </div>
                   </div>
 
                   <p className="text-slate-700">{entry.narration}</p>
@@ -240,7 +410,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                     })}
                   </div>
 
-                  {/* Lines Table (desktop table + mobile cards via DataTable) */}
+                  {/* Desktop Lines Table */}
                   <div className="hidden md:block bg-slate-50/70 border border-slate-200/80 rounded overflow-hidden">
                     <DataTable
                       size="xs"
@@ -300,191 +470,217 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
         )}
       </section>
 
-      {/* Manual Double-Entry Journal Modal */}
+      {/* Keyboard-First Manual Double-Entry Journal Modal */}
       <Modal
         open={showModal}
-        onClose={() => setShowModal(false)}
+        onClose={() => {
+          setShowModal(false);
+          setModalNotice('');
+        }}
         labelledBy="manual-jv-title"
         title={tx(language, 'Post Manual Double-Entry Journal Voucher', 'म्यानुअल दोहोरो-प्रविष्टि जर्नल भौचर')}
-        maxWidthClass="max-w-2xl"
+        maxWidthClass="max-w-3xl"
       >
+        {modalNotice && (
+          <div role="status" className="p-2.5 text-xs text-teal-900 bg-teal-50 border border-teal-200 rounded">
+            {modalNotice}
+          </div>
+        )}
 
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-slate-500">{tx(language, 'Quick Templates:', 'छिटो नमुना:')}</span>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-slate-500">{tx(language, 'Quick Templates:', 'छिटो नमुना:')}</span>
+          <button
+            type="button"
+            onClick={() => applyPreset('CASH_BANK')}
+            className="px-2.5 py-1 border border-slate-300 rounded text-slate-700 hover:bg-slate-50"
+          >
+            {tx(language, 'Cash Deposit to Bank', 'बैंकमा नगद जम्मा')}
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('DRAWINGS')}
+            className="px-2.5 py-1 border border-slate-300 rounded text-slate-700 hover:bg-slate-50"
+          >
+            {tx(language, 'Owner Drawings', 'सञ्चालक आहरण')}
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('ACCRUED_RENT')}
+            className="px-2.5 py-1 border border-slate-300 rounded text-slate-700 hover:bg-slate-50"
+          >
+            {tx(language, 'Petty Expense', 'खुद्रा खर्च')}
+          </button>
+        </div>
+
+        {(formError || parsedLines.hasError) && (
+          <div role="alert" className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
+            {formError || parsedLines.firstError}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label htmlFor="jv-date" className="block font-medium text-slate-700 mb-1">
+                {tx(language, 'Voucher Date (AD)', 'भौचर मिति (AD)')}
+              </label>
+              <input
+                id="jv-date"
+                type="date"
+                value={dateAd}
+                onChange={(e) => setDateAd(e.target.value)}
+                className="w-full h-10 px-3 border border-slate-300 rounded-md font-mono"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="jv-narration" className="block font-medium text-slate-700 mb-1">
+                {tx(language, 'Narration / Explanation', 'विवरण / कैफियत')}
+              </label>
+              <input
+                id="jv-narration"
+                type="text"
+                value={narration}
+                onChange={(e) => setNarration(e.target.value)}
+                placeholder={tx(language, 'e.g. Cash deposited to Nabil Bank', 'उदा. नबिल बैंकमा नगद जम्मा')}
+                className="w-full h-10 px-3 border border-slate-300 rounded-md"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-slate-700">
+                {tx(
+                  language,
+                  'Debit & Credit Grid (Tab across · Enter adds row)',
+                  'डेबिट र क्रेडिट ग्रिड (Tab सर्ने · Enter नयाँ पङ्क्ति)'
+                )}
+              </span>
               <button
                 type="button"
-                onClick={() => applyPreset('CASH_BANK')}
-                className="px-2.5 py-1 border border-slate-300 rounded text-slate-700 hover:bg-slate-50"
+                onClick={() =>
+                  setLines((curr) => [
+                    ...curr,
+                    { accountCode: state.accounts[0]?.code ?? '1010', debit: '', credit: '', narration: '' },
+                  ])
+                }
+                className="text-xs font-medium text-teal-700 hover:underline"
               >
-                {tx(language, 'Cash Deposit to Bank', 'बैंकमा नगद जम्मा')}
-              </button>
-              <button
-                type="button"
-                onClick={() => applyPreset('DRAWINGS')}
-                className="px-2.5 py-1 border border-slate-300 rounded text-slate-700 hover:bg-slate-50"
-              >
-                {tx(language, 'Owner Drawings', 'सञ्चालक आहरण')}
-              </button>
-              <button
-                type="button"
-                onClick={() => applyPreset('ACCRUED_RENT')}
-                className="px-2.5 py-1 border border-slate-300 rounded text-slate-700 hover:bg-slate-50"
-              >
-                {tx(language, 'Petty Expense', 'खुद्रा खर्च')}
+                + {tx(language, 'Add Line', 'पङ्क्ति थप्नुहोस्')}
               </button>
             </div>
 
-            {formError && (
-              <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
-                {formError}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label htmlFor="jv-date" className="block font-medium text-slate-700 mb-1">
-                    {tx(language, 'Voucher Date (AD)', 'भौचर मिति (AD)')}
-                  </label>
+            {lines.map((line, idx) => (
+              <div
+                key={idx}
+                className={`grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 border rounded-md ${
+                  parsedLines.lineInvalid[idx] ? 'bg-rose-50/40 border-rose-300' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className="sm:col-span-5">
+                  <select
+                    aria-label={`Account for line ${idx + 1}`}
+                    value={line.accountCode}
+                    onChange={(e) => handleUpdateLine(idx, { accountCode: e.target.value })}
+                    className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded"
+                  >
+                    {state.accounts.map((acc) => (
+                      <option key={acc.code} value={acc.code}>
+                        {acc.code} — {language === 'ne' ? acc.nameNe : acc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
                   <input
-                    id="jv-date"
-                    type="date"
-                    value={dateAd}
-                    onChange={(e) => setDateAd(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono"
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={`Debit amount line ${idx + 1}`}
+                    placeholder={tx(language, 'Debit', 'डेबिट')}
+                    value={line.debit}
+                    onKeyDown={(e) => handleCellKeyDown(e, idx)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      handleUpdateLine(idx, {
+                        debit: val,
+                        credit: val.trim() !== '' && val.trim() !== '0' ? '' : line.credit,
+                      });
+                    }}
+                    className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded font-mono tabular-nums text-right"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label htmlFor="jv-narration" className="block font-medium text-slate-700 mb-1">
-                    {tx(language, 'Narration / Explanation', 'विवरण / कैफियत')}
-                  </label>
                   <input
-                    id="jv-narration"
                     type="text"
-                    value={narration}
-                    onChange={(e) => setNarration(e.target.value)}
-                    placeholder={tx(language, 'e.g. Cash deposited to Nabil Bank', 'उदा. नबिल बैंकमा नगद जम्मा')}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    inputMode="decimal"
+                    aria-label={`Credit amount line ${idx + 1}`}
+                    placeholder={tx(language, 'Credit', 'क्रेडिट')}
+                    value={line.credit}
+                    onKeyDown={(e) => handleCellKeyDown(e, idx)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      handleUpdateLine(idx, {
+                        credit: val,
+                        debit: val.trim() !== '' && val.trim() !== '0' ? '' : line.debit,
+                      });
+                    }}
+                    className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded font-mono tabular-nums text-right"
                   />
                 </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-slate-700">
-                    {tx(language, 'Debit & Credit Lines', 'डेबिट र क्रेडिट पङ्क्तिहरू')}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setLines((curr) => [
-                        ...curr,
-                        { accountCode: state.accounts[0]?.code ?? '1010', debit: 0, credit: 0, narration: '' },
-                      ])
-                    }
-                    className="text-xs font-medium text-teal-700 hover:underline"
-                  >
-                    + {tx(language, 'Add Line', 'पङ्क्ति थप्नुहोस्')}
-                  </button>
+                <div className="sm:col-span-3 flex items-center justify-end gap-2">
+                  {parsedLines.diffPaisa !== 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleAutoBalanceLine(idx)}
+                      className="text-xs font-medium text-teal-700 hover:underline whitespace-nowrap"
+                    >
+                      {tx(language, 'Balance', 'मिलान')}
+                    </button>
+                  )}
+                  {lines.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setLines((curr) => curr.filter((_, i) => i !== idx))}
+                      aria-label={`Remove journal line ${idx + 1}`}
+                      className="p-1.5 text-slate-400 hover:text-rose-700"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
-
-                {lines.map((line, idx) => (
-                  <div
-                    key={idx}
-                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 bg-slate-50 border border-slate-200 rounded-md"
-                  >
-                    <div className="sm:col-span-5">
-                      <select
-                        aria-label={`Account for line ${idx + 1}`}
-                        value={line.accountCode}
-                        onChange={(e) => handleUpdateLine(idx, { accountCode: e.target.value })}
-                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded"
-                      >
-                        {state.accounts.map((acc) => (
-                          <option key={acc.code} value={acc.code}>
-                            {acc.code} — {language === 'ne' ? acc.nameNe : acc.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="sm:col-span-3">
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        aria-label={`Debit amount line ${idx + 1}`}
-                        placeholder={tx(language, 'Debit', 'डेबिट')}
-                        value={line.debit || ''}
-                        onChange={(e) =>
-                          handleUpdateLine(idx, {
-                            debit: Number(e.target.value) || 0,
-                            credit: Number(e.target.value) > 0 ? 0 : line.credit,
-                          })
-                        }
-                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded font-mono text-right"
-                      />
-                    </div>
-                    <div className="sm:col-span-3">
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        aria-label={`Credit amount line ${idx + 1}`}
-                        placeholder={tx(language, 'Credit', 'क्रेडिट')}
-                        value={line.credit || ''}
-                        onChange={(e) =>
-                          handleUpdateLine(idx, {
-                            credit: Number(e.target.value) || 0,
-                            debit: Number(e.target.value) > 0 ? 0 : line.debit,
-                          })
-                        }
-                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded font-mono text-right"
-                      />
-                    </div>
-                    <div className="sm:col-span-1 flex justify-end">
-                      {lines.length > 2 && (
-                        <button
-                          type="button"
-                          onClick={() => setLines((curr) => curr.filter((_, i) => i !== idx))}
-                          aria-label={`Remove journal line ${idx + 1}`}
-                          className="p-1.5 text-slate-400 hover:text-red-700"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
               </div>
+            ))}
+          </div>
 
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-md flex flex-wrap items-center justify-between gap-2">
-                <div className="space-x-4 font-mono tabular-nums">
-                  <span className="text-slate-700">Dr: {formatNpr(draftTotals.totalDebit)}</span>
-                  <span className="text-slate-700">Cr: {formatNpr(draftTotals.totalCredit)}</span>
-                </div>
-                <span className={draftTotals.isBalanced ? 'text-emerald-700 font-semibold' : 'text-amber-800 font-medium'}>
-                  {draftTotals.isBalanced
-                    ? tx(language, 'Balanced (Dr = Cr)', 'सन्तुलित (Dr = Cr)')
-                    : tx(language, `Difference: ${formatNpr(Math.abs(draftTotals.diff))}`, `फरक: ${formatNpr(Math.abs(draftTotals.diff))}`)}
-                </span>
-              </div>
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-md flex flex-wrap items-center justify-between gap-2">
+            <div className="space-x-4 font-mono tabular-nums">
+              <span className="text-slate-700">Dr: {formatNpr(parsedLines.totalDebit)}</span>
+              <span className="text-slate-700">Cr: {formatNpr(parsedLines.totalCredit)}</span>
+            </div>
+            <span className={parsedLines.isBalanced ? 'text-emerald-700 font-semibold' : 'text-amber-800 font-medium'}>
+              {parsedLines.isBalanced
+                ? tx(language, 'Balanced (Dr = Cr)', 'सन्तुलित (Dr = Cr)')
+                : tx(language, `Difference: ${formatNpr(Math.abs(parsedLines.diff))}`, `फरक: ${formatNpr(Math.abs(parsedLines.diff))}`)}
+            </span>
+          </div>
 
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 font-medium text-slate-700 border border-slate-300 rounded-md"
-                >
-                  {tx(language, 'Cancel', 'रद्द')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
-                >
-                  {tx(language, 'Post Journal Voucher', 'भौचर प्रविष्ट गर्नुहोस्')}
-                </button>
-              </div>
-            </form>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setShowModal(false);
+                setModalNotice('');
+              }}
+            >
+              {tx(language, 'Cancel', 'रद्द')}
+            </Button>
+            <Button type="submit" size="sm" variant="primary" disabled={!parsedLines.isBalanced}>
+              {tx(language, 'Post Journal Voucher', 'भौचर प्रविष्ट गर्नुहोस्')}
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

@@ -151,6 +151,11 @@ export function addInventorySku(
     conversionFactor?: number;
     reorderLevel: number;
     sellingPrice: number;
+    tierPrices?: InventoryItem['tierPrices'];
+    hsCode?: string;
+    rackLocation?: string;
+    genericName?: string;
+    customFields?: Record<string, string>;
     isVatExempt: boolean;
     initialCost?: number;
     initialQty?: number;
@@ -202,6 +207,11 @@ export function addInventorySku(
     reorderLevel: Math.max(0, input.reorderLevel),
     weightedAvgCost: openingCost,
     sellingPrice: roundPaisa(input.sellingPrice),
+    ...(input.tierPrices && Object.keys(input.tierPrices).length > 0 ? { tierPrices: input.tierPrices } : {}),
+    ...(input.hsCode?.trim() ? { hsCode: input.hsCode.trim() } : {}),
+    ...(input.rackLocation?.trim() ? { rackLocation: input.rackLocation.trim() } : {}),
+    ...(input.genericName?.trim() ? { genericName: input.genericName.trim() } : {}),
+    ...(input.customFields && Object.keys(input.customFields).length > 0 ? { customFields: input.customFields } : {}),
     isVatExempt: input.isVatExempt,
     ...(openingQty > 0
       ? {
@@ -309,4 +319,155 @@ export function addInventorySku(
     },
   };
 }
+
+export function getGodownList(state: Pick<KoshLedgerState, 'godowns'>) {
+  if (state.godowns && state.godowns.length > 0) {
+    return state.godowns;
+  }
+  return [{ id: 'MAIN', name: 'Main Store / Godown' }];
+}
+
+export function getItemGodownStockMap(
+  item: Pick<InventoryItem, 'stockQty' | 'stockByGodown'>,
+  godowns: Array<{ id: string }>
+): Record<string, number> {
+  const result: Record<string, number> = {};
+  const primaryId = godowns[0]?.id ?? 'MAIN';
+  for (const g of godowns) {
+    result[g.id] = roundPaisa(Math.max(0, item.stockByGodown?.[g.id] ?? 0));
+  }
+  const allocated = roundPaisa(Object.values(result).reduce((s, q) => s + q, 0));
+  const unallocated = roundPaisa(Math.max(0, item.stockQty - allocated));
+  result[primaryId] = roundPaisa((result[primaryId] ?? 0) + unallocated);
+  return result;
+}
+
+export function addGodown(
+  state: KoshLedgerState,
+  input: { name: string; location?: string; timestampIso?: string }
+): { state: KoshLedgerState; godown: { id: string; name: string; location?: string } } {
+  const cleanName = input.name.trim();
+  if (!cleanName) {
+    throw new Error('Godown name is required.');
+  }
+  const current = getGodownList(state);
+  if (current.some((g) => g.name.toLowerCase() === cleanName.toLowerCase())) {
+    throw new Error(`Godown "${cleanName}" already exists.`);
+  }
+  const baseSlug = cleanName.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '') || 'GODOWN';
+  let id = baseSlug;
+  let suffix = 2;
+  while (current.some((g) => g.id === id)) {
+    id = `${baseSlug}_${suffix}`;
+    suffix += 1;
+  }
+  const godown = {
+    id,
+    name: cleanName,
+    ...(input.location?.trim() ? { location: input.location.trim() } : {}),
+  };
+  return {
+    godown,
+    state: {
+      ...state,
+      godowns: [...current, godown],
+    },
+  };
+}
+
+export function transferStockBetweenGodowns(
+  state: KoshLedgerState,
+  input: {
+    itemId: string;
+    fromGodownId: string;
+    toGodownId: string;
+    qty: number;
+    dateAd: string;
+    note?: string;
+    timestampIso?: string;
+  }
+): { state: KoshLedgerState; transferRef: string } {
+  if (input.fromGodownId === input.toGodownId) {
+    throw new Error('Source and destination godowns must be different.');
+  }
+  if (!Number.isFinite(input.qty) || input.qty <= 0) {
+    throw new Error('Transfer quantity must be greater than 0.');
+  }
+  const godowns = getGodownList(state);
+  const fromGodown = godowns.find((g) => g.id === input.fromGodownId);
+  const toGodown = godowns.find((g) => g.id === input.toGodownId);
+  if (!fromGodown || !toGodown) {
+    throw new Error('Both source and destination godowns must exist.');
+  }
+  const item = state.inventory.find((i) => i.id === input.itemId);
+  if (!item) {
+    throw new Error('Inventory SKU not found.');
+  }
+
+  const byGodown = getItemGodownStockMap(item, godowns);
+  const available = byGodown[fromGodown.id] ?? 0;
+  const qty = roundPaisa(input.qty);
+  if (qty > available + 0.0001) {
+    throw new Error(
+      `Insufficient stock in ${fromGodown.name}: available ${available} ${item.unit}, requested ${qty}.`
+    );
+  }
+
+  byGodown[fromGodown.id] = roundPaisa(Math.max(0, available - qty));
+  byGodown[toGodown.id] = roundPaisa((byGodown[toGodown.id] ?? 0) + qty);
+
+  const bsParts = adToBs(input.dateAd);
+  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const nowIso = input.timestampIso ?? new Date().toISOString();
+  const transferRef = `TR-${fiscalYear}-${String((state.stockMovements ?? []).length + 1).padStart(4, '0')}`;
+  const moveValue = roundPaisa(qty * item.weightedAvgCost);
+
+  const nextInventory = state.inventory.map((i) =>
+    i.id === item.id ? { ...i, stockByGodown: byGodown } : i
+  );
+  const movement = {
+    id: `mov_tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    dateAd: input.dateAd,
+    dateBs: bsParts.formatted,
+    itemId: item.id,
+    sku: item.sku,
+    itemName: item.name,
+    movementType: 'GODOWN_TRANSFER' as const,
+    qtyDelta: 0, // total SKU stock and GL 1300 valuation are unchanged
+    unitCost: item.weightedAvgCost,
+    totalCost: moveValue,
+    referenceNo: transferRef,
+    godownId: fromGodown.id,
+    toGodownId: toGodown.id,
+  };
+
+  const auditLogs = appendAuditLog(state.auditLogs, {
+    timestampIso: nowIso,
+    dateBs: bsParts.formatted,
+    action: 'GODOWN_TRANSFER',
+    entityType: 'INVENTORY',
+    entityRef: transferRef,
+    actor: state.company.operatorName,
+    summary: `Transferred ${qty} ${item.unit} of ${item.sku} from ${fromGodown.name} to ${toGodown.name}${input.note?.trim() ? ` (${input.note.trim()})` : ''}`,
+    payloadSnapshot: JSON.stringify({
+      transferRef,
+      sku: item.sku,
+      qty,
+      fromGodownId: fromGodown.id,
+      toGodownId: toGodown.id,
+    }),
+  });
+
+  return {
+    transferRef,
+    state: {
+      ...state,
+      godowns,
+      inventory: nextInventory,
+      stockMovements: [movement, ...state.stockMovements],
+      auditLogs,
+    },
+  };
+}
+
 

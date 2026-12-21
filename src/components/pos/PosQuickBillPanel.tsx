@@ -1,6 +1,7 @@
 import type React from 'react';
 import { Camera, Printer, QrCode, RotateCcw, ScanBarcode, ShoppingBag, Trash2 } from 'lucide-react';
 import { formatNpr } from '../../core/bikramSambat';
+import { getBusinessModeProfile, resolveItemPriceForParty } from '../../core/customization';
 import { tx } from '../../core/i18n';
 import type { CreateInvoiceLineInput } from '../../core/irdEngine';
 import { getPaymentChannelMeta, PAYMENT_CHANNELS } from '../../core/paymentsEngine';
@@ -95,6 +96,8 @@ export function PosQuickBillPanel({
   onOverrideCheckout,
 }: PosQuickBillPanelProps) {
   const hasLastBill = Boolean(lastPostedInvoice ?? state.invoices[0]);
+  const selectedParty = customers.find((c) => c.id === partyId) ?? null;
+  const modeProfile = getBusinessModeProfile(state.company.businessMode);
 
   return (
     <>
@@ -166,6 +169,7 @@ export function PosQuickBillPanel({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {filteredSkus.map((item) => {
               const isLow = item.stockQty <= item.reorderLevel;
+              const effectiveRate = resolveItemPriceForParty(item, selectedParty, item.unit);
               return (
                 <button
                   key={item.id}
@@ -178,15 +182,19 @@ export function PosQuickBillPanel({
                     <span className="font-mono text-xs text-slate-500">
                       {item.sku}
                       {item.barcode ? ` · ${item.barcode}` : ''}
+                      {modeProfile.features.emphasizeRackLocation && item.rackLocation ? ` · ${item.rackLocation}` : ''}
                     </span>
                     <span className={`font-mono text-xs font-medium ${isLow ? 'text-amber-700' : 'text-slate-600'}`}>
                       {item.stockQty} {item.unit}
                     </span>
                   </div>
                   <p className="mt-1 text-xs font-semibold text-slate-900 line-clamp-1">{item.name}</p>
+                  {modeProfile.features.emphasizeGenericSalt && item.genericName && (
+                    <p className="text-xs text-teal-800 line-clamp-1">{item.genericName}</p>
+                  )}
                   <div className="mt-1.5 flex items-center justify-between text-xs">
                     <span className="font-mono tabular-nums font-medium text-teal-800">
-                      {formatNpr(item.sellingPrice)} / {item.unit}
+                      {formatNpr(effectiveRate)} / {item.unit}
                     </span>
                     <span className="text-xs text-slate-500">
                       {item.altUnit
@@ -382,10 +390,7 @@ export function PosQuickBillPanel({
                           value={line.unit}
                           onChange={(e) => {
                             const nextUnit = e.target.value;
-                            const isAlt = nextUnit === invItem.altUnit;
-                            const nextPrice = isAlt
-                              ? invItem.sellingPrice * (invItem.conversionFactor ?? 1)
-                              : invItem.sellingPrice;
+                            const nextPrice = resolveItemPriceForParty(invItem, selectedParty, nextUnit);
                             const next = [...cart];
                             next[idx] = { ...line, unit: nextUnit, unitPrice: nextPrice };
                             onSetCart(next);

@@ -1,10 +1,12 @@
 import type React from 'react';
+import { getCustomFieldsForEntity } from '../../core/customization';
 import { tx } from '../../core/i18n';
-import type { InventoryItem, Language } from '../../core/types';
+import type { CompanyProfile, InventoryItem, Language } from '../../core/types';
 import { Button, Modal } from '../ui';
 
 export interface StockModalsProps {
   language: Language;
+  company?: CompanyProfile;
   inventory: InventoryItem[];
   showAddSku: boolean;
   onCloseAddSku: () => void;
@@ -26,6 +28,20 @@ export interface StockModalsProps {
   onSetNewReorder: (v: string) => void;
   newVatExempt: boolean;
   onSetNewVatExempt: (v: boolean) => void;
+  newHsCode: string;
+  onSetNewHsCode: (v: string) => void;
+  newRackLocation: string;
+  onSetNewRackLocation: (v: string) => void;
+  newGenericName: string;
+  onSetNewGenericName: (v: string) => void;
+  newWholesalePrice: string;
+  onSetNewWholesalePrice: (v: string) => void;
+  newDealerPrice: string;
+  onSetNewDealerPrice: (v: string) => void;
+  newMrpPrice: string;
+  onSetNewMrpPrice: (v: string) => void;
+  newSkuCustomFields: Record<string, string>;
+  onSetNewSkuCustomFields: (v: Record<string, string>) => void;
   skuError: string;
   onSubmitSku: (e: React.FormEvent) => void;
   showAdjModal: boolean;
@@ -46,6 +62,7 @@ export interface StockModalsProps {
 
 export function StockModals({
   language,
+  company,
   inventory,
   showAddSku,
   onCloseAddSku,
@@ -67,6 +84,20 @@ export function StockModals({
   onSetNewReorder,
   newVatExempt,
   onSetNewVatExempt,
+  newHsCode,
+  onSetNewHsCode,
+  newRackLocation,
+  onSetNewRackLocation,
+  newGenericName,
+  onSetNewGenericName,
+  newWholesalePrice,
+  onSetNewWholesalePrice,
+  newDealerPrice,
+  onSetNewDealerPrice,
+  newMrpPrice,
+  onSetNewMrpPrice,
+  newSkuCustomFields,
+  onSetNewSkuCustomFields,
   skuError,
   onSubmitSku,
   showAdjModal,
@@ -85,6 +116,7 @@ export function StockModals({
   onSubmitAdj,
 }: StockModalsProps) {
   const adjSelectedItem = inventory.find((i) => i.id === adjItemId);
+  const invCustomFields = getCustomFieldsForEntity(company, 'INVENTORY');
 
   return (
     <>
@@ -212,6 +244,109 @@ export function StockModals({
               />
             </div>
           </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label htmlFor="sku-hs" className="block text-xs font-medium text-slate-700 mb-1">
+                {tx(language, 'HS Code (Opt)', 'HS कोड (ऐच्छिक)')}
+              </label>
+              <input
+                id="sku-hs"
+                type="text"
+                value={newHsCode}
+                onChange={(e) => onSetNewHsCode(e.target.value)}
+                placeholder="0908.31"
+                className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded font-mono"
+              />
+            </div>
+            <div>
+              <label htmlFor="sku-rack" className="block text-xs font-medium text-slate-700 mb-1">
+                {tx(language, 'Rack / Shelf', 'र‍्याक स्थान')}
+              </label>
+              <input
+                id="sku-rack"
+                type="text"
+                value={newRackLocation}
+                onChange={(e) => onSetNewRackLocation(e.target.value)}
+                placeholder="A-12"
+                className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded"
+              />
+            </div>
+            <div>
+              <label htmlFor="sku-generic" className="block text-xs font-medium text-slate-700 mb-1">
+                {tx(language, 'Salt / Brand', 'जेनेरिक / ब्रान्ड')}
+              </label>
+              <input
+                id="sku-generic"
+                type="text"
+                value={newGenericName}
+                onChange={(e) => onSetNewGenericName(e.target.value)}
+                placeholder="Paracetamol"
+                className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label htmlFor="sku-mrp" className="block text-xs font-medium text-slate-700 mb-1">
+                {tx(language, 'MRP Tier (Opt)', 'MRP दर')}
+              </label>
+              <input
+                id="sku-mrp"
+                type="number"
+                step="0.01"
+                value={newMrpPrice}
+                onChange={(e) => onSetNewMrpPrice(e.target.value)}
+                className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded font-mono"
+              />
+            </div>
+            <div>
+              <label htmlFor="sku-wholesale" className="block text-xs font-medium text-slate-700 mb-1">
+                {tx(language, 'Wholesale Rate', 'थोक दर')}
+              </label>
+              <input
+                id="sku-wholesale"
+                type="number"
+                step="0.01"
+                value={newWholesalePrice}
+                onChange={(e) => onSetNewWholesalePrice(e.target.value)}
+                className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded font-mono"
+              />
+            </div>
+            <div>
+              <label htmlFor="sku-dealer" className="block text-xs font-medium text-slate-700 mb-1">
+                {tx(language, 'Dealer Rate', 'डिलर दर')}
+              </label>
+              <input
+                id="sku-dealer"
+                type="number"
+                step="0.01"
+                value={newDealerPrice}
+                onChange={(e) => onSetNewDealerPrice(e.target.value)}
+                className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded font-mono"
+              />
+            </div>
+          </div>
+          {invCustomFields.length > 0 && (
+            <div className="grid grid-cols-2 gap-2">
+              {invCustomFields.map((cf) => (
+                <div key={cf.id}>
+                  <label htmlFor={`sku-cf-${cf.id}`} className="block text-xs font-medium text-slate-700 mb-1">
+                    {language === 'ne' && cf.labelNe ? cf.labelNe : cf.label}
+                  </label>
+                  <input
+                    id={`sku-cf-${cf.id}`}
+                    type="text"
+                    value={newSkuCustomFields[cf.id] ?? ''}
+                    onChange={(e) =>
+                      onSetNewSkuCustomFields({ ...newSkuCustomFields, [cf.id]: e.target.value })
+                    }
+                    placeholder={cf.placeholder ?? ''}
+                    className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
           <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
             <input
               type="checkbox"

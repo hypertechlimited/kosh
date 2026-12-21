@@ -12,6 +12,9 @@ export interface MonthlyVatMaskebariReport {
   bsMonthPrefix: string | 'ALL';
   salesTaxable: number;
   salesExempt: number;
+  salesExport: number;
+  exciseDutyNet: number;
+  hstEsfNet: number;
   outputVatGross: number;
   creditNotesTaxable: number;
   creditNotesVat: number;
@@ -45,12 +48,32 @@ export function computeMonthlyVatMaskebari(
   const dns = (state.debitNotes ?? []).filter((d) => matchPeriod(d.fiscalYear, d.dateBs));
 
   const salesTaxable = roundPaisa(invs.reduce((s, i) => s + i.taxableAmount, 0));
-  const salesExempt = roundPaisa(invs.reduce((s, i) => s + i.nonTaxableAmount, 0));
+  const salesExemptGross = roundPaisa(
+    invs.reduce(
+      (s, i) => s + i.nonTaxableAmount + (i.hstTaxableAmount ?? 0) + (i.esfBaseAmount ?? 0),
+      0
+    )
+  );
+  const salesExportGross = roundPaisa(invs.reduce((s, i) => s + (i.exportSalesAmount ?? 0), 0));
   const outputVatGross = roundPaisa(invs.reduce((s, i) => s + i.vatAmount, 0));
+  const exciseGross = roundPaisa(invs.reduce((s, i) => s + (i.exciseAmount ?? 0), 0));
+  const hstEsfGross = roundPaisa(
+    invs.reduce((s, i) => s + (i.hstAmount ?? 0) + (i.esfAmount ?? 0), 0)
+  );
 
   const creditNotesTaxable = roundPaisa(cns.reduce((s, c) => s + c.taxableAmount, 0));
-  const creditNotesExempt = roundPaisa(cns.reduce((s, c) => s + c.nonTaxableAmount, 0));
+  const creditNotesExempt = roundPaisa(
+    cns.reduce(
+      (s, c) => s + c.nonTaxableAmount + (c.hstTaxableAmount ?? 0) + (c.esfBaseAmount ?? 0),
+      0
+    )
+  );
+  const creditNotesExport = roundPaisa(cns.reduce((s, c) => s + (c.exportSalesAmount ?? 0), 0));
   const creditNotesVat = roundPaisa(cns.reduce((s, c) => s + c.vatAmount, 0));
+  const creditNotesExcise = roundPaisa(cns.reduce((s, c) => s + (c.exciseAmount ?? 0), 0));
+  const creditNotesHstEsf = roundPaisa(
+    cns.reduce((s, c) => s + (c.hstAmount ?? 0) + (c.esfAmount ?? 0), 0)
+  );
 
   const netTaxableSales = roundPaisa(salesTaxable - creditNotesTaxable);
   const netOutputVat = roundPaisa(outputVatGross - creditNotesVat);
@@ -70,7 +93,10 @@ export function computeMonthlyVatMaskebari(
     fiscalYear,
     bsMonthPrefix: bsMonthPrefix || 'ALL',
     salesTaxable,
-    salesExempt: roundPaisa(salesExempt - creditNotesExempt),
+    salesExempt: roundPaisa(salesExemptGross - creditNotesExempt),
+    salesExport: roundPaisa(salesExportGross - creditNotesExport),
+    exciseDutyNet: roundPaisa(exciseGross - creditNotesExcise),
+    hstEsfNet: roundPaisa(hstEsfGross - creditNotesHstEsf),
     outputVatGross,
     creditNotesTaxable,
     creditNotesVat,
@@ -191,8 +217,11 @@ export interface IrdSalesVatBookRow {
   customerPan: string;
   totalSales: number;
   nonTaxableSales: number;
+  exportSales: number;
   taxableSales: number;
   vatAmount: number;
+  exciseAmount: number;
+  hstEsfAmount: number;
   originalRef?: string;
   status: string;
 }
@@ -204,8 +233,11 @@ export interface IrdSalesVatBook {
   totals: {
     totalSales: number;
     nonTaxableSales: number;
+    exportSales: number;
     taxableSales: number;
     vatAmount: number;
+    exciseAmount: number;
+    hstEsfAmount: number;
     invoiceCount: number;
     creditNoteCount: number;
   };
@@ -232,9 +264,14 @@ export function buildIrdSalesVatBook(
       customerName: inv.customerName,
       customerPan: inv.customerPan || '-',
       totalSales: inv.totalAmount,
-      nonTaxableSales: inv.nonTaxableAmount,
+      nonTaxableSales: roundPaisa(
+        inv.nonTaxableAmount + (inv.hstTaxableAmount ?? 0) + (inv.esfBaseAmount ?? 0)
+      ),
+      exportSales: inv.exportSalesAmount ?? 0,
       taxableSales: inv.taxableAmount,
       vatAmount: inv.vatAmount,
+      exciseAmount: inv.exciseAmount ?? 0,
+      hstEsfAmount: roundPaisa((inv.hstAmount ?? 0) + (inv.esfAmount ?? 0)),
       status: inv.status,
     }));
 
@@ -249,9 +286,14 @@ export function buildIrdSalesVatBook(
       customerName: cn.customerName,
       customerPan: cn.customerPan || '-',
       totalSales: -cn.totalAmount,
-      nonTaxableSales: -cn.nonTaxableAmount,
+      nonTaxableSales: -roundPaisa(
+        cn.nonTaxableAmount + (cn.hstTaxableAmount ?? 0) + (cn.esfBaseAmount ?? 0)
+      ),
+      exportSales: -(cn.exportSalesAmount ?? 0),
       taxableSales: -cn.taxableAmount,
       vatAmount: -cn.vatAmount,
+      exciseAmount: -(cn.exciseAmount ?? 0),
+      hstEsfAmount: -roundPaisa((cn.hstAmount ?? 0) + (cn.esfAmount ?? 0)),
       originalRef: cn.originalBillNo,
       status: 'CREDIT_NOTE',
     }));
@@ -267,8 +309,11 @@ export function buildIrdSalesVatBook(
     totals: {
       totalSales: roundPaisa(rows.reduce((s, r) => s + r.totalSales, 0)),
       nonTaxableSales: roundPaisa(rows.reduce((s, r) => s + r.nonTaxableSales, 0)),
+      exportSales: roundPaisa(rows.reduce((s, r) => s + r.exportSales, 0)),
       taxableSales: roundPaisa(rows.reduce((s, r) => s + r.taxableSales, 0)),
       vatAmount: roundPaisa(rows.reduce((s, r) => s + r.vatAmount, 0)),
+      exciseAmount: roundPaisa(rows.reduce((s, r) => s + r.exciseAmount, 0)),
+      hstEsfAmount: roundPaisa(rows.reduce((s, r) => s + r.hstEsfAmount, 0)),
       invoiceCount: invRows.length,
       creditNoteCount: cnRows.length,
     },

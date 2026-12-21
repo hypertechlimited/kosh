@@ -1,6 +1,7 @@
 import type React from 'react';
 import { formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
+import { parseStrictAmount } from '../../core/money';
 import type { CreditNote, Language, TaxInvoice } from '../../core/types';
 import { Button, Modal } from '../ui';
 
@@ -88,12 +89,19 @@ export function CreditNoteModal({
                   disabled={maxRem <= 0}
                   aria-label={`Return quantity for ${line.description}`}
                   value={cnQuantities[line.id] ?? 0}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const parsed = parseStrictAmount(e.target.value, {
+                      allowEmpty: true,
+                      emptyValue: 0,
+                      allowZero: true,
+                      maxDecimals: 4,
+                    });
+                    if (!parsed.ok) return;
                     onSetCnQuantities({
                       ...cnQuantities,
-                      [line.id]: Math.max(0, Math.min(maxRem, Number(e.target.value) || 0)),
-                    })
-                  }
+                      [line.id]: Math.min(maxRem, parsed.value),
+                    });
+                  }}
                   className="w-20 px-2 py-1 text-xs border border-slate-300 rounded font-mono text-right"
                 />
               </div>

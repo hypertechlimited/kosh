@@ -95,6 +95,8 @@ export function buildWhatsAppHref(phone: string, message: string): string {
 // Share messages
 // ---------------------------------------------------------------------------
 
+import { interpolateShareTemplate } from './customization';
+
 function companyDisplayName(state: KoshLedgerState): string {
   return state.company.tradeName || state.company.legalName;
 }
@@ -110,6 +112,23 @@ export function buildInvoiceShareMessage(
   invoice: TaxInvoice,
   lang: ShareLanguage = 'en'
 ): string {
+  const customTemplate =
+    lang === 'ne'
+      ? state.company.shareTemplates?.invoiceNe?.trim()
+      : state.company.shareTemplates?.invoiceEn?.trim();
+
+  if (customTemplate) {
+    return interpolateShareTemplate(customTemplate, {
+      billNo: invoice.billNo,
+      company: companyDisplayName(state),
+      pan: state.company.panVatNo,
+      dateBs: invoice.dateBs,
+      party: invoice.customerName,
+      amount: formatNpr(invoice.totalAmount),
+      bankLine: bankDetailsLine(state, lang),
+    });
+  }
+
   if (lang === 'ne') {
     return [
       `कर बीजक: ${invoice.billNo}`,
@@ -143,6 +162,22 @@ export function buildUdharoReminderMessage(
   lang: ShareLanguage = 'en'
 ): string {
   const amount = formatNpr(amountNpr);
+  const customTemplate =
+    lang === 'ne'
+      ? state.company.shareTemplates?.udharoNe?.trim()
+      : state.company.shareTemplates?.udharoEn?.trim();
+
+  if (customTemplate) {
+    return interpolateShareTemplate(customTemplate, {
+      company: companyDisplayName(state),
+      pan: state.company.panVatNo,
+      party: party.name,
+      amount,
+      dateBs: state.company.activeDateAd ? adToBs(state.company.activeDateAd).formatted : '',
+      bankLine: bankDetailsLine(state, lang),
+    });
+  }
+
   if (lang === 'ne') {
     return [
       `उधारो स्मरण - ${companyDisplayName(state)}`,

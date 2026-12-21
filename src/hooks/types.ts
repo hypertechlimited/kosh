@@ -1,3 +1,4 @@
+import type { StaffRole } from '../core/security';
 import type { KoshLedgerState, Language } from '../core/types';
 
 export interface LedgerActionDeps {
@@ -6,6 +7,7 @@ export interface LedgerActionDeps {
   activeWorkspaceId: string;
   activeDateAd: string;
   activeActorName?: string;
+  activeStaffRole?: StaffRole | null;
   isOnline: boolean;
   commitState: (next: KoshLedgerState, toastMsg?: string) => void;
   setNotice: React.Dispatch<React.SetStateAction<string | null>>;

@@ -10,6 +10,7 @@
  *  4. Zero raw `<table` tags outside `src/components/ui/DataTable.tsx`,
  *     physical print modals, or tags explicitly annotated `data-print-table="true"`
  *  5. Zero Google Fonts CDN `<link>` references in `index.html` (offline parity)
+ *  6. Zero off-palette `red-*` / `sky-*` / `orange-*` utility classes (use `rose-*`, `teal-*`, `amber-*`)
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -33,6 +34,7 @@ const HEX_RE = /#[0-9a-fA-F]{3,8}\b/g;
 const BORDER_LEFT_RE = /\bborder-l-(?:2|4)\b/g;
 const ARBITRARY_TEXT_PX_RE = /\btext-\[(\d+(?:\.\d+)?)px\]/g;
 const RAW_TABLE_RE = /<table\b([^>]*)>/g;
+const OFF_PALETTE_RE = /\b(?:bg|text|border|ring|from|to|via|divide)-(?:red|sky|orange)-\d+\b/g;
 
 function walkTsx(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -102,6 +104,13 @@ for (const file of files) {
         `[table] ${rel}:${lineNumberOf(content, match.index ?? 0)} raw <table> (migrate to DataTable or annotate data-print-table="true" for print templates)`
       );
     }
+  }
+
+  // 6. Off-palette utility classes (red -> rose, sky -> teal, orange -> amber)
+  for (const match of content.matchAll(OFF_PALETTE_RE)) {
+    violations.push(
+      `[palette] ${rel}:${lineNumberOf(content, match.index ?? 0)} "${match[0]}" (use semantic rose/teal/amber tokens instead)`
+    );
   }
 }
 

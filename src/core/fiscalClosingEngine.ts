@@ -54,8 +54,11 @@ export function postManualJournal(
   const cleanLines: JournalLine[] = [];
 
   for (const raw of input.lines) {
-    const debit = roundPaisa(Math.max(0, Number(raw.debit) || 0));
-    const credit = roundPaisa(Math.max(0, Number(raw.credit) || 0));
+    if (!Number.isFinite(raw.debit) || raw.debit < 0 || !Number.isFinite(raw.credit) || raw.credit < 0) {
+      throw new Error(`Invalid negative or non-numeric amount for account ${raw.accountCode}.`);
+    }
+    const debit = roundPaisa(raw.debit);
+    const credit = roundPaisa(raw.credit);
     if (debit === 0 && credit === 0) continue;
 
     if (!accountCodes.has(raw.accountCode)) {

@@ -144,7 +144,7 @@ export function BankQrReconSection({
           {showCashDrawer && (
             <form onSubmit={onSubmitCashRecon} className="px-5 pb-5 pt-2 border-t border-slate-100 space-y-4 text-xs">
               {cashReconError && (
-                <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+                <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
                   {cashReconError}
                 </div>
               )}

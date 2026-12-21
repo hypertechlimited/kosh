@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { computeDaybookSummary } from '../core/automationEngine';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { tx } from '../core/i18n';
+import { parseStrictAmount } from '../core/money';
 import { KoshLedgerState, Language } from '../core/types';
 import { Button, Modal } from './ui';
 
@@ -34,27 +35,72 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
   const [manualCount, setManualCount] = useState('');
   const [depositAmt, setDepositAmt] = useState('0');
   const [note, setNote] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
 
   const summary = useMemo(() => computeDaybookSummary(state, dateAd), [state, dateAd]);
 
-  const denomTotal = useMemo(
-    () => NPR_DENOMS.reduce((sum, d) => sum + d * Math.max(0, Number(denomCounts[d]) || 0), 0),
-    [denomCounts]
+  const denomCheck = useMemo(() => {
+    let total = 0;
+    for (const d of NPR_DENOMS) {
+      const raw = (denomCounts[d] ?? '').trim();
+      if (raw === '') continue;
+      if (!/^\d+$/.test(raw)) {
+        return { ok: false as const, value: 0, error: tx(language, `Note count for Rs ${d} must be a whole number.`, `Rs ${d} को नोट संख्या पूर्ण अंक हुनुपर्छ।`) };
+      }
+      total += d * Number(raw);
+    }
+    return { ok: true as const, value: total, error: undefined };
+  }, [denomCounts, language]);
+
+  const manualCheck = useMemo(
+    () =>
+      parseStrictAmount(manualCount, {
+        label: tx(language, 'Physical drawer count', 'गल्लामा भएको नगद'),
+        allowEmpty: true,
+        emptyValue: summary.glCashBalance,
+      }),
+    [manualCount, summary.glCashBalance, language]
   );
 
-  const countedCash = useDenoms
-    ? denomTotal
-    : manualCount.trim() === ''
-      ? summary.glCashBalance
-      : Math.max(0, Number(manualCount) || 0);
+  const depositCheck = useMemo(
+    () =>
+      parseStrictAmount(depositAmt, {
+        label: tx(language, 'Deposit to bank', 'बैंक जम्मा'),
+        allowEmpty: true,
+        emptyValue: 0,
+      }),
+    [depositAmt, language]
+  );
+
+  const activeCashCheck = useDenoms ? denomCheck : manualCheck;
+  const countedCash = activeCashCheck.ok ? activeCashCheck.value : summary.glCashBalance;
   const variance = countedCash - summary.glCashBalance;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!activeCashCheck.ok) {
+      setFormError(activeCashCheck.error ?? tx(language, 'Invalid cash count.', 'अमान्य नगद संख्या।'));
+      return;
+    }
+    if (!depositCheck.ok) {
+      setFormError(depositCheck.error ?? tx(language, 'Invalid bank deposit amount.', 'अमान्य बैंक जम्मा रकम।'));
+      return;
+    }
+    if (depositCheck.value > activeCashCheck.value) {
+      setFormError(
+        tx(
+          language,
+          'Bank deposit cannot exceed the counted drawer cash.',
+          'बैंक जम्मा गल्लाको नगदभन्दा बढी हुन सक्दैन।'
+        )
+      );
+      return;
+    }
+    setFormError(null);
     onConfirmCloseDaybook({
       dateAd,
-      countedDrawerCash: countedCash,
-      depositToBankAmount: Math.max(0, Number(depositAmt) || 0),
+      countedDrawerCash: activeCashCheck.value,
+      depositToBankAmount: depositCheck.value,
       note: note.trim(),
     });
     onClose();
@@ -109,12 +155,15 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
 
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-slate-700">
+            <label htmlFor="daybook-cash" className="text-xs font-medium text-slate-700">
               {tx(language, 'Physical Drawer Count (NPR)', 'गल्लामा भएको वास्तविक नगद')}
-            </span>
+            </label>
             <button
               type="button"
-              onClick={() => setUseDenoms((v) => !v)}
+              onClick={() => {
+                setUseDenoms((v) => !v);
+                setFormError(null);
+              }}
               className="text-xs font-medium text-teal-700 hover:underline"
             >
               {useDenoms
@@ -126,13 +175,18 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
           {!useDenoms ? (
             <input
               id="daybook-cash"
-              type="number"
-              step="0.01"
-              min={0}
+              type="text"
+              inputMode="decimal"
               value={manualCount}
-              onChange={(e) => setManualCount(e.target.value)}
+              aria-invalid={!manualCheck.ok}
+              onChange={(e) => {
+                setManualCount(e.target.value);
+                setFormError(null);
+              }}
               placeholder={summary.glCashBalance.toFixed(2)}
-              className="w-full h-11 px-3 text-xs font-mono border border-slate-300 rounded-md"
+              className={`w-full h-11 px-3 text-xs font-mono border rounded-md ${
+                manualCheck.ok ? 'border-slate-300' : 'border-rose-500 bg-rose-50/40'
+              }`}
             />
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -140,10 +194,13 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
                 <label key={denom} className="flex items-center justify-between gap-2 border border-slate-200 rounded-md px-2.5 py-1.5 text-xs">
                   <span className="font-mono text-slate-700">Rs {denom}</span>
                   <input
-                    type="number"
-                    min={0}
+                    type="text"
+                    inputMode="numeric"
                     value={denomCounts[denom] ?? ''}
-                    onChange={(e) => setDenomCounts((prev) => ({ ...prev, [denom]: e.target.value }))}
+                    onChange={(e) => {
+                      setDenomCounts((prev) => ({ ...prev, [denom]: e.target.value }));
+                      setFormError(null);
+                    }}
                     className="w-14 text-right font-mono border border-slate-300 rounded px-1.5 py-0.5"
                   />
                 </label>
@@ -159,12 +216,17 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
             </label>
             <input
               id="daybook-deposit"
-              type="number"
-              step="0.01"
-              min={0}
+              type="text"
+              inputMode="decimal"
               value={depositAmt}
-              onChange={(e) => setDepositAmt(e.target.value)}
-              className="w-full h-11 px-3 text-xs font-mono border border-slate-300 rounded-md"
+              aria-invalid={!depositCheck.ok}
+              onChange={(e) => {
+                setDepositAmt(e.target.value);
+                setFormError(null);
+              }}
+              className={`w-full h-11 px-3 text-xs font-mono border rounded-md ${
+                depositCheck.ok ? 'border-slate-300' : 'border-rose-500 bg-rose-50/40'
+              }`}
             />
           </div>
           <div>
@@ -181,6 +243,12 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
             />
           </div>
         </div>
+
+        {formError && (
+          <div role="alert" className="px-3 py-2 bg-rose-50 border border-rose-200 rounded-md text-xs text-rose-800">
+            {formError}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-50 border border-slate-200 rounded-md text-xs">
           <span>
@@ -203,7 +271,7 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
           <Button type="button" variant="secondary" onClick={onClose}>
             {tx(language, 'Cancel', 'रद्द')}
           </Button>
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={!activeCashCheck.ok || !depositCheck.ok}>
             {tx(language, 'Close Daybook & Save Snapshot', 'बन्द गरी स्न्यापसट राख्नुहोस्')}
           </Button>
         </div>
@@ -211,3 +279,4 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
     </Modal>
   );
 };
+

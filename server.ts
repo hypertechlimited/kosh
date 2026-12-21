@@ -7,7 +7,8 @@ import {fileURLToPath} from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT || 3000);
+const rawPort = process.env.PORT ? Number(process.env.PORT) : 3000;
+const PORT = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 
 async function startServer() {
@@ -24,8 +25,8 @@ async function startServer() {
       [
         "default-src 'self'",
         isProduction ? "script-src 'self'" : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "font-src 'self' data: https://fonts.gstatic.com",
+        "style-src 'self' 'unsafe-inline'",
+        "font-src 'self' data:",
         "img-src 'self' data: blob:",
         "connect-src 'self' https:",
         "worker-src 'self' blob:",
@@ -72,6 +73,9 @@ async function startServer() {
         },
       })
     );
+    app.use('/api', (_req, res) => {
+      res.status(404).json({error: 'Not found'});
+    });
     app.get('*', (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));

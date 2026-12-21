@@ -3,14 +3,21 @@ import assert from 'node:assert/strict';
 import { createInitialKoshState } from '../core/seedData';
 import { KoshLedgerState } from '../core/types';
 import {
+  entityStorageKey,
+  evaluateStorageHealth,
   makeEnvelope,
   migrateState,
   migrateV1ToV2,
   migrateV2ToV3,
+  reassembleStateFromEntityStore,
   resolveLoadCandidate,
+  SPLIT_ENTITY_COLLECTIONS,
+  type SplitEntityCollectionKey,
+  splitStateForEntityStore,
   stableStringify,
   verifyEnvelope,
 } from './koshStore';
+import { decryptEnvelopeAtRest, encryptEnvelopeAtRest, isEncryptedVaultRecord } from './vaultCrypto';
 
 function seededState(): KoshLedgerState {
   return createInitialKoshState();
@@ -140,4 +147,60 @@ test('migrated states pass envelope round-trip end to end', async () => {
     stableStringify(remigrated.state.invoices),
     stableStringify(state.invoices)
   );
+});
+
+test('per-entity storage split & reassembly preserves SHA-256 envelope checksum and detects missing chunks', async () => {
+  const state = seededState();
+  const fullEnvelope = await makeEnvelope(state, 'tab-split', '2026-12-20T00:00:00.000Z', 4);
+  const { manifest, entities } = splitStateForEntityStore(state);
+
+  assert.equal(manifest.__splitEntities, true);
+  for (const col of SPLIT_ENTITY_COLLECTIONS) {
+    assert.deepEqual(manifest[col], []);
+    assert.ok(Array.isArray(entities[col]));
+  }
+  assert.equal(entityStorageKey('ws_abc', 'invoices'), 'ws_abc::invoices');
+
+  const reassembled = reassembleStateFromEntityStore(manifest, entities);
+  assert.ok(reassembled);
+  const verified = await verifyEnvelope({ ...fullEnvelope, state: reassembled });
+  assert.ok(verified);
+  assert.equal(verified.checksum, fullEnvelope.checksum);
+  assert.equal(verified.state.invoices.length, state.invoices.length);
+
+  // Tampering with an entity collection invalidates SHA-256 envelope check
+  const mutatedEntities = { ...entities, invoices: [] };
+  const tamperedReassembled = reassembleStateFromEntityStore(manifest, mutatedEntities);
+  assert.ok(tamperedReassembled);
+  assert.equal(await verifyEnvelope({ ...fullEnvelope, state: tamperedReassembled }), null);
+
+  // Missing entity collection fails reassembly
+  const partialEntities: Partial<Record<SplitEntityCollectionKey, unknown[]>> = { ...entities };
+  delete partialEntities.journalEntries;
+  assert.equal(reassembleStateFromEntityStore(manifest, partialEntities), null);
+});
+
+test('encrypted-at-rest storage vault wraps ledger with AES-256-GCM and rejects wrong passphrase', async () => {
+  const state = seededState();
+  const vaultRecord = await encryptEnvelopeAtRest(state, 'StrongVaultPass#2083', {
+    iterations: 100_000,
+    nowIso: '2026-12-20T00:00:00.000Z',
+  });
+  assert.equal(isEncryptedVaultRecord(vaultRecord), true);
+  assert.equal('invoices' in vaultRecord, false);
+
+  const decrypted = await decryptEnvelopeAtRest(vaultRecord, 'StrongVaultPass#2083');
+  assert.equal(decrypted.company.panVatNo, state.company.panVatNo);
+  assert.equal(decrypted.invoices.length, state.invoices.length);
+
+  await assert.rejects(() => decryptEnvelopeAtRest(vaultRecord, 'WrongPassphrase!'));
+});
+
+test('evaluateStorageHealth reports ok, warning (>=80%), critical (>=95%), and unsupported safely', () => {
+  assert.equal(evaluateStorageHealth(0, 0).supported, false);
+  assert.equal(evaluateStorageHealth(Number.NaN, 100).supported, false);
+  assert.equal(evaluateStorageHealth(50, 100).level, 'ok');
+  assert.equal(evaluateStorageHealth(80, 100).level, 'warning');
+  assert.equal(evaluateStorageHealth(95.5, 100).level, 'critical');
+  assert.equal(evaluateStorageHealth(120, 100).usedPercent, 100);
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Download, Plus, Eye, Printer } from 'lucide-react';
 import {
   formatBsDisplay,
@@ -13,8 +13,10 @@ import {
   computeBalanceSheet,
   computeFinancialSummary,
   computeMonthlyVatMaskebari,
+  computeTagProfitability,
   computeTrialBalance,
   roundPaisa,
+  type ProfitabilityTagDimension,
 } from '../core/doubleEntry';
 import { PostManualJournalInput } from '../core/fiscalClosingEngine';
 import {
@@ -24,11 +26,11 @@ import {
   withUtf8Bom,
 } from '../core/excelExport';
 import { tx } from '../core/i18n';
+import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
+import { AccountDrillDownDrawer } from './reports/AccountDrillDownDrawer';
 import { Annex13Section } from './reports/Annex13Section';
 import { FilingExportsBar } from './reports/FilingExportsBar';
-import { FiscalYearSummaryPrintModal } from './reports/FiscalYearSummaryPrintModal';
-import { Schedule2AssetsSection } from './reports/Schedule2AssetsSection';
 import {
   calculateSchedule2Depreciation,
   SCHEDULE_2_POOL_RATES,
@@ -41,9 +43,33 @@ import {
   TaxAssetPool,
 } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
-import { Button, DataTable, Modal, SegmentedTabs, StatusLabel } from './ui';
-import { JournalBookSection } from './JournalBookSection';
-import { YearEndClosingSection } from './YearEndClosingSection';
+import { Button, DataTable, Modal, SegmentedTabs, Skeleton, StatusLabel } from './ui';
+
+const FiscalYearSummaryPrintModal = lazy(() =>
+  import('./reports/FiscalYearSummaryPrintModal').then((m) => ({
+    default: m.FiscalYearSummaryPrintModal,
+  }))
+);
+const Schedule2AssetsSection = lazy(() =>
+  import('./reports/Schedule2AssetsSection').then((m) => ({
+    default: m.Schedule2AssetsSection,
+  }))
+);
+const TagProfitabilitySection = lazy(() =>
+  import('./reports/TagProfitabilitySection').then((m) => ({
+    default: m.TagProfitabilitySection,
+  }))
+);
+const JournalBookSection = lazy(() =>
+  import('./JournalBookSection').then((m) => ({
+    default: m.JournalBookSection,
+  }))
+);
+const YearEndClosingSection = lazy(() =>
+  import('./YearEndClosingSection').then((m) => ({
+    default: m.YearEndClosingSection,
+  }))
+);
 
 interface ReportsViewProps {
   state: KoshLedgerState;
@@ -78,6 +104,7 @@ interface ReportsViewProps {
 type ReportsTab =
   | 'trial'
   | 'pnl'
+  | 'profitability'
   | 'balance'
   | 'journal'
   | 'maskebari'
@@ -91,6 +118,7 @@ function mapReportsTab(req?: string): ReportsTab {
   if (req === 'ledger' || req === 'trial') return 'trial';
   if (
     req === 'pnl' ||
+    req === 'profitability' ||
     req === 'balance' ||
     req === 'journal' ||
     req === 'maskebari' ||
@@ -127,6 +155,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   }, [requestedSubTab]);
 
   const [fyFilter, setFyFilter] = useState<string>('ALL');
+  const [profitabilityDim, setProfitabilityDim] = useState<ProfitabilityTagDimension>('salesman');
 
   // Monthly Maskebari & VAT Books filters
   const [maskebariFy, setMaskebariFy] = useState<string>(state.company.fiscalYear);
@@ -139,8 +168,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   // Annex 13 threshold filter
   const [annexThresholdOnly, setAnnexThresholdOnly] = useState(false);
 
-  // Account Khata drilldown modal
+  // Account Khata drilldown drawer
   const [khataCode, setKhataCode] = useState<string | null>(null);
+  useEffect(() => {
+    if (focusTarget && focusTarget.startsWith('gl-')) {
+      const code = focusTarget.slice(3);
+      if (state.accounts.some((a) => a.code === code)) {
+        setKhataCode(code);
+      }
+    }
+  }, [focusTarget, state.accounts]);
   const [showFySummaryPrint, setShowFySummaryPrint] = useState(false);
 
   // Add Custom GL Account modal
@@ -267,13 +304,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const handleSaveAsset = (e: React.FormEvent) => {
     e.preventDefault();
     setAssetError('');
+    const parsedCost = parseStrictAmount(assetCost, { allowZero: false });
+    if (!parsedCost.ok) {
+      setAssetError(tx(language, `Cost basis: ${parsedCost.error}`, `लागत मूल्य: ${parsedCost.error}`));
+      return;
+    }
+    const parsedLife = assetPool === 'E'
+      ? parseStrictAmount(assetLife, { allowZero: false, maxDecimals: 0 })
+      : null;
+    if (parsedLife && !parsedLife.ok) {
+      setAssetError(tx(language, `Useful life (years): ${parsedLife.error}`, `उपयोगी आयु (वर्ष): ${parsedLife.error}`));
+      return;
+    }
     try {
       onAddFixedAsset({
         name: assetName,
         pool: assetPool,
         acquiredDateAd: assetDateAd,
-        costBasis: Number(assetCost) || 0,
-        usefulLifeYears: assetPool === 'E' ? Number(assetLife) || 5 : undefined,
+        costBasis: parsedCost.value,
+        usefulLifeYears: parsedLife ? parsedLife.value : undefined,
       });
       setAssetName('');
       setShowAddAsset(false);
@@ -295,10 +344,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     e.preventDefault();
     if (!disposeTarget || !onDisposeFixedAsset) return;
     setDisposeError('');
+    const parsedProceeds = parseStrictAmount(disposeProceeds, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    if (!parsedProceeds.ok) {
+      setDisposeError(tx(language, `Disposal proceeds: ${parsedProceeds.error}`, `बिक्री रकम: ${parsedProceeds.error}`));
+      return;
+    }
     try {
       onDisposeFixedAsset({
         assetId: disposeTarget.id,
-        disposalProceeds: Number(disposeProceeds) || 0,
+        disposalProceeds: parsedProceeds.value,
         paymentMethod: disposeMode,
         reasonDetail: disposeReason,
       });
@@ -391,6 +445,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       (state.closedFiscalYears ?? []).forEach((c) => {
         csv += row([c.fiscalYear, c.nextFiscalYear, c.closedDateBs, c.closingVoucherNo, c.netProfitTransferred.toFixed(2), c.totalAssets.toFixed(2), c.totalLiabilities.toFixed(2), c.totalEquity.toFixed(2)]);
       });
+    } else if (tab === 'profitability') {
+      const profRows = computeTagProfitability(
+        state,
+        profitabilityDim,
+        fyFilter === 'ALL' ? undefined : fyFilter
+      );
+      csv = row(['Dimension', 'Tag', 'Invoices', 'Credit Notes', 'Net Revenue (Excl Tax)', 'COGS', 'Gross Profit', 'Margin %', 'Gross Billed']);
+      profRows.forEach((r) => {
+        csv += row([profitabilityDim, r.tag, r.invoiceCount, r.creditNoteCount, r.netSalesRevenue.toFixed(2), r.cogsAmount.toFixed(2), r.grossProfit.toFixed(2), r.marginPercent.toFixed(1), r.grossBilledInclTax.toFixed(2)]);
+      });
     } else {
       csv = row(['Metric', 'Amount (NPR)']) +
         row(['Gross Sales', summary.totalRevenue.toFixed(2)]) +
@@ -439,6 +503,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           items={[
             { id: 'trial', label: tx(language, 'Trial Balance', 'सन्तुलन परीक्षण') },
             { id: 'pnl', label: tx(language, 'Profit & Loss', 'नाफा-नोक्सान') },
+            { id: 'profitability', label: tx(language, 'Profitability by Tag', 'ट्याग अनुसार नाफा') },
             { id: 'balance', label: tx(language, 'Balance Sheet', 'वासलात') },
             { id: 'journal', label: tx(language, 'Journal Book', 'जर्नल किताब') },
             { id: 'sales_vat_book', label: tx(language, 'Sales VAT Book', 'बिक्री खाता') },
@@ -465,7 +530,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             />
           )}
 
-          {(tab === 'trial' || tab === 'pnl') && (
+          {(tab === 'trial' || tab === 'pnl' || tab === 'profitability') && (
             <select
               aria-label={tx(language, 'Filter report by Fiscal Year', 'आर्थिक वर्ष छान्नुहोस्')}
               value={fyFilter}
@@ -615,7 +680,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   header: tx(language, 'Bill / CN No', 'बीजक / CN नं.'),
                   primary: true,
                   cell: (r) => (
-                    <div className={`font-mono whitespace-nowrap ${r.documentType === 'CREDIT_NOTE' ? 'text-red-700' : ''}`}>
+                    <div className={`font-mono whitespace-nowrap ${r.documentType === 'CREDIT_NOTE' ? 'text-rose-700' : ''}`}>
                       <div className="font-medium">{r.billNo}</div>
                       {r.originalRef ? <div className="text-xs">{tx(language, 'Ref:', 'सन्दर्भ:')} {r.originalRef}</div> : null}
                     </div>
@@ -624,7 +689,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 {
                   key: 'buyer',
                   header: tx(language, 'Buyer Name', 'खरिदकर्ताको नाम'),
-                  cell: (r) => <span className={`font-medium ${r.documentType === 'CREDIT_NOTE' ? 'text-red-700' : ''}`}>{r.customerName}</span>,
+                  cell: (r) => <span className={`font-medium ${r.documentType === 'CREDIT_NOTE' ? 'text-rose-700' : ''}`}>{r.customerName}</span>,
                 },
                 {
                   key: 'pan',
@@ -904,7 +969,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
             <div className="py-3 flex justify-between">
               <span className="text-slate-700">{tx(language, 'Less: Sales Returns (Credit Notes)', 'घटाउ: बिक्री फिर्ता (क्रेडिट नोट)')}</span>
-              <span className="font-mono tabular-nums text-red-700">
+              <span className="font-mono tabular-nums text-rose-700">
                 -{formatNpr(summary.salesReturns)}
               </span>
             </div>
@@ -926,7 +991,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <span className="text-slate-900">{tx(language, 'Net Operating Profit / (Loss)', 'खुद सञ्चालन नाफा / (नोक्सान)')}</span>
               <span
                 className={`font-mono tabular-nums ${
-                  summary.netProfit >= 0 ? 'text-teal-800' : 'text-red-700'
+                  summary.netProfit >= 0 ? 'text-teal-800' : 'text-rose-700'
                 }`}
               >
                 {formatNpr(summary.netProfit)}
@@ -934,6 +999,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
           </div>
         </section>
+      )}
+
+      {tab === 'profitability' && (
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <TagProfitabilitySection
+            state={state}
+            language={language}
+            dimension={profitabilityDim}
+            onChangeDimension={setProfitabilityDim}
+            fiscalYear={fyFilter}
+          />
+        </Suspense>
       )}
 
       {tab === 'balance' && (
@@ -976,7 +1053,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </span>
                     <span
                       className={`font-mono tabular-nums ${
-                        line.amount < 0 ? 'text-red-700' : 'text-slate-900'
+                        line.amount < 0 ? 'text-rose-700' : 'text-slate-900'
                       }`}
                     >
                       {formatNpr(line.amount)}
@@ -1057,7 +1134,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       )}
 
       {tab === 'journal' && (
-        <JournalBookSection state={state} language={language} onPostManualJournal={onPostManualJournal} />
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <JournalBookSection state={state} language={language} onPostManualJournal={onPostManualJournal} />
+        </Suspense>
       )}
 
       {tab === 'maskebari' && (
@@ -1115,6 +1194,31 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </p>
               </div>
             </div>
+
+            {(maskebariReport.salesExport !== 0 ||
+              maskebariReport.exciseDutyNet !== 0 ||
+              maskebariReport.hstEsfNet !== 0) && (
+              <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                <div>
+                  <span className="text-slate-500">{tx(language, '0% Export Sales:', '०% निर्यात बिक्री:')}</span>{' '}
+                  <span className="font-mono font-semibold text-slate-900">
+                    {formatNpr(maskebariReport.salesExport)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">{tx(language, 'Net Excise Duty (GL 2110):', 'खुद अन्तःशुल्क (GL 2110):')}</span>{' '}
+                  <span className="font-mono font-semibold text-slate-900">
+                    {formatNpr(maskebariReport.exciseDutyNet)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">{tx(language, 'Net 5% HST / ESF (GL 2120):', 'खुद HST / ESF (GL 2120):')}</span>{' '}
+                  <span className="font-mono font-semibold text-slate-900">
+                    {formatNpr(maskebariReport.hstEsfNet)}
+                  </span>
+                </div>
+              </div>
+            )}
           </section>
 
           <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
@@ -1165,13 +1269,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     key: 'docNo',
                     header: tx(language, 'Bill No', 'बिल नं.'),
                     primary: true,
-                    cell: (r) => <span className={`font-mono ${r.negative ? 'text-red-700 font-medium' : r.muted ? 'text-slate-400' : ''}`}>{r.docNo}</span>,
+                    cell: (r) => <span className={`font-mono ${r.negative ? 'text-rose-700 font-medium' : r.muted ? 'text-slate-400' : ''}`}>{r.docNo}</span>,
                   },
-                  { key: 'party', header: tx(language, 'Buyer & PAN', 'ग्राहक र PAN'), cell: (r) => <span className={r.negative ? 'text-red-700' : r.muted ? 'text-slate-400' : ''}>{r.party}</span> },
+                  { key: 'party', header: tx(language, 'Buyer & PAN', 'ग्राहक र PAN'), cell: (r) => <span className={r.negative ? 'text-rose-700' : r.muted ? 'text-slate-400' : ''}>{r.party}</span> },
                   { key: 'taxable', header: tx(language, 'Taxable', 'करयोग्य'), align: 'right', numeric: true, hideOnMobile: true, cell: (r) => `${r.negative ? '-' : ''}${formatNpr(r.taxable, false)}` },
                   { key: 'exempt', header: tx(language, 'Exempt', 'करछुट'), align: 'right', numeric: true, hideOnMobile: true, cell: (r) => `${r.negative ? '-' : ''}${formatNpr(r.exempt, false)}` },
                   { key: 'vat', header: tx(language, '13% VAT', '१३% भ्याट'), align: 'right', numeric: true, cell: (r) => `${r.negative ? '-' : ''}${formatNpr(r.vat, false)}` },
-                  { key: 'total', header: tx(language, 'Gross Total', 'कुल जम्मा'), align: 'right', numeric: true, cell: (r) => <span className={`font-medium ${r.negative ? 'text-red-700' : ''}`}>{r.negative ? '-' : ''}{formatNpr(r.total, false)}</span> },
+                  { key: 'total', header: tx(language, 'Gross Total', 'कुल जम्मा'), align: 'right', numeric: true, cell: (r) => <span className={`font-medium ${r.negative ? 'text-rose-700' : ''}`}>{r.negative ? '-' : ''}{formatNpr(r.total, false)}</span> },
                 ]}
               />
             </div>
@@ -1242,28 +1346,30 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       )}
 
       {tab === 'assets' && (
-        <Schedule2AssetsSection
-          state={state}
-          language={language}
-          focusTarget={focusTarget}
-          schedule2={schedule2}
-          disposedAssets={disposedAssets}
-          depError={depError}
-          onOpenAddAsset={() => {
-            setAssetError('');
-            setShowAddAsset(true);
-          }}
-          onRunDepreciation={handleTriggerDepreciation}
-          onOpenDispose={
-            onDisposeFixedAsset
-              ? (asset, wdvOpening) => {
-                  setDisposeError('');
-                  setDisposeProceeds(String(wdvOpening));
-                  setDisposeTarget(asset);
-                }
-              : undefined
-          }
-        />
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <Schedule2AssetsSection
+            state={state}
+            language={language}
+            focusTarget={focusTarget}
+            schedule2={schedule2}
+            disposedAssets={disposedAssets}
+            depError={depError}
+            onOpenAddAsset={() => {
+              setAssetError('');
+              setShowAddAsset(true);
+            }}
+            onRunDepreciation={handleTriggerDepreciation}
+            onOpenDispose={
+              onDisposeFixedAsset
+                ? (asset, wdvOpening) => {
+                    setDisposeError('');
+                    setDisposeProceeds(String(wdvOpening));
+                    setDisposeTarget(asset);
+                  }
+                : undefined
+            }
+          />
+        </Suspense>
       )}
 
       {tab === 'closing' && (
@@ -1271,91 +1377,23 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           id="year-end-closing-card"
           className={focusTarget === 'year-end-closing-card' ? 'kosh-focus-highlight rounded-lg' : ''}
         >
-          <YearEndClosingSection state={state} language={language} onCloseFiscalYear={onCloseFiscalYear} />
+          <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+            <YearEndClosingSection state={state} language={language} onCloseFiscalYear={onCloseFiscalYear} />
+          </Suspense>
         </div>
       )}
 
-      {/* Account Ledger (Khata) Drilldown Modal */}
-      <Modal
+      {/* Account Ledger (Khata) Slide-Over Drilldown Drawer */}
+      <AccountDrillDownDrawer
         open={!!khataLedger}
         onClose={() => setKhataCode(null)}
-        labelledBy="khata-modal-title"
-        title={
-          <>
-            {tx(language, 'Account Ledger (Khata):', 'लेजर खाता विवरण:')} {khataLedger?.account?.code} · {language === 'ne' ? khataLedger?.account?.nameNe : khataLedger?.account?.name}
-          </>
-        }
-        maxWidthClass="max-w-4xl"
-      >
-        <p className="text-xs text-slate-500 -mt-2">
-          {khataLedger?.account?.nameNe} · Total Dr {formatNpr(khataLedger?.totalDebit ?? 0)} · Total Cr{' '}
-          {formatNpr(khataLedger?.totalCredit ?? 0)}
-        </p>
-        <div>
-          {khataLedger?.rows.length === 0 ? (
-                <p className="text-xs text-slate-500 py-8 text-center">
-                  {tx(language, 'No posted journal lines for this GL account in the selected scope.', 'यस खातामा कुनै भौचर प्रविष्टि भेटिएन।')}
-                </p>
-              ) : (
-                <DataTable
-                  size="xs"
-                  caption={tx(language, 'Account ledger running balance', 'खाता लेजर क्रमशः बाँकी')}
-                  rows={khataLedger?.rows ?? []}
-                  rowKey={(r, idx?) => `${r.entryId}-${idx ?? 0}`}
-                  emptyTitle={tx(language, 'No posted journal lines for this GL account in the selected scope.', 'यस खातामा कुनै भौचर प्रविष्टि भेटिएन।')}
-                  columns={[
-                    {
-                      key: 'date',
-                      header: tx(language, 'Date (BS)', 'मिति (बि.सं.)'),
-                      muted: true,
-                      cell: (r) => formatBsDisplay(r.dateBs),
-                    },
-                    {
-                      key: 'voucher',
-                      header: tx(language, 'Voucher', 'भौचर'),
-                      cell: (r) => <span className="font-mono">{r.voucherNo}</span>,
-                    },
-                    {
-                      key: 'narration',
-                      header: tx(language, 'Narration', 'विवरण'),
-                      primary: true,
-                      cell: (r) => r.narration,
-                    },
-                    {
-                      key: 'debit',
-                      header: tx(language, 'Debit', 'डेबिट'),
-                      align: 'right',
-                      numeric: true,
-                      hideOnMobile: true,
-                      cell: (r) => (r.debit > 0 ? formatNpr(r.debit, false) : '-'),
-                    },
-                    {
-                      key: 'credit',
-                      header: tx(language, 'Credit', 'क्रेडिट'),
-                      align: 'right',
-                      numeric: true,
-                      hideOnMobile: true,
-                      cell: (r) => (r.credit > 0 ? formatNpr(r.credit, false) : '-'),
-                    },
-                    {
-                      key: 'balance',
-                      header: tx(language, 'Running Bal.', 'बाँकी'),
-                      align: 'right',
-                      numeric: true,
-                      cell: (r) => (
-                        <>
-                          {formatNpr(Math.abs(r.runningBalance), false)}{' '}
-                          <span className="text-xs font-normal text-slate-500">
-                            {r.runningBalance >= 0 ? 'Dr' : 'Cr'}
-                          </span>
-                        </>
-                      ),
-                    },
-                  ]}
-                />
-              )}
-        </div>
-      </Modal>
+        account={khataLedger?.account}
+        rows={khataLedger?.rows ?? []}
+        totalDebit={khataLedger?.totalDebit ?? 0}
+        totalCredit={khataLedger?.totalCredit ?? 0}
+        fiscalYearLabel={fyFilter === 'ALL' ? tx(language, 'All Fiscal Years', 'सबै आ.व.') : `FY ${fyFilter}`}
+        language={language}
+      />
 
       {/* Add Custom GL Account Modal */}
       <Modal
@@ -1365,7 +1403,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         title={tx(language, 'Create Custom GL Account', 'नयाँ GL खाता थप्नुहोस्')}
       >
         {accError && (
-          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+          <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
             {accError}
           </div>
         )}
@@ -1455,7 +1493,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         title={tx(language, 'Register Fixed Asset (Schedule 2)', 'स्थिर सम्पत्ति दर्ता (अनुसूची २)')}
       >
         {assetError && (
-          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+          <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
             {assetError}
           </div>
         )}
@@ -1578,7 +1616,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           )}
         </div>
         {disposeError && (
-          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+          <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
             {disposeError}
           </div>
         )}
@@ -1636,7 +1674,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 font-medium text-white bg-red-700 rounded-md hover:bg-red-800"
+                  className="px-4 py-2 font-medium text-white bg-rose-700 rounded-md hover:bg-rose-800"
                 >
                   {tx(language, 'Confirm Disposal', 'निस्कासन निश्चित गर्नुहोस्')}
                 </button>
@@ -1644,12 +1682,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </form>
       </Modal>
 
-      <FiscalYearSummaryPrintModal
-        open={showFySummaryPrint}
-        onClose={() => setShowFySummaryPrint(false)}
-        state={state}
-        language={language}
-      />
+      {showFySummaryPrint && (
+        <Suspense fallback={null}>
+          <FiscalYearSummaryPrintModal
+            open={showFySummaryPrint}
+            onClose={() => setShowFySummaryPrint(false)}
+            state={state}
+            language={language}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

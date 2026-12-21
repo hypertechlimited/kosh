@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { tx } from '../core/i18n';
+import { parseStrictAmount } from '../core/money';
 import {
   computePaymentSubledgerSummary,
   getMaturingPdcCheques,
@@ -161,8 +162,13 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
     e.preventDefault();
     if (!bounceTarget) return;
     setErrorMsg('');
+    const parsedPenalty = parseStrictAmount(bouncePenalty, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    if (!parsedPenalty.ok) {
+      setErrorMsg(tx(language, `Bounce penalty: ${parsedPenalty.error}`, `बाउन्स जरिवाना: ${parsedPenalty.error}`));
+      return;
+    }
     try {
-      onBouncePdc(bounceTarget.id, defaultDateAd, Number(bouncePenalty) || 0, bounceReason);
+      onBouncePdc(bounceTarget.id, defaultDateAd, parsedPenalty.value, bounceReason);
       setBounceTarget(null);
       setBouncePenalty('0');
       setBounceReason('');
@@ -280,7 +286,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
               : row.status === 'BOUNCED'
                 ? 'bg-rose-50 text-rose-700 border border-rose-200'
                 : row.status === 'DEPOSITED'
-                  ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                  ? 'bg-teal-50 text-teal-700 border border-teal-200'
                   : 'bg-amber-50 text-amber-800 border border-amber-200'
           }`}
         >

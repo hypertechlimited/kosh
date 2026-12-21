@@ -20,8 +20,14 @@
   --color-accent-soft: var(--color-teal-50);
 
   --color-status-positive: var(--color-emerald-700);
+  --color-status-positive-soft: var(--color-emerald-50);
+  --color-status-positive-border: var(--color-emerald-200);
   --color-status-caution: var(--color-amber-700);
+  --color-status-caution-soft: var(--color-amber-50);
+  --color-status-caution-border: var(--color-amber-200);
   --color-status-critical: var(--color-rose-700);
+  --color-status-critical-soft: var(--color-rose-50);
+  --color-status-critical-border: var(--color-rose-200);
 
   /* Ergonomics, Motion & Stacking */
   --touch-target: 44px;
@@ -37,7 +43,7 @@
   :root {
     --font-display: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
     --font-sans: 'DM Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --font-mono: 'JetBrains Mono', 'Noto Sans Devanagari', ui-monospace, SFMono-Regular, monospace;
   }
 
   body {
@@ -182,6 +188,17 @@
     font-size: 9.5px !important;
     line-height: 1.25 !important;
     border: none !important;
+  }
+
+  .print-a5-invoice {
+    width: 148mm !important;
+    max-width: 148mm !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 auto !important;
+    padding: 5mm !important;
+    border: none !important;
+    box-shadow: none !important;
   }
 
   .print-a4-invoice {

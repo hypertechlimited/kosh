@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ArrowUpRight, RefreshCw, ShieldCheck, FileText, Users, ShoppingBag, BookOpen, Download } from 'lucide-react';
-import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
-import { FinancialSummary, PartyUdharoBalance } from '../core/doubleEntry';
+import { adToBs, formatBsDisplay, formatNpr } from '../core/bikramSambat';
+import { buildMonthEndCloseChecklist } from '../core/closeChecklist';
+import { computeTrialBalance, computeUdharoAging, FinancialSummary, PartyUdharoBalance } from '../core/doubleEntry';
 import { KoshStrings, tx } from '../core/i18n';
 import { GuideTopicId, NavSection, ShortLinkSlug } from '../core/navigation';
 import { KoshLedgerState, Language } from '../core/types';
@@ -77,6 +78,43 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const pendingDepositCount =
     pendingVendorTdsItems.length + pendingPayrollTdsItems.length + pendingPayrollSsfItems.length;
 
+  const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
+  const activeBsIso = useMemo(() => {
+    try {
+      return adToBs(activeDateAd).formatted;
+    } catch {
+      return '2083-09-02';
+    }
+  }, [activeDateAd]);
+
+  const cashBankSplit = useMemo(() => {
+    const tb = computeTrialBalance(state.accounts, state.journalEntries);
+    const cashRow = tb.rows.find((r) => r.accountCode === '1010');
+    const bankRow = tb.rows.find((r) => r.accountCode === '1020');
+    return {
+      cash: cashRow ? cashRow.netDebit - cashRow.netCredit : 0,
+      bank: bankRow ? bankRow.netDebit - bankRow.netCredit : 0,
+    };
+  }, [state.accounts, state.journalEntries]);
+
+  const closeSummary = useMemo(
+    () => buildMonthEndCloseChecklist(state, activeDateAd),
+    [state, activeDateAd]
+  );
+
+  const agingTotals = useMemo(() => {
+    const rows = computeUdharoAging(state, activeBsIso);
+    return rows.reduce(
+      (acc, r) => ({
+        d0to30: acc.d0to30 + r.rec0to30,
+        d31to60: acc.d31to60 + r.rec31to60,
+        d61to90: acc.d61to90 + r.rec61to90,
+        d90Plus: acc.d90Plus + r.rec90Plus,
+      }),
+      { d0to30: 0, d31to60: 0, d61to90: 0, d90Plus: 0 }
+    );
+  }, [state, activeBsIso]);
+
   return (
     <div className="space-y-8">
       {/* Quick Create Shortcuts */}
@@ -138,6 +176,121 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </>
             )}
           </p>
+        </div>
+      </section>
+
+      {/* Morning Snapshot: Cash vs Bank vs VAT + Close Status + Udharo Aging */}
+      <section
+        aria-label={tx(language, 'Liquidity, close readiness, and Udharo aging', 'नगद, बैंक, भ्याट, बन्द स्थिति र उधारो अवधि')}
+        className="grid grid-cols-1 lg:grid-cols-3 gap-4"
+      >
+        <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-semibold text-slate-900">
+              {tx(language, 'Cash, Bank & Net VAT', 'नगद, बैंक र खुद भ्याट')}
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('reports')}
+              className="text-xs font-medium text-teal-700 hover:underline whitespace-nowrap"
+            >
+              {tx(language, 'Reports', 'रिपोर्ट')}
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-2 text-xs">
+            <div>
+              <p className="text-slate-500">{tx(language, 'Cash 1010', 'नगद १०१०')}</p>
+              <p className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5 truncate">
+                {formatNpr(cashBankSplit.cash, false)}
+              </p>
+            </div>
+            <div>
+              <p className="text-slate-500">{tx(language, 'Bank 1020', 'बैंक १०२०')}</p>
+              <p className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5 truncate">
+                {formatNpr(cashBankSplit.bank, false)}
+              </p>
+            </div>
+            <div>
+              <p className="text-slate-500">{tx(language, 'Net VAT', 'खुद भ्याट')}</p>
+              <p className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5 truncate">
+                {formatNpr(summary.netVatPayable, false)}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-semibold text-slate-900">
+              {tx(language, 'Month-End Close Status', 'महिना-अन्त्य बन्द स्थिति')}
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('advisor')}
+              className="text-xs font-medium text-teal-700 hover:underline whitespace-nowrap"
+            >
+              {tx(language, 'Open Checklist', 'सूची खोल्नुहोस्')}
+            </button>
+          </div>
+          <p className="text-xs font-mono tabular-nums flex flex-wrap gap-x-3 gap-y-1">
+            <span className="text-emerald-700 font-semibold">
+              {closeSummary.readyCount} {tx(language, 'ready', 'तयार')}
+            </span>
+            <span className="text-amber-700 font-semibold">
+              {closeSummary.attentionCount} {tx(language, 'review', 'समीक्षा')}
+            </span>
+            <span className="text-rose-700 font-semibold">
+              {closeSummary.blockerCount} {tx(language, 'blockers', 'रोक')}
+            </span>
+          </p>
+          <p className="text-xs text-slate-500 truncate">
+            {closeSummary.blockerCount > 0
+              ? tx(language, 'Resolve blockers before closing period.', 'अवधि बन्द गर्नुअघि रोक मिलाउनुहोस्।')
+              : closeSummary.attentionCount > 0
+                ? tx(language, 'Items waiting review in Automation Hub.', 'स्वचालन केन्द्रमा समीक्षा बाँकी छ।')
+                : tx(language, 'All close checks are clear.', 'सबै बन्द जाँच स्पष्ट छन्।')}
+          </p>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-semibold text-slate-900">
+              {tx(language, 'Udharo Receivable Aging', 'उधारो असुली अवधि')}
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('udharo')}
+              className="text-xs font-medium text-teal-700 hover:underline whitespace-nowrap"
+            >
+              {tx(language, 'Khata', 'खाता')}
+            </button>
+          </div>
+          <div className="grid grid-cols-4 gap-2 text-xs">
+            <div>
+              <p className="text-slate-500">0–30d</p>
+              <p className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5 truncate">
+                {formatNpr(agingTotals.d0to30, false)}
+              </p>
+            </div>
+            <div>
+              <p className="text-slate-500">31–60d</p>
+              <p className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5 truncate">
+                {formatNpr(agingTotals.d31to60, false)}
+              </p>
+            </div>
+            <div>
+              <p className="text-slate-500">61–90d</p>
+              <p className="font-mono tabular-nums font-semibold text-amber-700 mt-0.5 truncate">
+                {formatNpr(agingTotals.d61to90, false)}
+              </p>
+            </div>
+            <div>
+              <p className="text-slate-500">90+d</p>
+              <p className="font-mono tabular-nums font-semibold text-rose-700 mt-0.5 truncate">
+                {formatNpr(agingTotals.d90Plus, false)}
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 

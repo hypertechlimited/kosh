@@ -7,9 +7,12 @@ import {
   transmitCbmsQueue,
   validateCbmsPayload,
 } from '../core/cbmsQueue';
+import { checkCashierInvoiceGuardrails } from '../core/customization';
 import { parseAndBuildBulkSkuImport } from '../core/csvImport';
 import { tx } from '../core/i18n';
+import { fromPaisa, toPaisa } from '../core/money';
 import {
+  addGodown,
   addInventorySku,
   applyCbmsAcks,
   buildCbmsPayload,
@@ -21,9 +24,10 @@ import {
   issueTaxInvoice,
   postStockAdjustment,
   recordInvoicePrint,
+  transferStockBetweenGodowns,
 } from '../core/irdEngine';
-import { validateCbmsEndpointUrl } from '../core/security';
-import { CreditNote, PaymentChannel, SplitPaymentBreakdown, TaxInvoice } from '../core/types';
+import { isReadOnlyRole, validateCbmsEndpointUrl } from '../core/security';
+import { CreditNote, PaymentChannel, PriceTier, SplitPaymentBreakdown, TaxInvoice } from '../core/types';
 import type { LedgerActionDeps } from './types';
 
 export function useSalesActions(deps: LedgerActionDeps) {
@@ -31,6 +35,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
     state,
     language,
     activeWorkspaceId,
+    activeStaffRole,
     isOnline,
     commitState,
     setNotice,
@@ -38,6 +43,18 @@ export function useSalesActions(deps: LedgerActionDeps) {
     restoreCompanyOperator,
     runWithDaybookGuard,
   } = deps;
+
+  const assertMutable = () => {
+    if (isReadOnlyRole(activeStaffRole)) {
+      throw new Error(
+        tx(
+          language,
+          'Read-only Auditor account cannot create, edit, or post vouchers.',
+          'अडिटर (हेर्ने मात्र) खाताबाट कारोबार दर्ता वा परिवर्तन गर्न मिल्दैन।'
+        )
+      );
+    }
+  };
 
   const handleCreateInvoice = (input: {
     dateAd: string;
@@ -48,7 +65,42 @@ export function useSalesActions(deps: LedgerActionDeps) {
     splitBreakdown?: SplitPaymentBreakdown;
     lines: CreateInvoiceLineInput[];
     allowCreditLimitOverride?: boolean;
+    salesman?: string;
+    area?: string;
+    projectTag?: string;
+    customFields?: Record<string, string>;
   }): TaxInvoice | void => {
+    assertMutable();
+    let grossPaisa = 0;
+    let discountPaisa = 0;
+    for (let i = 0; i < input.lines.length; i += 1) {
+      const l = input.lines[i];
+      if (!Number.isFinite(l.quantity) || l.quantity <= 0) {
+        throw new Error(`Line ${i + 1}: quantity must be a positive finite number.`);
+      }
+      if (!Number.isFinite(l.unitPrice) || l.unitPrice < 0) {
+        throw new Error(`Line ${i + 1}: unit price must be a non-negative finite number.`);
+      }
+      const lineDisc = l.discountAmount ?? 0;
+      if (!Number.isFinite(lineDisc) || lineDisc < 0) {
+        throw new Error(`Line ${i + 1}: discount amount must be a non-negative finite number.`);
+      }
+      grossPaisa += toPaisa(l.quantity * l.unitPrice, `Line ${i + 1} gross`);
+      discountPaisa += toPaisa(lineDisc, `Line ${i + 1} discount`);
+    }
+    const grossAmount = fromPaisa(grossPaisa);
+    const discountAmount = fromPaisa(discountPaisa);
+    const guard = checkCashierInvoiceGuardrails({
+      role: activeStaffRole,
+      guardrails: state.company.staffGuardrails,
+      activeDateAd: state.company.activeDateAd,
+      invoiceDateAd: input.dateAd,
+      grossAmount,
+      discountAmount,
+    });
+    if (!guard.ok) {
+      throw new Error(guard.error);
+    }
     const closedRecord = findClosedDaybookConflict(state, input.dateAd);
     if (closedRecord) {
       runWithDaybookGuard(input.dateAd, 'Issue Tax Invoice', (base) => {
@@ -80,7 +132,13 @@ export function useSalesActions(deps: LedgerActionDeps) {
     isVatExempt: boolean;
     initialCost?: number;
     initialQty?: number;
+    tierPrices?: Partial<Record<PriceTier, number>>;
+    hsCode?: string;
+    rackLocation?: string;
+    genericName?: string;
+    customFields?: Record<string, string>;
   }) => {
+    assertMutable();
     const res = addInventorySku(state, input);
     commitState(
       res.state,
@@ -89,6 +147,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
   };
 
   const handleBulkImportSkus = (csvText: string) => {
+    assertMutable();
     const res = parseAndBuildBulkSkuImport(state, csvText);
     if (res.importedCount > 0) {
       commitState(
@@ -108,6 +167,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
     batchNo?: string;
     unitCostOverride?: number;
   }) => {
+    assertMutable();
     runWithDaybookGuard(input.dateAd, 'Stock Adjustment', (base) => {
       const res = postStockAdjustment(withActiveActor(base), input);
       return {
@@ -121,6 +181,35 @@ export function useSalesActions(deps: LedgerActionDeps) {
     });
   };
 
+  const handleAddGodown = (input: { name: string; location?: string }) => {
+    assertMutable();
+    const res = addGodown(state, input);
+    commitState(
+      res.state,
+      tx(language, `Added godown "${res.godown.name}"`, `नयाँ गोदाम थपियो: ${res.godown.name}`)
+    );
+  };
+
+  const handleTransferGodown = (input: {
+    itemId: string;
+    fromGodownId: string;
+    toGodownId: string;
+    qty: number;
+    dateAd: string;
+    note?: string;
+  }) => {
+    assertMutable();
+    const res = transferStockBetweenGodowns(withActiveActor(state), input);
+    commitState(
+      restoreCompanyOperator(res.state, state),
+      tx(
+        language,
+        `Transferred stock (${res.transferRef}; total valuation unchanged)`,
+        `गोदाम स्टक सारियो (${res.transferRef})`
+      )
+    );
+  };
+
   const handleCreateQuotation = (input: {
     dateAd: string;
     validUntilAd?: string;
@@ -128,6 +217,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
     lines: CreateInvoiceLineInput[];
     note?: string;
   }) => {
+    assertMutable();
     const res = createQuotation(state, input);
     commitState(
       res.state,
@@ -140,6 +230,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
     paymentMode: TaxInvoice['paymentMode'];
     allowCreditLimitOverride?: boolean;
   }) => {
+    assertMutable();
     const res = convertQuotationToInvoice(state, {
       ...input,
       isOnline,
@@ -156,6 +247,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
   };
 
   const handleCancelQuotation = (quotationId: string) => {
+    assertMutable();
     const res = cancelQuotation(state, quotationId);
     commitState(
       res.state,
@@ -170,6 +262,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
     reasonDetail: string;
     returnQuantities?: Record<string, number>;
   }) => {
+    assertMutable();
     runWithDaybookGuard(input.dateAd, 'Issue Credit Note', (base) => {
       const res = issueCreditNote(base, { ...input, isOnline });
       return {
@@ -322,6 +415,8 @@ export function useSalesActions(deps: LedgerActionDeps) {
     handleAddSku,
     handleBulkImportSkus,
     handlePostStockAdjustment,
+    handleAddGodown,
+    handleTransferGodown,
     handleCreateQuotation,
     handleConvertQuotation,
     handleCancelQuotation,

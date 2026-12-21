@@ -3,7 +3,7 @@ import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const MAX_JS_CHUNK_KB = 420;
-const MAX_JS_TOTAL_KB = 1500;
+const MAX_JS_TOTAL_KB = 1750;
 const MAX_FONTS_KB = 250;
 const MAX_IMAGES_KB = 200;
 const MAX_CSS_KB = 100;

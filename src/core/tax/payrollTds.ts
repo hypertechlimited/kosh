@@ -6,6 +6,8 @@ import type {
   JournalLine,
   KoshLedgerState,
   PayrollRecord,
+  TaxRulePack,
+  TaxSlabRuleEntry,
   TaxSlabScheme,
 } from '../types';
 
@@ -31,6 +33,7 @@ export interface SalaryTdsInput {
   isDifferentlyAbled?: boolean;
   fiscalYear?: string;
   taxSlabScheme?: TaxSlabScheme;
+  rulePack?: TaxRulePack;
 }
 
 export interface SalaryTdsBreakdown {
@@ -55,6 +58,34 @@ export interface SalaryTdsBreakdown {
   monthlyRetirementEmployee: number;
   monthlyRetirementEmployer: number;
   monthlyNetPay: number;
+}
+
+function evaluateCustomSlabs(
+  taxableIncome: number,
+  slabs: TaxSlabRuleEntry[],
+  isSsfEnrolled: boolean
+): {
+  sstOrFirstSlabTax: number;
+  slab10Tax: number;
+  slab20Tax: number;
+  slab30Tax: number;
+  surchargeTax: number;
+} {
+  let remaining = taxableIncome;
+  const bucketTaxes: number[] = [];
+  for (let i = 0; i < slabs.length; i += 1) {
+    const slab = slabs[i];
+    const slice = slab.limitWidthNpr === null ? remaining : Math.min(remaining, slab.limitWidthNpr);
+    remaining = Math.max(0, remaining - slice);
+    const exemptFirstSst = i === 0 && isSsfEnrolled && slab.rate <= 0.015;
+    bucketTaxes.push(exemptFirstSst ? 0 : roundPaisa(slice * slab.rate));
+  }
+  const sstOrFirstSlabTax = bucketTaxes[0] ?? 0;
+  const slab10Tax = bucketTaxes[1] ?? 0;
+  const slab20Tax = bucketTaxes[2] ?? 0;
+  const slab30Tax = bucketTaxes[3] ?? 0;
+  const surchargeTax = roundPaisa(bucketTaxes.slice(4).reduce((s, t) => s + t, 0));
+  return { sstOrFirstSlabTax, slab10Tax, slab20Tax, slab30Tax, surchargeTax };
 }
 
 export function calculateNepalSalaryTds2083(input: SalaryTdsInput): SalaryTdsBreakdown {
@@ -97,14 +128,27 @@ export function calculateNepalSalaryTds2083(input: SalaryTdsInput): SalaryTdsBre
     )
   );
 
-  let remaining = taxableIncome;
   let sstOrFirstSlabTax = 0;
   let slab10Tax = 0;
   let slab20Tax = 0;
   let slab30Tax = 0;
   let surchargeTax = 0;
 
-  if (scheme === 'FY_2083_84_UNIFIED') {
+  if (input.rulePack) {
+    const chosenSlabs =
+      scheme === 'FY_2083_84_UNIFIED'
+        ? input.rulePack.unifiedSalarySlabs
+        : input.isMarriedCouple
+          ? input.rulePack.classicMarriedSlabs
+          : input.rulePack.classicSingleSlabs;
+    const res = evaluateCustomSlabs(taxableIncome, chosenSlabs, input.isSsfEnrolled);
+    sstOrFirstSlabTax = res.sstOrFirstSlabTax;
+    slab10Tax = res.slab10Tax;
+    slab20Tax = res.slab20Tax;
+    slab30Tax = res.slab30Tax;
+    surchargeTax = res.surchargeTax;
+  } else if (scheme === 'FY_2083_84_UNIFIED') {
+    let remaining = taxableIncome;
     const s1 = Math.min(remaining, 1000000);
     remaining = Math.max(0, remaining - s1);
     sstOrFirstSlabTax = input.isSsfEnrolled ? 0 : roundPaisa(s1 * 0.01);
@@ -124,6 +168,7 @@ export function calculateNepalSalaryTds2083(input: SalaryTdsInput): SalaryTdsBre
     const s5 = remaining;
     surchargeTax = roundPaisa(s5 * 0.29);
   } else {
+    let remaining = taxableIncome;
     const firstSlabLimit = input.isMarriedCouple ? 600000 : 500000;
     const s1 = Math.min(remaining, firstSlabLimit);
     remaining = Math.max(0, remaining - s1);
@@ -149,7 +194,8 @@ export function calculateNepalSalaryTds2083(input: SalaryTdsInput): SalaryTdsBre
   }
 
   const grossAnnualTax = roundPaisa(sstOrFirstSlabTax + slab10Tax + slab20Tax + slab30Tax + surchargeTax);
-  const femaleRebate = input.isFemaleResident ? roundPaisa(grossAnnualTax * 0.1) : 0;
+  const rebateRate = input.rulePack?.femaleRebateRate ?? 0.1;
+  const femaleRebate = input.isFemaleResident ? roundPaisa(grossAnnualTax * rebateRate) : 0;
   const netAnnualTax = roundPaisa(Math.max(0, grossAnnualTax - femaleRebate));
 
   const monthlyGross = roundPaisa(gross / 12);
@@ -208,7 +254,12 @@ export function postPayrollRecord(
     state.company.taxSlabScheme ??
     (fiscalYear >= '2083/84' ? 'FY_2083_84_UNIFIED' : 'FY_2082_83_CLASSIC');
 
-  const calc = calculateNepalSalaryTds2083({ ...input, fiscalYear, taxSlabScheme: effectiveScheme });
+  const calc = calculateNepalSalaryTds2083({
+    ...input,
+    fiscalYear,
+    taxSlabScheme: effectiveScheme,
+    rulePack: input.rulePack ?? state.taxRulePack,
+  });
   if (calc.monthlyGross <= 0) {
     throw new Error('Monthly gross salary must be greater than NPR 0.');
   }

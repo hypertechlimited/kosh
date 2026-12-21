@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   ArrowDownLeft,
@@ -20,11 +20,17 @@ import {
   PartyUdharoBalance,
 } from '../core/doubleEntry';
 import {
+  getCustomFieldsForEntity,
+  PRICE_TIER_OPTIONS,
+  sanitizeCustomFieldValues,
+} from '../core/customization';
+import {
   buildUdharoReminderMessage,
   buildWhatsAppHref,
   normalizeNepalPhoneForShare,
 } from '../core/shareTemplates';
 import { tx } from '../core/i18n';
+import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
 import {
   BankReconEntry,
@@ -33,15 +39,25 @@ import {
   MerchantQrChannel,
   Party,
   PaymentChannel,
+  PriceTier,
   UdharoSettlement,
 } from '../core/types';
 import { PAYMENT_CHANNELS } from '../core/paymentsEngine';
-import { CsvImportModal } from './CsvImportModal';
 import { HowItWorksLink } from './HowItWorksLink';
-import { PaymentsToolsPanel } from './PaymentsToolsPanel';
-import { BankQrReconSection } from './udharo/BankQrReconSection';
-import { PartyStatementModal } from './udharo/PartyStatementModal';
-import { Button, DataTable, Modal, SegmentedTabs } from './ui';
+import { Button, DataTable, Modal, SegmentedTabs, Skeleton } from './ui';
+
+const CsvImportModal = lazy(() =>
+  import('./CsvImportModal').then((m) => ({ default: m.CsvImportModal }))
+);
+const PaymentsToolsPanel = lazy(() =>
+  import('./PaymentsToolsPanel').then((m) => ({ default: m.PaymentsToolsPanel }))
+);
+const BankQrReconSection = lazy(() =>
+  import('./udharo/BankQrReconSection').then((m) => ({ default: m.BankQrReconSection }))
+);
+const PartyStatementModal = lazy(() =>
+  import('./udharo/PartyStatementModal').then((m) => ({ default: m.PartyStatementModal }))
+);
 
 interface UdharoViewProps {
   state: KoshLedgerState;
@@ -199,7 +215,15 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [creditLimitNpr, setCreditLimitNpr] = useState('100000');
+  const [priceTier, setPriceTier] = useState<PriceTier>('RETAIL');
+  const [partySalesman, setPartySalesman] = useState('');
+  const [partyArea, setPartyArea] = useState('');
+  const [partyCustomFields, setPartyCustomFields] = useState<Record<string, string>>({});
   const [partyError, setPartyError] = useState('');
+  const customPartyFieldsDef = useMemo(
+    () => getCustomFieldsForEntity(state.company, 'PARTY'),
+    [state.company]
+  );
 
   // Statement modal state
   const [statementParty, setStatementParty] = useState<Party | null>(null);
@@ -298,10 +322,11 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
 
   const physicalCashCount = useMemo(() => {
     const notesSum = [1000, 500, 100, 50, 20, 10, 5].reduce((sum, denom) => {
-      const qty = Math.max(0, Number(noteCounts[denom]) || 0);
-      return sum + denom * qty;
+      const parsed = parseStrictAmount(noteCounts[denom] ?? '', { allowEmpty: true, emptyValue: 0, allowZero: true, maxDecimals: 0 });
+      return sum + denom * (parsed.ok ? parsed.value : 0);
     }, 0);
-    const coins = Math.max(0, Number(coinsAmount) || 0);
+    const coinsParsed = parseStrictAmount(coinsAmount, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    const coins = coinsParsed.ok ? coinsParsed.value : 0;
     return Math.round((notesSum + coins) * 100) / 100;
   }, [noteCounts, coinsAmount]);
 
@@ -328,11 +353,28 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
     e.preventDefault();
     if (!onReconcileCashDrawer) return;
     setCashReconError('');
+    const badDenom = [1000, 500, 100, 50, 20, 10, 5].find(
+      (d) => !parseStrictAmount(noteCounts[d] ?? '', { allowEmpty: true, emptyValue: 0, allowZero: true, maxDecimals: 0 }).ok
+    );
+    if (badDenom !== undefined) {
+      setCashReconError(tx(language, `Enter a valid whole count for Rs ${badDenom} notes.`, `रु ${badDenom} नोटको मान्य पूर्ण संख्या राख्नुहोस्।`));
+      return;
+    }
+    const parsedCoins = parseStrictAmount(coinsAmount, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    if (!parsedCoins.ok) {
+      setCashReconError(tx(language, `Coins amount: ${parsedCoins.error}`, `सिक्का रकम: ${parsedCoins.error}`));
+      return;
+    }
+    const parsedDeposit = parseStrictAmount(cashDepositAmt, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    if (!parsedDeposit.ok) {
+      setCashReconError(tx(language, `Bank deposit: ${parsedDeposit.error}`, `बैंक जम्मा: ${parsedDeposit.error}`));
+      return;
+    }
     try {
       onReconcileCashDrawer({
         dateAd: activeDateAd,
         physicalCashCount,
-        depositToBankAmount: Math.max(0, Number(cashDepositAmt) || 0),
+        depositToBankAmount: parsedDeposit.value,
         note: cashReconNote,
       });
       setNoteCounts({ 1000: '', 500: '', 100: '', 50: '', 20: '', 10: '', 5: '' });
@@ -394,6 +436,10 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
     setPhone('');
     setAddress('');
     setCreditLimitNpr('100000');
+    setPriceTier('RETAIL');
+    setPartySalesman('');
+    setPartyArea('');
+    setPartyCustomFields({});
     setPartyError('');
     setShowPartyModal(true);
   };
@@ -406,6 +452,10 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
     setPhone(party.phone);
     setAddress(party.address);
     setCreditLimitNpr(String(party.creditLimitNpr ?? 0));
+    setPriceTier(party.priceTier ?? 'RETAIL');
+    setPartySalesman(party.salesman ?? '');
+    setPartyArea(party.area ?? '');
+    setPartyCustomFields(party.customFields ? { ...party.customFields } : {});
     setPartyError('');
     setShowPartyModal(true);
   };
@@ -413,7 +463,18 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
   const handleSaveParty = (e: React.FormEvent) => {
     e.preventDefault();
     setPartyError('');
-    const parsedLimit = Math.max(0, Number(creditLimitNpr) || 0);
+    const parsedLimitRes = parseStrictAmount(creditLimitNpr, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    if (!parsedLimitRes.ok) {
+      setPartyError(tx(language, `Credit limit: ${parsedLimitRes.error}`, `उधारो सीमा: ${parsedLimitRes.error}`));
+      return;
+    }
+    const parsedLimit = parsedLimitRes.value;
+    const extraMeta = {
+      priceTier,
+      salesman: partySalesman.trim() || undefined,
+      area: partyArea.trim() || undefined,
+      customFields: sanitizeCustomFieldValues(partyCustomFields),
+    };
     try {
       if (editingParty && onUpdateParty) {
         onUpdateParty(editingParty.id, {
@@ -424,6 +485,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
           phone: phone || '-',
           address: address || 'Nepal',
           creditLimitNpr: parsedLimit,
+          ...extraMeta,
         });
       } else {
         onAddParty({
@@ -434,6 +496,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
           phone: phone || '-',
           address: address || 'Nepal',
           creditLimitNpr: parsedLimit,
+          ...extraMeta,
         });
       }
       setShowPartyModal(false);
@@ -445,13 +508,27 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
   const handleConfirmRecon = (e: React.FormEvent) => {
     e.preventDefault();
     setReconError('');
+    const parsedGross = parseStrictAmount(reconGross, { allowZero: false });
+    if (!parsedGross.ok) {
+      setReconError(tx(language, `Gross settlement: ${parsedGross.error}`, `कुल मिलान रकम: ${parsedGross.error}`));
+      return;
+    }
+    const parsedMdr = parseStrictAmount(reconMdr, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    if (!parsedMdr.ok) {
+      setReconError(tx(language, `MDR fee: ${parsedMdr.error}`, `MDR शुल्क: ${parsedMdr.error}`));
+      return;
+    }
+    if (parsedMdr.value >= parsedGross.value) {
+      setReconError(tx(language, 'MDR fee must be less than gross settlement.', 'MDR शुल्क कुल रकमभन्दा कम हुनुपर्छ।'));
+      return;
+    }
     try {
       onRecordBankRecon({
         dateAd: activeDateAd,
         channel: reconChannel,
         referenceId: reconRef,
-        grossSettlement: Number(reconGross) || 0,
-        mdrFee: Number(reconMdr) || 0,
+        grossSettlement: parsedGross.value,
+        mdrFee: parsedMdr.value,
         linkedDocNo: reconLinkedDoc || undefined,
       });
       setReconRef('');
@@ -624,7 +701,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                     align: 'right',
                     numeric: true,
                     cell: (row) => (
-                      <span className={row.d90Plus > 0 ? 'text-red-700 font-semibold' : ''}>
+                      <span className={row.d90Plus > 0 ? 'text-rose-700 font-semibold' : ''}>
                         {formatNpr(row.d90Plus, false)}
                       </span>
                     ),
@@ -755,7 +832,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                         <div className="text-slate-600 font-mono">
                           <div>{row.party.panVatNo || tx(language, 'Unregistered', 'गैर-भ्याट')} · {row.party.role}</div>
                           {row.party.creditLimitNpr > 0 ? (
-                            <div className={`text-xs ${overLimit ? 'text-red-700 font-medium' : 'text-slate-500'}`}>
+                            <div className={`text-xs ${overLimit ? 'text-rose-700 font-medium' : 'text-slate-500'}`}>
                               {tx(language, 'Limit', 'सीमा')} {formatNpr(row.party.creditLimitNpr, false)}{' '}
                               {overLimit ? tx(language, '(Over)', '(नाघेको)') : ''}
                             </div>
@@ -965,9 +1042,14 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                 },
                 {
                   key: 'role',
-                  header: tx(language, 'Role', 'भूमिका'),
+                  header: tx(language, 'Role / Tier', 'भूमिका / दर'),
                   muted: true,
-                  cell: (p) => p.role,
+                  cell: (p) => (
+                    <span>
+                      {p.role}
+                      {p.priceTier && p.priceTier !== 'RETAIL' ? ` · ${p.priceTier}` : ''}
+                    </span>
+                  ),
                 },
                 {
                   key: 'contact',
@@ -1029,46 +1111,50 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
         onRecordAdvance &&
         onApplyAdvance &&
         onSaveMerchantQr && (
-          <PaymentsToolsPanel
-            state={state}
-            language={language}
-            onRecordPdc={onRecordPdc}
-            onDepositPdc={onDepositPdc}
-            onClearPdc={onClearPdc}
-            onBouncePdc={onBouncePdc}
-            onRecordAdvance={onRecordAdvance}
-            onApplyAdvance={onApplyAdvance}
-            onSaveMerchantQr={onSaveMerchantQr}
-            onSaveMerchantEmvCo={onSaveMerchantEmvCo}
-          />
+          <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+            <PaymentsToolsPanel
+              state={state}
+              language={language}
+              onRecordPdc={onRecordPdc}
+              onDepositPdc={onDepositPdc}
+              onClearPdc={onClearPdc}
+              onBouncePdc={onBouncePdc}
+              onRecordAdvance={onRecordAdvance}
+              onApplyAdvance={onApplyAdvance}
+              onSaveMerchantQr={onSaveMerchantQr}
+              onSaveMerchantEmvCo={onSaveMerchantEmvCo}
+            />
+          </Suspense>
         )}
 
       {/* Tab 3: Bank & QR Recon */}
       {subTab === 'bank' && (
-        <BankQrReconSection
-          state={state}
-          language={language}
-          focusTarget={focusTarget}
-          reconTotals={reconTotals}
-          onBatchBankRecon={onBatchBankRecon}
-          onReconcileCashDrawer={onReconcileCashDrawer}
-          showCashDrawer={showCashDrawer}
-          setShowCashDrawer={setShowCashDrawer}
-          glCashInHand={glCashInHand}
-          cashReconError={cashReconError}
-          setCashReconError={setCashReconError}
-          noteCounts={noteCounts}
-          setNoteCounts={setNoteCounts}
-          coinsAmount={coinsAmount}
-          setCoinsAmount={setCoinsAmount}
-          physicalCashCount={physicalCashCount}
-          cashVariance={cashVariance}
-          cashDepositAmt={cashDepositAmt}
-          setCashDepositAmt={setCashDepositAmt}
-          cashReconNote={cashReconNote}
-          setCashReconNote={setCashReconNote}
-          onSubmitCashRecon={handleSubmitCashRecon}
-        />
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <BankQrReconSection
+            state={state}
+            language={language}
+            focusTarget={focusTarget}
+            reconTotals={reconTotals}
+            onBatchBankRecon={onBatchBankRecon}
+            onReconcileCashDrawer={onReconcileCashDrawer}
+            showCashDrawer={showCashDrawer}
+            setShowCashDrawer={setShowCashDrawer}
+            glCashInHand={glCashInHand}
+            cashReconError={cashReconError}
+            setCashReconError={setCashReconError}
+            noteCounts={noteCounts}
+            setNoteCounts={setNoteCounts}
+            coinsAmount={coinsAmount}
+            setCoinsAmount={setCoinsAmount}
+            physicalCashCount={physicalCashCount}
+            cashVariance={cashVariance}
+            cashDepositAmt={cashDepositAmt}
+            setCashDepositAmt={setCashDepositAmt}
+            cashReconNote={cashReconNote}
+            setCashReconNote={setCashReconNote}
+            onSubmitCashRecon={handleSubmitCashRecon}
+          />
+        </Suspense>
       )}
 
       {/* Settle Modal */}
@@ -1086,7 +1172,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
           {tx(language, 'Party:', 'असामी:')} {settleTarget?.party.name}
         </p>
         {settleError && (
-          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+          <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
             {settleError}
           </div>
         )}
@@ -1198,7 +1284,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
         }
       >
         {partyError && (
-          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+          <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
             {partyError}
           </div>
         )}
@@ -1289,6 +1375,72 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
                 />
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div>
+                  <label htmlFor="party-tier" className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx(language, 'Price Tier', 'मूल्य श्रेणी')}
+                  </label>
+                  <select
+                    id="party-tier"
+                    value={priceTier}
+                    onChange={(e) => setPriceTier(e.target.value as PriceTier)}
+                    className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                  >
+                    {PRICE_TIER_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {language === 'ne' ? opt.labelNe : opt.labelEn}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="party-salesman" className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx(language, 'Salesman', 'बिक्रीकर्ता')}
+                  </label>
+                  <input
+                    id="party-salesman"
+                    type="text"
+                    value={partySalesman}
+                    onChange={(e) => setPartySalesman(e.target.value)}
+                    placeholder={tx(language, 'Optional', 'ऐच्छिक')}
+                    className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="party-area" className="block text-xs font-medium text-slate-700 mb-1">
+                    {tx(language, 'Area / Route', 'क्षेत्र / रुट')}
+                  </label>
+                  <input
+                    id="party-area"
+                    type="text"
+                    value={partyArea}
+                    onChange={(e) => setPartyArea(e.target.value)}
+                    placeholder={tx(language, 'Optional', 'ऐच्छिक')}
+                    className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+              </div>
+              {customPartyFieldsDef.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {customPartyFieldsDef.map((cf) => (
+                    <div key={cf.id}>
+                      <label htmlFor={`party-cf-${cf.id}`} className="block text-xs font-medium text-slate-700 mb-1">
+                        {language === 'ne' && cf.labelNe ? cf.labelNe : cf.label}
+                      </label>
+                      <input
+                        id={`party-cf-${cf.id}`}
+                        type="text"
+                        value={partyCustomFields[cf.id] ?? ''}
+                        onChange={(e) =>
+                          setPartyCustomFields({ ...partyCustomFields, [cf.id]: e.target.value })
+                        }
+                        placeholder={cf.placeholder ?? ''}
+                        className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -1308,28 +1460,34 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
       </Modal>
 
       {/* Bulk CSV Import Modal for Party Contacts */}
-      {onBulkImportParties && (
-        <CsvImportModal
-          isOpen={showImportPartyCsv}
-          onClose={() => setShowImportPartyCsv(false)}
-          language={language}
-          titleEn="Bulk Import Party Contacts via CSV"
-          titleNe="CSV बाट एकमुष्ट असामी (ग्राहक/आपूर्तिकर्ता) आयात गर्नुहोस्"
-          descriptionEn="Import customers and suppliers in bulk. Validates 9-digit Nepal PAN/VAT and skips duplicates safely."
-          descriptionNe="ग्राहक र आपूर्तिकर्ता एकैपटक आयात गर्नुहोस्। ९-अङ्के PAN/VAT जाँच गरी दोहोरिएका नाम स्वतः छोड्छ।"
-          sampleCsv={SAMPLE_PARTY_CSV}
-          sampleFilename="kosh-sample-parties.csv"
-          onImportCsv={onBulkImportParties}
-        />
+      {onBulkImportParties && showImportPartyCsv && (
+        <Suspense fallback={null}>
+          <CsvImportModal
+            isOpen={showImportPartyCsv}
+            onClose={() => setShowImportPartyCsv(false)}
+            language={language}
+            titleEn="Bulk Import Party Contacts via CSV"
+            titleNe="CSV बाट एकमुष्ट असामी (ग्राहक/आपूर्तिकर्ता) आयात गर्नुहोस्"
+            descriptionEn="Import customers and suppliers in bulk. Validates 9-digit Nepal PAN/VAT and skips duplicates safely."
+            descriptionNe="ग्राहक र आपूर्तिकर्ता एकैपटक आयात गर्नुहोस्। ९-अङ्के PAN/VAT जाँच गरी दोहोरिएका नाम स्वतः छोड्छ।"
+            sampleCsv={SAMPLE_PARTY_CSV}
+            sampleFilename="kosh-sample-parties.csv"
+            onImportCsv={onBulkImportParties}
+          />
+        </Suspense>
       )}
 
       {/* Printable Party Statement & Balance Confirmation Modal */}
-      <PartyStatementModal
-        party={statementParty}
-        state={state}
-        language={language}
-        onClose={() => setStatementParty(null)}
-      />
+      {statementParty && (
+        <Suspense fallback={null}>
+          <PartyStatementModal
+            party={statementParty}
+            state={state}
+            language={language}
+            onClose={() => setStatementParty(null)}
+          />
+        </Suspense>
+      )}
 
       {/* Bank & QR Recon Modal */}
       <Modal
@@ -1346,7 +1504,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
           )}
         </p>
         {reconError && (
-          <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded">
+          <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
             {reconError}
           </div>
         )}

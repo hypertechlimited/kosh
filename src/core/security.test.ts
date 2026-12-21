@@ -32,7 +32,10 @@ test('neutralizeFormulaCell prefixes formula triggers and preserves plain/Nepali
   assert.equal(neutralizeFormulaCell('@SUM(A1:A5)'), `'@SUM(A1:A5)`);
   assert.equal(neutralizeFormulaCell('\t=1'), `'\t=1`);
   assert.equal(neutralizeFormulaCell('\r=1'), `'\r=1`);
+  assert.equal(neutralizeFormulaCell('  =CMD()'), `'  =CMD()`);
+  assert.equal(neutralizeFormulaCell('\u00A0+1+1'), `'\u00A0+1+1`);
   assert.equal(neutralizeFormulaCell('Hello, Nepal'), 'Hello, Nepal');
+  assert.equal(neutralizeFormulaCell('   Plain text'), '   Plain text');
   assert.equal(neutralizeFormulaCell('सगरमाथा ट्रेडर्स'), 'सगरमाथा ट्रेडर्स');
   assert.equal(neutralizeFormulaCell(''), '');
 });
@@ -45,10 +48,14 @@ test('escapeCsvCell and buildExcelWorkbookXml neutralize formula strings while p
     {
       name: 'Sheet1',
       headers: ['Party', 'Amount'],
-      rows: [['=HYPERLINK("https://evil.example","Click")', 1250.5]],
+      rows: [
+        ['=HYPERLINK("https://evil.example","Click")', 1250.5],
+        ['Bad\u0000Ctrl\u0007Char\u001FName', 100],
+      ],
     },
   ]);
   assert.match(xml, /ss:Type="String">&apos;=HYPERLINK\(&quot;https:\/\/evil\.example&quot;,&quot;Click&quot;\)</);
+  assert.match(xml, /ss:Type="String">BadCtrlCharName</);
   assert.match(xml, /ss:Type="Number">1250\.5</);
 });
 
@@ -77,6 +84,14 @@ test('validateCbmsEndpointUrl permits HTTPS and localhost loopback while blockin
   assert.equal(validateCbmsEndpointUrl('https://10.0.0.5/cbms').ok, false);
   assert.equal(validateCbmsEndpointUrl('https://192.168.1.10/cbms').ok, false);
   assert.equal(validateCbmsEndpointUrl('https://172.16.0.9/cbms').ok, false);
+  assert.equal(validateCbmsEndpointUrl('https://0.0.0.0/cbms').ok, false);
+  assert.equal(validateCbmsEndpointUrl('https://[::]/cbms').ok, false);
+  assert.equal(validateCbmsEndpointUrl('https://[fe80::1]/cbms').ok, false);
+  assert.equal(validateCbmsEndpointUrl('https://[fc00::1]/cbms').ok, false);
+  assert.equal(validateCbmsEndpointUrl('https://[fd12::1]/cbms').ok, false);
+  assert.equal(validateCbmsEndpointUrl('https://[::ffff:169.254.169.254]/latest').ok, false);
+  assert.equal(validateCbmsEndpointUrl('https://[::ffff:127.0.0.1]/cbms').ok, false);
+  assert.equal(validateCbmsEndpointUrl('http://[::1]:8080/cbms').ok, true);
   assert.equal(validateCbmsEndpointUrl('   ').ok, false);
 });
 

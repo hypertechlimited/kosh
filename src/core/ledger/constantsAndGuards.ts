@@ -1,3 +1,4 @@
+import { assertFiniteNumber, fromPaisa, roundNpr, toPaisa } from '../money';
 import type { Account, JournalLine, TdsCategoryCode, TdsRule } from '../types';
 
 export const DEFAULT_NEPAL_ACCOUNTS: Account[] = [
@@ -11,6 +12,8 @@ export const DEFAULT_NEPAL_ACCOUNTS: Account[] = [
 
   { code: '2010', name: 'Accounts Payable (Suppliers)', nameNe: 'साहु तिर्नुपर्ने', type: 'LIABILITY', normalBalance: 'CREDIT', isSystem: true },
   { code: '2100', name: 'Output VAT Payable (13%)', nameNe: 'बिक्री भ्याट तिर्नुपर्ने', type: 'LIABILITY', normalBalance: 'CREDIT', isSystem: true },
+  { code: '2110', name: 'Excise Duty Payable', nameNe: 'अन्तःशुल्क तिर्नुपर्ने', type: 'LIABILITY', normalBalance: 'CREDIT', isSystem: true },
+  { code: '2120', name: 'HST / ESF Levy Payable', nameNe: 'स्वास्थ्य / शिक्षा सेवा कर तिर्नुपर्ने', type: 'LIABILITY', normalBalance: 'CREDIT', isSystem: true },
   { code: '2200', name: 'TDS Payable to IRD', nameNe: 'टीडीएस दाखिला गर्नुपर्ने', type: 'LIABILITY', normalBalance: 'CREDIT', isSystem: true },
   { code: '2300', name: 'SSF / PF Payable', nameNe: 'सामाजिक सुरक्षा कोष तिर्नुपर्ने', type: 'LIABILITY', normalBalance: 'CREDIT', isSystem: true },
 
@@ -93,14 +96,11 @@ export const NEPAL_TDS_RULES: Record<TdsCategoryCode, TdsRule> = {
 };
 
 export function roundPaisa(val: number): number {
-  return Math.round((val + Number.EPSILON) * 100) / 100;
+  return roundNpr(val);
 }
 
 export function assertFiniteAmount(value: number, label: string): number {
-  if (!Number.isFinite(value)) {
-    throw new Error(`${label} must be a finite number (got ${String(value)}).`);
-  }
-  return value;
+  return assertFiniteNumber(value, label);
 }
 
 export function assertBalancedJournal(lines: JournalLine[]): { totalDebit: number; totalCredit: number } {
@@ -116,17 +116,17 @@ export function assertBalancedJournal(lines: JournalLine[]): { totalDebit: numbe
     if (line.debit > 0 && line.credit > 0) {
       throw new Error(`Account ${line.accountCode} cannot have both debit and credit on the same line.`);
     }
-    debitCents += Math.round(line.debit * 100);
-    creditCents += Math.round(line.credit * 100);
+    debitCents += toPaisa(line.debit, `Debit on ${line.accountCode}`);
+    creditCents += toPaisa(line.credit, `Credit on ${line.accountCode}`);
   }
   if (debitCents <= 0 || debitCents !== creditCents) {
     throw new Error(
-      `Unbalanced double-entry journal: Debit ${(debitCents / 100).toFixed(2)} != Credit ${(creditCents / 100).toFixed(2)}`
+      `Unbalanced double-entry journal: Debit ${fromPaisa(debitCents).toFixed(2)} != Credit ${fromPaisa(creditCents).toFixed(2)}`
     );
   }
   return {
-    totalDebit: debitCents / 100,
-    totalCredit: creditCents / 100,
+    totalDebit: fromPaisa(debitCents),
+    totalCredit: fromPaisa(creditCents),
   };
 }
 

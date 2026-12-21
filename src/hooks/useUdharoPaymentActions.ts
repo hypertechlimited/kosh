@@ -12,6 +12,7 @@ import {
   recordPdcCheque,
   validateMerchantQrDataUrl,
 } from '../core/paymentsEngine';
+import { isReadOnlyRole } from '../core/security';
 import { BankReconEntry, MerchantQrChannel, Party, PaymentChannel, UdharoSettlement } from '../core/types';
 import type { LedgerActionDeps } from './types';
 
@@ -19,23 +20,39 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
   const {
     state,
     language,
+    activeStaffRole,
     commitState,
     withActiveActor,
     restoreCompanyOperator,
     runWithDaybookGuard,
   } = deps;
 
+  const assertMutable = () => {
+    if (isReadOnlyRole(activeStaffRole)) {
+      throw new Error(
+        tx(
+          language,
+          'Read-only Auditor account cannot post or modify transactions.',
+          'अडिटर (हेर्ने मात्र) खाताबाट कारोबार दर्ता वा परिवर्तन गर्न मिल्दैन।'
+        )
+      );
+    }
+  };
+
   const handleAddParty = (party: Omit<Party, 'id'>) => {
+    assertMutable();
     const res = addParty(state, party);
     commitState(res.state, tx(language, `Added party ${res.party.name}`, `पार्टी थपियो: ${res.party.name}`));
   };
 
   const handleUpdateParty = (partyId: string, updates: Partial<Omit<Party, 'id'>>) => {
+    assertMutable();
     const res = updateParty(state, partyId, updates);
     commitState(res.state, tx(language, `Updated party ${res.party.name}`, `पार्टी अपडेट भयो: ${res.party.name}`));
   };
 
   const handleBulkImportParties = (csvText: string) => {
+    assertMutable();
     const res = parseAndBuildBulkPartyImport(state, csvText);
     if (res.importedCount > 0) {
       commitState(
@@ -56,6 +73,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
     referenceId?: string;
     referenceNote: string;
   }) => {
+    assertMutable();
     runWithDaybookGuard(input.dateAd, 'Settle Udharo', (base) => {
       const res = settleUdharo(withActiveActor(base), input);
       return {
@@ -76,6 +94,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
     linkedRef?: string;
     note?: string;
   }) => {
+    assertMutable();
     runWithDaybookGuard(input.issueDateAd, 'Record PDC Cheque', (base) => {
       const res = recordPdcCheque(base, input);
       return {
@@ -86,11 +105,13 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
   };
 
   const handleDepositPdc = (pdcId: string, dateAd: string) => {
+    assertMutable();
     const res = depositPdcCheque(state, pdcId, dateAd);
     commitState(res.state, tx(language, `PDC #${res.pdc.chequeNo} marked deposited`, `PDC #${res.pdc.chequeNo} जम्मा भयो`));
   };
 
   const handleClearPdc = (pdcId: string, dateAd: string) => {
+    assertMutable();
     runWithDaybookGuard(dateAd, 'Clear PDC Cheque', (base) => {
       const res = clearPdcCheque(base, pdcId, dateAd);
       return {
@@ -101,6 +122,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
   };
 
   const handleBouncePdc = (pdcId: string, dateAd: string, penaltyNpr: number, reason: string) => {
+    assertMutable();
     runWithDaybookGuard(dateAd, 'Bounce PDC Cheque', (base) => {
       const res = bouncePdcCheque(base, pdcId, dateAd, { penaltyNpr, reason });
       return {
@@ -119,6 +141,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
     referenceId?: string;
     note?: string;
   }) => {
+    assertMutable();
     runWithDaybookGuard(input.dateAd, 'Record Advance Deposit', (base) => {
       const res = recordAdvanceDeposit(base, input);
       return {
@@ -134,6 +157,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
     applyAmount: number;
     linkedRef?: string;
   }) => {
+    assertMutable();
     runWithDaybookGuard(input.dateAd, 'Apply Advance Deposit', (base) => {
       const res = applyAdvanceDeposit(base, input);
       return {
@@ -144,6 +168,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
   };
 
   const handleSaveMerchantQr = (channel: MerchantQrChannel, dataUrl: string | null) => {
+    assertMutable();
     if (dataUrl) {
       const check = validateMerchantQrDataUrl(dataUrl);
       if (!check.ok) {
@@ -166,6 +191,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
   };
 
   const handleSaveMerchantEmvCo = (channel: MerchantQrChannel, payload: string | null) => {
+    assertMutable();
     const clean = payload?.trim() ?? '';
     if (clean) {
       const check = inspectEmvCoQr(clean);
@@ -203,6 +229,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
     mdrFee: number;
     linkedDocNo?: string;
   }) => {
+    assertMutable();
     const res = recordBankRecon(state, input);
     commitState(res.state, `Reconciled ${res.reconEntry.referenceId}`);
   };
@@ -213,6 +240,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
     depositToBankAmount?: number;
     note?: string;
   }) => {
+    assertMutable();
     const res = reconcileCashDrawer(state, input);
     commitState(
       res.state,

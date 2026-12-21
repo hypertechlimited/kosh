@@ -82,13 +82,13 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
       <div>
         <h5 className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
           <Users className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
-          {tx(language, 'Staff PIN Roles (Owner, Accountant, Cashier)', 'कर्मचारी पिन भूमिकाहरू')}
+          {tx(language, 'Staff PIN Roles (Owner, Accountant, Cashier, Auditor)', 'कर्मचारी पिन भूमिकाहरू')}
         </h5>
         <p className="text-xs text-slate-500 mt-0.5">
           {tx(
             language,
-            'Cashiers can bill at POS/Invoices only. Accountants handle books, TDS, reports & bank recon. Only Owners manage PINs, backups restore, and Fresh Books.',
-            'क्यासियरले POS/बिलिङ मात्र गर्न सक्छन्। लेखापालले खाता, TDS र मिलान गर्न सक्छन्। मालिकलाई पूर्ण अधिकार हुन्छ।'
+            'Cashiers bill at POS/Invoices only. Accountants handle books, TDS, reports & bank recon. Auditors get Read-Only inspection & exports across ledgers. Owners hold full control.',
+            'क्यासियरले POS/बिलिङ, लेखापालले खाता/TDS/मिलान, अडिटरले हेर्ने/डाउनलोड मात्र र मालिकले पूर्ण व्यवस्थापन गर्न सक्छन्।'
           )}
         </p>
       </div>
@@ -141,6 +141,7 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
             >
               <option value="CASHIER">{getStaffRoleLabel('CASHIER', language)}</option>
               <option value="ACCOUNTANT">{getStaffRoleLabel('ACCOUNTANT', language)}</option>
+              <option value="AUDITOR">{getStaffRoleLabel('AUDITOR', language)}</option>
               <option value="OWNER">{getStaffRoleLabel('OWNER', language)}</option>
             </select>
           </div>

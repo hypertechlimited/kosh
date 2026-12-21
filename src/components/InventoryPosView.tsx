@@ -1,32 +1,50 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Package, Plus, SlidersHorizontal, Upload } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { CsvImportSkippedRow, SAMPLE_SKU_CSV } from '../core/csvImport';
+import {
+  getBusinessModeProfile,
+  resolveItemPriceForParty,
+  sanitizeCustomFieldValues,
+  shouldHideCostFromRole,
+} from '../core/customization';
 import { tx } from '../core/i18n';
 import { computeInventoryValuation } from '../core/inventoryEngine';
-import { calculateInvoiceLines, CreateInvoiceLineInput } from '../core/irdEngine';
+import { calculateInvoiceLines, CreateInvoiceLineInput, getGodownList, getItemGodownStockMap } from '../core/irdEngine';
+import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
+import { isReadOnlyRole, StaffRole } from '../core/security';
 import {
   InventoryItem,
   KoshLedgerState,
   Language,
   PaymentChannel,
+  PriceTier,
   StockMovement,
   TaxInvoice,
 } from '../core/types';
 import { CsvImportModal } from './CsvImportModal';
 import { HowItWorksLink } from './HowItWorksLink';
 import { InvoicePrintModal } from './invoices/InvoicePrintModal';
-import { CashierZReportModal } from './pos/CashierZReportModal';
 import { PosQuickBillPanel } from './pos/PosQuickBillPanel';
-import { StockModals } from './pos/StockModals';
 import { ReorderExpiryPanel } from './ReorderExpiryPanel';
 import { ScanModal } from './ScanModal';
-import { Button, DataTable, SegmentedTabs, type DataTableColumn } from './ui';
+import { Button, DataTable, SegmentedTabs, Skeleton, type DataTableColumn } from './ui';
+
+const CashierZReportModal = lazy(() =>
+  import('./pos/CashierZReportModal').then((m) => ({ default: m.CashierZReportModal }))
+);
+const GodownsPanel = lazy(() =>
+  import('./pos/GodownsPanel').then((m) => ({ default: m.GodownsPanel }))
+);
+const StockModals = lazy(() =>
+  import('./pos/StockModals').then((m) => ({ default: m.StockModals }))
+);
 
 interface InventoryPosViewProps {
   state: KoshLedgerState;
   language?: Language;
+  activeStaffRole?: StaffRole | null;
   requestedSubTab?: string;
   focusTarget?: string;
   onOpenGuide?: (topic: GuideTopicId) => void;
@@ -51,6 +69,11 @@ interface InventoryPosViewProps {
     isVatExempt: boolean;
     initialCost?: number;
     initialQty?: number;
+    tierPrices?: Partial<Record<PriceTier, number>>;
+    hsCode?: string;
+    rackLocation?: string;
+    genericName?: string;
+    customFields?: Record<string, string>;
   }) => void;
   onBulkImportSkus?: (csvText: string) => { importedCount: number; skippedRows: CsvImportSkippedRow[] };
   onPostStockAdjustment: (input: {
@@ -70,12 +93,22 @@ interface InventoryPosViewProps {
     reason?: string;
   }) => void;
   onPrefillPurchase?: (itemId: string, qty: number, supplierId?: string) => void;
+  onAddGodown?: (input: { name: string; location?: string }) => void;
+  onTransferGodown?: (input: {
+    itemId: string;
+    fromGodownId: string;
+    toGodownId: string;
+    qty: number;
+    dateAd: string;
+    note?: string;
+  }) => void;
   activeOperatorName?: string;
 }
 
 export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   state,
   language = 'en',
+  activeStaffRole,
   requestedSubTab,
   focusTarget,
   onOpenGuide,
@@ -85,8 +118,14 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   onPostStockAdjustment,
   onWriteOffBatch,
   onPrefillPurchase,
+  onAddGodown,
+  onTransferGodown,
   activeOperatorName,
 }) => {
+  const hideCostForRole = shouldHideCostFromRole(activeStaffRole, state.company.staffGuardrails);
+  const readOnlyAuditor = isReadOnlyRole(activeStaffRole);
+  const modeProfile = getBusinessModeProfile(state.company.businessMode);
+  const godowns = useMemo(() => getGodownList(state), [state]);
   const [activeTab, setActiveTab] = useState<'pos' | 'stock' | 'movements' | 'alerts'>(
     requestedSubTab === 'stock' || requestedSubTab === 'movements' || requestedSubTab === 'alerts'
       ? requestedSubTab
@@ -133,6 +172,13 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   const [newSellingPrice, setNewSellingPrice] = useState('');
   const [newReorder, setNewReorder] = useState('5');
   const [newVatExempt, setNewVatExempt] = useState(false);
+  const [newHsCode, setNewHsCode] = useState('');
+  const [newRackLocation, setNewRackLocation] = useState('');
+  const [newGenericName, setNewGenericName] = useState('');
+  const [newWholesalePrice, setNewWholesalePrice] = useState('');
+  const [newDealerPrice, setNewDealerPrice] = useState('');
+  const [newMrpPrice, setNewMrpPrice] = useState('');
+  const [newSkuCustomFields, setNewSkuCustomFields] = useState<Record<string, string>>({});
   const [skuError, setSkuError] = useState('');
 
   const [showAdjModal, setShowAdjModal] = useState(false);
@@ -159,6 +205,24 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
     () => state.parties.filter((p) => p.role === 'CUSTOMER' || p.role === 'BOTH'),
     [state.parties]
   );
+  const selectedParty = useMemo(
+    () => customers.find((c) => c.id === partyId) ?? null,
+    [customers, partyId]
+  );
+
+  const handleChangePosParty = (nextPartyId: string) => {
+    setPartyId(nextPartyId);
+    const nextParty = customers.find((c) => c.id === nextPartyId) ?? null;
+    setCart((prev) =>
+      prev.map((c) => {
+        if (!c.itemId) return c;
+        const item = state.inventory.find((i) => i.id === c.itemId);
+        return item
+          ? { ...c, unitPrice: resolveItemPriceForParty(item, nextParty, c.unit) }
+          : c;
+      })
+    );
+  };
 
   const filteredSkus = useMemo(() => {
     const q = skuSearch.trim().toLowerCase();
@@ -167,7 +231,8 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       (i) =>
         i.name.toLowerCase().includes(q) ||
         i.sku.toLowerCase().includes(q) ||
-        (i.barcode && i.barcode.toLowerCase().includes(q))
+        (i.barcode && i.barcode.toLowerCase().includes(q)) ||
+        (i.genericName && i.genericName.toLowerCase().includes(q))
     );
   }, [state.inventory, skuSearch]);
 
@@ -214,10 +279,11 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       {
         itemId: item.id,
         itemCode: item.sku,
+        hsCode: item.hsCode,
         description: item.name,
         unit: item.unit,
         quantity: 1,
-        unitPrice: item.sellingPrice,
+        unitPrice: resolveItemPriceForParty(item, selectedParty, item.unit),
         discountAmount: 0,
         isVatExempt: item.isVatExempt,
       },
@@ -350,16 +416,42 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
     e.preventDefault();
     setSkuError('');
     try {
+      const tierPrices: Partial<Record<PriceTier, number>> = {};
+      if (Number(newWholesalePrice) > 0) tierPrices.WHOLESALE = Number(newWholesalePrice);
+      if (Number(newDealerPrice) > 0) tierPrices.DEALER = Number(newDealerPrice);
+      if (Number(newMrpPrice) > 0) tierPrices.MRP = Number(newMrpPrice);
+      const parsedReorder = parseStrictAmount(newReorder, { allowEmpty: true, emptyValue: 0, allowZero: true, maxDecimals: 4 });
+      if (!parsedReorder.ok) {
+        setSkuError(tx(language, `Reorder level: ${parsedReorder.error}`, `पुनः अर्डर तह: ${parsedReorder.error}`));
+        return;
+      }
+      const parsedSellingPrice = parseStrictAmount(newSellingPrice, { allowEmpty: true, emptyValue: 0, allowZero: true });
+      if (!parsedSellingPrice.ok) {
+        setSkuError(tx(language, `Selling price: ${parsedSellingPrice.error}`, `बिक्री मूल्य: ${parsedSellingPrice.error}`));
+        return;
+      }
+      const parsedConv = newAltUnit.trim()
+        ? parseStrictAmount(newConvFactor, { allowZero: false, maxDecimals: 4 })
+        : null;
+      if (parsedConv && !parsedConv.ok) {
+        setSkuError(tx(language, `Conversion factor: ${parsedConv.error}`, `रूपान्तरण गुणक: ${parsedConv.error}`));
+        return;
+      }
       onAddSku({
         sku: newSku,
         barcode: newBarcode.trim() || undefined,
         name: newName,
         unit: newUnit,
         altUnit: newAltUnit.trim() || undefined,
-        conversionFactor: newAltUnit.trim() ? Number(newConvFactor) || 1 : undefined,
-        reorderLevel: Number(newReorder) || 0,
-        sellingPrice: Number(newSellingPrice) || 0,
+        conversionFactor: parsedConv ? parsedConv.value : undefined,
+        reorderLevel: parsedReorder.value,
+        sellingPrice: parsedSellingPrice.value,
         isVatExempt: newVatExempt,
+        ...(Object.keys(tierPrices).length > 0 ? { tierPrices } : {}),
+        ...(newHsCode.trim() ? { hsCode: newHsCode.trim() } : {}),
+        ...(newRackLocation.trim() ? { rackLocation: newRackLocation.trim() } : {}),
+        ...(newGenericName.trim() ? { genericName: newGenericName.trim() } : {}),
+        customFields: sanitizeCustomFieldValues(newSkuCustomFields),
       });
       setNewSku('');
       setNewBarcode('');
@@ -367,6 +459,13 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       setNewAltUnit('');
       setNewConvFactor('');
       setNewSellingPrice('');
+      setNewHsCode('');
+      setNewRackLocation('');
+      setNewGenericName('');
+      setNewWholesalePrice('');
+      setNewDealerPrice('');
+      setNewMrpPrice('');
+      setNewSkuCustomFields({});
       setShowAddSku(false);
     } catch (err) {
       setSkuError(err instanceof Error ? err.message : tx(language, 'Invalid SKU details.', 'अमान्य SKU विवरण।'));
@@ -377,10 +476,15 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
     e.preventDefault();
     setAdjError('');
     try {
+      const parsedAdjQty = parseStrictAmount(adjQty, { allowZero: false, maxDecimals: 4 });
+      if (!parsedAdjQty.ok) {
+        setAdjError(tx(language, `Adjustment qty: ${parsedAdjQty.error}`, `मिलान परिमाण: ${parsedAdjQty.error}`));
+        return;
+      }
       onPostStockAdjustment({
         itemId: adjItemId,
         direction: adjDirection,
-        qty: Number(adjQty) || 0,
+        qty: parsedAdjQty.value,
         dateAd: state.company.activeDateAd ?? '2026-12-17',
         reasonDetail: adjReason,
         batchNo: adjBatchNo.trim() || undefined,
@@ -404,7 +508,9 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
             {tx(language, 'Inventory Asset Value (GL 1300)', 'मौज्दात सम्पत्ति मूल्य (GL 1300)')}
           </p>
           <p className="mt-1.5 text-xl font-semibold text-slate-900 font-mono tabular-nums">
-            {formatNpr(valuation.totalAssetValue)}
+            {hideCostForRole
+              ? tx(language, 'Restricted (Policy)', 'सीमित (नियम)')
+              : formatNpr(valuation.totalAssetValue)}
           </p>
         </div>
         <div className="bg-white border border-slate-200 rounded-lg p-4">
@@ -493,6 +599,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           <Button
             size="sm"
             variant="secondary"
+            disabled={readOnlyAuditor}
             onClick={() => {
               setAdjError('');
               if (!adjItemId && state.inventory[0]) setAdjItemId(state.inventory[0].id);
@@ -503,7 +610,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
             {tx(language, 'Stock Adjustment', 'स्टक मिलान')}
           </Button>
           {onBulkImportSkus && (
-            <Button size="sm" variant="secondary" onClick={() => setShowImportSkuCsv(true)}>
+            <Button size="sm" variant="secondary" disabled={readOnlyAuditor} onClick={() => setShowImportSkuCsv(true)}>
               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
               {tx(language, 'Import CSV', 'CSV आयात')}
             </Button>
@@ -511,6 +618,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           <Button
             size="sm"
             variant="primary"
+            disabled={readOnlyAuditor}
             onClick={() => {
               setSkuError('');
               setShowAddSku(true);
@@ -550,7 +658,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           cartTotals={cartTotals}
           customers={customers}
           partyId={partyId}
-          onSetPartyId={setPartyId}
+          onSetPartyId={handleChangePosParty}
           paymentMode={paymentMode}
           onSetPaymentMode={setPaymentMode}
           paymentChannel={paymentChannel}
@@ -592,9 +700,17 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                     const activeLots = item.batches?.filter((b) => b.qty > 0) ?? [];
                     return (
                       <div>
-                        <p className="font-medium text-slate-900">{item.name}</p>
+                        <p className="font-medium text-slate-900">
+                          {item.name}
+                          {item.genericName && modeProfile.features.emphasizeGenericSalt
+                            ? ` (${item.genericName})`
+                            : ''}
+                        </p>
                         <p className="text-xs font-mono text-slate-500">
-                          {item.sku}{item.barcode ? ` · ${item.barcode}` : ''}
+                          {item.sku}
+                          {item.barcode ? ` · ${item.barcode}` : ''}
+                          {item.hsCode ? ` · HS ${item.hsCode}` : ''}
+                          {item.rackLocation ? ` · ${item.rackLocation}` : ''}
                           {item.altUnit && item.conversionFactor
                             ? ` · 1 ${item.altUnit} = ${item.conversionFactor} ${item.unit}`
                             : ''}
@@ -622,20 +738,32 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                   numeric: true,
                   cell: (item: InventoryItem) => {
                     const isLow = item.stockQty <= item.reorderLevel;
+                    const byGd = godowns.length > 1 ? getItemGodownStockMap(item, godowns) : null;
                     return (
-                      <span className={isLow ? 'text-amber-700 font-semibold' : 'text-slate-900 font-medium'}>
-                        {item.stockQty} {item.unit}
-                      </span>
+                      <div>
+                        <span className={isLow ? 'text-amber-700 font-semibold' : 'text-slate-900 font-medium'}>
+                          {item.stockQty} {item.unit}
+                        </span>
+                        {byGd && (
+                          <div className="text-xs font-mono text-slate-500">
+                            {godowns.map((g) => `${g.name.split(' ')[0]}:${byGd[g.id] ?? 0}`).join(' · ')}
+                          </div>
+                        )}
+                      </div>
                     );
                   },
                 },
-                {
-                  key: 'avgCost',
-                  header: tx(language, 'Avg Cost', 'औसत लागत'),
-                  align: 'right',
-                  numeric: true,
-                  cell: (item: InventoryItem) => formatNpr(item.weightedAvgCost, false),
-                },
+                ...(!hideCostForRole
+                  ? [
+                      {
+                        key: 'avgCost',
+                        header: tx(language, 'Avg Cost', 'औसत लागत'),
+                        align: 'right' as const,
+                        numeric: true,
+                        cell: (item: InventoryItem) => formatNpr(item.weightedAvgCost, false),
+                      },
+                    ]
+                  : []),
                 {
                   key: 'sellPrice',
                   header: tx(language, 'Selling Rate', 'बिक्री दर'),
@@ -644,17 +772,21 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                   hideOnMobile: true,
                   cell: (item: InventoryItem) => formatNpr(item.sellingPrice, false),
                 },
-                {
-                  key: 'val',
-                  header: tx(language, 'Stock Value (NPR)', 'मौज्दात मूल्य (रू)'),
-                  align: 'right',
-                  numeric: true,
-                  cell: (item: InventoryItem) => (
-                    <span className="font-semibold text-slate-900">
-                      {formatNpr(item.stockQty * item.weightedAvgCost, false)}
-                    </span>
-                  ),
-                },
+                ...(!hideCostForRole
+                  ? [
+                      {
+                        key: 'val',
+                        header: tx(language, 'Stock Value (NPR)', 'मौज्दात मूल्य (रू)'),
+                        align: 'right' as const,
+                        numeric: true,
+                        cell: (item: InventoryItem) => (
+                          <span className="font-semibold text-slate-900">
+                            {formatNpr(item.stockQty * item.weightedAvgCost, false)}
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
               ] satisfies DataTableColumn<InventoryItem>[]}
               rows={state.inventory}
               rowKey={(item) => item.id}
@@ -662,6 +794,18 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
             />
           </div>
         </section>
+      )}
+
+      {activeTab === 'stock' && (
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <GodownsPanel
+            state={state}
+            language={language}
+            readOnlyAuditor={readOnlyAuditor}
+            onAddGodown={onAddGodown}
+            onTransferGodown={onTransferGodown}
+          />
+        </Suspense>
       )}
 
       {activeTab === 'movements' && (
@@ -751,46 +895,65 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
         />
       )}
 
-      <StockModals
-        language={language}
-        inventory={state.inventory}
-        showAddSku={showAddSku}
-        onCloseAddSku={() => setShowAddSku(false)}
-        newSku={newSku}
-        onSetNewSku={setNewSku}
-        newBarcode={newBarcode}
-        onSetNewBarcode={setNewBarcode}
-        newName={newName}
-        onSetNewName={setNewName}
-        newUnit={newUnit}
-        onSetNewUnit={setNewUnit}
-        newAltUnit={newAltUnit}
-        onSetNewAltUnit={setNewAltUnit}
-        newConvFactor={newConvFactor}
-        onSetNewConvFactor={setNewConvFactor}
-        newSellingPrice={newSellingPrice}
-        onSetNewSellingPrice={setNewSellingPrice}
-        newReorder={newReorder}
-        onSetNewReorder={setNewReorder}
-        newVatExempt={newVatExempt}
-        onSetNewVatExempt={setNewVatExempt}
-        skuError={skuError}
-        onSubmitSku={handleCreateSku}
-        showAdjModal={showAdjModal}
-        onCloseAdjModal={() => setShowAdjModal(false)}
-        adjItemId={adjItemId}
-        onSetAdjItemId={setAdjItemId}
-        adjDirection={adjDirection}
-        onSetAdjDirection={setAdjDirection}
-        adjQty={adjQty}
-        onSetAdjQty={setAdjQty}
-        adjBatchNo={adjBatchNo}
-        onSetAdjBatchNo={setAdjBatchNo}
-        adjReason={adjReason}
-        onSetAdjReason={setAdjReason}
-        adjError={adjError}
-        onSubmitAdj={handleConfirmAdjustment}
-      />
+      {(showAddSku || showAdjModal) && (
+        <Suspense fallback={null}>
+          <StockModals
+            language={language}
+            company={state.company}
+            inventory={state.inventory}
+            showAddSku={showAddSku}
+            onCloseAddSku={() => setShowAddSku(false)}
+            newSku={newSku}
+            onSetNewSku={setNewSku}
+            newBarcode={newBarcode}
+            onSetNewBarcode={setNewBarcode}
+            newName={newName}
+            onSetNewName={setNewName}
+            newUnit={newUnit}
+            onSetNewUnit={setNewUnit}
+            newAltUnit={newAltUnit}
+            onSetNewAltUnit={setNewAltUnit}
+            newConvFactor={newConvFactor}
+            onSetNewConvFactor={setNewConvFactor}
+            newSellingPrice={newSellingPrice}
+            onSetNewSellingPrice={setNewSellingPrice}
+            newReorder={newReorder}
+            onSetNewReorder={setNewReorder}
+            newVatExempt={newVatExempt}
+            onSetNewVatExempt={setNewVatExempt}
+            newHsCode={newHsCode}
+            onSetNewHsCode={setNewHsCode}
+            newRackLocation={newRackLocation}
+            onSetNewRackLocation={setNewRackLocation}
+            newGenericName={newGenericName}
+            onSetNewGenericName={setNewGenericName}
+            newWholesalePrice={newWholesalePrice}
+            onSetNewWholesalePrice={setNewWholesalePrice}
+            newDealerPrice={newDealerPrice}
+            onSetNewDealerPrice={setNewDealerPrice}
+            newMrpPrice={newMrpPrice}
+            onSetNewMrpPrice={setNewMrpPrice}
+            newSkuCustomFields={newSkuCustomFields}
+            onSetNewSkuCustomFields={setNewSkuCustomFields}
+            skuError={skuError}
+            onSubmitSku={handleCreateSku}
+            showAdjModal={showAdjModal}
+            onCloseAdjModal={() => setShowAdjModal(false)}
+            adjItemId={adjItemId}
+            onSetAdjItemId={setAdjItemId}
+            adjDirection={adjDirection}
+            onSetAdjDirection={setAdjDirection}
+            adjQty={adjQty}
+            onSetAdjQty={setAdjQty}
+            adjBatchNo={adjBatchNo}
+            onSetAdjBatchNo={setAdjBatchNo}
+            adjReason={adjReason}
+            onSetAdjReason={setAdjReason}
+            adjError={adjError}
+            onSubmitAdj={handleConfirmAdjustment}
+          />
+        </Suspense>
+      )}
 
       {onBulkImportSkus && (
         <CsvImportModal
@@ -817,13 +980,17 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
         onClose={() => setReceiptInvoice(null)}
       />
 
-      <CashierZReportModal
-        open={showZReport}
-        state={state}
-        language={language}
-        operatorName={activeOperatorName}
-        onClose={() => setShowZReport(false)}
-      />
+      {showZReport && (
+        <Suspense fallback={null}>
+          <CashierZReportModal
+            open={showZReport}
+            state={state}
+            language={language}
+            operatorName={activeOperatorName}
+            onClose={() => setShowZReport(false)}
+          />
+        </Suspense>
+      )}
 
       <ScanModal
         open={cameraScanOpen}

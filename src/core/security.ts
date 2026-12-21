@@ -8,7 +8,7 @@ export const IMPORT_LIMITS = {
   MAX_TALLY_VOUCHERS: 5000,
 } as const;
 
-const FORMULA_TRIGGER_RE = /^[=+\-@\t\r]/;
+const FORMULA_TRIGGER_RE = /^[\s\u00A0]*[=+\-@\t\r]/;
 const UNSAFE_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const PIN_STORAGE_KEY = 'kosh_pin_lock_v1';
 const PBKDF2_BACKUP_ITERATIONS = 210_000;
@@ -66,19 +66,25 @@ export function validateCbmsEndpointUrl(rawUrl: string): { ok: true; url: string
   if (parsed.username || parsed.password) {
     return { ok: false, error: 'CBMS endpoint URL must not include embedded credentials.' };
   }
-  const host = parsed.hostname.toLowerCase();
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   const isLoopback = host === 'localhost' || host === '127.0.0.1' || host === '::1';
   if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback)) {
     return { ok: false, error: 'CBMS endpoint must use HTTPS to protect taxpayer data and tokens.' };
   }
-  if (
+  const isPrivateOrReserved =
+    host === '0.0.0.0' ||
     host === '169.254.169.254' ||
     host.startsWith('169.254.') ||
     host.startsWith('10.') ||
     host.startsWith('192.168.') ||
-    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
-  ) {
-    return { ok: false, error: 'CBMS endpoint cannot target private or link-local network addresses.' };
+    host.startsWith('127.') && !isLoopback ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+    host.startsWith('::ffff:') ||
+    host.startsWith('fe80:') ||
+    /^f[cd][0-9a-f]{2}:/i.test(host) ||
+    host === '::';
+  if (isPrivateOrReserved) {
+    return { ok: false, error: 'CBMS endpoint cannot target private, unspecified, or link-local network addresses.' };
   }
   return { ok: true, url: parsed.toString() };
 }
@@ -262,7 +268,7 @@ export async function decryptBackupPayload(
   }
 }
 
-export type StaffRole = 'OWNER' | 'ACCOUNTANT' | 'CASHIER';
+export type StaffRole = 'OWNER' | 'ACCOUNTANT' | 'CASHIER' | 'AUDITOR';
 
 export interface StaffPinUser {
   id: string;
@@ -315,12 +321,17 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<RestrictedAction>> = {
     'POS_BILLING',
   ]),
   CASHIER: new Set<RestrictedAction>(['POS_BILLING']),
+  AUDITOR: new Set<RestrictedAction>(['REPORTS_VIEW', 'EXPORT_BACKUP']),
 };
 
 export function canPerformAction(role: StaffRole | null | undefined, action: RestrictedAction): boolean {
   // No PIN lock configured / unlocked single-operator mode keeps full access
   if (!role) return true;
   return ROLE_PERMISSIONS[role].has(action);
+}
+
+export function isReadOnlyRole(role: StaffRole | null | undefined): boolean {
+  return role === 'AUDITOR';
 }
 
 const ROLE_ALLOWED_NAV: Record<StaffRole, ReadonlySet<string>> = {
@@ -347,6 +358,15 @@ const ROLE_ALLOWED_NAV: Record<StaffRole, ReadonlySet<string>> = {
     'architecture',
   ]),
   CASHIER: new Set(['pos', 'invoices', 'architecture']),
+  AUDITOR: new Set([
+    'overview',
+    'invoices',
+    'udharo',
+    'purchases',
+    'reports',
+    'compliance',
+    'architecture',
+  ]),
 };
 
 export function canAccessNav(role: StaffRole | null | undefined, section: string): boolean {
@@ -357,6 +377,7 @@ export function canAccessNav(role: StaffRole | null | undefined, section: string
 export function getStaffRoleLabel(role: StaffRole, lang: 'en' | 'ne'): string {
   if (role === 'OWNER') return lang === 'ne' ? 'मालिक (Owner)' : 'Owner';
   if (role === 'ACCOUNTANT') return lang === 'ne' ? 'लेखापाल (Accountant)' : 'Accountant';
+  if (role === 'AUDITOR') return lang === 'ne' ? 'अडिटर (हेर्ने मात्र)' : 'Auditor (Read-Only)';
   return lang === 'ne' ? 'क्यासियर (Cashier)' : 'Cashier';
 }
 
