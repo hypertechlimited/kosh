@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { Delete, Lock, ShieldCheck } from 'lucide-react';
 import { tx } from '../core/i18n';
-import { PinLockConfig, verifyPinAttempt } from '../core/security';
+import { PinLockConfig, StaffRole, verifyPinAttempt } from '../core/security';
 import { Language } from '../core/types';
+
+export interface UnlockedStaffSession {
+  id: string;
+  name: string;
+  role: StaffRole;
+}
 
 interface PinLockScreenProps {
   config: PinLockConfig;
   companyName: string;
   language: Language;
-  onUnlock: (updated: PinLockConfig) => void;
+  onUnlock: (updated: PinLockConfig, user: UnlockedStaffSession) => void;
   onUpdateConfig: (updated: PinLockConfig) => void;
 }
 
@@ -49,7 +55,10 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
       onUpdateConfig(res.updated);
       if (res.ok) {
         setPin('');
-        onUnlock(res.updated);
+        onUnlock(
+          res.updated,
+          res.matchedUser ?? { id: 'owner_primary', name: 'Owner', role: 'OWNER' }
+        );
       } else {
         setPin('');
         if (res.cooldownRemainingSec > 0) {
@@ -96,6 +105,8 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
     setPin((curr) => (curr.length < 6 ? `${curr}${k}` : curr));
   };
 
+  const staffCount = config.staffUsers?.length ?? 1;
+
   return (
     <div
       role="dialog"
@@ -112,6 +123,15 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
             {tx(language, 'Kosh Session Locked', 'कोष सत्र लक गरिएको छ')}
           </h2>
           <p className="text-xs text-slate-500 truncate">{companyName}</p>
+          {staffCount > 1 && (
+            <p className="text-xs text-teal-800 font-medium">
+              {tx(
+                language,
+                `Enter your Owner, Accountant, or Cashier PIN (${staffCount} staff configured)`,
+                `आफ्नो मालिक, लेखापाल वा क्यासियर पिन हाल्नुहोस् (${staffCount} जना दर्ता)`
+              )}
+            </p>
+          )}
         </div>
 
         <div className="flex items-center justify-center gap-2.5 h-8" aria-live="polite">
@@ -164,7 +184,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
             : tx(language, 'Unlock Workspace', 'कार्यक्षेत्र खोल्नुहोस्')}
         </button>
 
-        <p className="text-[11px] text-center text-slate-500">
+        <p className="text-xs text-center text-slate-500">
           {tx(
             language,
             'PIN lock protects shared-counter access. Use Encrypted Backups for file-level AES-256 protection.',

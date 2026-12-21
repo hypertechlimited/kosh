@@ -1,0 +1,159 @@
+import React from 'react';
+import { AlertTriangle, ArrowLeft, Download } from 'lucide-react';
+import { tx } from '../../core/i18n';
+import { Language } from '../../core/types';
+import { Button } from '../ui';
+
+export interface WorkspaceBannersProps {
+  language: Language;
+  isOnline: boolean;
+  offlineBannerText: string;
+  backupStatus: {
+    isOverdue: boolean;
+    neverExported: boolean;
+    daysSinceBackup: number;
+  };
+  dismissedBackupBanner: boolean;
+  onExportBackupJson: () => void;
+  onDismissBackupBanner: () => void;
+  conflictBanner: string | null;
+  onReloadLatest: () => void;
+  storageWarning: string | null;
+  notice: string | null;
+  showGuideReturn: boolean;
+  backToEncyclopediaLabel: string;
+  onBackToGuide: () => void;
+  onDismissGuideReturn: () => void;
+}
+
+export const WorkspaceBanners: React.FC<WorkspaceBannersProps> = ({
+  language,
+  isOnline,
+  offlineBannerText,
+  backupStatus,
+  dismissedBackupBanner,
+  onExportBackupJson,
+  onDismissBackupBanner,
+  conflictBanner,
+  onReloadLatest,
+  storageWarning,
+  notice,
+  showGuideReturn,
+  backToEncyclopediaLabel,
+  onBackToGuide,
+  onDismissGuideReturn,
+}) => {
+  return (
+    <>
+      {!isOnline && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 text-xs text-amber-900 no-print">
+          {offlineBannerText}
+        </div>
+      )}
+
+      {backupStatus.isOverdue && !dismissedBackupBanner && (
+        <div
+          role="region"
+          aria-label={tx(language, 'Offline backup reminder', 'अफलाइन ब्याकअप सम्झना')}
+          className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3 no-print"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+            <span>
+              {backupStatus.neverExported
+                ? tx(
+                    language,
+                    `No offline JSON backup exported in ${backupStatus.daysSinceBackup} days. Download a backup file to protect your device ledger.`,
+                    `${backupStatus.daysSinceBackup} दिनदेखि अफलाइन JSON ब्याकअप डाउनलोड गरिएको छैन। खाता सुरक्षित राख्न ब्याकअप राख्नुहोस्।`
+                  )
+                : tx(
+                    language,
+                    `Last offline JSON backup was ${backupStatus.daysSinceBackup} days ago (7+ days). Export a fresh backup copy.`,
+                    `अन्तिम अफलाइन JSON ब्याकअप ${backupStatus.daysSinceBackup} दिन अघिको हो (७+ दिन)। नयाँ ब्याकअप डाउनलोड गर्नुहोस्।`
+                  )}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              size="xs"
+              variant="primary"
+              onClick={onExportBackupJson}
+              className="whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              {tx(language, 'Export Backup JSON', 'ब्याकअप JSON डाउनलोड')}
+            </Button>
+            <Button
+              size="xs"
+              variant="secondary"
+              onClick={onDismissBackupBanner}
+              className="whitespace-nowrap"
+            >
+              {tx(language, 'Later', 'पछि')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {conflictBanner && (
+        <div
+          role="alert"
+          className="bg-amber-50 border-b border-amber-300 px-4 sm:px-6 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3 no-print"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+            <span>{conflictBanner}</span>
+          </div>
+          <Button
+            size="xs"
+            variant="danger"
+            onClick={onReloadLatest}
+            className="whitespace-nowrap"
+          >
+            {tx(language, 'Reload Latest', 'पछिल्लो लोड गर्नुहोस्')}
+          </Button>
+        </div>
+      )}
+
+      {storageWarning && (
+        <div
+          role="alert"
+          className="bg-red-50 border-b border-red-200 px-4 sm:px-6 py-2 text-xs text-red-900 flex items-center gap-2 no-print"
+        >
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>{storageWarning}</span>
+        </div>
+      )}
+
+      {notice && (
+        <div
+          role="status"
+          className="bg-teal-50 border-b border-teal-200 px-4 sm:px-6 py-2 text-xs text-teal-900 no-print"
+        >
+          {notice}
+        </div>
+      )}
+
+      {showGuideReturn && (
+        <div className="bg-slate-100 border-b border-slate-200 px-4 sm:px-6 py-2 flex items-center justify-between text-xs no-print">
+          <button
+            type="button"
+            onClick={onBackToGuide}
+            className="inline-flex items-center gap-1.5 font-medium text-teal-800 hover:text-teal-900"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{backToEncyclopediaLabel}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onDismissGuideReturn}
+            className="text-slate-500 hover:text-slate-800"
+            aria-label="Dismiss guide return strip"
+          >
+            ×
+          </button>
+        </div>
+      )}
+    </>
+  );
+};

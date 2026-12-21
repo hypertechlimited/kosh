@@ -26,6 +26,7 @@ import {
 } from '../core/navigation';
 import { KoshLedgerState, Language } from '../core/types';
 import { AnimatedWalkthroughPlayer } from './AnimatedWalkthroughPlayer';
+import { DataTable } from './ui';
 import startShopPhoto from '../assets/images/guide_start_shop.webp';
 import posBillingPhoto from '../assets/images/guide_pos_billing.webp';
 import inventoryStockPhoto from '../assets/images/guide_inventory_stock.webp';
@@ -754,7 +755,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
 
         {/* Direct Short-Link Quick Strip */}
         <div className="pt-3 border-t border-slate-100">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
             {isNe ? 'प्रत्यक्ष सर्ट लिङ्कहरू (सिधै पेज खोल्नुहोस्)' : 'Direct Short Links (Jump Straight to Any Feature)'}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -769,7 +770,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   className="text-left min-w-0 flex-1 group"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-[11px] font-semibold text-teal-700 group-hover:underline">
+                    <span className="font-mono text-xs font-semibold text-teal-700 group-hover:underline">
                       {target.code}
                     </span>
                     <span className="text-xs font-medium text-slate-900 truncate">
@@ -879,46 +880,46 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                     ) : media.svgKind === 'payroll' ? (
                       <div className="absolute inset-0 bg-slate-900 p-5 flex flex-col justify-center">
                         <svg viewBox="0 0 420 210" className="w-full h-auto" aria-hidden="true">
-                          <rect x="8" y="10" width="190" height="86" rx="6" fill="#0F172A" stroke="#0D9488" strokeWidth="1.2" />
-                          <text x="20" y="34" fill="#99F6E4" fontSize="11" fontWeight="600">FY 2083/84 Unified Salary Slabs</text>
-                          <text x="20" y="54" fill="#CBD5E1" fontSize="10">0 – 10L: 1% SST (0% if SSF)</text>
-                          <text x="20" y="70" fill="#CBD5E1" fontSize="10">10L–15L: 10% · 15L–25L: 20%</text>
-                          <text x="20" y="86" fill="#CBD5E1" fontSize="10">25L–40L: 27% · 40L+: 29%</text>
+                          <rect x="8" y="10" width="190" height="86" rx="6" fill="var(--color-slate-900)" stroke="var(--color-teal-600)" strokeWidth="1.2" />
+                          <text x="20" y="34" fill="var(--color-teal-200)" fontSize="11" fontWeight="600">FY 2083/84 Unified Salary Slabs</text>
+                          <text x="20" y="54" fill="var(--color-slate-300)" fontSize="10">0 – 10L: 1% SST (0% if SSF)</text>
+                          <text x="20" y="70" fill="var(--color-slate-300)" fontSize="10">10L–15L: 10% · 15L–25L: 20%</text>
+                          <text x="20" y="86" fill="var(--color-slate-300)" fontSize="10">25L–40L: 27% · 40L+: 29%</text>
 
-                          <rect x="218" y="10" width="194" height="86" rx="6" fill="#0F172A" stroke="#334155" strokeWidth="1.2" />
-                          <text x="230" y="34" fill="#FDE68A" fontSize="11" fontWeight="600">SSF Contribution (31%)</text>
-                          <text x="230" y="56" fill="#CBD5E1" fontSize="10">Employer: 20% (GL 5050 Expense)</text>
-                          <text x="230" y="74" fill="#CBD5E1" fontSize="10">Employee: 11% (Deducted)</text>
+                          <rect x="218" y="10" width="194" height="86" rx="6" fill="var(--color-slate-900)" stroke="var(--color-slate-700)" strokeWidth="1.2" />
+                          <text x="230" y="34" fill="var(--color-amber-200)" fontSize="11" fontWeight="600">SSF Contribution (31%)</text>
+                          <text x="230" y="56" fill="var(--color-slate-300)" fontSize="10">Employer: 20% (GL 5050 Expense)</text>
+                          <text x="230" y="74" fill="var(--color-slate-300)" fontSize="10">Employee: 11% (Deducted)</text>
 
-                          <rect x="8" y="112" width="404" height="88" rx="6" fill="#0F172A" stroke="#334155" strokeWidth="1.2" />
-                          <text x="20" y="134" fill="#99F6E4" fontSize="11" fontWeight="600">Income Tax Act Schedule 2 Asset Pools</text>
-                          <text x="20" y="154" fill="#E2E8F0" fontSize="10">Pool A Building 5% · Pool B Computers 25% · Pool C Vehicles 20%</text>
-                          <text x="20" y="172" fill="#E2E8F0" fontSize="10">Pool D Machinery 15% · Pool E Intangibles (Cost / Useful Life)</text>
-                          <text x="20" y="189" fill="#94A3B8" fontSize="9">Absorption: Shrawan–Poush 3/3 · Magh–Chaitra 2/3 · Baisakh–Ashadh 1/3</text>
+                          <rect x="8" y="112" width="404" height="88" rx="6" fill="var(--color-slate-900)" stroke="var(--color-slate-700)" strokeWidth="1.2" />
+                          <text x="20" y="134" fill="var(--color-teal-200)" fontSize="11" fontWeight="600">Income Tax Act Schedule 2 Asset Pools</text>
+                          <text x="20" y="154" fill="var(--color-slate-200)" fontSize="10">Pool A Building 5% · Pool B Computers 25% · Pool C Vehicles 20%</text>
+                          <text x="20" y="172" fill="var(--color-slate-200)" fontSize="10">Pool D Machinery 15% · Pool E Intangibles (Cost / Useful Life)</text>
+                          <text x="20" y="189" fill="var(--color-slate-400)" fontSize="9">Absorption: Shrawan–Poush 3/3 · Magh–Chaitra 2/3 · Baisakh–Ashadh 1/3</text>
                         </svg>
                       </div>
                     ) : (
                       <div className="absolute inset-0 bg-slate-900 p-5 flex flex-col justify-center">
                         <svg viewBox="0 0 420 210" className="w-full h-auto" aria-hidden="true">
-                          <rect x="12" y="18" width="120" height="72" rx="6" fill="#0F172A" stroke="#0D9488" strokeWidth="1.2" />
-                          <text x="24" y="42" fill="#99F6E4" fontSize="11" fontWeight="600">Entry #N</text>
-                          <text x="24" y="60" fill="#CBD5E1" fontSize="9">SHA-256 Fingerprint</text>
-                          <text x="24" y="76" fill="#94A3B8" fontSize="9">Prev Hash Linked</text>
-                          <path d="M136 54 L152 54" stroke="#14B8A6" strokeWidth="2" />
-                          <rect x="156" y="18" width="120" height="72" rx="6" fill="#0F172A" stroke="#0D9488" strokeWidth="1.2" />
-                          <text x="168" y="42" fill="#99F6E4" fontSize="11" fontWeight="600">JSON Backup</text>
-                          <text x="168" y="60" fill="#CBD5E1" fontSize="9">Verified Restore Gate</text>
-                          <text x="168" y="76" fill="#94A3B8" fontSize="9">TB & BS Equality</text>
-                          <path d="M280 54 L296 54" stroke="#14B8A6" strokeWidth="2" />
-                          <rect x="300" y="18" width="108" height="72" rx="6" fill="#0F172A" stroke="#F59E0B" strokeWidth="1.2" />
-                          <text x="312" y="42" fill="#FDE68A" fontSize="11" fontWeight="600">Ashadh 31</text>
-                          <text x="312" y="60" fill="#CBD5E1" fontSize="9">Close & Rollover</text>
-                          <text x="312" y="76" fill="#94A3B8" fontSize="9">Lock Prior FY</text>
+                          <rect x="12" y="18" width="120" height="72" rx="6" fill="var(--color-slate-900)" stroke="var(--color-teal-600)" strokeWidth="1.2" />
+                          <text x="24" y="42" fill="var(--color-teal-200)" fontSize="11" fontWeight="600">Entry #N</text>
+                          <text x="24" y="60" fill="var(--color-slate-300)" fontSize="9">SHA-256 Fingerprint</text>
+                          <text x="24" y="76" fill="var(--color-slate-400)" fontSize="9">Prev Hash Linked</text>
+                          <path d="M136 54 L152 54" stroke="var(--color-teal-500)" strokeWidth="2" />
+                          <rect x="156" y="18" width="120" height="72" rx="6" fill="var(--color-slate-900)" stroke="var(--color-teal-600)" strokeWidth="1.2" />
+                          <text x="168" y="42" fill="var(--color-teal-200)" fontSize="11" fontWeight="600">JSON Backup</text>
+                          <text x="168" y="60" fill="var(--color-slate-300)" fontSize="9">Verified Restore Gate</text>
+                          <text x="168" y="76" fill="var(--color-slate-400)" fontSize="9">TB & BS Equality</text>
+                          <path d="M280 54 L296 54" stroke="var(--color-teal-500)" strokeWidth="2" />
+                          <rect x="300" y="18" width="108" height="72" rx="6" fill="var(--color-slate-900)" stroke="var(--color-amber-500)" strokeWidth="1.2" />
+                          <text x="312" y="42" fill="var(--color-amber-200)" fontSize="11" fontWeight="600">Ashadh 31</text>
+                          <text x="312" y="60" fill="var(--color-slate-300)" fontSize="9">Close & Rollover</text>
+                          <text x="312" y="76" fill="var(--color-slate-400)" fontSize="9">Lock Prior FY</text>
 
-                          <rect x="12" y="112" width="396" height="76" rx="6" fill="#0F172A" stroke="#334155" strokeWidth="1.2" />
-                          <text x="24" y="138" fill="#E2E8F0" fontSize="10.5" fontWeight="600">Zero-Tampering Protection Guarantee</text>
-                          <text x="24" y="158" fill="#94A3B8" fontSize="9.5">1. Every transaction chains to the previous SHA-256 hash.</text>
-                          <text x="24" y="174" fill="#94A3B8" fontSize="9.5">2. Restoring a tampered file or unbalanced Trial Balance is rejected.</text>
+                          <rect x="12" y="112" width="396" height="76" rx="6" fill="var(--color-slate-900)" stroke="var(--color-slate-700)" strokeWidth="1.2" />
+                          <text x="24" y="138" fill="var(--color-slate-200)" fontSize="10.5" fontWeight="600">Zero-Tampering Protection Guarantee</text>
+                          <text x="24" y="158" fill="var(--color-slate-400)" fontSize="9.5">1. Every transaction chains to the previous SHA-256 hash.</text>
+                          <text x="24" y="174" fill="var(--color-slate-400)" fontSize="9.5">2. Restoring a tampered file or unbalanced Trial Balance is rejected.</text>
                         </svg>
                       </div>
                     )}
@@ -965,7 +966,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                         onClick={() => onFollowShortLink(step.shortLink)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 whitespace-nowrap shrink-0 transition-colors"
                       >
-                        <span className="font-mono text-[11px]">{target.code}</span>
+                        <span className="font-mono text-xs">{target.code}</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </div>
@@ -1058,37 +1059,47 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
               {isNe ? activeDemo.exampleNe : activeDemo.exampleEn}
             </p>
 
-            <div className="overflow-x-auto border border-slate-200 rounded-md">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                    <th className="py-2 px-3">{isNe ? 'लेखा खाता' : 'Ledger Account'}</th>
-                    <th className="py-2 px-3">{isNe ? 'पक्ष' : 'Side'}</th>
-                    <th className="py-2 px-3 text-right">{isNe ? 'रकम' : 'Amount'}</th>
-                    <th className="py-2 px-3">{isNe ? 'सरल अर्थ' : 'Plain-English Meaning'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {activeDemo.movements.map((m) => (
-                    <tr key={m.account}>
-                      <td className="py-2 px-3 font-medium text-slate-900 whitespace-nowrap">
-                        {m.account}
-                      </td>
-                      <td
-                        className={`py-2 px-3 font-mono font-semibold whitespace-nowrap ${
+            <div className="border border-slate-200 rounded-md overflow-hidden">
+              <DataTable
+                size="xs"
+                caption={isNe ? 'दोहोरो लेखा उदाहरण' : 'Double-entry walkthrough example'}
+                rows={activeDemo.movements}
+                rowKey={(m) => m.account}
+                columns={[
+                  {
+                    key: 'account',
+                    header: isNe ? 'लेखा खाता' : 'Ledger Account',
+                    primary: true,
+                    cell: (m) => <span className="font-medium text-slate-900 whitespace-nowrap">{m.account}</span>,
+                  },
+                  {
+                    key: 'side',
+                    header: isNe ? 'पक्ष' : 'Side',
+                    cell: (m) => (
+                      <span
+                        className={`font-mono font-semibold whitespace-nowrap ${
                           m.effect === 'DR' ? 'text-teal-700' : 'text-slate-700'
                         }`}
                       >
                         {m.effect === 'DR' ? 'DEBIT' : 'CREDIT'}
-                      </td>
-                      <td className="py-2 px-3 font-mono tabular-nums text-right font-semibold text-slate-900 whitespace-nowrap">
-                        {m.amount}
-                      </td>
-                      <td className="py-2 px-3 text-slate-600">{isNe ? m.whyNe : m.whyEn}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'amount',
+                    header: isNe ? 'रकम' : 'Amount',
+                    align: 'right',
+                    numeric: true,
+                    cell: (m) => <span className="font-semibold text-slate-900 whitespace-nowrap">{m.amount}</span>,
+                  },
+                  {
+                    key: 'meaning',
+                    header: isNe ? 'सरल अर्थ' : 'Plain-English Meaning',
+                    muted: true,
+                    cell: (m) => (isNe ? m.whyNe : m.whyEn),
+                  },
+                ]}
+              />
             </div>
           </section>
 
@@ -1097,43 +1108,55 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
             <h3 className="text-sm font-semibold text-slate-900">
               {isNe ? 'सम्पूर्ण सर्ट लिङ्क निर्देशिका' : 'Complete Quick-Jump Short-Link Directory'}
             </h3>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 text-slate-500">
-                    <th className="py-2 pr-3">{isNe ? 'सर्ट लिङ्क' : 'Short Link'}</th>
-                    <th className="py-2 pr-3">{isNe ? 'सुविधा' : 'Destination'}</th>
-                    <th className="py-2 pr-3">{isNe ? 'यो पेजमा के हुन्छ?' : 'What You Can Do There'}</th>
-                    <th className="py-2 text-right">{isNe ? 'खोल्नुहोस्' : 'Open'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredLinks.map((target) => (
-                    <tr key={target.slug} className="hover:bg-slate-50/70">
-                      <td className="py-2.5 pr-3 font-mono font-semibold text-teal-700 whitespace-nowrap">
-                        {target.code}
-                      </td>
-                      <td className="py-2.5 pr-3 font-medium text-slate-900 whitespace-nowrap">
-                        {getShortLinkLabel(target, language)}
-                      </td>
-                      <td className="py-2.5 pr-3 text-slate-600">
-                        {isNe ? target.summaryNe : target.summaryEn}
-                      </td>
-                      <td className="py-2.5 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => onFollowShortLink(target.slug)}
-                          className="inline-flex items-center gap-1 text-teal-700 hover:text-teal-800 font-medium"
-                        >
-                          <span>{isNe ? 'जानुहोस्' : 'Go'}</span>
-                          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              size="xs"
+              caption={isNe ? 'सर्ट लिङ्क निर्देशिका' : 'Quick-jump short-link directory'}
+              rows={filteredLinks}
+              rowKey={(target) => target.slug}
+              emptyTitle={isNe ? 'कुनै लिङ्क फेला परेन।' : 'No matching short links.'}
+              columns={[
+                {
+                  key: 'code',
+                  header: isNe ? 'सर्ट लिङ्क' : 'Short Link',
+                  cell: (target) => (
+                    <span className="font-mono font-semibold text-teal-700 whitespace-nowrap">
+                      {target.code}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'dest',
+                  header: isNe ? 'सुविधा' : 'Destination',
+                  primary: true,
+                  cell: (target) => (
+                    <span className="font-medium text-slate-900 whitespace-nowrap">
+                      {getShortLinkLabel(target, language)}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'summary',
+                  header: isNe ? 'यो पेजमा के हुन्छ?' : 'What You Can Do There',
+                  muted: true,
+                  cell: (target) => (isNe ? target.summaryNe : target.summaryEn),
+                },
+                {
+                  key: 'action',
+                  header: isNe ? 'खोल्नुहोस्' : 'Open',
+                  align: 'right',
+                  cell: (target) => (
+                    <button
+                      type="button"
+                      onClick={() => onFollowShortLink(target.slug)}
+                      className="inline-flex items-center gap-1 text-teal-700 hover:text-teal-800 font-medium whitespace-nowrap"
+                    >
+                      <span>{isNe ? 'जानुहोस्' : 'Go'}</span>
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  ),
+                },
+              ]}
+            />
           </section>
         </div>
       </div>

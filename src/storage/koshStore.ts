@@ -14,7 +14,6 @@ const LOCAL_STORAGE_KEY = 'kosh_nepal_ledger_v3';
 const WORKSPACE_REGISTRY_KEY = 'kosh_workspaces_registry_v1';
 const ACTIVE_WORKSPACE_KEY = 'kosh_active_workspace_id_v1';
 const BROADCAST_CHANNEL_NAME = 'kosh_state';
-const MAX_LOCAL_MIRROR_BYTES = 2_500_000;
 export const DEFAULT_WORKSPACE_ID = 'default';
 export const BACKUP_TIMESTAMP_KEY = 'kosh_last_backup_iso';
 export const FIRST_SEEN_KEY = 'kosh_first_seen_iso';
@@ -299,6 +298,12 @@ export function hydrateCompatibleState(raw: KoshLedgerState): KoshLedgerState {
     fixedAssets,
     payrollRecords,
     bankReconEntries: Array.isArray(raw.bankReconEntries) ? raw.bankReconEntries : [],
+    pdcCheques: Array.isArray(raw.pdcCheques) ? raw.pdcCheques : [],
+    advances: Array.isArray(raw.advances) ? raw.advances : [],
+    nextAdvanceSeqByFy: reconcileSeqByFy(
+      raw.nextAdvanceSeqByFy,
+      (Array.isArray(raw.advances) ? raw.advances : []).map((a) => a.advanceNo)
+    ),
     closedFiscalYears: Array.isArray(raw.closedFiscalYears) ? raw.closedFiscalYears : [],
     recurringTemplates: Array.isArray(raw.recurringTemplates) ? raw.recurringTemplates : [],
     daybookClosings: Array.isArray(raw.daybookClosings) ? raw.daybookClosings : [],
@@ -464,6 +469,12 @@ export function migrateV2ToV3(raw: AnyLedgerState): AnyLedgerState {
     fixedAssets: Array.isArray(raw.fixedAssets) ? raw.fixedAssets : [],
     payrollRecords: Array.isArray(raw.payrollRecords) ? raw.payrollRecords : [],
     bankReconEntries: Array.isArray(raw.bankReconEntries) ? raw.bankReconEntries : [],
+    pdcCheques: Array.isArray(raw.pdcCheques) ? raw.pdcCheques : [],
+    advances: Array.isArray(raw.advances) ? raw.advances : [],
+    nextAdvanceSeqByFy: reconcileSeqByFy(
+      raw.nextAdvanceSeqByFy,
+      (Array.isArray(raw.advances) ? raw.advances : []).map((a) => a.advanceNo)
+    ),
     closedFiscalYears: Array.isArray(raw.closedFiscalYears) ? raw.closedFiscalYears : [],
     nextPurchaseSeqByFy: raw.nextPurchaseSeqByFy ?? {},
     nextUdharoSeqByFy: raw.nextUdharoSeqByFy ?? {},
@@ -766,17 +777,15 @@ export async function saveKoshState(
       });
       db.close();
 
-      let mirrorSkipped = false;
+      // Full-ledger localStorage mirroring is retired once IndexedDB succeeds
+      // to avoid the ~5 MB quota wall and O(N) main-thread serialization overhead.
+      // Clear any stale legacy mirror only for the default workspace so quota stays free.
+      const mirrorSkipped = true;
       if (workspaceId === DEFAULT_WORKSPACE_ID) {
         try {
-          const serialized = JSON.stringify(state);
-          if (serialized.length <= MAX_LOCAL_MIRROR_BYTES) {
-            window.localStorage.setItem(LOCAL_STORAGE_KEY, serialized);
-          } else {
-            mirrorSkipped = true;
-          }
+          window.localStorage.removeItem(LOCAL_STORAGE_KEY);
         } catch {
-          mirrorSkipped = true;
+          // ignore storage cleanup errors
         }
       }
 

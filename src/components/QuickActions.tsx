@@ -30,7 +30,7 @@ export function QuickActions({ actions, language, onSelect }: QuickActionsProps)
             key={action.slug}
             type="button"
             onClick={() => onSelect(action.slug)}
-            className="inline-flex shrink-0 items-center gap-1.5 min-h-11 px-3.5 rounded-full border border-slate-300 bg-white text-xs font-medium text-slate-700 transition-colors duration-(--duration-fast) hover:border-teal-600 hover:text-teal-800"
+            className="inline-flex shrink-0 items-center gap-1.5 min-h-11 px-3.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 transition-[color,border-color,transform] duration-(--duration-fast) hover:border-teal-600 hover:text-teal-800 active:scale-[0.98]"
           >
             <Icon className="w-4 h-4 text-teal-700" aria-hidden="true" />
             <span className="whitespace-nowrap">{tx(language, action.en, action.ne)}</span>

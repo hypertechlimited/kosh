@@ -4,7 +4,7 @@ import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { ManualJournalLineInput, PostManualJournalInput } from '../core/fiscalClosingEngine';
 import { tx } from '../core/i18n';
 import { KoshLedgerState, Language } from '../core/types';
-import { Modal } from './ui';
+import { DataTable, Modal } from './ui';
 
 interface JournalBookSectionProps {
   state: KoshLedgerState;
@@ -225,7 +225,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                     {entry.lines.map((line, i) => {
                       const acc = accountMap.get(line.accountCode);
                       return (
-                        <div key={`${entry.id}-m-${i}`} className="flex justify-between gap-2 text-[11px]">
+                        <div key={`${entry.id}-m-${i}`} className="flex justify-between gap-2 text-xs">
                           <span className="text-slate-700 truncate">
                             <span className="font-mono text-slate-400 mr-1.5">{line.accountCode}</span>
                             {language === 'ne' ? (acc?.nameNe ?? acc?.name ?? line.accountCode) : (acc?.name ?? line.accountCode)}
@@ -240,38 +240,58 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                     })}
                   </div>
 
-                  {/* Desktop Lines Table */}
-                  <div className="hidden md:block overflow-x-auto bg-slate-50/70 border border-slate-200/80 rounded">
-                    <table className="w-full text-left border-collapse text-[11px]">
-                      <thead>
-                        <tr className="border-b border-slate-200 text-slate-500">
-                          <th className="py-1.5 px-3">{tx(language, 'Account', 'खाता')}</th>
-                          <th className="py-1.5 px-3">{tx(language, 'Line Note', 'कैफियत')}</th>
-                          <th className="py-1.5 px-3 text-right">{tx(language, 'Debit (NPR)', 'डेबिट (रू)')}</th>
-                          <th className="py-1.5 px-3 text-right">{tx(language, 'Credit (NPR)', 'क्रेडिट (रू)')}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {entry.lines.map((line, i) => {
-                          const acc = accountMap.get(line.accountCode);
-                          return (
-                            <tr key={`${entry.id}-d-${i}`}>
-                              <td className="py-1.5 px-3 text-slate-800">
+                  {/* Lines Table (desktop table + mobile cards via DataTable) */}
+                  <div className="hidden md:block bg-slate-50/70 border border-slate-200/80 rounded overflow-hidden">
+                    <DataTable
+                      size="xs"
+                      caption={tx(language, 'Journal entry lines', 'जर्नल भौचर हरफहरू')}
+                      rows={entry.lines}
+                      rowKey={(_, i) => `${entry.id}-d-${i}`}
+                      columns={[
+                        {
+                          key: 'account',
+                          header: tx(language, 'Account', 'खाता'),
+                          primary: true,
+                          cell: (line) => {
+                            const acc = accountMap.get(line.accountCode);
+                            return (
+                              <span className="text-slate-800">
                                 <span className="font-mono text-slate-500 mr-1.5">{line.accountCode}</span>
                                 {language === 'ne' ? (acc?.nameNe ?? acc?.name ?? line.accountCode) : (acc?.name ?? line.accountCode)}
-                              </td>
-                              <td className="py-1.5 px-3 text-slate-500">{line.narration || '-'}</td>
-                              <td className="py-1.5 px-3 text-right font-mono tabular-nums text-slate-900">
-                                {line.debit > 0 ? formatNpr(line.debit, false) : '-'}
-                              </td>
-                              <td className="py-1.5 px-3 text-right font-mono tabular-nums text-slate-900">
-                                {line.credit > 0 ? formatNpr(line.credit, false) : '-'}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                              </span>
+                            );
+                          },
+                        },
+                        {
+                          key: 'note',
+                          header: tx(language, 'Line Note', 'कैफियत'),
+                          muted: true,
+                          cell: (line) => line.narration || '-',
+                        },
+                        {
+                          key: 'debit',
+                          header: tx(language, 'Debit (NPR)', 'डेबिट (रू)'),
+                          align: 'right',
+                          numeric: true,
+                          cell: (line) => (
+                            <span className="text-slate-900">
+                              {line.debit > 0 ? formatNpr(line.debit, false) : '-'}
+                            </span>
+                          ),
+                        },
+                        {
+                          key: 'credit',
+                          header: tx(language, 'Credit (NPR)', 'क्रेडिट (रू)'),
+                          align: 'right',
+                          numeric: true,
+                          cell: (line) => (
+                            <span className="text-slate-900">
+                              {line.credit > 0 ? formatNpr(line.credit, false) : '-'}
+                            </span>
+                          ),
+                        },
+                      ]}
+                    />
                   </div>
                 </div>
               );
@@ -289,7 +309,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
         maxWidthClass="max-w-2xl"
       >
 
-            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="text-slate-500">{tx(language, 'Quick Templates:', 'छिटो नमुना:')}</span>
               <button
                 type="button"

@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+/**
+ * Kosh Automated Design-System & Anti-Slop Gate
+ *
+ * Enforces the Phase 1 design rules:
+ *  1. Zero raw hex literals (`#rgb` / `#rrggbb` / `#rrggbbaa`) in `src/**\/*.tsx`
+ *  2. Zero `border-l-2` / `border-l-4` accent stripes in `src/**\/*.tsx`
+ *  3. Zero sub-12px arbitrary Tailwind text sizes (`text-[...px]` < 12) outside
+ *     physical paper/thermal print templates
+ *  4. Zero raw `<table` tags outside `src/components/ui/DataTable.tsx`,
+ *     physical print modals, or tags explicitly annotated `data-print-table="true"`
+ *  5. Zero Google Fonts CDN `<link>` references in `index.html` (offline parity)
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+const ROOT = new URL('..', import.meta.url).pathname;
+const SRC = join(ROOT, 'src');
+
+const SUB_12PX_ALLOWLIST = new Set([
+  'src/components/invoices/InvoicePrintModal.tsx',
+  'src/components/purchases/PayslipModal.tsx',
+  'src/components/pos/CashierZReportModal.tsx',
+]);
+
+const RAW_TABLE_ALLOWLIST = new Set([
+  'src/components/ui/DataTable.tsx',
+  'src/components/invoices/InvoicePrintModal.tsx',
+  'src/components/purchases/PayslipModal.tsx',
+]);
+
+const HEX_RE = /#[0-9a-fA-F]{3,8}\b/g;
+const BORDER_LEFT_RE = /\bborder-l-(?:2|4)\b/g;
+const ARBITRARY_TEXT_PX_RE = /\btext-\[(\d+(?:\.\d+)?)px\]/g;
+const RAW_TABLE_RE = /<table\b([^>]*)>/g;
+
+function walkTsx(dir, out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walkTsx(full, out);
+    else if (entry.name.endsWith('.tsx')) out.push(full);
+  }
+  return out;
+}
+
+function lineNumberOf(content, index) {
+  let line = 1;
+  for (let i = 0; i < index; i++) {
+    if (content.charCodeAt(i) === 10) line++;
+  }
+  return line;
+}
+
+const violations = [];
+const files = walkTsx(SRC);
+
+for (const file of files) {
+  const rel = relative(ROOT, file).replace(/\\/g, '/');
+  const content = readFileSync(file, 'utf8');
+
+  // 1. Raw hex literals (skip URL/hash anchors like href="#section" by requiring quotes/SVG/CSS context only when valid hex length 3, 4, 6, or 8 and not preceded by href=)
+  for (const match of content.matchAll(HEX_RE)) {
+    const idx = match.index ?? 0;
+    const token = match[0];
+    const hexLen = token.length - 1;
+    if (![3, 4, 6, 8].includes(hexLen)) continue;
+    const before = content.slice(Math.max(0, idx - 12), idx);
+    if (/href=["'`]$/.test(before) || /to=["'`]$/.test(before) || /url\($/.test(before)) continue;
+    // Skip hash fragment links and obvious JS comments mentioning issue numbers
+    const lineStart = content.lastIndexOf('\n', idx) + 1;
+    const lineText = content.slice(lineStart, content.indexOf('\n', idx) === -1 ? content.length : content.indexOf('\n', idx));
+    if (lineText.includes(`href="${token}"`) || lineText.includes(`href='${token}'`)) continue;
+    if (/^\s*\/\//.test(lineText) || /^\s*\*/.test(lineText)) continue;
+    violations.push(`[hex] ${rel}:${lineNumberOf(content, idx)} raw hex literal "${token}" (use semantic theme tokens)`);
+  }
+
+  // 2. Left accent border stripes
+  for (const match of content.matchAll(BORDER_LEFT_RE)) {
+    violations.push(
+      `[border-l] ${rel}:${lineNumberOf(content, match.index ?? 0)} "${match[0]}" (use clean hairline border instead)`
+    );
+  }
+
+  // 3. Sub-12px arbitrary font sizes
+  if (!SUB_12PX_ALLOWLIST.has(rel)) {
+    for (const match of content.matchAll(ARBITRARY_TEXT_PX_RE)) {
+      const px = Number(match[1]);
+      if (px < 12) {
+        violations.push(
+          `[sub-12px] ${rel}:${lineNumberOf(content, match.index ?? 0)} "${match[0]}" (minimum UI size is text-xs / 12px)`
+        );
+      }
+    }
+  }
+
+  // 4. Raw <table> elements
+  if (!RAW_TABLE_ALLOWLIST.has(rel)) {
+    for (const match of content.matchAll(RAW_TABLE_RE)) {
+      const attrs = match[1] ?? '';
+      if (attrs.includes('data-print-table="true"') || attrs.includes("data-print-table='true'")) continue;
+      violations.push(
+        `[table] ${rel}:${lineNumberOf(content, match.index ?? 0)} raw <table> (migrate to DataTable or annotate data-print-table="true" for print templates)`
+      );
+    }
+  }
+}
+
+// 5. Offline font check in index.html
+const indexHtml = readFileSync(join(ROOT, 'index.html'), 'utf8');
+if (/fonts\.googleapis\.com|fonts\.gstatic\.com/.test(indexHtml)) {
+  violations.push('[offline-fonts] index.html must not reference Google Fonts CDN (self-host all fonts)');
+}
+
+if (violations.length > 0) {
+  console.error(`Design rules check failed with ${violations.length} violation(s):`);
+  for (const v of violations) console.error(`  - ${v}`);
+  process.exit(1);
+}
+
+console.log(`Design rules OK (${files.length} TSX files scanned, 0 violations).`);

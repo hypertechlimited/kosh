@@ -12,12 +12,6 @@ import {
   Menu,
   X,
   Keyboard,
-  ArrowLeft,
-  AlertTriangle,
-  Download,
-  Package,
-  Banknote,
-  Landmark,
   Building2,
   CalendarCheck2,
   Lock,
@@ -35,54 +29,13 @@ import {
 } from './core/automationEngine';
 import { postMatchedBankReconBatch } from './core/bankCsvImport';
 import { adToBs } from './core/bikramSambat';
-import { parseAndBuildBulkPartyImport, parseAndBuildBulkSkuImport } from './core/csvImport';
 import { computeFinancialSummary, computePartyBalances, computeTrialBalance } from './core/doubleEntry';
 import { KOSH_I18N, tx } from './core/i18n';
 import {
-  addInventorySku,
-  addParty,
-  cancelQuotation,
-  convertQuotationToInvoice,
-  CreateInvoiceLineInput,
-  createCustomAccount,
   createFreshBusinessLedger,
-  createQuotation,
-  issueCreditNote,
-  issuePurchaseDebitNote,
-  issueTaxInvoice,
-  markTdsDeposited,
-  postStockAdjustment,
-  recordInvoicePrint,
-  recordPurchaseWithTds,
-  settleUdharo,
-  applyCbmsAcks,
-  buildCbmsPayload,
   updateCompanyProfile,
-  updateParty,
   verifyAuditChain,
 } from './core/irdEngine';
-import {
-  enqueueCbmsDocument,
-  loadCbmsQueue,
-  saveCbmsQueue,
-  transmitCbmsQueue,
-  validateCbmsPayload,
-} from './core/cbmsQueue';
-import {
-  addFixedAsset,
-  depositPayrollStatutory,
-  disposeFixedAsset,
-  postPayrollRecord,
-  reconcileCashDrawer,
-  recordBankRecon,
-  runSchedule2Depreciation,
-  SalaryTdsInput,
-} from './core/nepalTaxSuite';
-import {
-  closeFiscalYearAndRollover,
-  postManualJournal,
-  PostManualJournalInput,
-} from './core/fiscalClosingEngine';
 import {
   GuideTopicId,
   NavSection,
@@ -93,30 +46,30 @@ import {
 } from './core/navigation';
 import { createInitialKoshState } from './core/seedData';
 import {
+  canAccessNav,
+  canPerformAction,
   clearPinLockConfig,
+  getStaffRoleLabel,
   loadPinLockConfig,
   PinLockConfig,
   redactSensitiveLedgerFields,
+  RestrictedAction,
   savePinLockConfig,
-  validateCbmsEndpointUrl,
 } from './core/security';
+import { CREATE_ACTIONS, KEYBOARD_SHORTCUTS } from './core/appConfig';
+import type { UnlockedStaffSession } from './components/PinLockScreen';
+import { useSalesActions } from './hooks/useSalesActions';
+import { useUdharoPaymentActions } from './hooks/useUdharoPaymentActions';
+import { usePurchaseComplianceActions } from './hooks/usePurchaseComplianceActions';
 import {
-  Account,
   AutoBackupPolicy,
   BankReconEntry,
   CompanyProfile,
-  CreditNote,
   DaybookClosingRecord,
   KoshLedgerState,
   Language,
-  Party,
   RecurringTemplate,
-  SplitPaymentBreakdown,
-  TaxAssetPool,
-  TaxInvoice,
   TaxSlabScheme,
-  TdsCategoryCode,
-  UdharoSettlement,
 } from './core/types';
 import {
   computeBackupOverdueDays,
@@ -186,29 +139,11 @@ const CommandPalette = lazy(() =>
 );
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { FabSpeedDial } from './components/FabSpeedDial';
-import { type QuickAction } from './components/QuickActions';
-import { Button, ErrorBoundary, Modal, Skeleton, SkeletonText } from './components/ui';
+import { ErrorBoundary, Skeleton, SkeletonText } from './components/ui';
+import { WorkspaceBanners } from './components/shell/WorkspaceBanners';
+import { ShortcutsModal } from './components/shell/ShortcutsModal';
 
 const LANG_STORAGE_KEY = 'kosh_lang';
-
-const CREATE_ACTIONS: QuickAction[] = [
-  { slug: 'new-invoice', icon: FileText, en: 'New Tax Invoice', ne: 'नयाँ कर बीजक' },
-  { slug: 'pos-sale', icon: ShoppingBag, en: 'POS Sale', ne: 'पोस बिक्री' },
-  { slug: 'stock-adjust', icon: Package, en: 'Stock & SKUs', ne: 'स्टक र सामान' },
-  { slug: 'party-master', icon: Users, en: 'Add Party', ne: 'पार्टी थप्नुहोस्' },
-  { slug: 'bill-tds', icon: Receipt, en: 'Record Purchase', ne: 'खरिद राख्नुहोस्' },
-  { slug: 'payroll-run', icon: Banknote, en: 'Run Payroll', ne: 'तलब चलाउनुहोस्' },
-  { slug: 'bank-recon', icon: Landmark, en: 'Bank Recon', ne: 'बैंक मिलान' },
-];
-
-const KEYBOARD_SHORTCUTS: { key: string; en: string; ne: string }[] = [
-  { key: 'Ctrl+K', en: 'Open global search & command palette', ne: 'विश्वव्यापी खोज र कमान्ड प्यालेट खोल्नुहोस्' },
-  { key: 'N', en: 'Open New Tax Invoice modal', ne: 'नयाँ कर बीजक फारम खोल्नुहोस्' },
-  { key: 'P', en: 'Switch to Inventory & POS Quick-Bill', ne: 'स्टक र POS बिलिङमा जानुहोस्' },
-  { key: '/', en: 'Focus search input (invoices or SKUs)', ne: 'खोज बाकस (बीजक वा सामान) सक्रिय गर्नुहोस्' },
-  { key: '?', en: 'Toggle this Keyboard Shortcuts dialog', ne: 'किबोर्ड सर्टकट सूची खोल्नुहोस्/बन्द गर्नुहोस्' },
-  { key: 'Esc', en: 'Close open modal or mobile drawer', ne: 'खुलेको विन्डो वा मेनु बन्द गर्नुहोस्' },
-];
 
 export default function App() {
   const [state, setState] = useState<KoshLedgerState>(() => createInitialKoshState());
@@ -241,6 +176,7 @@ export default function App() {
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
   const [pinConfig, setPinConfig] = useState<PinLockConfig | null>(() => loadPinLockConfig());
   const [isLocked, setIsLocked] = useState<boolean>(() => Boolean(loadPinLockConfig()?.enabled));
+  const [activeStaff, setActiveStaff] = useState<UnlockedStaffSession | null>(null);
   const [pendingOverride, setPendingOverride] = useState<{
     closedRecord: DaybookClosingRecord;
     targetDateAd: string;
@@ -269,30 +205,53 @@ export default function App() {
   );
 
   const navItems = useMemo(
-    (): { id: NavSection; label: string; icon: typeof LayoutDashboard }[] => [
-      { id: 'overview', label: strings.nav.overview, icon: LayoutDashboard },
-      { id: 'pos', label: strings.nav.pos, icon: ShoppingBag },
-      { id: 'invoices', label: strings.nav.invoices, icon: FileText },
-      { id: 'udharo', label: strings.nav.udharo, icon: Users },
-      { id: 'purchases', label: strings.nav.purchases, icon: Receipt },
-      { id: 'reports', label: strings.nav.reports, icon: BarChart3 },
-      { id: 'compliance', label: strings.nav.compliance, icon: ShieldCheck },
-      { id: 'advisor', label: strings.nav.advisor, icon: Workflow },
-      { id: 'architecture', label: strings.nav.architecture, icon: BookOpen },
-    ],
-    [strings]
+    (): { id: NavSection; label: string; icon: typeof LayoutDashboard }[] => {
+      const all: { id: NavSection; label: string; icon: typeof LayoutDashboard }[] = [
+        { id: 'overview', label: strings.nav.overview, icon: LayoutDashboard },
+        { id: 'pos', label: strings.nav.pos, icon: ShoppingBag },
+        { id: 'invoices', label: strings.nav.invoices, icon: FileText },
+        { id: 'udharo', label: strings.nav.udharo, icon: Users },
+        { id: 'purchases', label: strings.nav.purchases, icon: Receipt },
+        { id: 'reports', label: strings.nav.reports, icon: BarChart3 },
+        { id: 'compliance', label: strings.nav.compliance, icon: ShieldCheck },
+        { id: 'advisor', label: strings.nav.advisor, icon: Workflow },
+        { id: 'architecture', label: strings.nav.architecture, icon: BookOpen },
+      ];
+      return all.filter((item) => canAccessNav(activeStaff?.role, item.id));
+    },
+    [strings, activeStaff?.role]
   );
 
-  const applyNavigationIntent = useCallback((intent: NavigationIntent) => {
-    setActiveNav(intent.section);
-    setNavIntent(intent);
-    if (intent.guideTopic) {
-      setGuideTopic(intent.guideTopic);
-    }
-    if (intent.openNewInvoice) {
-      setShowNewInvoiceModal(true);
-    }
-  }, []);
+  const visibleCreateActions = useMemo(
+    () => CREATE_ACTIONS.filter((a) => canAccessNav(activeStaff?.role, a.section)),
+    [activeStaff?.role]
+  );
+
+  const applyNavigationIntent = useCallback(
+    (intent: NavigationIntent) => {
+      if (!canAccessNav(activeStaff?.role, intent.section)) {
+        setActiveNav('pos');
+        setNavIntent(null);
+        setNotice(
+          tx(
+            language,
+            'Restricted section for your role. Opened POS billing.',
+            'तपाईंको भूमिकाको लागि यो खण्ड सीमित छ। POS बिलिङ खोलियो।'
+          )
+        );
+        return;
+      }
+      setActiveNav(intent.section);
+      setNavIntent(intent);
+      if (intent.guideTopic) {
+        setGuideTopic(intent.guideTopic);
+      }
+      if (intent.openNewInvoice) {
+        setShowNewInvoiceModal(true);
+      }
+    },
+    [activeStaff?.role, language]
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -395,11 +354,27 @@ export default function App() {
     }
   };
 
-  const handleSelectNav = useCallback((section: NavSection) => {
-    setActiveNav(section);
-    setNavIntent(null);
-    setMobileMenuOpen(false);
-  }, []);
+  const handleSelectNav = useCallback(
+    (section: NavSection) => {
+      if (!canAccessNav(activeStaff?.role, section)) {
+        setActiveNav('pos');
+        setNavIntent(null);
+        setMobileMenuOpen(false);
+        setNotice(
+          tx(
+            language,
+            'Restricted section for your role.',
+            'तपाईंको भूमिकाको लागि यो खण्ड सीमित छ।'
+          )
+        );
+        return;
+      }
+      setActiveNav(section);
+      setNavIntent(null);
+      setMobileMenuOpen(false);
+    },
+    [activeStaff?.role, language]
+  );
 
   const handleFollowShortLink = useCallback(
     (slug: ShortLinkSlug) => {
@@ -611,9 +586,20 @@ export default function App() {
         state.creditNotes,
         state.purchases,
         state.udharoSettlements,
-        state.debitNotes ?? []
+        state.debitNotes ?? [],
+        state.pdcCheques ?? [],
+        state.advances ?? []
       ),
-    [state.parties, state.invoices, state.creditNotes, state.purchases, state.udharoSettlements, state.debitNotes]
+    [
+      state.parties,
+      state.invoices,
+      state.creditNotes,
+      state.purchases,
+      state.udharoSettlements,
+      state.debitNotes,
+      state.pdcCheques,
+      state.advances,
+    ]
   );
 
   const tb = useMemo(
@@ -652,15 +638,36 @@ export default function App() {
     };
   }, [pinConfig, isLocked]);
 
+  const requirePermission = (action: RestrictedAction, labelEn?: string, labelNe?: string): boolean => {
+    if (canPerformAction(activeStaff?.role, action)) return true;
+    const roleText = activeStaff ? getStaffRoleLabel(activeStaff.role, language) : 'Staff';
+    showToast(
+      tx(
+        language,
+        `Permission denied for ${roleText}. ${labelEn ?? 'Owner/Accountant PIN required.'}`,
+        `${roleText} लाई अनुमति छैन। ${labelNe ?? 'मालिक/लेखापालको पिन चाहिन्छ।'}`
+      ),
+      4500
+    );
+    return false;
+  };
+
   const handleSavePinConfig = (config: PinLockConfig) => {
+    if (!requirePermission('MANAGE_SECURITY', 'Owner PIN required to update security.', 'सुरक्षा परिवर्तन गर्न मालिकको पिन चाहिन्छ।')) {
+      return;
+    }
     savePinLockConfig(config);
     setPinConfig(config);
     showToast(tx(language, 'Session PIN lock saved on this device.', 'यन्त्रमा सत्र PIN लक सुरक्षित भयो।'));
   };
 
   const handleClearPinConfig = () => {
+    if (!requirePermission('MANAGE_SECURITY', 'Owner PIN required to disable PIN lock.', 'पिन लक हटाउन मालिकको पिन चाहिन्छ।')) {
+      return;
+    }
     clearPinLockConfig();
     setPinConfig(null);
+    setActiveStaff(null);
     setIsLocked(false);
     showToast(tx(language, 'Session PIN lock disabled.', 'सत्र PIN लक हटाइयो।'));
   };
@@ -691,6 +698,9 @@ export default function App() {
 
   const handleConfirmDaybookOverride = (reason: string) => {
     if (!pendingOverride) return;
+    if (!requirePermission('DAYBOOK_OVERRIDE', 'Owner PIN required to override a closed daybook.', 'बन्द दिन खाता सच्याउन मालिकको पिन चाहिन्छ।')) {
+      return;
+    }
     try {
       const audited = recordDaybookOverrideAudit(state, {
         targetDateAd: pendingOverride.targetDateAd,
@@ -707,441 +717,77 @@ export default function App() {
     }
   };
 
-  const handleCreateInvoice = (input: {
-    dateAd: string;
-    partyId: string;
-    paymentMode: TaxInvoice['paymentMode'];
-    splitBreakdown?: SplitPaymentBreakdown;
-    lines: CreateInvoiceLineInput[];
-    allowCreditLimitOverride?: boolean;
-  }) => {
-    runWithDaybookGuard(input.dateAd, 'Issue Tax Invoice', (base) => {
-      const res = issueTaxInvoice(base, { ...input, isOnline });
-      return {
-        next: res.state,
-        toastMsg: `Posted ${res.invoice.billNo} (${res.invoice.cbmsStatus === 'SYNCED' ? 'CBMS Synced' : 'Queued Offline'})`,
-      };
-    });
+  const withActiveActor = (base: KoshLedgerState): KoshLedgerState =>
+    activeStaff?.name
+      ? { ...base, company: { ...base.company, operatorName: activeStaff.name } }
+      : base;
+
+  const restoreCompanyOperator = (next: KoshLedgerState, original: KoshLedgerState): KoshLedgerState =>
+    activeStaff?.name && next.company.operatorName !== original.company.operatorName
+      ? { ...next, company: { ...next.company, operatorName: original.company.operatorName } }
+      : next;
+
+  const ledgerActionDeps = {
+    state,
+    language,
+    activeWorkspaceId,
+    activeDateAd,
+    activeActorName: activeStaff?.name,
+    isOnline,
+    commitState,
+    setNotice,
+    withActiveActor,
+    restoreCompanyOperator,
+    runWithDaybookGuard,
   };
 
-  const handleAddSku = (input: {
-    sku: string;
-    barcode?: string;
-    name: string;
-    unit: string;
-    altUnit?: string;
-    conversionFactor?: number;
-    reorderLevel: number;
-    sellingPrice: number;
-    isVatExempt: boolean;
-    initialCost?: number;
-    initialQty?: number;
-  }) => {
-    const res = addInventorySku(state, input);
-    commitState(res.state, tx(language, `Added SKU ${res.item.sku} (${res.item.name})`, `नयाँ सामान थपियो: ${res.item.sku} (${res.item.name})`));
-  };
+  const {
+    handleCreateInvoice,
+    handleAddSku,
+    handleBulkImportSkus,
+    handlePostStockAdjustment,
+    handleCreateQuotation,
+    handleConvertQuotation,
+    handleCancelQuotation,
+    handleIssueCreditNote,
+    handlePrintInvoice,
+    handleSyncCbms,
+  } = useSalesActions(ledgerActionDeps);
 
-  const handleBulkImportSkus = (csvText: string) => {
-    const res = parseAndBuildBulkSkuImport(state, csvText);
-    if (res.importedCount > 0) {
-      commitState(
-        res.state,
-        tx(language, `Imported ${res.importedCount} SKU(s) via CSV`, `CSV बाट ${res.importedCount} सामान थपियो`)
-      );
-    }
-    return { importedCount: res.importedCount, skippedRows: res.skippedRows };
-  };
+  const {
+    handleAddParty,
+    handleUpdateParty,
+    handleBulkImportParties,
+    handleSettleUdharo,
+    handleRecordPdc,
+    handleDepositPdc,
+    handleClearPdc,
+    handleBouncePdc,
+    handleRecordAdvance,
+    handleApplyAdvance,
+    handleSaveMerchantQr,
+    handleSaveMerchantEmvCo,
+    handleRecordBankRecon,
+    handleReconcileCashDrawer,
+  } = useUdharoPaymentActions(ledgerActionDeps);
 
-  const handlePostStockAdjustment = (input: {
-    itemId: string;
-    direction: 'ADJUSTMENT_IN' | 'ADJUSTMENT_OUT';
-    qty: number;
-    dateAd: string;
-    reasonDetail: string;
-    batchNo?: string;
-    unitCostOverride?: number;
-  }) => {
-    runWithDaybookGuard(input.dateAd, 'Stock Adjustment', (base) => {
-      const res = postStockAdjustment(base, input);
-      return {
-        next: res.state,
-        toastMsg: tx(language, `Posted stock adjustment (NPR ${res.adjustmentValue.toFixed(2)})`, `स्टक समायोजन पोस्ट भयो (रु. ${res.adjustmentValue.toFixed(2)})`),
-      };
-    });
-  };
-
-  const handleCreateQuotation = (input: {
-    dateAd: string;
-    validUntilAd?: string;
-    partyId: string;
-    lines: CreateInvoiceLineInput[];
-    note?: string;
-  }) => {
-    const res = createQuotation(state, input);
-    commitState(
-      res.state,
-      tx(language, `Created Quotation ${res.quotation.quotationNo}`, `कोटेशन ${res.quotation.quotationNo} तयार भयो`)
-    );
-  };
-
-  const handleConvertQuotation = (input: {
-    quotationId: string;
-    paymentMode: TaxInvoice['paymentMode'];
-    allowCreditLimitOverride?: boolean;
-  }) => {
-    const res = convertQuotationToInvoice(state, {
-      ...input,
-      isOnline,
-      terminalId: state.company.terminalId,
-    });
-    commitState(
-      res.state,
-      tx(
-        language,
-        `Converted ${res.quotation.quotationNo} into ${res.invoice.billNo}`,
-        `${res.quotation.quotationNo} बाट कर बीजक ${res.invoice.billNo} जारी भयो`
-      )
-    );
-  };
-
-  const handleCancelQuotation = (quotationId: string) => {
-    const res = cancelQuotation(state, quotationId);
-    commitState(
-      res.state,
-      tx(language, `Cancelled Quotation ${res.quotation.quotationNo}`, `कोटेशन ${res.quotation.quotationNo} रद्द गरियो`)
-    );
-  };
-
-  const handleIssueCreditNote = (input: {
-    originalInvoiceId: string;
-    dateAd: string;
-    reasonCode: CreditNote['reasonCode'];
-    reasonDetail: string;
-    returnQuantities?: Record<string, number>;
-  }) => {
-    runWithDaybookGuard(input.dateAd, 'Issue Credit Note', (base) => {
-      const res = issueCreditNote(base, { ...input, isOnline });
-      return {
-        next: res.state,
-        toastMsg: tx(language, `Issued Credit Note ${res.creditNote.creditNoteNo}`, `क्रेडिट नोट ${res.creditNote.creditNoteNo} जारी भयो`),
-      };
-    });
-  };
-
-  const handlePrintInvoice = (invoiceId: string): TaxInvoice => {
-    const res = recordInvoicePrint(state, invoiceId);
-    commitState(res.state);
-    return res.invoice;
-  };
-
-  const handleSyncCbms = async () => {
-    const nowIso = new Date().toISOString();
-    const pendingInvoices = state.invoices.filter((i) => i.cbmsStatus === 'PENDING_SYNC');
-    const pendingCreditNotes = state.creditNotes.filter((c) => c.cbmsStatus === 'PENDING_SYNC');
-
-    if (pendingInvoices.length + pendingCreditNotes.length === 0) {
-      const msg = tx(language, 'No documents awaiting IRD CBMS sync.', 'IRD CBMS सिंकका लागि कुनै बिल छैन।');
-      setNotice(msg);
-      window.setTimeout(() => setNotice((curr) => (curr === msg ? null : curr)), 3500);
-      return;
-    }
-
-    let queue = loadCbmsQueue(window.localStorage);
-    let enqueuedCount = 0;
-    const invalid: string[] = [];
-    for (const invoice of pendingInvoices) {
-      const cbmsPayload = buildCbmsPayload(state, { type: 'INVOICE', invoice });
-      const errors = validateCbmsPayload(cbmsPayload);
-      if (errors.length > 0) {
-        invalid.push(`${invoice.billNo}: ${errors[0]}`);
-        continue;
-      }
-      queue = enqueueCbmsDocument(queue, {
-        docType: 'INVOICE',
-        docNo: invoice.billNo,
-        enqueuedAtIso: nowIso,
-        attempts: 0,
-        payload: cbmsPayload,
-      }).queue;
-      enqueuedCount += 1;
-    }
-    for (const creditNote of pendingCreditNotes) {
-      const cbmsPayload = buildCbmsPayload(state, { type: 'CREDIT_NOTE', creditNote });
-      const errors = validateCbmsPayload(cbmsPayload);
-      if (errors.length > 0) {
-        invalid.push(`${creditNote.creditNoteNo}: ${errors[0]}`);
-        continue;
-      }
-      queue = enqueueCbmsDocument(queue, {
-        docType: 'CREDIT_NOTE',
-        docNo: creditNote.creditNoteNo,
-        enqueuedAtIso: nowIso,
-        attempts: 0,
-        payload: cbmsPayload,
-      }).queue;
-      enqueuedCount += 1;
-    }
-    saveCbmsQueue(window.localStorage, queue);
-
-    const endpoint = state.company.cbmsApiUrl?.trim();
-    if (!endpoint) {
-      const msg = tx(
-        language,
-        `Queued ${enqueuedCount} document(s) for IRD CBMS — offline mode; documents stay PENDING until an endpoint is configured.`,
-        `${enqueuedCount} बिल IRD CBMS कतारमा राखियो — अफलाइन मोड; सर्भर कनेक्सन मिलेपछि पठाइनेछ।`
-      );
-      setNotice(invalid.length > 0 ? `${msg} ${invalid.length} rejected: ${invalid[0]}` : msg);
-      window.setTimeout(() => setNotice((curr) => (curr?.startsWith(msg) ? null : curr)), 5000);
-      return;
-    }
-
-    const endpointCheck = validateCbmsEndpointUrl(endpoint);
-    if (!endpointCheck.ok) {
-      const msg = tx(
-        language,
-        `Blocked CBMS sync: ${endpointCheck.error}`,
-        `CBMS सिंक रोकियो: ${endpointCheck.error}`
-      );
-      setNotice(msg);
-      window.setTimeout(() => setNotice((curr) => (curr === msg ? null : curr)), 5000);
-      return;
-    }
-
-    try {
-      const report = await transmitCbmsQueue(queue, async (item) => {
-        const response = await fetch(endpointCheck.url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(state.company.cbmsToken ? { Authorization: `Bearer ${state.company.cbmsToken}` } : {}),
-          },
-          body: JSON.stringify(item.payload),
-        });
-        if (!response.ok) {
-          throw new Error(`CBMS endpoint returned HTTP ${response.status}`);
-        }
-        const data: unknown = await response.json().catch(() => null);
-        const ackId =
-          typeof data === 'object' && data !== null
-            ? ((data as Record<string, unknown>).ack_id ?? (data as Record<string, unknown>).ackId)
-            : undefined;
-        if (typeof ackId !== 'string' || !ackId) {
-          throw new Error('CBMS endpoint returned no acknowledgement id.');
-        }
-        return { ok: true, ackId };
-      });
-      saveCbmsQueue(window.localStorage, report.queue);
-
-      if (report.acks.length > 0) {
-        const res = applyCbmsAcks(state, report.acks, nowIso);
-        commitState(
-          res.state,
-          tx(language, `Transmitted ${res.appliedCount} document(s) to IRD CBMS.`, `${res.appliedCount} बिल IRD CBMS मा पठाइयो।`)
-        );
-      }
-      const rejectedCount = report.rejected.length + invalid.length;
-      if (rejectedCount > 0) {
-        const first = report.rejected[0]?.errors[0] ?? invalid[0];
-        const msg = tx(language, `${rejectedCount} document(s) failed CBMS validation: ${first}`, `${rejectedCount} बिल CBMS जाँचमा असफल: ${first}`);
-        setNotice(msg);
-        window.setTimeout(() => setNotice((curr) => (curr === msg ? null : curr)), 5000);
-      }
-    } catch (error) {
-      const msg = tx(
-        language,
-        `CBMS transmission failed; documents remain queued. ${(error instanceof Error ? error.message : String(error))}`,
-        `CBMS पठाउन असफल; बिलहरू कतारमै छन्। ${(error instanceof Error ? error.message : String(error))}`
-      );
-      setNotice(msg);
-      window.setTimeout(() => setNotice((curr) => (curr === msg ? null : curr)), 5000);
-    }
-  };
-
-  const handleAddParty = (party: Omit<Party, 'id'>) => {
-    const res = addParty(state, party);
-    commitState(res.state, tx(language, `Added party ${res.party.name}`, `पार्टी थपियो: ${res.party.name}`));
-  };
-
-  const handleUpdateParty = (partyId: string, updates: Partial<Omit<Party, 'id'>>) => {
-    const res = updateParty(state, partyId, updates);
-    commitState(res.state, tx(language, `Updated party ${res.party.name}`, `पार्टी अपडेट भयो: ${res.party.name}`));
-  };
-
-  const handleBulkImportParties = (csvText: string) => {
-    const res = parseAndBuildBulkPartyImport(state, csvText);
-    if (res.importedCount > 0) {
-      commitState(
-        res.state,
-        tx(language, `Imported ${res.importedCount} party contact(s) via CSV`, `CSV बाट ${res.importedCount} पार्टी थपियो`)
-      );
-    }
-    return { importedCount: res.importedCount, skippedRows: res.skippedRows };
-  };
-
-  const handleSettleUdharo = (input: {
-    dateAd: string;
-    partyId: string;
-    direction: UdharoSettlement['direction'];
-    amount: number;
-    method: UdharoSettlement['method'];
-    referenceNote: string;
-  }) => {
-    runWithDaybookGuard(input.dateAd, 'Settle Udharo', (base) => {
-      const res = settleUdharo(base, input);
-      return {
-        next: res.state,
-        toastMsg: `Posted ${res.settlement.receiptNo}`,
-      };
-    });
-  };
-
-  const handleRecordBankRecon = (input: {
-    dateAd: string;
-    channel: BankReconEntry['channel'];
-    referenceId: string;
-    grossSettlement: number;
-    mdrFee: number;
-    linkedDocNo?: string;
-  }) => {
-    const res = recordBankRecon(state, input);
-    commitState(res.state, `Reconciled ${res.reconEntry.referenceId}`);
-  };
-
-  const handleReconcileCashDrawer = (input: {
-    dateAd: string;
-    physicalCashCount: number;
-    depositToBankAmount?: number;
-    note?: string;
-  }) => {
-    const res = reconcileCashDrawer(state, input);
-    commitState(
-      res.state,
-      `Posted Cash Drawer Recon ${res.voucherNo} (Closing Cash NPR ${res.closingCashInHand.toFixed(2)})`
-    );
-  };
-
-  const handleRecordPurchase = (input: {
-    dateAd: string;
-    partyId: string;
-    supplierInvoiceNo: string;
-    expenseAccountCode: string;
-    baseAmount: number;
-    hasVatInvoice: boolean;
-    tdsCategory: TdsCategoryCode | 'NONE';
-    paymentStatus: 'PAID' | 'PAYABLE';
-    inventoryItemId?: string;
-    inventoryQty?: number;
-    purchaseUnit?: string;
-    landedCostAmount?: number;
-    batchNo?: string;
-    expiryDateAd?: string;
-  }) => {
-    runWithDaybookGuard(input.dateAd, 'Record Purchase', (base) => {
-      const res = recordPurchaseWithTds(base, input);
-      return {
-        next: res.state,
-        toastMsg: `Recorded ${res.purchase.billRefNo}`,
-      };
-    });
-  };
-
-  const handleIssueDebitNote = (input: {
-    originalPurchaseId: string;
-    dateAd: string;
-    returnBaseAmount: number;
-    inventoryQtyReturned?: number;
-    reasonDetail: string;
-  }) => {
-    const res = issuePurchaseDebitNote(state, input);
-    commitState(res.state, `Issued Debit Note ${res.debitNote.debitNoteNo}`);
-  };
-
-  const handleDepositTds = (purchaseId: string) => {
-    const next = markTdsDeposited(state, purchaseId, activeDateAd);
-    commitState(next, 'Recorded TDS deposit to IRD');
-  };
-
-  const handleDepositPayrollStatutory = (input: {
-    payrollId: string;
-    depositType: 'SALARY_TDS' | 'SSF_PF' | 'BOTH';
-    challanNo?: string;
-  }) => {
-    const res = depositPayrollStatutory(state, {
-      ...input,
-      dateAd: activeDateAd,
-    });
-    commitState(
-      res.state,
-      `Deposited payroll statutory NPR ${res.depositedAmount.toFixed(2)}`
-    );
-  };
-
-  const handlePostPayroll = (
-    input: SalaryTdsInput & { dateAd: string; employeeName: string; panNo?: string }
-  ) => {
-    const res = postPayrollRecord(state, input);
-    commitState(res.state, `Posted ${res.payroll.payrollNo} for ${res.payroll.employeeName}`);
-  };
-
-  const handleAddFixedAsset = (input: {
-    name: string;
-    pool: TaxAssetPool;
-    acquiredDateAd: string;
-    costBasis: number;
-    usefulLifeYears?: number;
-  }) => {
-    const res = addFixedAsset(state, input);
-    commitState(res.state, `Capitalized ${res.asset.assetCode} (${res.asset.name})`);
-  };
-
-  const handleRunDepreciation = () => {
-    const res = runSchedule2Depreciation(state, activeDateAd);
-    commitState(res.state, `Posted Schedule 2 Depreciation NPR ${res.totalDepreciation.toFixed(2)}`);
-  };
-
-  const handleDisposeFixedAsset = (input: {
-    assetId: string;
-    disposalProceeds: number;
-    paymentMethod: 'CASH' | 'BANK_QR';
-    reasonDetail: string;
-  }) => {
-    const res = disposeFixedAsset(state, {
-      ...input,
-      dateAd: activeDateAd,
-    });
-    commitState(
-      res.state,
-      `Disposed fixed asset (${res.gainOrLoss >= 0 ? 'Gain' : 'Loss'} NPR ${Math.abs(res.gainOrLoss).toFixed(2)})`
-    );
-  };
-
-  const handleCreateCustomAccount = (input: {
-    code: string;
-    name: string;
-    nameNe?: string;
-    type: Account['type'];
-  }) => {
-    const res = createCustomAccount(state, input);
-    commitState(res.state, `Created GL Account ${res.account.code} — ${res.account.name}`);
-  };
-
-  const handlePostManualJournal = (input: PostManualJournalInput) => {
-    runWithDaybookGuard(input.dateAd, 'Post Manual Journal', (base) => {
-      const res = postManualJournal(base, input);
-      return {
-        next: res.state,
-        toastMsg: `Posted Manual Journal ${res.journal.voucherNo}`,
-      };
-    });
-  };
-
-  const handleCloseFiscalYear = (allowPendingCbms: boolean) => {
-    const res = closeFiscalYearAndRollover(state, { allowPendingCbms });
-    commitState(
-      res.state,
-      `Closed FY ${res.closedRecord.fiscalYear} and rolled over into FY ${res.closedRecord.nextFiscalYear}`
-    );
-  };
+  const {
+    handleRecordPurchase,
+    handleCreatePo,
+    handleReceiveGrn,
+    handleConvertGrn,
+    handleCancelPo,
+    handleIssueDebitNote,
+    handleDepositTds,
+    handleDepositPayrollStatutory,
+    handlePostPayroll,
+    handleAddFixedAsset,
+    handleRunDepreciation,
+    handleDisposeFixedAsset,
+    handleCreateCustomAccount,
+    handlePostManualJournal,
+    handleCloseFiscalYear,
+  } = usePurchaseComplianceActions(ledgerActionDeps);
 
   const handleUpdateTerminalId = (terminalId: string) => {
     const clean = terminalId.trim().toUpperCase();
@@ -1153,6 +799,7 @@ export default function App() {
   };
 
   const handleUpdateCompany = (updates: Partial<CompanyProfile>) => {
+    if (!requirePermission('EDIT_COMPANY')) return;
     const next = updateCompanyProfile(state, updates);
     commitState(next, `Updated business profile (${next.company.legalName})`);
   };
@@ -1169,12 +816,18 @@ export default function App() {
     openingBank?: number;
     taxSlabScheme?: TaxSlabScheme;
   }) => {
+    if (!requirePermission('START_FRESH', 'Owner PIN required to start fresh books.', 'नयाँ खाता सुरु गर्न मालिकको पिन चाहिन्छ।')) {
+      return;
+    }
     const fresh = createFreshBusinessLedger(input);
     commitState(fresh, `Started clean business books for ${fresh.company.legalName}`);
     handleSelectNav('overview');
   };
 
   const handleApplyRestoredState = (restoredState: KoshLedgerState) => {
+    if (!requirePermission('RESTORE_BACKUP', 'Owner PIN required to restore backups.', 'ब्याकअप रिस्टोर गर्न मालिकको पिन चाहिन्छ।')) {
+      return;
+    }
     commitState(
       restoredState,
       `Restored verified ledger for ${restoredState.company.legalName}`,
@@ -1219,7 +872,29 @@ export default function App() {
     );
   };
 
+  const handleVerifyHealth = () => {
+    const freshAudit = verifyAuditChain(state.auditLogs);
+    const freshTb = computeTrialBalance(state.accounts, state.journalEntries);
+    const ok = freshAudit.valid && freshTb.isBalanced;
+    showToast(
+      ok
+        ? tx(
+            language,
+            `Ledger health OK — Trial Balance balanced & SHA-256 chain verified (${state.auditLogs.length} events).`,
+            `खाता स्वास्थ्य ठीक छ — ट्रायल ब्यालेन्स सन्तुलित र SHA-256 चेन प्रमाणित (${state.auditLogs.length} इभेन्ट)।`
+          )
+        : tx(
+            language,
+            `Health warning — Trial Balance: ${freshTb.isBalanced ? 'OK' : 'Mismatch'}, Audit Chain: ${freshAudit.valid ? 'OK' : 'Broken'}.`,
+            `स्वास्थ्य चेतावनी — ट्रायल ब्यालेन्स: ${freshTb.isBalanced ? 'ठीक' : 'असन्तुलित'}, अडिट चेन: ${freshAudit.valid ? 'ठीक' : 'त्रुटि'}।`
+          )
+    );
+  };
+
   const handleResetDemo = async () => {
+    if (!requirePermission('START_FRESH', 'Owner PIN required to reset demo data.', 'डेमो रिसेट गर्न मालिकको पिन चाहिन्छ।')) {
+      return;
+    }
     const reset = await resetKoshState(activeWorkspaceId);
     revisionRef.current = 0;
     setState(reset);
@@ -1276,6 +951,9 @@ export default function App() {
   };
 
   const handleDeleteWorkspace = async (workspaceId: string) => {
+    if (!requirePermission('START_FRESH', 'Owner PIN required to delete a workspace.', 'कार्यक्षेत्र हटाउन मालिकको पिन चाहिन्छ।')) {
+      return;
+    }
     if (workspaceId === DEFAULT_WORKSPACE_ID) return;
     await deleteWorkspaceData(workspaceId);
     setWorkspaces(loadWorkspaceRegistry());
@@ -1358,6 +1036,7 @@ export default function App() {
     depositToBankAmount: number;
     note: string;
   }) => {
+    if (!requirePermission('CLOSE_DAYBOOK')) return;
     const snapMeta = await saveLocalBackupSnapshot(
       activeWorkspaceId,
       state,
@@ -1391,14 +1070,15 @@ export default function App() {
       linkedDocNo?: string;
     }>
   ) => {
+    if (!requirePermission('BANK_RECON')) return;
     const res = postMatchedBankReconBatch(state, items);
     if (res.postedCount > 0) {
       commitState(
         res.state,
         tx(
           language,
-          `Reconciled ${res.postedCount} statement row(s)${res.skippedCount > 0 ? ` · ${res.skippedCount} duplicate(s) skipped` : ''}.`,
-          `${res.postedCount} बैंक विवरण मिलान भयो।`
+          `Reconciled ${res.postedCount} statement row(s)${res.verifiedInvoiceCount > 0 ? ` · ${res.verifiedInvoiceCount} invoice(s) Statement Matched` : ''}${res.autoSettledUdharoCount > 0 ? ` · ${res.autoSettledUdharoCount} Udharo bill(s) settled` : ''}${res.skippedCount > 0 ? ` · ${res.skippedCount} duplicate(s) skipped` : ''}.`,
+          `${res.postedCount} बैंक विवरण मिलान भयो${res.verifiedInvoiceCount > 0 ? ` · ${res.verifiedInvoiceCount} बीजक प्रमाणित` : ''}${res.autoSettledUdharoCount > 0 ? ` · ${res.autoSettledUdharoCount} उधारो असुली` : ''}।`
         )
       );
     } else {
@@ -1505,7 +1185,7 @@ export default function App() {
                 <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-teal-700' : 'text-slate-400'}`} aria-hidden="true" />
                 <span className="flex-1 text-left">{item.label}</span>
                 {item.id === 'advisor' && dueRecurringCount > 0 && (
-                  <span className="font-mono tabular-nums text-[11px] font-semibold text-amber-700">
+                  <span className="font-mono tabular-nums text-xs font-semibold text-amber-700">
                     {dueRecurringCount}
                   </span>
                 )}
@@ -1521,7 +1201,7 @@ export default function App() {
                 type="button"
                 aria-pressed={language === 'en'}
                 onClick={() => handleSetLanguage('en')}
-                className={`px-2 py-1 text-[11px] font-medium rounded-xs ${
+                className={`px-2 py-1 text-xs font-medium rounded-xs ${
                   language === 'en' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -1531,7 +1211,7 @@ export default function App() {
                 type="button"
                 aria-pressed={language === 'ne'}
                 onClick={() => handleSetLanguage('ne')}
-                className={`px-2 py-1 text-[11px] font-medium rounded-xs ${
+                className={`px-2 py-1 text-xs font-medium rounded-xs ${
                   language === 'ne' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -1542,7 +1222,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowShortcutsModal(true)}
-              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 border border-slate-200 rounded bg-white"
+              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-200 rounded bg-white"
               aria-label="Open keyboard shortcuts"
             >
               <Keyboard className="w-3 h-3" aria-hidden="true" />
@@ -1567,11 +1247,11 @@ export default function App() {
                 }}
                 placeholder={tx(language, 'Operator / cashier name', 'अपरेटर नाम')}
                 aria-label={tx(language, 'Operator or cashier name', 'अपरेटर नाम')}
-                className="flex-1 min-w-0 px-2 py-1 text-[11px] bg-white border border-teal-400 rounded outline-none"
+                className="flex-1 min-w-0 px-2 py-1 text-xs bg-white border border-teal-400 rounded outline-none"
               />
               <button
                 type="submit"
-                className="px-2 py-1 text-[11px] font-medium text-white bg-teal-700 rounded hover:bg-teal-800 shrink-0"
+                className="px-2 py-1 text-xs font-medium text-white bg-teal-700 rounded hover:bg-teal-800 shrink-0"
               >
                 {tx(language, 'Save', 'सेभ')}
               </button>
@@ -1583,7 +1263,7 @@ export default function App() {
                 setOperatorDraft(state.company.operatorName || '');
                 setEditingOperator(true);
               }}
-              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md bg-slate-50 border border-slate-200 hover:bg-slate-100 text-[11px] text-slate-700"
+              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md bg-slate-50 border border-slate-200 hover:bg-slate-100 text-xs text-slate-700"
               title={tx(language, 'Switch active cashier / operator stamped on new entries', 'नयाँ प्रविष्टिमा रहने अपरेटर नाम बदल्नुहोस्')}
             >
               <span className="flex items-center gap-1.5 min-w-0">
@@ -1592,7 +1272,7 @@ export default function App() {
                   {state.company.operatorName || tx(language, 'Set operator', 'अपरेटर राख्नुहोस्')}
                 </span>
               </span>
-              <span className="text-[10px] text-teal-700 shrink-0">{tx(language, 'Switch', 'बदल')}</span>
+              <span className="text-xs text-teal-700 shrink-0">{tx(language, 'Switch', 'बदल')}</span>
             </button>
           )}
 
@@ -1612,7 +1292,7 @@ export default function App() {
             <p className="text-slate-500 font-mono tabular-nums pl-5">
               {tx(language, 'PAN', 'प्यान')} {state.company.panVatNo} · {tx(language, 'FY', 'आ.व.')} {state.company.fiscalYear}
             </p>
-            <p className="text-teal-700 text-[11px] font-medium pl-5">
+            <p className="text-teal-700 text-xs font-medium pl-5">
               {tx(language, `Switch workspace (${workspaces.length || 1})`, `कार्यक्षेत्र बदल्नुहोस् (${workspaces.length || 1})`)}
             </p>
           </button>
@@ -1628,7 +1308,7 @@ export default function App() {
             className="fixed inset-0 bg-slate-900/40 cursor-default"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative w-64 bg-white h-full border-r border-slate-200 flex flex-col z-10">
+          <aside className="relative w-72 max-w-[85vw] bg-white h-full border-r border-slate-200 flex flex-col z-10">
             <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200">
               <div className="flex items-center gap-2.5">
                 <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="Kosh" className="w-6 h-6 rounded" referrerPolicy="no-referrer" />
@@ -1664,29 +1344,31 @@ export default function App() {
               })}
             </nav>
             <div className="p-4 pb-safe border-t border-slate-200 text-xs space-y-3">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="flex flex-col gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setMobileMenuOpen(false);
                     setShowWorkspaceModal(true);
                   }}
-                  className="min-h-11 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 rounded-md"
+                  className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors duration-150"
                 >
-                  <Building2 className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
-                  <span className="truncate">{tx(language, 'Workspaces', 'कार्यक्षेत्र')}</span>
+                  <Building2 className="w-3.5 h-3.5 text-teal-700 shrink-0" aria-hidden="true" />
+                  <span className="whitespace-nowrap">{tx(language, 'Workspaces', 'कार्यक्षेत्र')}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setShowDaybookModal(true);
-                  }}
-                  className="min-h-11 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 rounded-md"
-                >
-                  <CalendarCheck2 className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
-                  <span className="truncate">{tx(language, 'Close Day', 'दिन बन्द')}</span>
-                </button>
+                {(!activeStaff || canPerformAction(activeStaff.role, 'CLOSE_DAYBOOK')) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setShowDaybookModal(true);
+                    }}
+                    className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors duration-150"
+                  >
+                    <CalendarCheck2 className="w-3.5 h-3.5 text-teal-700 shrink-0" aria-hidden="true" />
+                    <span className="whitespace-nowrap">{tx(language, 'Close Daybook', 'दिन खाता बन्द')}</span>
+                  </button>
+                )}
               </div>
               <div className="flex items-center justify-between">
                 <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded" role="group" aria-label="Mobile language switcher">
@@ -1694,7 +1376,7 @@ export default function App() {
                     type="button"
                     aria-pressed={language === 'en'}
                     onClick={() => handleSetLanguage('en')}
-                    className={`px-2 py-1 text-[11px] font-medium rounded-xs ${
+                    className={`px-2 py-1 text-xs font-medium rounded-xs ${
                       language === 'en' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                     }`}
                   >
@@ -1704,7 +1386,7 @@ export default function App() {
                     type="button"
                     aria-pressed={language === 'ne'}
                     onClick={() => handleSetLanguage('ne')}
-                    className={`px-2 py-1 text-[11px] font-medium rounded-xs ${
+                    className={`px-2 py-1 text-xs font-medium rounded-xs ${
                       language === 'ne' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                     }`}
                   >
@@ -1717,7 +1399,7 @@ export default function App() {
                     setMobileMenuOpen(false);
                     setShowShortcutsModal(true);
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 border border-slate-200 rounded"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 border border-slate-200 rounded"
                 >
                   <Keyboard className="w-3 h-3" aria-hidden="true" />
                   {strings.actions.shortcuts}
@@ -1759,132 +1441,69 @@ export default function App() {
             >
               <Search className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
               <span className="hidden sm:inline">{tx(language, 'Search', 'खोज')}</span>
-              <kbd className="hidden lg:inline px-1 py-0.5 text-[10px] font-mono text-slate-500 bg-white border border-slate-200 rounded">
+              <kbd className="hidden lg:inline px-1 py-0.5 text-xs font-mono text-slate-500 bg-white border border-slate-200 rounded">
                 Ctrl+K
               </kbd>
             </button>
-            <button
-              type="button"
-              onClick={() => setShowDaybookModal(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap"
-            >
-              <CalendarCheck2 className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
-              {tx(language, 'Close Daybook', 'दिन खाता बन्द')}
-            </button>
-            {pinConfig?.enabled && (
+            {(!activeStaff || canPerformAction(activeStaff.role, 'CLOSE_DAYBOOK')) && (
               <button
                 type="button"
-                onClick={() => setIsLocked(true)}
-                aria-label={tx(language, 'Lock workspace with PIN', 'PIN द्वारा लक गर्नुहोस्')}
-                title={tx(language, 'Lock workspace', 'लक गर्नुहोस्')}
-                className="inline-flex items-center justify-center w-9 h-9 text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-slate-50 hover:text-slate-900"
+                onClick={() => setShowDaybookModal(true)}
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap"
               >
-                <Lock className="w-4 h-4" aria-hidden="true" />
+                <CalendarCheck2 className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+                {tx(language, 'Close Daybook', 'दिन खाता बन्द')}
               </button>
+            )}
+            {pinConfig?.enabled && (
+              <div className="inline-flex items-center gap-1.5">
+                {activeStaff && (
+                  <span
+                    className="hidden md:inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-teal-900 bg-teal-50 border border-teal-200 rounded-md whitespace-nowrap"
+                    title={`${activeStaff.name} (${getStaffRoleLabel(activeStaff.role, language)})`}
+                  >
+                    <UserCheck className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+                    <span>{activeStaff.name}</span>
+                    <span className="text-teal-700">· {getStaffRoleLabel(activeStaff.role, language)}</span>
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveStaff(null);
+                    setIsLocked(true);
+                  }}
+                  aria-label={tx(language, 'Lock workspace with PIN', 'PIN द्वारा लक गर्नुहोस्')}
+                  title={tx(language, 'Lock workspace', 'लक गर्नुहोस्')}
+                  className="inline-flex items-center justify-center w-9 h-9 text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-slate-50 hover:text-slate-900"
+                >
+                  <Lock className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
             )}
             <PWAInstallButton language={language} />
           </div>
         </header>
 
-        {!isOnline && (
-          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 text-xs text-amber-900 no-print">
-            {strings.status.offlineBanner}
-          </div>
-        )}
-
-        {backupStatus.isOverdue && !dismissedBackupBanner && (
-          <div
-            role="region"
-            aria-label={tx(language, 'Offline backup reminder', 'अफलाइन ब्याकअप सम्झना')}
-            className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3 no-print"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
-              <span>
-                {backupStatus.neverExported
-                  ? tx(
-                      language,
-                      `No offline JSON backup exported in ${backupStatus.daysSinceBackup} days. Download a backup file to protect your device ledger.`,
-                      `${backupStatus.daysSinceBackup} दिनदेखि अफलाइन JSON ब्याकअप डाउनलोड गरिएको छैन। खाता सुरक्षित राख्न ब्याकअप राख्नुहोस्।`
-                    )
-                  : tx(
-                      language,
-                      `Last offline JSON backup was ${backupStatus.daysSinceBackup} days ago (7+ days). Export a fresh backup copy.`,
-                      `अन्तिम अफलाइन JSON ब्याकअप ${backupStatus.daysSinceBackup} दिन अघिको हो (७+ दिन)। नयाँ ब्याकअप डाउनलोड गर्नुहोस्।`
-                    )}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleDirectExportBackupJson}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 whitespace-nowrap"
-              >
-                <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'Export Backup JSON', 'ब्याकअप JSON डाउनलोड')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setDismissedBackupBanner(true)}
-                className="px-2.5 py-1.5 text-xs font-medium text-amber-900 bg-white border border-amber-300 rounded-md hover:bg-amber-100/70 whitespace-nowrap"
-              >
-                {tx(language, 'Later', 'पछि')}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {conflictBanner && (
-          <div role="alert" className="bg-amber-50 border-b border-amber-300 px-4 sm:px-6 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3 no-print">
-            <div className="flex items-center gap-2 min-w-0">
-              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
-              <span>{conflictBanner}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                void handleReloadLatestWorkspace();
-              }}
-              className="px-3 py-1.5 text-xs font-medium text-white bg-amber-700 rounded-md hover:bg-amber-800 whitespace-nowrap"
-            >
-              {tx(language, 'Reload Latest', 'पछिल्लो लोड गर्नुहोस्')}
-            </button>
-          </div>
-        )}
-
-        {storageWarning && (
-          <div role="alert" className="bg-red-50 border-b border-red-200 px-4 sm:px-6 py-2 text-xs text-red-900 flex items-center gap-2 no-print">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>{storageWarning}</span>
-          </div>
-        )}
-
-        {notice && (
-          <div role="status" className="bg-teal-50 border-b border-teal-200 px-4 sm:px-6 py-2 text-xs text-teal-900 no-print">
-            {notice}
-          </div>
-        )}
-
-        {navIntent?.fromGuide && activeNav !== 'architecture' && (
-          <div className="bg-slate-100 border-b border-slate-200 px-4 sm:px-6 py-2 flex items-center justify-between text-xs no-print">
-            <button
-              type="button"
-              onClick={() => handleOpenGuide(guideTopic)}
-              className="inline-flex items-center gap-1.5 font-medium text-teal-800 hover:text-teal-900"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{strings.actions.backToEncyclopedia}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setNavIntent(null)}
-              className="text-slate-500 hover:text-slate-800"
-              aria-label="Dismiss guide return strip"
-            >
-              ×
-            </button>
-          </div>
-        )}
+        <WorkspaceBanners
+          language={language}
+          isOnline={isOnline}
+          offlineBannerText={strings.status.offlineBanner}
+          backupStatus={backupStatus}
+          dismissedBackupBanner={dismissedBackupBanner}
+          onExportBackupJson={handleDirectExportBackupJson}
+          onDismissBackupBanner={() => setDismissedBackupBanner(true)}
+          conflictBanner={conflictBanner}
+          onReloadLatest={() => {
+            void handleReloadLatestWorkspace();
+          }}
+          storageWarning={storageWarning}
+          notice={notice}
+          showGuideReturn={Boolean(navIntent?.fromGuide && activeNav !== 'architecture')}
+          backToEncyclopediaLabel={strings.actions.backToEncyclopedia}
+          onBackToGuide={() => handleOpenGuide(guideTopic)}
+          onDismissGuideReturn={() => setNavIntent(null)}
+        />
 
         <main className="flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 max-w-[1280px] w-full mx-auto">
           <Suspense
@@ -1919,6 +1538,9 @@ export default function App() {
               onFollowShortLink={handleFollowShortLink}
               createActions={CREATE_ACTIONS}
               onQuickAction={handleQuickAction}
+              backupStatus={backupStatus}
+              onExportBackup={handleDirectExportBackupJson}
+              onVerifyHealth={handleVerifyHealth}
             />
             </ErrorBoundary>
           )}
@@ -1928,6 +1550,7 @@ export default function App() {
             <InventoryPosView
               state={state}
               language={language}
+              activeOperatorName={activeStaff?.name ?? state.company.operatorName}
               requestedSubTab={subTabProp}
               focusTarget={focusProp}
               onOpenGuide={handleOpenGuide}
@@ -1977,6 +1600,14 @@ export default function App() {
               onRecordBankRecon={handleRecordBankRecon}
               onBatchBankRecon={handleBatchBankRecon}
               onReconcileCashDrawer={handleReconcileCashDrawer}
+              onRecordPdc={handleRecordPdc}
+              onDepositPdc={handleDepositPdc}
+              onClearPdc={handleClearPdc}
+              onBouncePdc={handleBouncePdc}
+              onRecordAdvance={handleRecordAdvance}
+              onApplyAdvance={handleApplyAdvance}
+              onSaveMerchantQr={handleSaveMerchantQr}
+              onSaveMerchantEmvCo={handleSaveMerchantEmvCo}
             />
             </ErrorBoundary>
           )}
@@ -1996,6 +1627,10 @@ export default function App() {
               onDepositTds={handleDepositTds}
               onDepositPayrollStatutory={handleDepositPayrollStatutory}
               onPostPayroll={handlePostPayroll}
+              onCreatePo={handleCreatePo}
+              onReceiveGrn={handleReceiveGrn}
+              onConvertGrn={handleConvertGrn}
+              onCancelPo={handleCancelPo}
             />
             </ErrorBoundary>
           )}
@@ -2022,6 +1657,7 @@ export default function App() {
             <ErrorBoundary sectionLabel="IRD Compliance">
             <IrdComplianceView
               state={state}
+              workspaceId={activeWorkspaceId}
               pendingCbmsCount={pendingCbmsCount}
               language={language}
               requestedSubTab={subTabProp}
@@ -2036,9 +1672,13 @@ export default function App() {
               onStartFreshLedger={handleStartFreshLedger}
               onApplyRestoredState={handleApplyRestoredState}
               pinConfig={pinConfig}
+              activeStaffRole={activeStaff?.role ?? null}
               onSavePinConfig={handleSavePinConfig}
               onClearPinConfig={handleClearPinConfig}
-              onLockNow={() => setIsLocked(true)}
+              onLockNow={() => {
+                setActiveStaff(null);
+                setIsLocked(true);
+              }}
             />
             </ErrorBoundary>
           )}
@@ -2094,36 +1734,17 @@ export default function App() {
         </main>
       </div>
 
-      <FabSpeedDial actions={CREATE_ACTIONS} language={language} onSelect={handleQuickAction} />
+      {!mobileMenuOpen && (
+        <FabSpeedDial actions={visibleCreateActions} language={language} onSelect={handleQuickAction} />
+      )}
 
-      {/* Keyboard Shortcuts Modal */}
-      <Modal
+      <ShortcutsModal
         open={showShortcutsModal}
         onClose={() => setShowShortcutsModal(false)}
-        labelledBy="shortcuts-title"
-        title={
-          <span className="flex items-center gap-2">
-            <Keyboard className="w-4 h-4 text-teal-700" aria-hidden="true" />
-            {strings.actions.shortcuts}
-          </span>
-        }
-        footer={
-          <Button variant="secondary" size="sm" onClick={() => setShowShortcutsModal(false)}>
-            {tx(language, 'Close', 'बन्द गर्नुहोस्')}
-          </Button>
-        }
-      >
-        <div className="divide-y divide-slate-100 text-xs">
-          {KEYBOARD_SHORTCUTS.map((item) => (
-            <div key={item.key} className="py-2.5 flex items-center justify-between gap-4">
-              <span className="text-slate-700">{tx(language, item.en, item.ne)}</span>
-              <kbd className="px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800 bg-slate-100 border border-slate-300 rounded">
-                {item.key}
-              </kbd>
-            </div>
-          ))}
-        </div>
-      </Modal>
+        titleLabel={strings.actions.shortcuts}
+        language={language}
+        shortcuts={KEYBOARD_SHORTCUTS}
+      />
 
       <Suspense fallback={null}>
         {showWorkspaceModal && (
@@ -2169,10 +1790,15 @@ export default function App() {
             config={pinConfig}
             companyName={state.company.legalName}
             language={language}
-            onUnlock={(updated) => {
+            onUnlock={(updated, user) => {
               savePinLockConfig(updated);
               setPinConfig(updated);
+              setActiveStaff(user);
               setIsLocked(false);
+              if (user.role === 'CASHIER') {
+                setActiveNav('pos');
+                setNavIntent(null);
+              }
             }}
             onUpdateConfig={(updated) => {
               savePinLockConfig(updated);

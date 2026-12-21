@@ -262,6 +262,104 @@ export async function decryptBackupPayload(
   }
 }
 
+export type StaffRole = 'OWNER' | 'ACCOUNTANT' | 'CASHIER';
+
+export interface StaffPinUser {
+  id: string;
+  name: string;
+  role: StaffRole;
+  salt: string;
+  hash: string;
+  iterations: number;
+}
+
+export type RestrictedAction =
+  | 'MANAGE_USERS'
+  | 'MANAGE_SECURITY'
+  | 'START_FRESH'
+  | 'EDIT_COMPANY'
+  | 'RESTORE_BACKUP'
+  | 'EXPORT_BACKUP'
+  | 'CLOSE_DAYBOOK'
+  | 'DAYBOOK_OVERRIDE'
+  | 'IMPORT_TALLY'
+  | 'BANK_RECON'
+  | 'REPORTS_VIEW'
+  | 'PURCHASES_TDS'
+  | 'POS_BILLING';
+
+const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<RestrictedAction>> = {
+  OWNER: new Set<RestrictedAction>([
+    'MANAGE_USERS',
+    'MANAGE_SECURITY',
+    'START_FRESH',
+    'EDIT_COMPANY',
+    'RESTORE_BACKUP',
+    'EXPORT_BACKUP',
+    'CLOSE_DAYBOOK',
+    'DAYBOOK_OVERRIDE',
+    'IMPORT_TALLY',
+    'BANK_RECON',
+    'REPORTS_VIEW',
+    'PURCHASES_TDS',
+    'POS_BILLING',
+  ]),
+  ACCOUNTANT: new Set<RestrictedAction>([
+    'EDIT_COMPANY',
+    'EXPORT_BACKUP',
+    'CLOSE_DAYBOOK',
+    'IMPORT_TALLY',
+    'BANK_RECON',
+    'REPORTS_VIEW',
+    'PURCHASES_TDS',
+    'POS_BILLING',
+  ]),
+  CASHIER: new Set<RestrictedAction>(['POS_BILLING']),
+};
+
+export function canPerformAction(role: StaffRole | null | undefined, action: RestrictedAction): boolean {
+  // No PIN lock configured / unlocked single-operator mode keeps full access
+  if (!role) return true;
+  return ROLE_PERMISSIONS[role].has(action);
+}
+
+const ROLE_ALLOWED_NAV: Record<StaffRole, ReadonlySet<string>> = {
+  OWNER: new Set([
+    'overview',
+    'pos',
+    'invoices',
+    'udharo',
+    'purchases',
+    'reports',
+    'compliance',
+    'advisor',
+    'architecture',
+  ]),
+  ACCOUNTANT: new Set([
+    'overview',
+    'pos',
+    'invoices',
+    'udharo',
+    'purchases',
+    'reports',
+    'compliance',
+    'advisor',
+    'architecture',
+  ]),
+  CASHIER: new Set(['pos', 'invoices', 'architecture']),
+};
+
+export function canAccessNav(role: StaffRole | null | undefined, section: string): boolean {
+  if (!role) return true;
+  return ROLE_ALLOWED_NAV[role].has(section);
+}
+
+export function getStaffRoleLabel(role: StaffRole, lang: 'en' | 'ne'): string {
+  if (role === 'OWNER') return lang === 'ne' ? 'मालिक (Owner)' : 'Owner';
+  if (role === 'ACCOUNTANT') return lang === 'ne' ? 'लेखापाल (Accountant)' : 'Accountant';
+  return lang === 'ne' ? 'क्यासियर (Cashier)' : 'Cashier';
+}
+
 export interface PinLockConfig {
   enabled: boolean;
   salt: string;
@@ -270,6 +368,7 @@ export interface PinLockConfig {
   autoLockMinutes: number;
   failedAttempts: number;
   lockedUntilMs: number;
+  staffUsers?: StaffPinUser[];
 }
 
 export async function hashPinWithSalt(
@@ -300,7 +399,8 @@ export async function hashPinWithSalt(
 
 export async function createPinLockConfig(
   pin: string,
-  autoLockMinutes = 10
+  autoLockMinutes = 10,
+  ownerName = 'Owner'
 ): Promise<PinLockConfig> {
   if (!/^\d{4,6}$/.test(pin)) {
     throw new Error('PIN must be 4 to 6 digits.');
@@ -315,6 +415,88 @@ export async function createPinLockConfig(
     autoLockMinutes: Math.min(120, Math.max(1, Math.floor(autoLockMinutes))),
     failedAttempts: 0,
     lockedUntilMs: 0,
+    staffUsers: [
+      {
+        id: 'owner_primary',
+        name: ownerName.trim() || 'Owner',
+        role: 'OWNER',
+        salt,
+        hash,
+        iterations: PBKDF2_PIN_ITERATIONS,
+      },
+    ],
+  };
+}
+
+export async function upsertStaffPinUser(
+  config: PinLockConfig,
+  input: { id?: string; name: string; role: StaffRole; pin: string }
+): Promise<PinLockConfig> {
+  const cleanName = input.name.trim();
+  if (!cleanName) throw new Error('Staff name is required.');
+  if (!/^\d{4,6}$/.test(input.pin)) throw new Error('PIN must be 4 to 6 digits.');
+
+  const existing = config.staffUsers ?? [
+    {
+      id: 'owner_primary',
+      name: 'Owner',
+      role: 'OWNER' as StaffRole,
+      salt: config.salt,
+      hash: config.hash,
+      iterations: config.iterations,
+    },
+  ];
+
+  // Prevent duplicate identical PIN across different staff members
+  for (const user of existing) {
+    if (input.id && user.id === input.id) continue;
+    const candidate = await hashPinWithSalt(input.pin, user.salt, user.iterations);
+    if (constantTimeEqual(candidate, user.hash)) {
+      throw new Error(`That PIN is already assigned to ${user.name}. Choose a unique PIN.`);
+    }
+  }
+
+  const salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
+  const hash = await hashPinWithSalt(input.pin, salt, PBKDF2_PIN_ITERATIONS);
+  const id = input.id ?? `staff_${Date.now()}_${existing.length + 1}`;
+  const updatedUser: StaffPinUser = {
+    id,
+    name: cleanName,
+    role: input.role,
+    salt,
+    hash,
+    iterations: PBKDF2_PIN_ITERATIONS,
+  };
+
+  const nextUsers = existing.some((u) => u.id === id)
+    ? existing.map((u) => (u.id === id ? updatedUser : u))
+    : [...existing, updatedUser];
+
+  const primaryOwner = nextUsers.find((u) => u.role === 'OWNER');
+  return {
+    ...config,
+    ...(primaryOwner && primaryOwner.id === id
+      ? { salt: updatedUser.salt, hash: updatedUser.hash, iterations: updatedUser.iterations }
+      : {}),
+    staffUsers: nextUsers,
+  };
+}
+
+export function removeStaffPinUser(config: PinLockConfig, userId: string): PinLockConfig {
+  const existing = config.staffUsers ?? [];
+  const target = existing.find((u) => u.id === userId);
+  if (!target) return config;
+  const remaining = existing.filter((u) => u.id !== userId);
+  if (!remaining.some((u) => u.role === 'OWNER')) {
+    throw new Error('At least one Owner PIN must remain configured.');
+  }
+  const primaryOwner = remaining.find((u) => u.role === 'OWNER')!;
+  return {
+    ...config,
+    salt: primaryOwner.salt,
+    hash: primaryOwner.hash,
+    iterations: primaryOwner.iterations,
+    staffUsers: remaining,
   };
 }
 
@@ -329,7 +511,12 @@ export async function verifyPinAttempt(
   config: PinLockConfig,
   enteredPin: string,
   nowMs: number = Date.now()
-): Promise<{ ok: boolean; updated: PinLockConfig; cooldownRemainingSec: number }> {
+): Promise<{
+  ok: boolean;
+  updated: PinLockConfig;
+  cooldownRemainingSec: number;
+  matchedUser?: { id: string; name: string; role: StaffRole };
+}> {
   if (config.lockedUntilMs > nowMs) {
     return {
       ok: false,
@@ -337,14 +524,32 @@ export async function verifyPinAttempt(
       cooldownRemainingSec: Math.ceil((config.lockedUntilMs - nowMs) / 1000),
     };
   }
-  const candidate = await hashPinWithSalt(enteredPin, config.salt, config.iterations);
-  if (constantTimeEqual(candidate, config.hash)) {
-    return {
-      ok: true,
-      updated: { ...config, failedAttempts: 0, lockedUntilMs: 0 },
-      cooldownRemainingSec: 0,
-    };
+
+  // Check multi-user staff PIN list first when present
+  if (Array.isArray(config.staffUsers) && config.staffUsers.length > 0) {
+    for (const user of config.staffUsers) {
+      const candidate = await hashPinWithSalt(enteredPin, user.salt, user.iterations);
+      if (constantTimeEqual(candidate, user.hash)) {
+        return {
+          ok: true,
+          updated: { ...config, failedAttempts: 0, lockedUntilMs: 0 },
+          cooldownRemainingSec: 0,
+          matchedUser: { id: user.id, name: user.name, role: user.role },
+        };
+      }
+    }
+  } else {
+    const candidate = await hashPinWithSalt(enteredPin, config.salt, config.iterations);
+    if (constantTimeEqual(candidate, config.hash)) {
+      return {
+        ok: true,
+        updated: { ...config, failedAttempts: 0, lockedUntilMs: 0 },
+        cooldownRemainingSec: 0,
+        matchedUser: { id: 'owner_primary', name: 'Owner', role: 'OWNER' },
+      };
+    }
   }
+
   const failedAttempts = config.failedAttempts + 1;
   const cooldownMs = getPinCooldownMs(failedAttempts);
   return {
@@ -363,7 +568,7 @@ export function loadPinLockConfig(): PinLockConfig | null {
     if (typeof window === 'undefined') return null;
     const raw = window.localStorage.getItem(PIN_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = safeJsonParse<PinLockConfig>(raw, 8192);
+    const parsed = safeJsonParse<PinLockConfig>(raw, 16_384);
     if (
       !parsed ||
       typeof parsed.enabled !== 'boolean' ||

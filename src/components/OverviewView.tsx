@@ -1,13 +1,14 @@
 import React from 'react';
-import { ArrowUpRight, RefreshCw, ShieldCheck, FileText, Users, ShoppingBag, BookOpen } from 'lucide-react';
+import { ArrowUpRight, RefreshCw, ShieldCheck, FileText, Users, ShoppingBag, BookOpen, Download } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { FinancialSummary, PartyUdharoBalance } from '../core/doubleEntry';
 import { KoshStrings, tx } from '../core/i18n';
 import { GuideTopicId, NavSection, ShortLinkSlug } from '../core/navigation';
 import { KoshLedgerState, Language } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
+import { FilingDeadlinesPanel } from './overview/FilingDeadlinesPanel';
 import { QuickActions, type QuickAction } from './QuickActions';
-import { DataTable } from './ui';
+import { Button, DataTable, StatusLabel } from './ui';
 
 export type { NavSection };
 
@@ -29,6 +30,13 @@ interface OverviewViewProps {
   onFollowShortLink?: (slug: ShortLinkSlug) => void;
   createActions?: QuickAction[];
   onQuickAction?: (slug: ShortLinkSlug) => void;
+  backupStatus?: {
+    isOverdue: boolean;
+    neverExported: boolean;
+    daysSinceBackup: number;
+  };
+  onExportBackup?: () => void;
+  onVerifyHealth?: () => void;
 }
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
@@ -47,6 +55,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onFollowShortLink,
   createActions,
   onQuickAction,
+  backupStatus,
+  onExportBackup,
+  onVerifyHealth,
 }) => {
   const recentInvoices = state.invoices.slice(0, 6);
   const topUdharo = partyBalances
@@ -130,72 +141,129 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </section>
 
+      <FilingDeadlinesPanel state={state} language={language} onNavigate={onNavigate} />
+
       {/* CBMS & Integrity Action Row */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div className="space-y-1">
+      <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <div className="space-y-1.5 min-w-0">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-              <ShieldCheck className="w-4 h-4 text-teal-700" aria-hidden="true" />
+              <ShieldCheck className="w-4 h-4 text-teal-700 shrink-0" aria-hidden="true" />
               <span>{strings.status.integrityTitle}</span>
             </div>
             {onOpenGuide && (
               <HowItWorksLink topic="start" language={language} onOpenGuide={onOpenGuide} />
             )}
           </div>
-          <p className="text-xs text-slate-600">
-            {strings.status.trialBalance}:{' '}
-            <span className="font-medium text-slate-900">
-              {trialBalanceBalanced ? strings.status.balanced : strings.status.unbalanced}
+          <p className="text-xs text-slate-600 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            <span>
+              {strings.status.trialBalance}:{' '}
+              <span className="font-medium text-slate-900">
+                {trialBalanceBalanced ? strings.status.balanced : strings.status.unbalanced}
+              </span>
             </span>
-            {' · '}
-            {strings.status.auditChain}:{' '}
-            <span className="font-medium text-slate-900">
-              {auditValid ? `${strings.status.verified} (${state.auditLogs.length})` : tx(language, 'Mismatch', 'त्रुटि')}
+            <span aria-hidden="true">·</span>
+            <span>
+              {strings.status.auditChain}:{' '}
+              <span className="font-medium text-slate-900">
+                {auditValid ? `${strings.status.verified} (${state.auditLogs.length})` : tx(language, 'Mismatch', 'त्रुटि')}
+              </span>
             </span>
-            {' · '}
-            {strings.status.cbmsQueue}:{' '}
-            <span className="font-medium text-slate-900">{pendingCbmsCount}</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {strings.status.cbmsQueue}:{' '}
+              <span className="font-medium text-slate-900">{pendingCbmsCount}</span>
+            </span>
+            {backupStatus && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span>{tx(language, 'Offline backup', 'अफलाइन ब्याकअप')}:</span>
+                  {backupStatus.neverExported ? (
+                    <StatusLabel tone={backupStatus.isOverdue ? 'caution' : 'neutral'}>
+                      {tx(language, 'Never', 'छैन')}
+                    </StatusLabel>
+                  ) : backupStatus.isOverdue ? (
+                    <StatusLabel tone="caution">
+                      {tx(language, `${backupStatus.daysSinceBackup}d ago`, `${backupStatus.daysSinceBackup} दिनअघि`)}
+                    </StatusLabel>
+                  ) : (
+                    <StatusLabel tone="positive">
+                      {backupStatus.daysSinceBackup === 0
+                        ? tx(language, 'Today', 'आज')
+                        : tx(language, `${backupStatus.daysSinceBackup}d ago`, `${backupStatus.daysSinceBackup} दिनअघि`)}
+                    </StatusLabel>
+                  )}
+                </span>
+              </>
+            )}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
           {pendingCbmsCount > 0 && (
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="primary"
               onClick={onSyncCbms}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 whitespace-nowrap"
+              className="whitespace-nowrap"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
               {strings.actions.syncCbms} ({pendingCbmsCount})
-            </button>
+            </Button>
+          )}
+          {onVerifyHealth && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={onVerifyHealth}
+              className="whitespace-nowrap"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+              {tx(language, 'Check Health', 'स्वास्थ्य जाँच')}
+            </Button>
+          )}
+          {onExportBackup && (
+            <Button
+              size="sm"
+              variant={backupStatus?.isOverdue ? 'primary' : 'secondary'}
+              onClick={onExportBackup}
+              className="whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              {tx(language, 'Backup JSON', 'ब्याकअप JSON')}
+            </Button>
           )}
           {onFollowShortLink && (
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="secondary"
               onClick={() => onFollowShortLink('setup-company')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
+              className="whitespace-nowrap"
             >
               {strings.actions.businessSetup}
-            </button>
+            </Button>
           )}
           {onOpenGuide && (
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="secondary"
               onClick={() => onOpenGuide('start')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
+              className="whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
               {strings.actions.openGuide}
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="secondary"
             onClick={() => onNavigate('compliance')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
+            className="whitespace-nowrap"
           >
             {strings.actions.materializedView}
             <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
       </section>
 
@@ -223,13 +291,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <p className="text-sm text-slate-600">
                 {tx(language, 'No tax invoices issued yet.', 'अहिलेसम्म कर बीजक जारी भएको छैन।')}
               </p>
-              <button
-                type="button"
-                onClick={onOpenNewInvoice}
-                className="mt-3 px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
-              >
+              <Button size="sm" variant="primary" onClick={onOpenNewInvoice} className="mt-3">
                 {strings.actions.newInvoice}
-              </button>
+              </Button>
             </div>
           ) : (
             <div className="p-3 sm:p-4">
@@ -281,11 +345,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     header: tx(language, 'Status', 'अवस्था'),
                     cell: (inv) =>
                       inv.status === 'REVERSED' ? (
-                        <span className="text-red-700 font-medium">{strings.status.reversedCn}</span>
+                        <StatusLabel tone="critical">{strings.status.reversedCn}</StatusLabel>
                       ) : inv.cbmsStatus === 'SYNCED' ? (
-                        <span className="text-emerald-700 font-medium">{strings.status.synced}</span>
+                        <StatusLabel tone="positive">{strings.status.synced}</StatusLabel>
                       ) : (
-                        <span className="text-amber-700 font-medium">{strings.status.pendingSync}</span>
+                        <StatusLabel tone="caution">{strings.status.pendingSync}</StatusLabel>
                       ),
                   },
                 ]}

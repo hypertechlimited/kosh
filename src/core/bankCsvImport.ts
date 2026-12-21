@@ -1,9 +1,36 @@
+import { adToBs } from './bikramSambat';
 import { roundPaisa } from './doubleEntry';
+import { appendAuditLog, settleUdharo } from './irdEngine';
 import { recordBankRecon } from './nepalTaxSuite';
 import { IMPORT_LIMITS } from './security';
-import { BankReconEntry, KoshLedgerState } from './types';
+import { BankReconEntry, KoshLedgerState, PaymentChannel } from './types';
 
-export type StatementPreset = 'FONEPAY' | 'ESEWA' | 'CONNECTIPS' | 'GENERIC_BANK';
+export type StatementPreset =
+  | 'FONEPAY'
+  | 'ESEWA'
+  | 'KHALTI'
+  | 'IME_PAY'
+  | 'CONNECTIPS'
+  | 'NABIL'
+  | 'NIC_ASIA'
+  | 'GLOBAL_IME'
+  | 'GENERIC_BANK';
+
+export const STATEMENT_PRESET_META: ReadonlyArray<{
+  code: StatementPreset;
+  label: string;
+  channel: BankReconEntry['channel'];
+}> = [
+  { code: 'FONEPAY', label: 'Fonepay QR Statement', channel: 'FONEPAY_QR' },
+  { code: 'ESEWA', label: 'eSewa Merchant CSV', channel: 'ESEWA' },
+  { code: 'KHALTI', label: 'Khalti Merchant CSV', channel: 'KHALTI' },
+  { code: 'IME_PAY', label: 'IME Pay Merchant CSV', channel: 'IME_PAY' },
+  { code: 'CONNECTIPS', label: 'connectIPS Statement', channel: 'CONNECTIPS' },
+  { code: 'NABIL', label: 'Nabil Bank Statement', channel: 'BANK_TRANSFER' },
+  { code: 'NIC_ASIA', label: 'NIC Asia Bank Statement', channel: 'BANK_TRANSFER' },
+  { code: 'GLOBAL_IME', label: 'Global IME Bank Statement', channel: 'BANK_TRANSFER' },
+  { code: 'GENERIC_BANK', label: 'Generic Bank CSV', channel: 'BANK_DEPOSIT' },
+];
 
 export interface ParsedStatementRow {
   rowIndex: number;
@@ -16,7 +43,7 @@ export interface ParsedStatementRow {
   channel: BankReconEntry['channel'];
 }
 
-export type ReconMatchStatus = 'AUTO_MATCHED' | 'REVIEW' | 'UNMATCHED' | 'DUPLICATE';
+export type ReconMatchStatus = 'AUTO_MATCHED' | 'SUGGESTED' | 'REVIEW' | 'UNMATCHED' | 'DUPLICATE';
 
 export interface MatchedStatementRow {
   row: ParsedStatementRow;
@@ -25,13 +52,19 @@ export interface MatchedStatementRow {
   matchedDocNo?: string;
   matchedDocTotal?: number;
   suggestedMdrFee: number;
+  prnExactMatch?: boolean;
   reason: string;
 }
 
 const PRESET_CHANNELS: Record<StatementPreset, BankReconEntry['channel']> = {
   FONEPAY: 'FONEPAY_QR',
   ESEWA: 'ESEWA',
+  KHALTI: 'KHALTI',
+  IME_PAY: 'IME_PAY',
   CONNECTIPS: 'CONNECTIPS',
+  NABIL: 'BANK_TRANSFER',
+  NIC_ASIA: 'BANK_TRANSFER',
+  GLOBAL_IME: 'BANK_TRANSFER',
   GENERIC_BANK: 'BANK_DEPOSIT',
 };
 
@@ -128,17 +161,65 @@ export function parseBankStatementCsv(
   }
 
   const headers = matrix[0];
-  const dateIdx = findColumnIndex(headers, ['date', 'txn date', 'transaction date', 'value date']);
-  const refIdx = findColumnIndex(headers, ['reference', 'ref', 'trace id', 'txn id', 'prn', 'id', 'rrn']);
-  const descIdx = findColumnIndex(headers, ['description', 'remarks', 'narration', 'particulars', 'merchant', 'note']);
-  const grossIdx = findColumnIndex(headers, ['gross', 'amount', 'bill amount', 'txn amount', 'credit', 'deposit']);
-  const feeIdx = findColumnIndex(headers, ['mdr', 'fee', 'commission', 'charge', 'service charge']);
-  const netIdx = findColumnIndex(headers, ['net', 'settled', 'credited', 'net amount']);
+  const dateIdx = findColumnIndex(headers, [
+    'date',
+    'txn date',
+    'tran date',
+    'transaction date',
+    'value date',
+    'posted date',
+  ]);
+  const refIdx = findColumnIndex(headers, [
+    'prn',
+    'pidx',
+    'trace id',
+    'txn id',
+    'tran id',
+    'ref id',
+    'merchant ref',
+    'reference',
+    'ref',
+    'cheque/ref',
+    'rrn',
+    'idx',
+    'id',
+  ]);
+  const descIdx = findColumnIndex(headers, [
+    'description',
+    'particulars',
+    'particular',
+    'remarks',
+    'narration',
+    'merchant',
+    'details',
+    'note',
+  ]);
+  const grossIdx = findColumnIndex(headers, [
+    'gross',
+    'gross amount',
+    'credit amount',
+    'deposit amt',
+    'deposit',
+    'credit',
+    'cr',
+    'txn amount',
+    'bill amount',
+    'amount',
+  ]);
+  const feeIdx = findColumnIndex(headers, [
+    'mdr',
+    'fee',
+    'commission',
+    'charge',
+    'service charge',
+  ]);
+  const netIdx = findColumnIndex(headers, ['net', 'net amount', 'settled', 'credited']);
 
   if (grossIdx === -1 && netIdx === -1) {
     return {
       rows: [],
-      error: 'Could not detect an Amount / Credit / Net column. Expected headers like Date, Reference, Description, Gross, MDR, Net.',
+      error:
+        'Could not detect an Amount / Credit / Deposit / Net column. Expected headers like Date, Reference/PRN, Description, Gross/Credit, MDR, Net.',
     };
   }
 
@@ -197,18 +278,28 @@ export function matchStatementRowsToLedger(
   ]);
 
   const candidateDocs = state.invoices
-    .filter((inv) => inv.status !== 'REVERSED' && (inv.paymentMode === 'BANK_QR' || inv.paymentMode === 'UDHARO_CREDIT'))
+    .filter((inv) => {
+      if (inv.status === 'REVERSED') return false;
+      if (inv.paymentMode === 'BANK_QR' || inv.paymentMode === 'UDHARO_CREDIT') return true;
+      return inv.paymentMode === 'SPLIT' && (inv.splitBreakdown?.bankQr ?? 0) > 0;
+    })
     .map((inv) => ({
       docNo: inv.billNo,
       dateAd: inv.dateAd,
-      total: inv.totalAmount,
+      total:
+        inv.paymentMode === 'SPLIT'
+          ? roundPaisa(inv.splitBreakdown?.bankQr ?? 0)
+          : inv.totalAmount,
       customerName: inv.customerName.toLowerCase(),
       paymentMode: inv.paymentMode,
+      paymentReferenceId: inv.paymentReferenceId?.trim().toLowerCase() ?? '',
+      paymentVerificationStatus: inv.paymentVerificationStatus,
     }));
 
   return rows.map((row) => {
-    const dupKey = `${row.channel}:${row.referenceId.trim().toLowerCase()}`;
-    if (existingRefs.has(dupKey) || existingRefs.has(row.referenceId.trim().toLowerCase())) {
+    const rowRefLower = row.referenceId.trim().toLowerCase();
+    const dupKey = `${row.channel}:${rowRefLower}`;
+    if (existingRefs.has(dupKey) || existingRefs.has(rowRefLower)) {
       return {
         row,
         status: 'DUPLICATE',
@@ -219,16 +310,35 @@ export function matchStatementRowsToLedger(
     }
 
     const haystack = `${row.referenceId} ${row.description}`.toLowerCase();
-    let best: { doc: (typeof candidateDocs)[number]; score: number; reason: string; fee: number } | null = null;
+    let best: {
+      doc: (typeof candidateDocs)[number];
+      score: number;
+      reason: string;
+      fee: number;
+      prnExact: boolean;
+    } | null = null;
 
     for (const doc of candidateDocs) {
       let score = 0;
+      let prnExact = false;
       const reasons: string[] = [];
+
+      // Highest signal: captured PRN / wallet Txn ID matches statement reference
+      if (
+        doc.paymentReferenceId &&
+        doc.paymentReferenceId.length >= 4 &&
+        (rowRefLower === doc.paymentReferenceId || haystack.includes(doc.paymentReferenceId))
+      ) {
+        score += 60;
+        prnExact = true;
+        reasons.push('PRN/Txn ID exact match');
+      }
 
       if (haystack.includes(doc.docNo.toLowerCase())) {
         score += 55;
         reasons.push('Invoice ref match');
       }
+
       const amtDiff = Math.abs(doc.total - row.grossAmount);
       const netDiff = Math.abs(doc.total - row.netAmount);
       let suggestedFee = row.mdrFee;
@@ -243,12 +353,22 @@ export function matchStatementRowsToLedger(
         score += 28;
         suggestedFee = roundPaisa(doc.total - row.netAmount);
         reasons.push('Within 4% MDR variance');
+      } else if (row.grossAmount > 0 && row.grossAmount < doc.total && dayDiff(doc.dateAd, row.dateAd) <= 3) {
+        // Partial payment suggestion by amount proximity & ±3 day window
+        score += 22;
+        reasons.push('Partial amount within ±3 days');
       }
 
       const days = dayDiff(doc.dateAd, row.dateAd);
-      if (days === 0) score += 15;
-      else if (days <= 3) score += 10;
-      else if (days <= 7) score += 4;
+      if (days === 0) {
+        score += 15;
+        if (reasons.length > 0 && !prnExact) reasons.push('Same day');
+      } else if (days <= 3) {
+        score += 10;
+        if (reasons.length > 0 && !prnExact) reasons.push(`Within ${days}d`);
+      } else if (days <= 7) {
+        score += 4;
+      }
 
       if (doc.customerName.length > 3 && haystack.includes(doc.customerName)) {
         score += 10;
@@ -256,19 +376,50 @@ export function matchStatementRowsToLedger(
       }
 
       if (score > (best?.score ?? 0)) {
-        best = { doc, score: Math.min(100, score), reason: reasons.join(' · '), fee: suggestedFee };
+        best = {
+          doc,
+          score: Math.min(100, score),
+          reason: reasons.join(' · '),
+          fee: suggestedFee,
+          prnExact,
+        };
       }
+    }
+
+    if (best && (best.prnExact || best.score >= 70)) {
+      return {
+        row,
+        status: 'AUTO_MATCHED',
+        confidence: best.score,
+        matchedDocNo: best.doc.docNo,
+        matchedDocTotal: best.doc.total,
+        suggestedMdrFee: best.fee,
+        prnExactMatch: best.prnExact,
+        reason: best.reason || 'Matched by PRN, amount & date',
+      };
     }
 
     if (best && best.score >= 55) {
       return {
         row,
-        status: best.score >= 70 ? 'AUTO_MATCHED' : 'REVIEW',
+        status: 'REVIEW',
         confidence: best.score,
         matchedDocNo: best.doc.docNo,
         matchedDocTotal: best.doc.total,
         suggestedMdrFee: best.fee,
         reason: best.reason || 'Matched by amount & date',
+      };
+    }
+
+    if (best && best.score >= 30 && dayDiff(best.doc.dateAd, row.dateAd) <= 3) {
+      return {
+        row,
+        status: 'SUGGESTED',
+        confidence: best.score,
+        matchedDocNo: best.doc.docNo,
+        matchedDocTotal: best.doc.total,
+        suggestedMdrFee: best.fee,
+        reason: best.reason || 'Partial match suggestion (±3 days)',
       };
     }
 
@@ -293,12 +444,28 @@ export function postMatchedBankReconBatch(
     linkedDocNo?: string;
   }>,
   timestampIso?: string
-): { state: KoshLedgerState; postedCount: number; skippedCount: number; errors: string[] } {
+): {
+  state: KoshLedgerState;
+  postedCount: number;
+  skippedCount: number;
+  verifiedInvoiceCount: number;
+  autoSettledUdharoCount: number;
+  errors: string[];
+} {
   let working = state;
   let postedCount = 0;
   let skippedCount = 0;
+  let verifiedInvoiceCount = 0;
+  let autoSettledUdharoCount = 0;
   const errors: string[] = [];
   const nextRefs = new Set(state.importedBankRefs ?? []);
+  const matchedBillNos = new Set<string>();
+  const matchedRefIds = new Map<string, string>(); // refId lower -> statement ref
+
+  const mapReconChannelToPaymentChannel = (ch: BankReconEntry['channel']): PaymentChannel => {
+    if (ch === 'BANK_DEPOSIT') return 'BANK_TRANSFER';
+    return ch;
+  };
 
   for (const item of items) {
     try {
@@ -312,7 +479,44 @@ export function postMatchedBankReconBatch(
         timestampIso,
       });
       working = res.state;
-      nextRefs.add(item.referenceId.trim().toLowerCase());
+      const cleanRef = item.referenceId.trim();
+      nextRefs.add(cleanRef.toLowerCase());
+      if (item.linkedDocNo?.trim()) {
+        const linkedNo = item.linkedDocNo.trim().toUpperCase();
+        matchedBillNos.add(linkedNo);
+
+        // If a bank/wallet settlement matches an UDHARO_CREDIT invoice,
+        // automatically settle AR (DR 1020 / CR 1100) so GL 1100 and party balance
+        // do not remain overstated. Combined with MDR (DR 5080 / CR 1020), net bank
+        // movement equals gross - mdr = netCredited.
+        const linkedInv = working.invoices.find(
+          (inv) =>
+            inv.status !== 'REVERSED' &&
+            inv.billNo.toUpperCase() === linkedNo &&
+            inv.paymentMode === 'UDHARO_CREDIT'
+        );
+        const alreadySettledWithRef = working.udharoSettlements.some(
+          (s) => s.referenceId && s.referenceId.trim().toLowerCase() === cleanRef.toLowerCase()
+        );
+        if (linkedInv && !alreadySettledWithRef) {
+          const settled = settleUdharo(working, {
+            dateAd: item.dateAd,
+            partyId: linkedInv.partyId,
+            direction: 'RECEIPT_FROM_CUSTOMER',
+            amount: item.grossSettlement,
+            method: 'BANK_QR',
+            paymentChannel: mapReconChannelToPaymentChannel(item.channel),
+            referenceId: cleanRef,
+            referenceNote: `Auto-settled from ${item.channel} CSV match for ${linkedInv.billNo}`,
+            timestampIso,
+          });
+          working = settled.state;
+          autoSettledUdharoCount += 1;
+        }
+      }
+      if (cleanRef) {
+        matchedRefIds.set(cleanRef.toLowerCase(), cleanRef);
+      }
       postedCount += 1;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -324,6 +528,46 @@ export function postMatchedBankReconBatch(
     }
   }
 
+  // Flip matched CAPTURED_LOCAL (and bank-settled UDHARO_CREDIT) invoices to STATEMENT_MATCHED
+  const verifiedBills: string[] = [];
+  const updatedInvoices = working.invoices.map((inv) => {
+    if (inv.status === 'REVERSED') return inv;
+    if (inv.paymentVerificationStatus === 'STATEMENT_MATCHED' || inv.paymentVerificationStatus === 'VERIFIED_BRIDGE') {
+      return inv;
+    }
+    const billHit = matchedBillNos.has(inv.billNo.toUpperCase());
+    const prnLower = inv.paymentReferenceId?.trim().toLowerCase() ?? '';
+    const prnHit = Boolean(prnLower && matchedRefIds.has(prnLower));
+    if (billHit || prnHit) {
+      verifiedBills.push(inv.billNo);
+      return {
+        ...inv,
+        paymentVerificationStatus: 'STATEMENT_MATCHED' as const,
+      };
+    }
+    return inv;
+  });
+
+  if (verifiedBills.length > 0) {
+    verifiedInvoiceCount = verifiedBills.length;
+    const nowIso = timestampIso ?? new Date().toISOString();
+    const dateBs = adToBs(working.company.activeDateAd ?? '2026-12-17').formatted;
+    working = {
+      ...working,
+      invoices: updatedInvoices,
+      auditLogs: appendAuditLog(working.auditLogs, {
+        timestampIso: nowIso,
+        dateBs,
+        action: 'BANK_RECON',
+        entityType: 'TAX_INVOICE',
+        entityRef: verifiedBills.slice(0, 3).join(', '),
+        actor: working.company.operatorName,
+        summary: `Verified ${verifiedBills.length} invoice(s) as STATEMENT_MATCHED via bank/wallet CSV${autoSettledUdharoCount > 0 ? ` (auto-settled ${autoSettledUdharoCount} Udharo bill(s))` : ''}`,
+        payloadSnapshot: JSON.stringify({ verifiedBills, autoSettledUdharoCount }),
+      }),
+    };
+  }
+
   return {
     state: {
       ...working,
@@ -331,6 +575,8 @@ export function postMatchedBankReconBatch(
     },
     postedCount,
     skippedCount,
+    verifiedInvoiceCount,
+    autoSettledUdharoCount,
     errors,
   };
 }

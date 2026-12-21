@@ -112,8 +112,23 @@ export function DataTable<T>({
             {rows.map((row, index) => (
               <tr
                 key={rowKey(row, index)}
+                tabIndex={onRowClick ? 0 : undefined}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={onRowClick ? 'cursor-pointer hover:bg-slate-50' : ''}
+                onKeyDown={
+                  onRowClick
+                    ? (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onRowClick(row);
+                        }
+                      }
+                    : undefined
+                }
+                className={
+                  onRowClick
+                    ? 'cursor-pointer transition-colors duration-150 hover:bg-slate-50 focus-visible:bg-teal-50/50 focus-visible:outline-none'
+                    : 'transition-colors duration-150 hover:bg-slate-50/60'
+                }
               >
                 {columns.map((column) => (
                   <td key={column.key} className={cellClasses(column)}>

@@ -38,12 +38,12 @@ export function FabSpeedDial({ actions, language, onSelect }: FabSpeedDialProps)
     <div className="lg:hidden">
       {open && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/30 no-print"
+          className="fixed inset-0 z-20 bg-slate-900/30 no-print"
           onClick={() => setOpen(false)}
           aria-hidden="true"
         />
       )}
-      <div className="fixed z-50 right-4 bottom-[calc(1.25rem_+_env(safe-area-inset-bottom))] flex flex-col items-end gap-2 no-print">
+      <div className="fixed z-30 right-4 bottom-[calc(1.25rem_+_env(safe-area-inset-bottom))] flex flex-col items-end gap-2 no-print">
         {open && (
           <div role="menu" aria-label={tx(language, 'Create shortcuts', 'सर्टकट')}>
             <ul className="flex flex-col items-end gap-2">

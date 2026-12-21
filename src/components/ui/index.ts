@@ -4,5 +4,7 @@ export { DataTable, type DataTableColumn, type DataTableProps } from './DataTabl
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { ErrorBoundary } from './ErrorBoundary';
 export { Modal, type ModalProps } from './Modal';
+export { SegmentedTabs, type SegmentedTabItem, type SegmentedTabsProps } from './SegmentedTabs';
 export { Skeleton, SkeletonText } from './Skeleton';
+export { StatusLabel, type StatusLabelProps, type StatusTone } from './StatusLabel';
 export { TextField, type TextFieldProps } from './TextField';

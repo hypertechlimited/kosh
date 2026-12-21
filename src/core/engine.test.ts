@@ -359,6 +359,24 @@ test('FY 2083/84 Payroll Salary TDS, Schedule 2 Fixed Asset Depreciation, Bank R
   assert.equal(femaleCalc.femaleRebate, 4500);
   assert.equal(femaleCalc.netAnnualTax, 40500);
 
+  // FY 2083/84 inferred from fiscalYear + Remote Area Category A (50k) + differently-abled (50% of 10L = 5L)
+  const fy83AllowanceCalc = calculateNepalSalaryTds2083({
+    annualGrossSalary: 1800000,
+    fiscalYear: '2083/84',
+    isMarriedCouple: false,
+    isSsfEnrolled: true,
+    isFemaleResident: false,
+    annualRetirementContribution: 0,
+    remoteAreaCategory: 'A',
+    isDifferentlyAbled: true,
+  });
+  assert.equal(fy83AllowanceCalc.taxSlabScheme, 'FY_2083_84_UNIFIED');
+  assert.equal(fy83AllowanceCalc.remoteAreaDeduction, 50000);
+  assert.equal(fy83AllowanceCalc.disabledExemptionDeduction, 500000);
+  assert.equal(fy83AllowanceCalc.taxableIncome, 1250000);
+  // First 10L exempt (SSF), next 2.5L @ 10% = 25,000
+  assert.equal(fy83AllowanceCalc.netAnnualTax, 25000);
+
   state = postPayrollRecord(state, {
     dateAd: '2026-12-17',
     employeeName: 'Sita Sharma',

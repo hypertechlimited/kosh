@@ -123,7 +123,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               )}
             </p>
             {resultSummary.skippedRows.length > 0 && (
-              <div className="max-h-32 overflow-y-auto space-y-1 text-[11px] text-amber-900 bg-white border border-amber-200 rounded p-2">
+              <div className="max-h-32 overflow-y-auto space-y-1 text-xs text-amber-900 bg-white border border-amber-200 rounded p-2">
                 {resultSummary.skippedRows.map((row) => (
                   <p key={`${row.rowNumber}-${row.identifier}`}>
                     <span className="font-mono font-semibold">#{row.rowNumber} ({row.identifier}):</span> {row.reason}

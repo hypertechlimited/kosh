@@ -1,0 +1,178 @@
+import React, { useState } from 'react';
+import { Trash2, UserPlus, Users } from 'lucide-react';
+import { tx } from '../../core/i18n';
+import {
+  getStaffRoleLabel,
+  PinLockConfig,
+  removeStaffPinUser,
+  StaffRole,
+  upsertStaffPinUser,
+} from '../../core/security';
+import { Language } from '../../core/types';
+import { Button } from '../ui';
+
+interface StaffRolesPanelProps {
+  pinConfig: PinLockConfig;
+  language: Language;
+  activeStaffRole?: StaffRole | null;
+  onUpdateConfig: (next: PinLockConfig) => void;
+}
+
+export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
+  pinConfig,
+  language,
+  activeStaffRole,
+  onUpdateConfig,
+}) => {
+  const [name, setName] = useState('');
+  const [role, setRole] = useState<StaffRole>('CASHIER');
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+
+  const isOwner = !activeStaffRole || activeStaffRole === 'OWNER';
+  const users = pinConfig.staffUsers?.length
+    ? pinConfig.staffUsers
+    : [
+        {
+          id: 'owner_primary',
+          name: 'Owner',
+          role: 'OWNER' as StaffRole,
+          salt: pinConfig.salt,
+          hash: pinConfig.hash,
+          iterations: pinConfig.iterations,
+        },
+      ];
+
+  const handleAddStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setMsg('');
+    try {
+      const next = await upsertStaffPinUser(pinConfig, { name, role, pin });
+      onUpdateConfig(next);
+      setMsg(
+        tx(
+          language,
+          `Added ${getStaffRoleLabel(role, 'en')} PIN for ${name.trim()}.`,
+          `${name.trim()} को लागि ${getStaffRoleLabel(role, 'ne')} पिन थपियो।`
+        )
+      );
+      setName('');
+      setPin('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : tx(language, 'Could not add staff PIN.', 'पिन थप्न सकिएन।'));
+    }
+  };
+
+  const handleRemove = (id: string, staffName: string) => {
+    setError('');
+    setMsg('');
+    try {
+      const next = removeStaffPinUser(pinConfig, id);
+      onUpdateConfig(next);
+      setMsg(tx(language, `Removed staff PIN for ${staffName}.`, `${staffName} को पिन हटाइयो।`));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : tx(language, 'Cannot remove user.', 'हटाउन सकिएन।'));
+    }
+  };
+
+  return (
+    <div className="pt-4 border-t border-slate-200 space-y-3 text-xs">
+      <div>
+        <h5 className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+          <Users className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+          {tx(language, 'Staff PIN Roles (Owner, Accountant, Cashier)', 'कर्मचारी पिन भूमिकाहरू')}
+        </h5>
+        <p className="text-xs text-slate-500 mt-0.5">
+          {tx(
+            language,
+            'Cashiers can bill at POS/Invoices only. Accountants handle books, TDS, reports & bank recon. Only Owners manage PINs, backups restore, and Fresh Books.',
+            'क्यासियरले POS/बिलिङ मात्र गर्न सक्छन्। लेखापालले खाता, TDS र मिलान गर्न सक्छन्। मालिकलाई पूर्ण अधिकार हुन्छ।'
+          )}
+        </p>
+      </div>
+
+      <div className="divide-y divide-slate-200 border border-slate-200 rounded-md">
+        {users.map((u) => (
+          <div key={u.id} className="px-3 py-2 flex items-center justify-between gap-2 bg-slate-50/50">
+            <div className="min-w-0">
+              <p className="font-medium text-slate-900 truncate">{u.name}</p>
+              <p className="text-xs text-slate-500">{getStaffRoleLabel(u.role, language)}</p>
+            </div>
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => handleRemove(u.id, u.name)}
+                aria-label={`Remove ${u.name}`}
+                className="p-1.5 text-slate-400 hover:text-rose-700 rounded hover:bg-rose-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {isOwner ? (
+        <form onSubmit={handleAddStaff} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+          <div className="sm:col-span-4">
+            <label htmlFor="staff-name" className="block font-medium text-slate-700 mb-1">
+              {tx(language, 'Staff Name', 'कर्मचारीको नाम')}
+            </label>
+            <input
+              id="staff-name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={tx(language, 'e.g. Sita Rai', 'उदा. सीता राई')}
+              className="w-full h-10 px-2.5 border border-slate-300 rounded-md bg-white"
+            />
+          </div>
+          <div className="sm:col-span-3">
+            <label htmlFor="staff-role" className="block font-medium text-slate-700 mb-1">
+              {tx(language, 'Role', 'भूमिका')}
+            </label>
+            <select
+              id="staff-role"
+              value={role}
+              onChange={(e) => setRole(e.target.value as StaffRole)}
+              className="w-full h-10 px-2 border border-slate-300 rounded-md bg-white"
+            >
+              <option value="CASHIER">{getStaffRoleLabel('CASHIER', language)}</option>
+              <option value="ACCOUNTANT">{getStaffRoleLabel('ACCOUNTANT', language)}</option>
+              <option value="OWNER">{getStaffRoleLabel('OWNER', language)}</option>
+            </select>
+          </div>
+          <div className="sm:col-span-3">
+            <label htmlFor="staff-pin" className="block font-medium text-slate-700 mb-1">
+              {tx(language, 'Unique PIN (4–6 digits)', 'पिन (४–६ अंक)')}
+            </label>
+            <input
+              id="staff-pin"
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              className="w-full h-10 px-2.5 font-mono border border-slate-300 rounded-md bg-white"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <Button type="submit" size="sm" variant="primary" className="w-full h-10">
+              <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+              {tx(language, 'Add', 'थप्नुहोस्')}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <p className="text-xs text-amber-800">
+          {tx(language, 'Only an Owner PIN can add or remove staff accounts.', 'कर्मचारी पिन व्यवस्थापन मालिकले मात्र गर्न सक्छन्।')}
+        </p>
+      )}
+
+      {error && <p className="text-xs text-rose-700">{error}</p>}
+      {msg && <p className="text-xs text-emerald-700">{msg}</p>}
+    </div>
+  );
+};

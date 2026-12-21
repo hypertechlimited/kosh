@@ -38,6 +38,8 @@ export interface JournalEntry {
     | 'DEPRECIATION'
     | 'BANK_RECON'
     | 'CASH_RECON'
+    | 'PDC_CHEQUE'
+    | 'ADVANCE_DEPOSIT'
     | 'MANUAL_JOURNAL'
     | 'FISCAL_CLOSING';
   sourceId: string;
@@ -136,6 +138,78 @@ export interface SplitPaymentBreakdown {
   udharo: number;
 }
 
+export type PaymentChannel =
+  | 'CASH'
+  | 'FONEPAY_QR'
+  | 'ESEWA'
+  | 'KHALTI'
+  | 'IME_PAY'
+  | 'CONNECTIPS'
+  | 'CARD_POS'
+  | 'BANK_TRANSFER'
+  | 'CHEQUE';
+
+export type MerchantQrChannel =
+  | 'FONEPAY_QR'
+  | 'ESEWA'
+  | 'KHALTI'
+  | 'IME_PAY'
+  | 'CONNECTIPS'
+  | 'BANK_TRANSFER';
+
+export type PaymentVerificationStatus =
+  | 'CAPTURED_LOCAL'
+  | 'STATEMENT_MATCHED'
+  | 'VERIFIED_BRIDGE';
+
+export type ChequePdcStatus = 'IN_HAND' | 'DEPOSITED' | 'CLEARED' | 'BOUNCED';
+
+export interface ChequePdcRecord {
+  id: string;
+  chequeNo: string;
+  bankName: string;
+  partyId: string;
+  partyName: string;
+  direction: 'RECEIVED' | 'ISSUED';
+  issueDateAd: string;
+  issueDateBs: string;
+  maturityDateAd: string;
+  maturityDateBs: string;
+  fiscalYear: string;
+  amount: number;
+  status: ChequePdcStatus;
+  linkedRef?: string;
+  note?: string;
+  bouncePenaltyNpr?: number;
+  voucherNo?: string;
+  clearedVoucherNo?: string;
+  bouncedVoucherNo?: string;
+  createdAtIso: string;
+  updatedAtIso: string;
+}
+
+export interface AdvanceDepositRecord {
+  id: string;
+  advanceNo: string;
+  direction: 'CUSTOMER_ADVANCE' | 'SUPPLIER_ADVANCE';
+  partyId: string;
+  partyName: string;
+  dateAd: string;
+  dateBs: string;
+  fiscalYear: string;
+  amount: number;
+  appliedAmount: number;
+  remainingAmount: number;
+  channel: PaymentChannel;
+  referenceId?: string;
+  note?: string;
+  status: 'OPEN' | 'PARTIALLY_APPLIED' | 'APPLIED';
+  voucherNo?: string;
+  createdAtIso: string;
+}
+
+export type PrintFormatPreset = '80mm' | '58mm' | 'a4';
+
 export interface TaxInvoice {
   id: string;
   billNo: string; // e.g. INV-2083/84-0001 or T1-INV-2083/84-0001
@@ -147,6 +221,10 @@ export interface TaxInvoice {
   customerName: string;
   customerPan: string;
   paymentMode: 'CASH' | 'BANK_QR' | 'UDHARO_CREDIT' | 'SPLIT';
+  paymentChannel?: PaymentChannel;
+  paymentReferenceId?: string; // PRN / Txn ID / UTR / Card last-4
+  paymentVerificationStatus?: PaymentVerificationStatus;
+  isPanOnlyBill?: boolean;
   splitBreakdown?: SplitPaymentBreakdown; // required when paymentMode === 'SPLIT'
   lines: InvoiceLine[];
   grossAmount: number;
@@ -322,6 +400,8 @@ export interface UdharoSettlement {
   direction: 'RECEIPT_FROM_CUSTOMER' | 'PAYMENT_TO_SUPPLIER';
   amount: number;
   method: 'CASH' | 'BANK_QR' | 'CHEQUE';
+  paymentChannel?: PaymentChannel;
+  referenceId?: string;
   referenceNote: string;
   enteredBy: string;
   createdAtIso: string;
@@ -376,7 +456,15 @@ export interface BankReconEntry {
   id: string;
   dateAd: string;
   dateBs: string;
-  channel: 'FONEPAY_QR' | 'ESEWA' | 'CONNECTIPS' | 'BANK_DEPOSIT';
+  channel:
+    | 'FONEPAY_QR'
+    | 'ESEWA'
+    | 'KHALTI'
+    | 'IME_PAY'
+    | 'CONNECTIPS'
+    | 'CARD_POS'
+    | 'BANK_TRANSFER'
+    | 'BANK_DEPOSIT';
   referenceId: string;
   grossSettlement: number;
   mdrFee: number;
@@ -419,6 +507,10 @@ export type AuditAction =
   | 'DEPOSIT_TDS'
   | 'DEPOSIT_PAYROLL_STATUTORY'
   | 'SETTLE_UDHARO'
+  | 'RECORD_PDC'
+  | 'UPDATE_PDC_STATUS'
+  | 'RECORD_ADVANCE'
+  | 'APPLY_ADVANCE'
   | 'STOCK_ADJUSTMENT'
   | 'POST_PAYROLL'
   | 'ADD_FIXED_ASSET'
@@ -444,6 +536,10 @@ export type AuditAction =
   | 'EXPIRY_WRITEOFF'
   | 'START_FRESH_LEDGER'
   | 'RESTORE_BACKUP'
+  | 'CREATE_PO'
+  | 'RECEIVE_GRN'
+  | 'CONVERT_GRN'
+  | 'CANCEL_PO'
   | 'SEED_LEDGER';
 
 export interface AuditLogEntry {
@@ -459,6 +555,8 @@ export interface AuditLogEntry {
     | 'QUOTATION'
     | 'PURCHASE_BILL'
     | 'UDHARO'
+    | 'PDC'
+    | 'ADVANCE'
     | 'JOURNAL'
     | 'CBMS'
     | 'INVENTORY'
@@ -471,6 +569,8 @@ export interface AuditLogEntry {
     | 'FISCAL_YEAR'
     | 'RECURRING'
     | 'DAYBOOK'
+    | 'PURCHASE_ORDER'
+    | 'GRN'
     | 'SYSTEM';
   entityRef: string;
   actor: string;
@@ -530,8 +630,78 @@ export interface CompanyProfile {
   cbmsToken?: string;
   taxSlabScheme?: TaxSlabScheme;
   blockOverCreditLimit?: boolean;
+  isVatRegistered?: boolean; // undefined/true = 13% VAT business; false = PAN-only (non-VAT)
+  merchantQrImages?: Partial<Record<MerchantQrChannel, string>>;
+  merchantEmvCoPayloads?: Partial<Record<MerchantQrChannel, string>>;
+  defaultPrintFormat?: PrintFormatPreset;
   bankDetailsText?: string; // free-text bank account line used on share messages and printouts
+  logoDataUrl?: string; // validated PNG/JPEG/WebP data URL (<= 250 KB)
+  stampSignatureDataUrl?: string; // validated PNG/JPEG/WebP data URL (<= 250 KB)
   lastBackupExportIso?: string;
+}
+
+export interface PurchaseOrderLine {
+  id: string;
+  itemId?: string;
+  sku: string;
+  description: string;
+  unit: string;
+  orderedQty: number;
+  receivedQty: number;
+  unitCost: number;
+  isVatApplicable: boolean;
+}
+
+export type PurchaseOrderStatus = 'OPEN' | 'PARTIAL_GRN' | 'RECEIVED' | 'BILLED' | 'CANCELLED';
+
+export interface PurchaseOrder {
+  id: string;
+  poNo: string;
+  dateAd: string;
+  dateBs: string;
+  expectedDateAd?: string;
+  fiscalYear: string;
+  partyId: string;
+  supplierName: string;
+  supplierPan: string;
+  status: PurchaseOrderStatus;
+  lines: PurchaseOrderLine[];
+  estimatedSubtotal: number;
+  estimatedVat: number;
+  estimatedTotal: number;
+  note?: string;
+  createdBy: string;
+  createdAtIso: string;
+}
+
+export interface GrnLine {
+  poLineId: string;
+  itemId?: string;
+  sku: string;
+  description: string;
+  unit: string;
+  receivedQty: number;
+  unitCost: number;
+  isVatApplicable: boolean;
+}
+
+export interface GrnRecord {
+  id: string;
+  grnNo: string;
+  poId: string;
+  poNo: string;
+  dateAd: string;
+  dateBs: string;
+  fiscalYear: string;
+  partyId: string;
+  supplierName: string;
+  lines: GrnLine[];
+  totalValue: number;
+  billedPurchaseId?: string;
+  billedRefNo?: string;
+  note?: string;
+  receivedBy: string;
+  createdAtIso: string;
 }
 
 export type RecurringCadence = 'WEEKLY' | 'MONTHLY' | 'QUARTERLY';
@@ -621,8 +791,12 @@ export interface KoshLedgerState {
   quotations?: ProformaQuotation[];
   creditNotes: CreditNote[];
   purchases: PurchaseBill[];
+  purchaseOrders?: PurchaseOrder[];
+  grnRecords?: GrnRecord[];
   debitNotes: PurchaseDebitNote[];
   udharoSettlements: UdharoSettlement[];
+  pdcCheques?: ChequePdcRecord[];
+  advances?: AdvanceDepositRecord[];
   fixedAssets: FixedAsset[];
   payrollRecords: PayrollRecord[];
   bankReconEntries: BankReconEntry[];
@@ -639,7 +813,10 @@ export interface KoshLedgerState {
   nextDebitNoteSeqByFy: Record<string, number>;
   nextVoucherSeqByFy: Record<string, number>;
   nextPurchaseSeqByFy?: Record<string, number>;
+  nextPoSeqByFy?: Record<string, number>;
+  nextGrnSeqByFy?: Record<string, number>;
   nextUdharoSeqByFy?: Record<string, number>;
+  nextAdvanceSeqByFy?: Record<string, number>;
   nextPayrollSeqByFy?: Record<string, number>;
   nextStockAdjSeqByFy?: Record<string, number>;
   nextAssetSeq?: number;

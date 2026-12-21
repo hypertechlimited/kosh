@@ -1,11 +1,33 @@
 @import "tailwindcss";
+@import "./assets/fonts/latin-variable.css";
 @import "./assets/fonts/noto-sans-devanagari.css";
 
 @theme {
-  --touch-target: 44px;
+  /* 60-30-10 Semantic Surface, Ink, Accent & Status Tokens */
+  --color-surface-canvas: var(--color-slate-50);
+  --color-surface-panel: var(--color-white);
+  --color-surface-muted: var(--color-slate-100);
+  --color-border-hairline: var(--color-slate-200);
+  --color-border-strong: var(--color-slate-300);
 
+  --color-ink-primary: var(--color-slate-900);
+  --color-ink-secondary: var(--color-slate-600);
+  --color-ink-muted: var(--color-slate-500);
+
+  --color-accent-primary: var(--color-teal-700);
+  --color-accent-hover: var(--color-teal-800);
+  --color-accent-ring: var(--color-teal-600);
+  --color-accent-soft: var(--color-teal-50);
+
+  --color-status-positive: var(--color-emerald-700);
+  --color-status-caution: var(--color-amber-700);
+  --color-status-critical: var(--color-rose-700);
+
+  /* Ergonomics, Motion & Stacking */
+  --touch-target: 44px;
   --duration-fast: 150ms;
-  --duration-normal: 250ms;
+  --duration-normal: 200ms;
+  --ease-kosh: cubic-bezier(0.16, 1, 0.3, 1);
 
   --z-drawer: 50;
   --z-modal: 50;
@@ -20,14 +42,20 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: var(--color-surface-canvas);
+    color: var(--color-ink-primary);
     -webkit-font-smoothing: antialiased;
+    line-height: 1.5;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;
+    letter-spacing: -0.005em;
+  }
+
+  h1 {
+    letter-spacing: -0.015em;
   }
 
   .font-mono,
@@ -40,7 +68,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #0d9488;
+    outline: 2px solid var(--color-accent-ring);
     outline-offset: 2px;
   }
 }
@@ -63,6 +91,12 @@
   padding-right: max(env(safe-area-inset-right), 0px);
 }
 
+@utility kosh-motion {
+  transition-property: transform, opacity;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-kosh);
+}
+
 @keyframes koshFocusPulse {
   0% {
     box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.45);
@@ -77,19 +111,57 @@
 
 .kosh-focus-highlight {
   animation: koshFocusPulse 1.4s ease-out 1;
-  border-color: #0d9488 !important;
+  border-color: var(--color-accent-ring) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
   .kosh-focus-highlight {
     animation: none;
-    border-color: #0d9488 !important;
+    border-color: var(--color-accent-ring) !important;
   }
 }
 
 @media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+
+  body {
+    background: white !important;
+    color: var(--color-ink-primary) !important;
+  }
+
   .no-print {
     display: none !important;
+  }
+
+  .print-break-avoid {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  table[data-print-table='true'] {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  table[data-print-table='true'] thead {
+    display: table-header-group;
+  }
+
+  table[data-print-table='true'] tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .print-thermal-80mm {
@@ -100,5 +172,26 @@
     font-size: 11px !important;
     line-height: 1.35 !important;
     border: none !important;
+  }
+
+  .print-thermal-58mm {
+    width: 58mm !important;
+    max-width: 58mm !important;
+    margin: 0 auto !important;
+    padding: 2mm !important;
+    font-size: 9.5px !important;
+    line-height: 1.25 !important;
+    border: none !important;
+  }
+
+  .print-a4-invoice {
+    width: 100% !important;
+    max-width: 190mm !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 auto !important;
+    padding: 6mm !important;
+    border: none !important;
+    box-shadow: none !important;
   }
 }

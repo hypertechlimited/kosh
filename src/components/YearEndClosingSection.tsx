@@ -240,7 +240,7 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
                   <p className="text-slate-600">
                     {tx(language, 'Closing Voucher:', 'बन्द भौचर:')} <span className="font-mono text-slate-800">{rec.closingVoucherNo}</span> · {formatBsDisplay(rec.closedDateBs)}
                   </p>
-                  <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-slate-600">
+                  <div className="grid grid-cols-2 gap-2 pt-1 text-xs text-slate-600">
                     <div>
                       <span>{tx(language, 'Transferred P&L: ', 'सरुवा नाफा/नोक्सान: ')}</span>
                       <span className="font-mono tabular-nums text-slate-900 font-medium">

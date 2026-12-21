@@ -6,8 +6,10 @@ import {
   CbmsQueueItem,
   clearCbmsQueue,
   enqueueCbmsDocument,
+  getCbmsQueueKey,
   loadCbmsQueue,
   manualFallbackSheet,
+  resolveCbmsEndpointUrl,
   saveCbmsQueue,
   transmitCbmsQueue,
   validateCbmsPayload,
@@ -193,3 +195,55 @@ test('Gate G.5 — the manual fallback sheet lists every queued document with po
   assert.ok(sheet.includes('total_sales: 113000.00'));
   assert.ok(sheet.includes('last_error: connection refused'));
 });
+
+test('Gate G.6 — CBMS queue isolates workspaces and routes dual IRD endpoints (/api/bill vs /api/billreturn)', () => {
+  const { storage } = mockStorage();
+  assert.equal(getCbmsQueueKey(), CBMS_QUEUE_KEY);
+  assert.equal(getCbmsQueueKey('default'), CBMS_QUEUE_KEY);
+  assert.equal(getCbmsQueueKey('ws_pokhara'), `${CBMS_QUEUE_KEY}:ws_pokhara`);
+
+  const invA = enqueueCbmsDocument([], item({ docNo: 'INV-A-0001' })).queue;
+  const invB = enqueueCbmsDocument([], item({ docNo: 'INV-B-0001' })).queue;
+  saveCbmsQueue(storage, invA, 'ws_kathmandu');
+  saveCbmsQueue(storage, invB, 'ws_pokhara');
+
+  assert.equal(loadCbmsQueue(storage, 'ws_kathmandu')[0]?.docNo, 'INV-A-0001');
+  assert.equal(loadCbmsQueue(storage, 'ws_pokhara')[0]?.docNo, 'INV-B-0001');
+  assert.equal(loadCbmsQueue(storage, 'default').length, 0, 'other workspaces must never leak into default');
+
+  clearCbmsQueue(storage, 'ws_kathmandu');
+  assert.equal(loadCbmsQueue(storage, 'ws_kathmandu').length, 0);
+  assert.equal(loadCbmsQueue(storage, 'ws_pokhara')[0]?.docNo, 'INV-B-0001');
+
+  assert.equal(resolveCbmsEndpointUrl('https://cbapi.ird.gov.np', 'INVOICE'), 'https://cbapi.ird.gov.np/api/bill');
+  assert.equal(resolveCbmsEndpointUrl('https://cbapi.ird.gov.np', 'CREDIT_NOTE'), 'https://cbapi.ird.gov.np/api/billreturn');
+  assert.equal(resolveCbmsEndpointUrl('https://cbapi.ird.gov.np/api/bill', 'CREDIT_NOTE'), 'https://cbapi.ird.gov.np/api/billreturn');
+  assert.equal(resolveCbmsEndpointUrl('https://proxy.example.com/cbms-hook', 'INVOICE'), 'https://proxy.example.com/cbms-hook');
+});
+
+
+test('Gate G.6 — CBMS queue isolates workspaces and routes dual IRD endpoints (/api/bill vs /api/billreturn)', () => {
+  const { storage } = mockStorage();
+  assert.equal(getCbmsQueueKey(), CBMS_QUEUE_KEY);
+  assert.equal(getCbmsQueueKey('default'), CBMS_QUEUE_KEY);
+  assert.equal(getCbmsQueueKey('ws_pokhara'), `${CBMS_QUEUE_KEY}:ws_pokhara`);
+
+  const invA = enqueueCbmsDocument([], item({ docNo: 'INV-A-0001' })).queue;
+  const invB = enqueueCbmsDocument([], item({ docNo: 'INV-B-0001' })).queue;
+  saveCbmsQueue(storage, invA, 'ws_kathmandu');
+  saveCbmsQueue(storage, invB, 'ws_pokhara');
+
+  assert.equal(loadCbmsQueue(storage, 'ws_kathmandu')[0]?.docNo, 'INV-A-0001');
+  assert.equal(loadCbmsQueue(storage, 'ws_pokhara')[0]?.docNo, 'INV-B-0001');
+  assert.equal(loadCbmsQueue(storage, 'default').length, 0, 'other workspaces must never leak into default');
+
+  clearCbmsQueue(storage, 'ws_kathmandu');
+  assert.equal(loadCbmsQueue(storage, 'ws_kathmandu').length, 0);
+  assert.equal(loadCbmsQueue(storage, 'ws_pokhara')[0]?.docNo, 'INV-B-0001');
+
+  assert.equal(resolveCbmsEndpointUrl('https://cbapi.ird.gov.np', 'INVOICE'), 'https://cbapi.ird.gov.np/api/bill');
+  assert.equal(resolveCbmsEndpointUrl('https://cbapi.ird.gov.np', 'CREDIT_NOTE'), 'https://cbapi.ird.gov.np/api/billreturn');
+  assert.equal(resolveCbmsEndpointUrl('https://cbapi.ird.gov.np/api/bill', 'CREDIT_NOTE'), 'https://cbapi.ird.gov.np/api/billreturn');
+  assert.equal(resolveCbmsEndpointUrl('https://proxy.example.com/cbms-hook', 'INVOICE'), 'https://proxy.example.com/cbms-hook');
+});
+

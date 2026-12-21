@@ -5,7 +5,6 @@ import {
   Download,
   RotateCcw,
   Code2,
-  Copy,
   Upload,
   Building2,
   Sparkles,
@@ -23,10 +22,11 @@ import {
   verifyAuditChain,
 } from '../core/irdEngine';
 import { loadCbmsQueue, manualFallbackSheet } from '../core/cbmsQueue';
-import { downloadTextFile } from '../core/excelExport';
 import { tx } from '../core/i18n';
 import { GuideTopicId } from '../core/navigation';
+import { buildAnnex3ReadinessPack, type Annex3ReadinessPack } from '../core/paymentsEngine';
 import {
+  canPerformAction,
   createPinLockConfig,
   decryptBackupPayload,
   encryptBackupPayload,
@@ -36,6 +36,7 @@ import {
   PinLockConfig,
   redactSensitiveLedgerFields,
   safeJsonParse,
+  StaffRole,
 } from '../core/security';
 import {
   AuditLogEntry,
@@ -45,12 +46,16 @@ import {
   Language,
   TaxSlabScheme,
 } from '../core/types';
+import { BrandingSettingsPanel } from './compliance/BrandingSettingsPanel';
+import { CbmsModals } from './compliance/CbmsModals';
+import { StaffRolesPanel } from './compliance/StaffRolesPanel';
 import { HowItWorksLink } from './HowItWorksLink';
 import { TallyImportModal } from './TallyImportModal';
-import { Button, DataTable, Modal, type DataTableColumn } from './ui';
+import { Button, DataTable, Modal, SegmentedTabs, StatusLabel, type DataTableColumn } from './ui';
 
 interface IrdComplianceViewProps {
   state: KoshLedgerState;
+  workspaceId?: string;
   pendingCbmsCount: number;
   language?: Language;
   requestedSubTab?: string;
@@ -76,6 +81,7 @@ interface IrdComplianceViewProps {
   }) => void;
   onApplyRestoredState?: (restoredState: KoshLedgerState) => void;
   pinConfig?: PinLockConfig | null;
+  activeStaffRole?: StaffRole | null;
   onSavePinConfig?: (config: PinLockConfig) => void;
   onClearPinConfig?: () => void;
   onLockNow?: () => void;
@@ -92,6 +98,7 @@ function mapComplianceSubTab(req?: string): ComplianceSubTab {
 
 export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   state,
+  workspaceId,
   pendingCbmsCount,
   language = 'en',
   requestedSubTab,
@@ -106,6 +113,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   onStartFreshLedger,
   onApplyRestoredState,
   pinConfig,
+  activeStaffRole,
   onSavePinConfig,
   onClearPinConfig,
   onLockNow,
@@ -143,6 +151,12 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   const [blockOverLimit, setBlockOverLimit] = useState(
     Boolean(state.company.blockOverCreditLimit)
   );
+  const [isVatRegistered, setIsVatRegistered] = useState(
+    state.company.isVatRegistered !== false
+  );
+  const [defaultPrintFormat, setDefaultPrintFormat] = useState<'a4' | '80mm' | '58mm'>(
+    state.company.defaultPrintFormat ?? 'a4'
+  );
   const [companyMsg, setCompanyMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
@@ -155,6 +169,8 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
     setActiveDateAd(state.company.activeDateAd ?? '2026-12-17');
     setTaxSlabScheme(state.company.taxSlabScheme ?? 'FY_2083_84_UNIFIED');
     setBlockOverLimit(Boolean(state.company.blockOverCreditLimit));
+    setIsVatRegistered(state.company.isVatRegistered !== false);
+    setDefaultPrintFormat(state.company.defaultPrintFormat ?? 'a4');
     setTerminalDraft(state.company.terminalId ?? '');
   }, [state.company]);
 
@@ -167,6 +183,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   const [freshOperator, setFreshOperator] = useState('Owner');
   const [showTallyImport, setShowTallyImport] = useState(false);
   const [fallbackSheetText, setFallbackSheetText] = useState<string | null>(null);
+  const [annex3Pack, setAnnex3Pack] = useState<Annex3ReadinessPack | null>(null);
   const [freshDateAd, setFreshDateAd] = useState(
     new Date().toISOString().slice(0, 10)
   );
@@ -372,7 +389,11 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
       return;
     }
     try {
-      const cfg = await createPinLockConfig(pinDraft, Number(pinAutoLockMin) || 10);
+      const cfg = await createPinLockConfig(
+        pinDraft,
+        Number(pinAutoLockMin) || 10,
+        state.company.operatorName
+      );
       onSavePinConfig(cfg);
       setPinDraft('');
       setPinConfirm('');
@@ -405,6 +426,8 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
         terminalId: terminalDraft.trim().toUpperCase(),
         taxSlabScheme,
         blockOverCreditLimit: blockOverLimit,
+        isVatRegistered,
+        defaultPrintFormat,
       });
       setCompanyMsg({
         ok: true,
@@ -511,48 +534,48 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
           </div>
 
           <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 shrink-0">
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="primary"
               onClick={onSyncCbms}
               disabled={pendingCbmsCount === 0}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md whitespace-nowrap ${
-                pendingCbmsCount > 0
-                  ? 'bg-teal-700 text-white hover:bg-teal-800'
-                  : 'bg-slate-100 text-slate-500 border border-slate-200 cursor-not-allowed'
-              }`}
+              className="whitespace-nowrap"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
               {pendingCbmsCount > 0
                 ? tx(language, `Sync CBMS (${pendingCbmsCount})`, `CBMS सिंक (${pendingCbmsCount})`)
                 : tx(language, 'CBMS Synced', 'CBMS सिंक भयो')}
-            </button>
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="secondary"
               onClick={handleVerifyChain}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
+              className="whitespace-nowrap"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
               {tx(language, 'Verify Audit', 'अडिट जाँच')}
-            </button>
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="secondary"
               onClick={handleDownloadBackup}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
+              className="whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               {tx(language, 'Backup', 'ब्याकअप')}
-            </button>
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="secondary"
               onClick={onResetDemo}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap"
+              className="whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               {tx(language, 'Reset Demo', 'डेमो रिसेट')}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -575,13 +598,13 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               placeholder={tx(language, 'e.g. T1 (optional)', 'जस्तै T1 (ऐच्छिक)')}
               className="w-32 px-2.5 py-1 text-xs font-mono border border-slate-300 rounded"
             />
-            <button
-              type="button"
+            <Button
+              size="xs"
+              variant="secondary"
               onClick={() => onUpdateTerminalId(terminalDraft)}
-              className="px-3 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50"
             >
               {tx(language, 'Save Terminal', 'टर्मिनल राख्नुहोस्')}
-            </button>
+            </Button>
           </div>
         </div>
       </section>
@@ -594,56 +617,29 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
 
       {/* Sub-Tabs + Guide Link */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-md w-fit">
-          <button
-            type="button"
-            aria-pressed={subTab === 'materialized'}
-            onClick={() => setSubTab('materialized')}
-            className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
-              subTab === 'materialized'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {tx(language, 'IRD Materialized View', 'IRD मटेरियलाइज्ड भ्यू')} ({materializedRows.length})
-          </button>
-          <button
-            type="button"
-            aria-pressed={subTab === 'audit'}
-            onClick={() => setSubTab('audit')}
-            className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
-              subTab === 'audit'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {tx(language, 'SHA-256 Audit Trail', 'SHA-256 अडिट लग')} ({state.auditLogs.length})
-          </button>
-          <button
-            type="button"
-            aria-pressed={subTab === 'company'}
-            onClick={() => setSubTab('company')}
-            className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
-              subTab === 'company'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {tx(language, 'Business Profile & Start Fresh', 'व्यवसाय विवरण र नयाँ खाता')}
-          </button>
-          <button
-            type="button"
-            aria-pressed={subTab === 'backup'}
-            onClick={() => setSubTab('backup')}
-            className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
-              subTab === 'backup'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {tx(language, 'Backup & Verified Restore', 'ब्याकअप र प्रमाणित रिस्टोर')}
-          </button>
-        </div>
+        <SegmentedTabs
+          value={subTab}
+          onChange={setSubTab}
+          ariaLabel={tx(language, 'IRD compliance sections', 'IRD अनुपालन खण्डहरू')}
+          items={[
+            {
+              id: 'materialized',
+              label: `${tx(language, 'IRD Materialized View', 'IRD मटेरियलाइज्ड भ्यू')} (${materializedRows.length})`,
+            },
+            {
+              id: 'audit',
+              label: `${tx(language, 'SHA-256 Audit Trail', 'SHA-256 अडिट लग')} (${state.auditLogs.length})`,
+            },
+            {
+              id: 'company',
+              label: tx(language, 'Business Profile & Start Fresh', 'व्यवसाय विवरण र नयाँ खाता'),
+            },
+            {
+              id: 'backup',
+              label: tx(language, 'Backup & Verified Restore', 'ब्याकअप र प्रमाणित रिस्टोर'),
+            },
+          ]}
+        />
 
         {onOpenGuide && (
           <HowItWorksLink
@@ -660,17 +656,27 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
             <h3 className="text-sm font-semibold text-slate-900">
               {tx(language, 'Invoice Materialized View & CBMS API Payload Inspector', 'बीजक मटेरियलाइज्ड भ्यू र CBMS JSON जाँच')}
             </h3>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                const queue = loadCbmsQueue(window.localStorage);
-                setFallbackSheetText(manualFallbackSheet(queue));
-              }}
-            >
-              <Code2 className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx(language, 'CBMS Manual Fallback Sheet', 'CBMS म्यानुअल सिट')}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setAnnex3Pack(buildAnnex3ReadinessPack(state))}
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'Annex 3 Pack', 'अनुसूची ३ प्याक')}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  const queue = loadCbmsQueue(window.localStorage, workspaceId);
+                  setFallbackSheetText(manualFallbackSheet(queue));
+                }}
+              >
+                <Code2 className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'CBMS Manual Fallback Sheet', 'CBMS म्यानुअल सिट')}
+              </Button>
+            </div>
           </div>
           <div className="p-3 sm:p-4">
             <DataTable
@@ -703,7 +709,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   header: tx(language, 'Date (BS / AD)', 'मिति (वि.सं. / AD)'),
                   cell: (row) => (
                     <span className="whitespace-nowrap text-slate-600">
-                      {formatBsDisplay(row.billDateBs)} · <span className="font-mono text-[11px]">{row.billDateAd}</span>
+                      {formatBsDisplay(row.billDateBs)} · <span className="font-mono text-xs">{row.billDateAd}</span>
                     </span>
                   ),
                 },
@@ -732,33 +738,39 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   key: 'synced',
                   header: tx(language, 'Synced', 'सिंक'),
                   cell: (row) => (
-                    <span className={row.syncedWithIrd ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
+                    <StatusLabel tone={row.syncedWithIrd ? 'positive' : 'caution'}>
                       {row.syncedWithIrd ? tx(language, 'Yes', 'छ') : tx(language, 'Queued', 'लाममा')}
-                    </span>
+                    </StatusLabel>
                   ),
                 },
                 {
                   key: 'active',
                   header: tx(language, 'Active', 'सक्रिय'),
-                  cell: (row) => (
-                    <span className={`whitespace-nowrap ${row.isActive ? 'text-slate-800' : 'text-red-700 font-medium'}`}>
-                      {row.isActive ? tx(language, 'Yes', 'सक्रिय') : tx(language, 'No (CN)', 'रद्द (CN)')}
-                    </span>
-                  ),
+                  cell: (row) =>
+                    row.isActive ? (
+                      <StatusLabel tone="neutral" showIcon={false}>
+                        {tx(language, 'Yes', 'सक्रिय')}
+                      </StatusLabel>
+                    ) : (
+                      <StatusLabel tone="critical">
+                        {tx(language, 'No (CN)', 'रद्द (CN)')}
+                      </StatusLabel>
+                    ),
                 },
                 {
                   key: 'json',
                   header: 'CBMS JSON',
                   align: 'right',
                   cell: (row) => (
-                    <button
-                      type="button"
+                    <Button
+                      size="xs"
+                      variant="secondary"
                       onClick={() => handleInspectCbmsJson(row.billNo, row.documentType)}
-                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50"
+                      className="font-mono"
                     >
                       <Code2 className="w-3 h-3" aria-hidden="true" />
                       JSON
-                    </button>
+                    </Button>
                   ),
                 },
               ]}
@@ -891,6 +903,42 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="comp-tax-mode" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Business Tax Mode', 'व्यवसाय कर प्रणाली')}
+                  </label>
+                  <select
+                    id="comp-tax-mode"
+                    value={isVatRegistered ? 'VAT' : 'PAN'}
+                    onChange={(e) => setIsVatRegistered(e.target.value === 'VAT')}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
+                  >
+                    <option value="VAT">
+                      {tx(language, 'VAT Registered (13% VAT Tax Invoice)', 'भ्याट दर्ता (१३% भ्याट कर बीजक)')}
+                    </option>
+                    <option value="PAN">
+                      {tx(language, 'PAN-Only (Non-VAT Invoice)', 'पान मात्र (भ्याट नलाग्ने बीजक)')}
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="comp-print-format" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Default Print Layout', 'डिफल्ट प्रिन्ट साइज')}
+                  </label>
+                  <select
+                    id="comp-print-format"
+                    value={defaultPrintFormat}
+                    onChange={(e) => setDefaultPrintFormat(e.target.value as 'a4' | '80mm' | '58mm')}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
+                  >
+                    <option value="a4">{tx(language, 'A4 B2B Invoice', 'A4 B2B बीजक')}</option>
+                    <option value="80mm">{tx(language, '80mm Thermal POS', '८० मिमी थर्मल POS')}</option>
+                    <option value="58mm">{tx(language, '58mm Compact Thermal', '५८ मिमी कम्प्याक्ट थर्मल')}</option>
+                  </select>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label htmlFor="comp-pan" className="block font-medium text-slate-700 mb-1">
@@ -979,6 +1027,42 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="comp-tax-mode" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Business Tax Mode', 'व्यवसाय कर प्रणाली')}
+                  </label>
+                  <select
+                    id="comp-tax-mode"
+                    value={isVatRegistered ? 'VAT' : 'PAN'}
+                    onChange={(e) => setIsVatRegistered(e.target.value === 'VAT')}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
+                  >
+                    <option value="VAT">
+                      {tx(language, 'VAT Registered (13% VAT Tax Invoice)', 'भ्याट दर्ता (१३% भ्याट कर बीजक)')}
+                    </option>
+                    <option value="PAN">
+                      {tx(language, 'PAN-Only (Non-VAT Invoice)', 'पान मात्र (भ्याट नलाग्ने बीजक)')}
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="comp-print-format" className="block font-medium text-slate-700 mb-1">
+                    {tx(language, 'Default Print Layout', 'डिफल्ट प्रिन्ट साइज')}
+                  </label>
+                  <select
+                    id="comp-print-format"
+                    value={defaultPrintFormat}
+                    onChange={(e) => setDefaultPrintFormat(e.target.value as 'a4' | '80mm' | '58mm')}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
+                  >
+                    <option value="a4">{tx(language, 'A4 B2B Invoice', 'A4 B2B बीजक')}</option>
+                    <option value="80mm">{tx(language, '80mm Thermal POS', '८० मिमी थर्मल POS')}</option>
+                    <option value="58mm">{tx(language, '58mm Compact Thermal', '५८ मिमी कम्प्याक्ट थर्मल')}</option>
+                  </select>
+                </div>
+              </div>
+
               <label className="flex items-start gap-2 pt-1 text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
@@ -997,15 +1081,20 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
 
               {onUpdateCompany && (
                 <div className="pt-2">
-                  <button
-                    type="submit"
-                    className="px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
-                  >
+                  <Button type="submit" size="sm" variant="primary">
                     {tx(language, 'Save Business Profile', 'व्यवसाय विवरण सुरक्षित गर्नुहोस्')}
-                  </button>
+                  </Button>
                 </div>
               )}
             </form>
+            {onUpdateCompany && (
+              <BrandingSettingsPanel
+                company={state.company}
+                language={language}
+                disabled={!canPerformAction(activeStaffRole, 'EDIT_COMPANY')}
+                onUpdateCompany={onUpdateCompany}
+              />
+            )}
           </section>
 
           <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
@@ -1035,16 +1124,22 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   )}
                 </p>
                 {onStartFreshLedger && (
-                  <button
-                    type="button"
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={!canPerformAction(activeStaffRole, 'START_FRESH')}
                     onClick={() => {
                       setFreshError('');
                       setShowFreshWizard(true);
                     }}
-                    className="px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
                   >
                     {tx(language, 'Open Fresh Books Setup', 'नयाँ खाता सेटअप खोल्नुहोस्')}
-                  </button>
+                  </Button>
+                )}
+                {!canPerformAction(activeStaffRole, 'START_FRESH') && (
+                  <p className="text-xs text-amber-700">
+                    {tx(language, 'Owner PIN required to start fresh books.', 'नयाँ खाता सुरु गर्न मालिकको पिन चाहिन्छ।')}
+                  </p>
                 )}
               </div>
             ) : (
@@ -1134,19 +1229,6 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                     className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono"
                   />
                 </div>
-                <div>
-                  <label htmlFor="fresh-phone" className="block font-medium text-slate-700 mb-1">
-                    {tx(language, 'Business Phone', 'फोन नम्बर')}
-                  </label>
-                  <input
-                    id="fresh-phone"
-                    type="text"
-                    value={freshPhone}
-                    onChange={(e) => setFreshPhone(e.target.value)}
-                    placeholder="98XXXXXXXX"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono"
-                  />
-                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="fresh-cash" className="block font-medium text-slate-700 mb-1">
@@ -1176,19 +1258,16 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   </div>
                 </div>
                 <div className="flex justify-end gap-2 pt-1">
-                  <button
-                    type="button"
+                  <Button
+                    size="sm"
+                    variant="secondary"
                     onClick={() => setShowFreshWizard(false)}
-                    className="px-3 py-1.5 font-medium text-slate-700 border border-slate-300 rounded"
                   >
                     {tx(language, 'Cancel', 'रद्द गर्नुहोस्')}
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-1.5 font-medium text-white bg-teal-700 rounded hover:bg-teal-800"
-                  >
+                  </Button>
+                  <Button type="submit" size="sm" variant="primary">
                     {tx(language, 'Initialize Clean Books', 'नयाँ सफा खाता खोल्नुहोस्')}
-                  </button>
+                  </Button>
                 </div>
               </form>
             )}
@@ -1214,7 +1293,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   'ब्याकअप रिस्टोर गर्नु अघि SHA-256 ह्यास चेन, ट्रायल ब्यालेन्स र वासलात सन्तुलन स्वतः प्रमाणित हुन्छ।'
                 )}
               </p>
-              <p className="text-[11px] font-mono tabular-nums text-slate-600 mt-1">
+              <p className="text-xs font-mono tabular-nums text-slate-600 mt-1">
                 {tx(language, 'Last Backup:', 'अन्तिम ब्याकअप:')}{' '}
                 {lastBackupIso
                   ? lastBackupIso.slice(0, 16).replace('T', ' ')
@@ -1358,21 +1437,27 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                     </div>
                   </div>
                   {onApplyRestoredState && (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={!canPerformAction(activeStaffRole, 'RESTORE_BACKUP')}
                         onClick={handleApplyRestore}
-                        className="px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
                       >
                         {tx(language, 'Confirm & Restore Verified Books', 'प्रमाणित खाता रिस्टोर गर्नुहोस्')}
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
                         onClick={() => setRestoreCandidate(null)}
-                        className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md"
                       >
                         {tx(language, 'Discard', 'हटाउनुहोस्')}
-                      </button>
+                      </Button>
+                      {!canPerformAction(activeStaffRole, 'RESTORE_BACKUP') && (
+                        <span className="text-xs text-amber-700">
+                          {tx(language, 'Owner PIN required to restore backups.', 'ब्याकअप रिस्टोर गर्न मालिकको पिन चाहिन्छ।')}
+                        </span>
+                      )}
                     </div>
                   )}
                 </>
@@ -1408,7 +1493,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                         {tx(language, 'Lock Now', 'अहिले लक')}
                       </Button>
                     )}
-                    {onClearPinConfig && (
+                    {onClearPinConfig && canPerformAction(activeStaffRole, 'MANAGE_SECURITY') && (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -1424,59 +1509,73 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 )}
               </div>
 
-              <form onSubmit={handleSavePin} className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs items-end">
-                <div>
-                  <label htmlFor="pin-new" className="block font-medium text-slate-700 mb-1">
+              {canPerformAction(activeStaffRole, 'MANAGE_SECURITY') ? (
+                <form onSubmit={handleSavePin} className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs items-end">
+                  <div>
+                    <label htmlFor="pin-new" className="block font-medium text-slate-700 mb-1">
+                      {pinConfig?.enabled
+                        ? tx(language, 'New Owner PIN (4–6 digits)', 'नयाँ मालिक पिन')
+                        : tx(language, 'Owner PIN (4–6 digits)', 'मालिक पिन (४–६ अंक)')}
+                    </label>
+                    <input
+                      id="pin-new"
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={pinDraft}
+                      onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      className="w-full h-10 px-3 font-mono border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="pin-confirm" className="block font-medium text-slate-700 mb-1">
+                      {tx(language, 'Confirm PIN', 'पिन पुष्टि')}
+                    </label>
+                    <input
+                      id="pin-confirm"
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={pinConfirm}
+                      onChange={(e) => setPinConfirm(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      className="w-full h-10 px-3 font-mono border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="pin-timeout" className="block font-medium text-slate-700 mb-1">
+                      {tx(language, 'Auto-Lock (min)', 'स्वतः लक (मिनेट)')}
+                    </label>
+                    <input
+                      id="pin-timeout"
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={pinAutoLockMin}
+                      onChange={(e) => setPinAutoLockMin(e.target.value)}
+                      className="w-full h-10 px-3 font-mono border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <Button type="submit" size="sm" variant="primary" className="h-10">
                     {pinConfig?.enabled
-                      ? tx(language, 'New PIN (4–6 digits)', 'नयाँ पिन')
-                      : tx(language, 'PIN (4–6 digits)', 'पिन (४–६ अंक)')}
-                  </label>
-                  <input
-                    id="pin-new"
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={pinDraft}
-                    onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    className="w-full h-10 px-3 font-mono border border-slate-300 rounded-md"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="pin-confirm" className="block font-medium text-slate-700 mb-1">
-                    {tx(language, 'Confirm PIN', 'पिन पुष्टि')}
-                  </label>
-                  <input
-                    id="pin-confirm"
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={pinConfirm}
-                    onChange={(e) => setPinConfirm(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    className="w-full h-10 px-3 font-mono border border-slate-300 rounded-md"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="pin-timeout" className="block font-medium text-slate-700 mb-1">
-                    {tx(language, 'Auto-Lock (min)', 'स्वतः लक (मिनेट)')}
-                  </label>
-                  <input
-                    id="pin-timeout"
-                    type="number"
-                    min={1}
-                    max={120}
-                    value={pinAutoLockMin}
-                    onChange={(e) => setPinAutoLockMin(e.target.value)}
-                    className="w-full h-10 px-3 font-mono border border-slate-300 rounded-md"
-                  />
-                </div>
-                <Button type="submit" size="sm" variant="primary" className="h-10">
-                  {pinConfig?.enabled
-                    ? tx(language, 'Update PIN', 'पिन बदल्नुहोस्')
-                    : tx(language, 'Enable PIN Lock', 'पिन लक राख्नुहोस्')}
-                </Button>
-              </form>
+                      ? tx(language, 'Update Owner PIN', 'मालिक पिन बदल्नुहोस्')
+                      : tx(language, 'Enable PIN Lock', 'पिन लक राख्नुहोस्')}
+                  </Button>
+                </form>
+              ) : (
+                <p className="text-xs text-amber-700">
+                  {tx(language, 'Only an Owner PIN can change security settings or disable PIN lock.', 'सुरक्षा सेटिङ परिवर्तन गर्न मालिकको पिन चाहिन्छ।')}
+                </p>
+              )}
               {pinError && <p className="text-xs text-rose-700">{pinError}</p>}
               {pinMsg && <p className="text-xs text-emerald-700">{pinMsg}</p>}
+              {pinConfig?.enabled && (
+                <StaffRolesPanel
+                  pinConfig={pinConfig}
+                  language={language}
+                  activeStaffRole={activeStaffRole}
+                  onUpdateConfig={onSavePinConfig}
+                />
+              )}
             </div>
           )}
         </section>
@@ -1537,87 +1636,18 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
         </form>
       </Modal>
 
-      {/* CBMS JSON Inspector Modal */}
-      <Modal
-        open={!!cbmsPreview}
-        onClose={() => setCbmsPreview(null)}
-        labelledBy="cbms-json-title"
-        title={
-          <>
-            {tx(language, 'IRD CBMS API Payload', 'IRD CBMS API पेलोड')} — {cbmsPreview?.ref}
-          </>
-        }
-      >
-        <pre className="p-3 bg-slate-900 text-slate-100 rounded-md text-xs font-mono overflow-x-auto max-h-80">
-          {cbmsPreview ? JSON.stringify(cbmsPreview.json, null, 2) : ''}
-        </pre>
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={handleCopyJson}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
-          >
-            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-            {copied ? tx(language, 'Copied JSON', 'JSON कपी भयो') : tx(language, 'Copy Payload', 'JSON कपी गर्नुहोस्')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setCbmsPreview(null)}
-            className="px-4 py-1.5 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
-          >
-            {tx(language, 'Close', 'बन्द गर्नुहोस्')}
-          </button>
-        </div>
-      </Modal>
-
-      {/* CBMS Manual Fallback Sheet Modal */}
-      <Modal
-        open={fallbackSheetText !== null}
-        onClose={() => setFallbackSheetText(null)}
-        title={tx(language, 'CBMS Manual Fallback Sheet', 'CBMS म्यानुअल पोर्टल सिट')}
-        size="lg"
-      >
-        <div className="space-y-3">
-          <p className="text-xs text-slate-600">
-            {tx(
-              language,
-              'Use these validated payload fields to file queued bills manually on the IRD CBMS portal whenever automated transmission is offline.',
-              'अफलाइन हुँदा IRD CBMS पोर्टलमा म्यानुअल दाखिला गर्न तलका प्रमाणित विवरण प्रयोग गर्नुहोस्।'
-            )}
-          </p>
-          <pre className="p-3 bg-slate-900 text-slate-100 rounded-md text-xs font-mono overflow-x-auto max-h-80 whitespace-pre">
-            {fallbackSheetText ?? ''}
-          </pre>
-          <div className="flex justify-end gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                if (!fallbackSheetText) return;
-                void navigator.clipboard?.writeText(fallbackSheetText);
-              }}
-            >
-              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx(language, 'Copy Sheet', 'कपी')}
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => {
-                if (!fallbackSheetText) return;
-                downloadTextFile(
-                  `kosh-cbms-fallback-${state.company.panVatNo}.txt`,
-                  fallbackSheetText,
-                  'text/plain;charset=utf-8;'
-                );
-              }}
-            >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx(language, 'Download .txt', 'डाउनलोड')}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+      <CbmsModals
+        state={state}
+        language={language}
+        cbmsPreview={cbmsPreview}
+        copied={copied}
+        onCopyJson={handleCopyJson}
+        onCloseCbmsPreview={() => setCbmsPreview(null)}
+        annex3Pack={annex3Pack}
+        onCloseAnnex3Pack={() => setAnnex3Pack(null)}
+        fallbackSheetText={fallbackSheetText}
+        onCloseFallbackSheet={() => setFallbackSheetText(null)}
+      />
 
       {/* Tally XML Import Wizard */}
       <TallyImportModal

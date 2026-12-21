@@ -39,7 +39,7 @@ import {
 } from '../core/types';
 import { LocalBackupSnapshot } from '../storage/koshStore';
 import { HowItWorksLink } from './HowItWorksLink';
-import { Button, DataTable, Modal, type DataTableColumn } from './ui';
+import { Button, DataTable, Modal, SegmentedTabs, type DataTableColumn } from './ui';
 
 interface TaxAdvisorViewProps {
   state: KoshLedgerState;
@@ -467,30 +467,30 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
         </div>
       </div>
 
-      {/* Interactive segmented tab switcher */}
-      <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit">
-        {(
-          [
-            { id: 'actions', label: tx(language, `Action Queue (${audit.actionCount + dueTemplates.length})`, `कार्य सूची (${audit.actionCount + dueTemplates.length})`) },
-            { id: 'recurring', label: tx(language, `Recurring (${recurringRows.length})`, `नियमित (${recurringRows.length})`) },
-            { id: 'vault', label: tx(language, `Backup Vault (${snapshots.length})`, `ब्याकअप भल्ट (${snapshots.length})`) },
-            { id: 'rules', label: tx(language, 'Nepal Tax Rules', 'कर नियम जाँच') },
-          ] as { id: HubTab; label: string }[]
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              tab === item.id
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedTabs
+        value={tab}
+        onChange={setTab}
+        ariaLabel={tx(language, 'Automation hub sections', 'स्वचालन हब खण्डहरू')}
+        items={[
+          {
+            id: 'actions',
+            label: tx(
+              language,
+              `Action Queue (${audit.actionCount + dueTemplates.length})`,
+              `कार्य सूची (${audit.actionCount + dueTemplates.length})`
+            ),
+          },
+          {
+            id: 'recurring',
+            label: tx(language, `Recurring (${recurringRows.length})`, `नियमित (${recurringRows.length})`),
+          },
+          {
+            id: 'vault',
+            label: tx(language, `Backup Vault (${snapshots.length})`, `ब्याकअप भल्ट (${snapshots.length})`),
+          },
+          { id: 'rules', label: tx(language, 'Nepal Tax Rules', 'कर नियम जाँच') },
+        ]}
+      />
 
       {tab === 'actions' && (
         <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">

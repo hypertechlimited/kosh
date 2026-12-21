@@ -4,6 +4,7 @@ import {
   matchStatementRowsToLedger,
   MatchedStatementRow,
   parseBankStatementCsv,
+  STATEMENT_PRESET_META,
   StatementPreset,
 } from '../core/bankCsvImport';
 import { formatNpr } from '../core/bikramSambat';
@@ -27,9 +28,9 @@ interface BankCsvReconPanelProps {
   ) => void;
 }
 
-const SAMPLE_CSV = `Date,Reference,Description,Gross,MDR,Net
+const SAMPLE_CSV = `Date,PRN,Description,Gross,MDR,Net
 2026-12-17,FP-AUTO-101,INV-2083/84-0001 QR payment,11300.00,113.00,11187.00
-2026-12-17,FP-AUTO-102,Counter QR settlement,2500.00,25.00,2475.00`;
+2026-12-17,KHL-88201,Counter Khalti settlement,2500.00,25.00,2475.00`;
 
 export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
   state,
@@ -57,7 +58,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
     setMatches(result);
     const autoPick = new Set<number>();
     result.forEach((m) => {
-      if (m.status !== 'DUPLICATE') autoPick.add(m.row.rowIndex);
+      if (m.status !== 'DUPLICATE' && m.status !== 'SUGGESTED') autoPick.add(m.row.rowIndex);
     });
     setSelected(autoPick);
     setFeeOverrides({});
@@ -100,11 +101,12 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
   const summary = useMemo(() => {
     const autoMatched = matches.filter((m) => m.status === 'AUTO_MATCHED').length;
     const review = matches.filter((m) => m.status === 'REVIEW').length;
+    const suggested = matches.filter((m) => m.status === 'SUGGESTED').length;
     const duplicates = matches.filter((m) => m.status === 'DUPLICATE').length;
     const selectedCount = matches.filter(
       (m) => m.status !== 'DUPLICATE' && selected.has(m.row.rowIndex)
     ).length;
-    return { autoMatched, review, duplicates, selectedCount };
+    return { autoMatched, review, suggested, duplicates, selectedCount };
   }, [matches, selected]);
 
   const handlePostSelected = () => {
@@ -170,18 +172,30 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
                 ? 'text-emerald-700'
                 : m.status === 'REVIEW'
                   ? 'text-amber-700'
-                  : m.status === 'DUPLICATE'
-                    ? 'text-slate-400'
-                    : 'text-slate-700'
+                  : m.status === 'SUGGESTED'
+                    ? 'text-sky-700'
+                    : m.status === 'DUPLICATE'
+                      ? 'text-slate-400'
+                      : 'text-slate-700'
             }`}
           >
             {m.status === 'AUTO_MATCHED'
-              ? tx(language, `Auto-Matched (${m.confidence}%)`, `स्वतः मिल्यो (${m.confidence}%)`)
+              ? tx(
+                  language,
+                  m.prnExactMatch
+                    ? `PRN Exact Match (${m.confidence}%)`
+                    : `Auto-Matched (${m.confidence}%)`,
+                  m.prnExactMatch
+                    ? `PRN ठ्याक्कै मिल्यो (${m.confidence}%)`
+                    : `स्वतः मिल्यो (${m.confidence}%)`
+                )
               : m.status === 'REVIEW'
                 ? tx(language, `Review (${m.confidence}%)`, `जाँच (${m.confidence}%)`)
-                : m.status === 'DUPLICATE'
-                  ? tx(language, 'Already Reconciled', 'पहिले मिलान भएको')
-                  : tx(language, 'Standalone', 'स्वतन्त्र')}
+                : m.status === 'SUGGESTED'
+                  ? tx(language, `Suggested (${m.confidence}%)`, `सुझाव (${m.confidence}%)`)
+                  : m.status === 'DUPLICATE'
+                    ? tx(language, 'Already Reconciled', 'पहिले मिलान भएको')
+                    : tx(language, 'Standalone', 'स्वतन्त्र')}
           </p>
           <p className="text-xs text-slate-500">
             {m.matchedDocNo ? `${m.matchedDocNo} · ` : ''}
@@ -226,15 +240,15 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
           <h3 className="text-sm font-semibold text-slate-900">
             {tx(
               language,
-              'Auto Bank, eSewa, Fonepay & ConnectIPS CSV Reconciliation',
-              'बैंक, eSewa, Fonepay र ConnectIPS CSV स्वतः मिलान'
+              'Auto Bank & Wallet CSV Reconciliation',
+              'बैंक र वालेट CSV स्वतः मिलान'
             )}
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             {tx(
               language,
-              'Upload a statement CSV to auto-match QR/credit invoices, split MDR fees into GL 5080, and skip duplicates.',
-              'स्टेटमेन्ट CSV अपलोड गरी बिलसँग स्वतः मिलाउनुहोस् र MDR शुल्क खर्च लेख्नुहोस्।'
+              'Supports Fonepay, eSewa, Khalti, IME Pay, connectIPS, Nabil, NIC Asia & Global IME. Matching PRN rows verify invoices as Statement Matched.',
+              'Fonepay, eSewa, Khalti, IME Pay, connectIPS, Nabil, NIC Asia र Global IME समर्थन गर्दछ। मिल्ने PRN बिलहरू स्टेटमेन्ट मिलान हुन्छन्।'
             )}
           </p>
         </div>
@@ -259,10 +273,11 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
             onChange={(e) => setPreset(e.target.value as StatementPreset)}
             className="h-11 px-3 text-xs border border-slate-300 rounded-md bg-white"
           >
-            <option value="FONEPAY">Fonepay QR Statement</option>
-            <option value="ESEWA">eSewa Merchant CSV</option>
-            <option value="CONNECTIPS">ConnectIPS Statement</option>
-            <option value="GENERIC_BANK">Generic Bank CSV</option>
+            {STATEMENT_PRESET_META.map((meta) => (
+              <option key={meta.code} value={meta.code}>
+                {meta.label}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -296,6 +311,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
           <p className="text-xs text-slate-600 font-mono tabular-nums">
             {tx(language, 'Auto-matched:', 'स्वतः मिलान:')} {summary.autoMatched} ·{' '}
             {tx(language, 'Review:', 'जाँच:')} {summary.review} ·{' '}
+            {tx(language, 'Suggested:', 'सुझाव:')} {summary.suggested} ·{' '}
             {tx(language, 'Duplicates skipped:', 'दोहोरिएका:')} {summary.duplicates}
           </p>
           <DataTable

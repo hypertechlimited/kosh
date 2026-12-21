@@ -1,14 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, CheckCircle2, RotateCcw, X, Landmark } from 'lucide-react';
+import { Plus, RotateCcw, X, Landmark, Printer } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { calculateTdsBreakdown, NEPAL_TDS_RULES, roundPaisa } from '../core/doubleEntry';
 import { calculateNepalSalaryTds2083, SalaryTdsInput } from '../core/nepalTaxSuite';
 import { tx } from '../core/i18n';
 import { GuideTopicId } from '../core/navigation';
-import { KoshLedgerState, Language, PurchaseBill, TaxSlabScheme, TdsCategoryCode } from '../core/types';
+import type { CreatePoLineInput } from '../core/procurementEngine';
+import { KoshLedgerState, Language, PayrollRecord, PurchaseBill, TaxSlabScheme, TdsCategoryCode } from '../core/types';
 import { parseKoshQrPayload, type KoshQrPayload } from '../core/koshQr';
 import { HowItWorksLink } from './HowItWorksLink';
-import { Modal } from './ui';
+import { PayslipModal } from './purchases/PayslipModal';
+import { PurchaseOrdersPanel } from './purchases/PurchaseOrdersPanel';
+import { Button, DataTable, Modal, SegmentedTabs, StatusLabel } from './ui';
 import { ScanModal } from './ScanModal';
 
 export interface PurchasePrefill {
@@ -63,11 +66,34 @@ interface PurchasesTdsViewProps {
       panNo?: string;
     }
   ) => void;
+  onCreatePo?: (input: {
+    dateAd: string;
+    expectedDateAd?: string;
+    partyId: string;
+    lines: CreatePoLineInput[];
+    note?: string;
+  }) => void;
+  onReceiveGrn?: (input: {
+    poId: string;
+    dateAd: string;
+    quantitiesByLineId: Record<string, number>;
+    note?: string;
+  }) => void;
+  onConvertGrn?: (input: {
+    grnId: string;
+    dateAd: string;
+    supplierInvoiceNo: string;
+    hasVatInvoice: boolean;
+    tdsCategory: TdsCategoryCode | 'NONE';
+    paymentStatus: 'PAID_CASH' | 'PAID_BANK' | 'PAYABLE';
+  }) => void;
+  onCancelPo?: (poId: string) => void;
 }
 
-type PurchasesSubTab = 'purchases' | 'challan' | 'payroll';
+type PurchasesSubTab = 'purchases' | 'orders' | 'challan' | 'payroll';
 
 function mapPurchasesSubTab(req?: string): PurchasesSubTab {
+  if (req === 'orders' || req === 'po' || req === 'grn') return 'orders';
   if (req === 'challan') return 'challan';
   if (req === 'payroll') return 'payroll';
   return 'purchases';
@@ -84,6 +110,10 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
   onDepositTds,
   onDepositPayrollStatutory,
   onPostPayroll,
+  onCreatePo,
+  onReceiveGrn,
+  onConvertGrn,
+  onCancelPo,
 }) => {
   const [subTab, setSubTab] = useState<PurchasesSubTab>(mapPurchasesSubTab(requestedSubTab));
   useEffect(() => {
@@ -94,6 +124,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
   const [showModal, setShowModal] = useState(false);
   const [challanRef, setChallanRef] = useState('');
   const [challanError, setChallanError] = useState('');
+  const [payslipRecord, setPayslipRecord] = useState<PayrollRecord | null>(null);
 
   const suppliers = useMemo(
     () => state.parties.filter((p) => p.role === 'SUPPLIER' || p.role === 'BOTH'),
@@ -405,38 +436,27 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
     <div className="space-y-6">
       {/* Sub-navigation + Action */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-md w-fit">
-          <button
-            type="button"
-            aria-pressed={subTab === 'purchases'}
-            onClick={() => setSubTab('purchases')}
-            className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
-              subTab === 'purchases' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {tx(language, 'Purchases & Bills', 'खरिद तथा बिलहरू')}
-          </button>
-          <button
-            type="button"
-            aria-pressed={subTab === 'challan'}
-            onClick={() => setSubTab('challan')}
-            className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
-              subTab === 'challan' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {tx(language, 'TDS & SSF Challan', 'TDS र SSF भौचर')} ({totalPendingChallanItems})
-          </button>
-          <button
-            type="button"
-            aria-pressed={subTab === 'payroll'}
-            onClick={() => setSubTab('payroll')}
-            className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
-              subTab === 'payroll' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {tx(language, 'Payroll & Salary TDS', 'तलब र पारिश्रमिक कर')}
-          </button>
-        </div>
+        <SegmentedTabs
+          value={subTab}
+          onChange={setSubTab}
+          ariaLabel={tx(language, 'Purchases and TDS sections', 'खरिद र TDS खण्डहरू')}
+          items={[
+            { id: 'purchases', label: tx(language, 'Purchases & Bills', 'खरिद तथा बिलहरू') },
+            ...(onCreatePo && onReceiveGrn && onConvertGrn && onCancelPo
+              ? [
+                  {
+                    id: 'orders' as const,
+                    label: `${tx(language, 'PO & GRN', 'खरिद अर्डर र GRN')} (${(state.purchaseOrders ?? []).length})`,
+                  },
+                ]
+              : []),
+            {
+              id: 'challan',
+              label: `${tx(language, 'TDS & SSF Challan', 'TDS र SSF भौचर')} (${totalPendingChallanItems})`,
+            },
+            { id: 'payroll', label: tx(language, 'Payroll & Salary TDS', 'तलब र पारिश्रमिक कर') },
+          ]}
+        />
 
         <div className="flex flex-wrap items-center gap-3">
           {onOpenGuide && (
@@ -447,20 +467,32 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
             />
           )}
           {subTab === 'purchases' && (
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="primary"
               onClick={() => {
                 setFormError('');
                 setShowModal(true);
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 whitespace-nowrap w-fit"
+              className="whitespace-nowrap w-fit"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               {tx(language, 'Record Purchase / TDS', 'खरिद / TDS दर्ता गर्नुहोस्')}
-            </button>
+            </Button>
           )}
         </div>
       </div>
+
+      {subTab === 'orders' && onCreatePo && onReceiveGrn && onConvertGrn && onCancelPo && (
+        <PurchaseOrdersPanel
+          state={state}
+          language={language}
+          onCreatePo={onCreatePo}
+          onReceiveGrn={onReceiveGrn}
+          onConvertGrn={onConvertGrn}
+          onCancelPo={onCancelPo}
+        />
+      )}
 
       {subTab === 'purchases' && (
         <>
@@ -468,153 +500,130 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
             id="purchase-entry-card"
             className={`bg-white border border-slate-200 rounded-lg overflow-hidden ${focusTarget === 'purchase-entry-card' ? 'kosh-focus-highlight' : ''}`}
           >
-            {/* Mobile View */}
-            <div className="md:hidden divide-y divide-slate-100">
-              {state.purchases.map((p) => {
-                const remainingBase = p.baseAmount - (p.returnedAmount ?? 0);
-                return (
-                  <div key={p.id} className="p-4 space-y-2 text-xs">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-mono font-semibold text-slate-900">{p.billRefNo}</p>
-                        <p className="text-slate-500 font-mono text-[11px]">
-                          Inv: {p.supplierInvoiceNo} · {formatBsDisplay(p.dateBs)}
-                        </p>
+            <div className="p-3 md:p-0">
+              <DataTable
+                rows={state.purchases}
+                rowKey={(p) => p.id}
+                caption={tx(language, 'Purchase bills and TDS register', 'खरिद बिल र TDS दर्ता')}
+                emptyTitle={tx(language, 'No purchase bills recorded yet.', 'अहिलेसम्म कुनै खरिद बिल दर्ता भएको छैन।')}
+                columns={[
+                  {
+                    key: 'ref',
+                    primary: true,
+                    header: tx(language, 'Ref / Supplier Bill', 'सन्दर्भ / साहुको बिल'),
+                    cell: (p) => (
+                      <div>
+                        <div className="font-mono font-medium text-slate-900">{p.billRefNo}</div>
+                        <div className="text-xs text-slate-500 font-mono">
+                          {tx(language, 'Inv:', 'बिल:')} {p.supplierInvoiceNo}
+                        </div>
                       </div>
-                      <p className="font-mono tabular-nums font-semibold text-slate-900 shrink-0">
-                        {formatNpr(p.netPayable)}
-                      </p>
-                    </div>
-                    <p className="font-medium text-slate-800 truncate">{p.supplierName}</p>
-                    {p.landedCostAmount && p.landedCostAmount > 0 && (
-                      <p className="text-[11px] text-teal-800 font-mono">
-                        + Landed Freight {formatNpr(p.landedCostAmount)} capitalized
-                      </p>
-                    )}
-                    <div className="flex items-center justify-between text-slate-600 pt-1">
-                      <span>
-                        Base {formatNpr(p.baseAmount, false)} · TDS {p.tdsAmount > 0 ? formatNpr(p.tdsAmount, false) : '0.00'}
+                    ),
+                  },
+                  {
+                    key: 'date',
+                    header: tx(language, 'Date (BS)', 'मिति (वि.सं.)'),
+                    muted: true,
+                    cell: (p) => <span className="whitespace-nowrap">{formatBsDisplay(p.dateBs)}</span>,
+                  },
+                  {
+                    key: 'supplier',
+                    header: tx(language, 'Supplier & PAN', 'आपूर्तिकर्ता र प्यान'),
+                    cell: (p) => (
+                      <div>
+                        <div className="font-medium text-slate-900">{p.supplierName}</div>
+                        <div className="text-xs text-slate-500 font-mono">
+                          {tx(language, 'PAN', 'प्यान')} {p.supplierPan || 'N/A'}
+                          {p.landedCostAmount ? ` · ${tx(language, 'Landed', 'ढुवानी')} +${formatNpr(p.landedCostAmount, false)}` : ''}
+                        </div>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'baseVat',
+                    header: tx(language, 'Base + VAT', 'आधार + भ्याट'),
+                    align: 'right',
+                    numeric: true,
+                    cell: (p) => (
+                      <div className="whitespace-nowrap">
+                        <div>{formatNpr(p.baseAmount, false)}</div>
+                        <div className="text-xs text-slate-400">
+                          {tx(language, 'VAT:', 'भ्याट:')} {formatNpr(p.vatAmount, false)}
+                        </div>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'tds',
+                    header: tx(language, 'TDS Withheld', 'कट्टा TDS'),
+                    align: 'right',
+                    numeric: true,
+                    cell: (p) =>
+                      p.tdsAmount > 0 ? (
+                        <div className="whitespace-nowrap">
+                          <div className="font-medium text-amber-800">{formatNpr(p.tdsAmount, false)}</div>
+                          <div className="text-xs text-slate-500">{p.tdsRatePercent}%</div>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">0.00</span>
+                      ),
+                  },
+                  {
+                    key: 'net',
+                    header: tx(language, 'Net Payable', 'तिर्नुपर्ने खुद'),
+                    align: 'right',
+                    numeric: true,
+                    cell: (p) => (
+                      <span className="font-semibold text-slate-900 whitespace-nowrap">
+                        {formatNpr(p.netPayable, false)}
                       </span>
-                      <div className="flex items-center gap-1.5">
-                        {remainingBase > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => openDebitNoteModal(p)}
-                            className="px-2 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50"
-                          >
-                            {tx(language, 'Debit Note', 'डेबिट नोट')}
-                          </button>
-                        )}
-                        {p.tdsAmount > 0 && !p.tdsDeposited && (
-                          <button
-                            type="button"
-                            onClick={() => onDepositTds(p.id)}
-                            className="px-2 py-1 text-[11px] font-medium text-teal-800 bg-white border border-teal-200 rounded hover:bg-teal-50"
-                          >
-                            {tx(language, 'Deposit TDS', 'TDS दाखिला')}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Desktop Table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                    <th className="py-3 px-4">{tx(language, 'Ref / Supplier Bill', 'सन्दर्भ / साहुको बिल')}</th>
-                    <th className="py-3 px-4">{tx(language, 'Date (BS)', 'मिति (वि.सं.)')}</th>
-                    <th className="py-3 px-4">{tx(language, 'Supplier & PAN', 'आपूर्तिकर्ता र प्यान')}</th>
-                    <th className="py-3 px-4 text-right">{tx(language, 'Base + VAT', 'आधार + भ्याट')}</th>
-                    <th className="py-3 px-4 text-right">{tx(language, 'TDS Withheld', 'कट्टा TDS')}</th>
-                    <th className="py-3 px-4 text-right">{tx(language, 'Net Payable', 'तिर्नुपर्ने खुद')}</th>
-                    <th className="py-3 px-4">{tx(language, 'TDS & Return Actions', 'TDS र फिर्ता कार्य')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {state.purchases.map((p) => {
-                    const remainingBase = p.baseAmount - (p.returnedAmount ?? 0);
-                    return (
-                      <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-3 px-4">
-                          <div className="font-mono font-medium text-slate-900">{p.billRefNo}</div>
-                          <div className="text-[11px] text-slate-500 font-mono">
-                            {tx(language, 'Inv:', 'बिल:')} {p.supplierInvoiceNo}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
-                          {formatBsDisplay(p.dateBs)}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="font-medium text-slate-900">{p.supplierName}</div>
-                          <div className="text-[11px] text-slate-500 font-mono">
-                            {tx(language, 'PAN', 'प्यान')} {p.supplierPan || 'N/A'}
-                            {p.landedCostAmount ? ` · ${tx(language, 'Landed', 'ढुवानी')} +${formatNpr(p.landedCostAmount, false)}` : ''}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap">
-                          <div>{formatNpr(p.baseAmount, false)}</div>
-                          <div className="text-[11px] text-slate-400">
-                            {tx(language, 'VAT:', 'भ्याट:')} {formatNpr(p.vatAmount, false)}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap">
-                          {p.tdsAmount > 0 ? (
-                            <>
-                              <div className="font-medium text-amber-800">{formatNpr(p.tdsAmount, false)}</div>
-                              <div className="text-[11px] text-slate-500">{p.tdsRatePercent}%</div>
-                            </>
+                    ),
+                  },
+                  {
+                    key: 'actions',
+                    header: tx(language, 'TDS & Return Actions', 'TDS र फिर्ता कार्य'),
+                    cell: (p) => {
+                      const remainingBase = p.baseAmount - (p.returnedAmount ?? 0);
+                      return (
+                        <div className="flex flex-wrap items-center gap-2 whitespace-nowrap">
+                          {p.tdsAmount === 0 ? (
+                            <StatusLabel tone="neutral" showIcon={false}>
+                              {tx(language, 'No TDS', 'TDS छैन')}
+                            </StatusLabel>
+                          ) : p.tdsDeposited ? (
+                            <StatusLabel tone="positive">
+                              {tx(language, 'Deposited', 'दाखिला भयो')}
+                            </StatusLabel>
                           ) : (
-                            <span className="text-slate-400">0.00</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
-                          {formatNpr(p.netPayable, false)}
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            {p.tdsAmount === 0 ? (
-                              <span className="text-slate-500">{tx(language, 'No TDS', 'TDS छैन')}</span>
-                            ) : p.tdsDeposited ? (
-                              <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
-                                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                {tx(language, 'Deposited', 'दाखिला भयो')}
-                              </span>
-                            ) : (
-                              <>
-                                <span className="text-amber-700 font-medium">
-                                  {tx(language, 'Due', 'म्याद')} {formatBsDisplay(p.tdsDueDateBs)}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => onDepositTds(p.id)}
-                                  className="px-2 py-1 text-[11px] font-medium text-teal-800 bg-white border border-teal-200 rounded hover:bg-teal-50"
-                                >
-                                  {tx(language, 'Deposit', 'दाखिला')}
-                                </button>
-                              </>
-                            )}
-                            {remainingBase > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => openDebitNoteModal(p)}
-                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50"
+                            <>
+                              <StatusLabel tone="caution">
+                                {tx(language, 'Due', 'म्याद')} {formatBsDisplay(p.tdsDueDateBs)}
+                              </StatusLabel>
+                              <Button
+                                size="xs"
+                                variant="subtle"
+                                onClick={() => onDepositTds(p.id)}
                               >
-                                <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                                {tx(language, 'Debit Note', 'डेबिट नोट')}
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                                {tx(language, 'Deposit', 'दाखिला')}
+                              </Button>
+                            </>
+                          )}
+                          {remainingBase > 0 && (
+                            <Button
+                              size="xs"
+                              variant="secondary"
+                              onClick={() => openDebitNoteModal(p)}
+                            >
+                              <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                              {tx(language, 'Debit Note', 'डेबिट नोट')}
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    },
+                  },
+                ]}
+              />
             </div>
           </section>
 
@@ -625,41 +634,57 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                   {tx(language, 'Issued Purchase Debit Notes (Supplier Returns)', 'जारी गरिएका खरिद डेबिट नोट (फिर्ता)')}
                 </h3>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500">
-                      <th className="py-2.5 px-4">{tx(language, 'Debit Note No', 'डेबिट नोट नं')}</th>
-                      <th className="py-2.5 px-4">{tx(language, 'Original Bill', 'मूल बिल')}</th>
-                      <th className="py-2.5 px-4">{tx(language, 'Date (BS)', 'मिति (वि.सं.)')}</th>
-                      <th className="py-2.5 px-4">{tx(language, 'Supplier & Reason', 'आपूर्तिकर्ता र कारण')}</th>
-                      <th className="py-2.5 px-4 text-right">{tx(language, 'Returned Total (NPR)', 'फिर्ता जम्मा (रु.)')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {state.debitNotes.map((dn) => (
-                      <tr key={dn.id}>
-                        <td className="py-2.5 px-4 font-mono font-medium text-teal-800">{dn.debitNoteNo}</td>
-                        <td className="py-2.5 px-4 font-mono text-slate-700">{dn.originalBillRefNo}</td>
-                        <td className="py-2.5 px-4 text-slate-600">{formatBsDisplay(dn.dateBs)}</td>
-                        <td className="py-2.5 px-4 text-slate-700">
+              <div className="p-3 md:p-0">
+                <DataTable
+                  rows={state.debitNotes}
+                  rowKey={(dn) => dn.id}
+                  caption={tx(language, 'Issued purchase debit notes', 'जारी गरिएका खरिद डेबिट नोट')}
+                  columns={[
+                    {
+                      key: 'debitNoteNo',
+                      primary: true,
+                      header: tx(language, 'Debit Note No', 'डेबिट नोट नं'),
+                      cell: (dn) => <span className="font-mono font-medium text-teal-800">{dn.debitNoteNo}</span>,
+                    },
+                    {
+                      key: 'original',
+                      header: tx(language, 'Original Bill', 'मूल बिल'),
+                      cell: (dn) => <span className="font-mono text-slate-700">{dn.originalBillRefNo}</span>,
+                    },
+                    {
+                      key: 'date',
+                      header: tx(language, 'Date (BS)', 'मिति (वि.सं.)'),
+                      muted: true,
+                      cell: (dn) => formatBsDisplay(dn.dateBs),
+                    },
+                    {
+                      key: 'reason',
+                      header: tx(language, 'Supplier & Reason', 'आपूर्तिकर्ता र कारण'),
+                      cell: (dn) => (
+                        <div className="text-slate-700">
                           <span className="font-medium text-slate-900">{dn.supplierName}</span> — {dn.reasonDetail}
                           {dn.reversedTdsAmount ? (
-                            <span className="block text-[11px] text-emerald-700 font-mono">
+                            <span className="block text-xs text-emerald-700 font-mono">
                               Reversed undeposited TDS: {formatNpr(dn.reversedTdsAmount)}
                             </span>
                           ) : null}
                           {dn.tdsCreditAdjustmentNote ? (
-                            <span className="block text-[11px] text-amber-700">{dn.tdsCreditAdjustmentNote}</span>
+                            <span className="block text-xs text-amber-700">{dn.tdsCreditAdjustmentNote}</span>
                           ) : null}
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono tabular-nums font-medium text-slate-900">
-                          -{formatNpr(dn.totalAmount, false)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        </div>
+                      ),
+                    },
+                    {
+                      key: 'total',
+                      header: tx(language, 'Returned Total (NPR)', 'फिर्ता जम्मा (रु.)'),
+                      align: 'right',
+                      numeric: true,
+                      cell: (dn) => (
+                        <span className="font-medium text-slate-900">-{formatNpr(dn.totalAmount, false)}</span>
+                      ),
+                    },
+                  ]}
+                />
               </div>
             </section>
           )}
@@ -743,40 +768,58 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                     {tx(language, 'All vendor & rent TDS withholdings are deposited.', 'सबै सेवा तथा घरभाडा TDS दाखिला भइसकेको छ।')}
                   </p>
                 ) : (
-                  <div className="overflow-x-auto border border-slate-200 rounded-md">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                          <th className="py-2 px-3">{tx(language, 'Ref No', 'सन्दर्भ नं')}</th>
-                          <th className="py-2 px-3">{tx(language, 'Supplier & PAN', 'आपूर्तिकर्ता र प्यान')}</th>
-                          <th className="py-2 px-3">{tx(language, 'Due By (BS)', 'अन्तिम म्याद (वि.सं.)')}</th>
-                          <th className="py-2 px-3 text-right">{tx(language, 'Remaining TDS', 'बाँकी TDS')}</th>
-                          <th className="py-2 px-3 text-right">{tx(language, 'Action', 'कार्य')}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {pendingVendorTdsBills.map((p) => {
-                          const remTds = roundPaisa(p.tdsAmount - (p.tdsReversedAmount ?? 0));
-                          return (
-                            <tr key={p.id}>
-                              <td className="py-2 px-3 font-mono font-medium text-slate-900">{p.billRefNo}</td>
-                              <td className="py-2 px-3">{p.supplierName} ({p.supplierPan || 'N/A'})</td>
-                              <td className="py-2 px-3 text-amber-800 font-mono">{formatBsDisplay(p.tdsDueDateBs)}</td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold">{formatNpr(remTds, false)}</td>
-                              <td className="py-2 px-3 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => onDepositTds(p.id)}
-                                  className="px-3 py-1 text-xs font-medium text-white bg-teal-700 rounded hover:bg-teal-800"
-                                >
-                                  {tx(language, 'Deposit Vendor TDS', 'TDS दाखिला गर्नुहोस्')}
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                  <div className="md:border md:border-slate-200 md:rounded-md md:overflow-hidden">
+                    <DataTable
+                      size="xs"
+                      rows={pendingVendorTdsBills}
+                      rowKey={(p) => p.id}
+                      caption={tx(language, 'Pending vendor TDS bills', 'बाँकी सेवा तथा आपूर्तिकर्ता TDS बिल')}
+                      columns={[
+                        {
+                          key: 'ref',
+                          primary: true,
+                          header: tx(language, 'Ref No', 'सन्दर्भ नं'),
+                          cell: (p) => <span className="font-mono font-medium text-slate-900">{p.billRefNo}</span>,
+                        },
+                        {
+                          key: 'supplier',
+                          header: tx(language, 'Supplier & PAN', 'आपूर्तिकर्ता र प्यान'),
+                          cell: (p) => `${p.supplierName} (${p.supplierPan || 'N/A'})`,
+                        },
+                        {
+                          key: 'due',
+                          header: tx(language, 'Due By (BS)', 'अन्तिम म्याद (वि.सं.)'),
+                          cell: (p) => (
+                            <span className="text-amber-800 font-mono">{formatBsDisplay(p.tdsDueDateBs)}</span>
+                          ),
+                        },
+                        {
+                          key: 'remaining',
+                          header: tx(language, 'Remaining TDS', 'बाँकी TDS'),
+                          align: 'right',
+                          numeric: true,
+                          cell: (p) => (
+                            <span className="font-semibold">
+                              {formatNpr(roundPaisa(p.tdsAmount - (p.tdsReversedAmount ?? 0)), false)}
+                            </span>
+                          ),
+                        },
+                        {
+                          key: 'action',
+                          header: tx(language, 'Action', 'कार्य'),
+                          align: 'right',
+                          cell: (p) => (
+                            <Button
+                              size="xs"
+                              variant="primary"
+                              onClick={() => onDepositTds(p.id)}
+                            >
+                              {tx(language, 'Deposit Vendor TDS', 'TDS दाखिला गर्नुहोस्')}
+                            </Button>
+                          ),
+                        },
+                      ]}
+                    />
                   </div>
                 )}
               </div>
@@ -790,68 +833,96 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                     {tx(language, 'All posted payroll Salary TDS and SSF/PF liabilities are remitted.', 'सबै पारिश्रमिक TDS र SSF/PF दायित्व दाखिला भइसकेको छ।')}
                   </p>
                 ) : (
-                  <div className="overflow-x-auto border border-slate-200 rounded-md">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                          <th className="py-2 px-3">{tx(language, 'Payroll No', 'तलब नं')}</th>
-                          <th className="py-2 px-3">{tx(language, 'Employee', 'कर्मचारी')}</th>
-                          <th className="py-2 px-3 text-right">{tx(language, 'Salary TDS', 'तलब कर')}</th>
-                          <th className="py-2 px-3 text-right">{tx(language, 'SSF / PF (31%)', 'SSF / PF (३१%)')}</th>
-                          <th className="py-2 px-3 text-right">{tx(language, 'Remit Action', 'दाखिला कार्य')}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {pendingPayrollStatutory.map((pr) => {
-                          const ssfTotal = roundPaisa(pr.monthlyRetirementEmployee + pr.monthlyRetirementEmployer);
-                          const hasTds = !pr.tdsDeposited && pr.monthlySalaryTds > 0;
-                          const hasSsf = !pr.ssfDeposited && ssfTotal > 0;
-                          return (
-                            <tr key={pr.id}>
-                              <td className="py-2 px-3 font-mono font-medium text-slate-900">{pr.payrollNo}</td>
-                              <td className="py-2 px-3">{pr.employeeName} · {formatBsDisplay(pr.dateBs)}</td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums">
-                                {hasTds ? formatNpr(pr.monthlySalaryTds, false) : <span className="text-emerald-700">{tx(language, 'Paid', 'भुक्तान')}</span>}
-                              </td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums">
-                                {hasSsf ? formatNpr(ssfTotal, false) : <span className="text-emerald-700">{tx(language, 'Paid', 'भुक्तान')}</span>}
-                              </td>
-                              <td className="py-2 px-3 text-right whitespace-nowrap">
-                                <div className="inline-flex items-center gap-1.5">
-                                  {hasTds && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDepositPayroll(pr.id, 'SALARY_TDS')}
-                                      className="px-2.5 py-1 text-[11px] font-medium text-teal-800 bg-white border border-teal-200 rounded hover:bg-teal-50"
-                                    >
-                                      {tx(language, 'Deposit TDS', 'TDS दाखिला')}
-                                    </button>
-                                  )}
-                                  {hasSsf && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDepositPayroll(pr.id, 'SSF_PF')}
-                                      className="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50"
-                                    >
-                                      {tx(language, 'Remit SSF', 'SSF दाखिला')}
-                                    </button>
-                                  )}
-                                  {hasTds && hasSsf && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDepositPayroll(pr.id, 'BOTH')}
-                                      className="px-2.5 py-1 text-[11px] font-medium text-white bg-teal-700 rounded hover:bg-teal-800"
-                                    >
-                                      {tx(language, 'Deposit Both', 'दुवै दाखिला')}
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                  <div className="md:border md:border-slate-200 md:rounded-md md:overflow-hidden">
+                    <DataTable
+                      size="xs"
+                      rows={pendingPayrollStatutory}
+                      rowKey={(pr) => pr.id}
+                      caption={tx(language, 'Pending salary TDS and SSF remittances', 'बाँकी पारिश्रमिक TDS र SSF/PF दाखिला')}
+                      columns={[
+                        {
+                          key: 'payrollNo',
+                          primary: true,
+                          header: tx(language, 'Payroll No', 'तलब नं'),
+                          cell: (pr) => <span className="font-mono font-medium text-slate-900">{pr.payrollNo}</span>,
+                        },
+                        {
+                          key: 'employee',
+                          header: tx(language, 'Employee', 'कर्मचारी'),
+                          cell: (pr) => `${pr.employeeName} · ${formatBsDisplay(pr.dateBs)}`,
+                        },
+                        {
+                          key: 'tds',
+                          header: tx(language, 'Salary TDS', 'तलब कर'),
+                          align: 'right',
+                          numeric: true,
+                          cell: (pr) => {
+                            const hasTds = !pr.tdsDeposited && pr.monthlySalaryTds > 0;
+                            return hasTds ? (
+                              formatNpr(pr.monthlySalaryTds, false)
+                            ) : (
+                              <span className="text-emerald-700">{tx(language, 'Paid', 'भुक्तान')}</span>
+                            );
+                          },
+                        },
+                        {
+                          key: 'ssf',
+                          header: tx(language, 'SSF / PF (31%)', 'SSF / PF (३१%)'),
+                          align: 'right',
+                          numeric: true,
+                          cell: (pr) => {
+                            const ssfTotal = roundPaisa(pr.monthlyRetirementEmployee + pr.monthlyRetirementEmployer);
+                            const hasSsf = !pr.ssfDeposited && ssfTotal > 0;
+                            return hasSsf ? (
+                              formatNpr(ssfTotal, false)
+                            ) : (
+                              <span className="text-emerald-700">{tx(language, 'Paid', 'भुक्तान')}</span>
+                            );
+                          },
+                        },
+                        {
+                          key: 'action',
+                          header: tx(language, 'Remit Action', 'दाखिला कार्य'),
+                          align: 'right',
+                          cell: (pr) => {
+                            const ssfTotal = roundPaisa(pr.monthlyRetirementEmployee + pr.monthlyRetirementEmployer);
+                            const hasTds = !pr.tdsDeposited && pr.monthlySalaryTds > 0;
+                            const hasSsf = !pr.ssfDeposited && ssfTotal > 0;
+                            return (
+                              <div className="inline-flex flex-wrap justify-end items-center gap-1.5 whitespace-nowrap">
+                                {hasTds && (
+                                  <Button
+                                    size="xs"
+                                    variant="subtle"
+                                    onClick={() => handleDepositPayroll(pr.id, 'SALARY_TDS')}
+                                  >
+                                    {tx(language, 'Deposit TDS', 'TDS दाखिला')}
+                                  </Button>
+                                )}
+                                {hasSsf && (
+                                  <Button
+                                    size="xs"
+                                    variant="secondary"
+                                    onClick={() => handleDepositPayroll(pr.id, 'SSF_PF')}
+                                  >
+                                    {tx(language, 'Remit SSF', 'SSF दाखिला')}
+                                  </Button>
+                                )}
+                                {hasTds && hasSsf && (
+                                  <Button
+                                    size="xs"
+                                    variant="primary"
+                                    onClick={() => handleDepositPayroll(pr.id, 'BOTH')}
+                                  >
+                                    {tx(language, 'Deposit Both', 'दुवै दाखिला')}
+                                  </Button>
+                                )}
+                              </div>
+                            );
+                          },
+                        },
+                      ]}
+                    />
                   </div>
                 )}
               </div>
@@ -991,9 +1062,9 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                 </div>
               </div>
 
-              <button type="submit" className="w-full py-2.5 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800">
+              <Button type="submit" size="sm" variant="primary" className="w-full">
                 {tx(language, 'Post Monthly Payroll Voucher', 'मासिक तलब भौचर पोस्ट गर्नुहोस्')}
-              </button>
+              </Button>
             </form>
           </section>
 
@@ -1012,46 +1083,89 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                 </button>
               )}
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500">
-                    <th className="py-2.5 px-4">{tx(language, 'Payroll No', 'तलब नं')}</th>
-                    <th className="py-2.5 px-4">{tx(language, 'Date (BS)', 'मिति (वि.सं.)')}</th>
-                    <th className="py-2.5 px-4">{tx(language, 'Employee', 'कर्मचारी')}</th>
-                    <th className="py-2.5 px-4 text-right">{tx(language, 'Monthly Gross', 'मासिक कुल')}</th>
-                    <th className="py-2.5 px-4 text-right">{tx(language, 'Salary TDS', 'तलब TDS')}</th>
-                    <th className="py-2.5 px-4 text-right">{tx(language, 'Net Paid', 'खुद भुक्तान')}</th>
-                    <th className="py-2.5 px-4">{tx(language, 'Statutory Status', 'दाखिला अवस्था')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {(state.payrollRecords ?? []).map((pr) => (
-                    <tr key={pr.id}>
-                      <td className="py-2.5 px-4 font-mono font-medium text-slate-900">{pr.payrollNo}</td>
-                      <td className="py-2.5 px-4 text-slate-600">{formatBsDisplay(pr.dateBs)}</td>
-                      <td className="py-2.5 px-4">
+            <div className="p-3 md:p-0">
+              <DataTable
+                rows={state.payrollRecords ?? []}
+                rowKey={(pr) => pr.id}
+                caption={tx(language, 'Posted payroll and salary TDS register', 'पोस्ट गरिएको तलब र कर दर्ता')}
+                emptyTitle={tx(language, 'No payroll vouchers posted yet.', 'अहिलेसम्म कुनै तलब भौचर पोस्ट भएको छैन।')}
+                columns={[
+                  {
+                    key: 'payrollNo',
+                    primary: true,
+                    header: tx(language, 'Payroll No', 'तलब नं'),
+                    cell: (pr) => <span className="font-mono font-medium text-slate-900">{pr.payrollNo}</span>,
+                  },
+                  {
+                    key: 'date',
+                    header: tx(language, 'Date (BS)', 'मिति (वि.सं.)'),
+                    muted: true,
+                    cell: (pr) => formatBsDisplay(pr.dateBs),
+                  },
+                  {
+                    key: 'employee',
+                    header: tx(language, 'Employee', 'कर्मचारी'),
+                    cell: (pr) => (
+                      <div>
                         <div className="font-medium text-slate-900">{pr.employeeName}</div>
-                        <div className="text-[11px] text-slate-500 font-mono">
+                        <div className="text-xs text-slate-500 font-mono">
                           {pr.isSsfEnrolled ? 'SSF 31%' : tx(language, 'Standard', 'सामान्य')} · {tx(language, 'PAN', 'प्यान')} {pr.panNo || 'N/A'}
                         </div>
-                      </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums">{formatNpr(pr.monthlyGross, false)}</td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-amber-800">{formatNpr(pr.monthlySalaryTds, false)}</td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">{formatNpr(pr.monthlyNetPay, false)}</td>
-                      <td className="py-2.5 px-4 text-[11px] whitespace-nowrap">
-                        <span className={pr.tdsDeposited ? 'text-emerald-700' : 'text-amber-700 font-medium'}>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'gross',
+                    header: tx(language, 'Monthly Gross', 'मासिक कुल'),
+                    align: 'right',
+                    numeric: true,
+                    cell: (pr) => formatNpr(pr.monthlyGross, false),
+                  },
+                  {
+                    key: 'tds',
+                    header: tx(language, 'Salary TDS', 'तलब TDS'),
+                    align: 'right',
+                    numeric: true,
+                    cell: (pr) => <span className="text-amber-800">{formatNpr(pr.monthlySalaryTds, false)}</span>,
+                  },
+                  {
+                    key: 'net',
+                    header: tx(language, 'Net Paid', 'खुद भुक्तान'),
+                    align: 'right',
+                    numeric: true,
+                    cell: (pr) => <span className="font-semibold text-slate-900">{formatNpr(pr.monthlyNetPay, false)}</span>,
+                  },
+                  {
+                    key: 'status',
+                    header: tx(language, 'Statutory Status', 'दाखिला अवस्था'),
+                    cell: (pr) => (
+                      <div className="inline-flex items-center gap-2 whitespace-nowrap">
+                        <StatusLabel tone={pr.tdsDeposited ? 'positive' : 'caution'} showIcon={false}>
                           TDS: {pr.tdsDeposited ? tx(language, 'Paid', 'दाखिला') : tx(language, 'Due', 'बाँकी')}
-                        </span>
-                        {' · '}
-                        <span className={pr.ssfDeposited ? 'text-emerald-700' : 'text-amber-700 font-medium'}>
+                        </StatusLabel>
+                        <StatusLabel tone={pr.ssfDeposited ? 'positive' : 'caution'} showIcon={false}>
                           SSF: {pr.ssfDeposited ? tx(language, 'Paid', 'दाखिला') : tx(language, 'Due', 'बाँकी')}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        </StatusLabel>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'payslip',
+                    header: tx(language, 'Payslip', 'तलब पुर्जी'),
+                    align: 'right',
+                    cell: (pr) => (
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        onClick={() => setPayslipRecord(pr)}
+                      >
+                        <Printer className="w-3 h-3" aria-hidden="true" />
+                        {tx(language, 'Payslip', 'पुर्जी')}
+                      </Button>
+                    ),
+                  },
+                ]}
+              />
             </div>
           </section>
         </div>
@@ -1066,14 +1180,14 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
         maxWidthClass="max-w-lg"
       >
         <div className="flex justify-end -mt-2">
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="subtle"
             onClick={() => setScanOpen(true)}
-            className="inline-flex items-center gap-1.5 min-h-9 px-3 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100"
           >
             <Landmark className="w-3.5 h-3.5" aria-hidden="true" />
             {tx(language, 'Scan Kosh QR', 'कोश QR स्क्यान')}
-          </button>
+          </Button>
         </div>
 
             {formError && (
@@ -1189,19 +1303,19 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               {inventoryItemId && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-md">
                   <div>
-                    <label htmlFor="pur-landed" className="block text-[11px] font-medium text-slate-700 mb-1">
+                    <label htmlFor="pur-landed" className="block text-xs font-medium text-slate-700 mb-1">
                       {tx(language, 'Landed Freight (NPR)', 'ढुवानी खर्च (रु.)')}
                     </label>
                     <input id="pur-landed" type="number" min="0" step="0.01" value={landedCostAmount} onChange={(e) => setLandedCostAmount(e.target.value)} className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded font-mono" />
                   </div>
                   <div>
-                    <label htmlFor="pur-batch" className="block text-[11px] font-medium text-slate-700 mb-1">
+                    <label htmlFor="pur-batch" className="block text-xs font-medium text-slate-700 mb-1">
                       {tx(language, 'Batch / Lot No', 'ब्याच / लट नं')}
                     </label>
                     <input id="pur-batch" type="text" value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="LOT-83" className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded font-mono" />
                   </div>
                   <div>
-                    <label htmlFor="pur-exp" className="block text-[11px] font-medium text-slate-700 mb-1">
+                    <label htmlFor="pur-exp" className="block text-xs font-medium text-slate-700 mb-1">
                       {tx(language, 'Expiry (AD)', 'म्याद मिति (AD)')}
                     </label>
                     <input id="pur-exp" type="date" value={expiryDateAd} onChange={(e) => setExpiryDateAd(e.target.value)} className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded font-mono" />
@@ -1266,12 +1380,12 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               )}
 
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md">
+                <Button size="sm" variant="secondary" onClick={() => setShowModal(false)}>
                   {tx(language, 'Cancel', 'रद्द गर्नुहोस्')}
-                </button>
-                <button type="submit" className="px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800">
+                </Button>
+                <Button type="submit" size="sm" variant="primary">
                   {tx(language, 'Post Purchase & TDS', 'खरिद र TDS पोस्ट गर्नुहोस्')}
-                </button>
+                </Button>
               </div>
             </form>
       </Modal>
@@ -1328,15 +1442,22 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                 <input id="dn-reason" type="text" value={dnReason} onChange={(e) => setDnReason(e.target.value)} placeholder={tx(language, 'e.g. Defective batch returned to supplier', 'जस्तै बिग्रिएको सामान साहुलाई फिर्ता')} className="w-full px-3 py-2 border border-slate-300 rounded-md" />
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setDnTarget(null)} className="px-4 py-2 font-medium text-slate-700 border border-slate-300 rounded-md">
+                <Button size="sm" variant="secondary" onClick={() => setDnTarget(null)}>
                   {tx(language, 'Cancel', 'रद्द गर्नुहोस्')}
-                </button>
-                <button type="submit" className="px-4 py-2 font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800">
+                </Button>
+                <Button type="submit" size="sm" variant="primary">
                   {tx(language, 'Issue Debit Note', 'डेबिट नोट जारी गर्नुहोस्')}
-                </button>
+                </Button>
               </div>
             </form>
       </Modal>
+
+      <PayslipModal
+        record={payslipRecord}
+        company={state.company}
+        language={language}
+        onClose={() => setPayslipRecord(null)}
+      />
     </div>
   );
 };

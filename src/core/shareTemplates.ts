@@ -11,7 +11,7 @@
  * No DOM, no network: safe to call from views, workers and tests alike.
  */
 
-import { adToBs, diffBsDays, formatNpr, getTdsDueDateBs } from './bikramSambat';
+import { adToBs, diffBsDays, formatNpr, getNepalFiscalYearFromBs, getTdsDueDateBs } from './bikramSambat';
 import { computePartyBalances, roundPaisa } from './doubleEntry';
 import { escapeCsvCell, withUtf8Bom } from './excelExport';
 import type { KoshLedgerState, Party, TaxInvoice } from './types';
@@ -232,7 +232,9 @@ export function buildBalanceConfirmation(state: KoshLedgerState, party: Party): 
     state.creditNotes,
     state.purchases,
     state.udharoSettlements,
-    state.debitNotes
+    state.debitNotes,
+    state.pdcCheques ?? [],
+    state.advances ?? []
   ).find((b) => b.party.id === party.id);
 
   const generatedDateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
@@ -303,30 +305,123 @@ export function buildEtdsFilingCsv(state: KoshLedgerState): string {
   return withUtf8Bom([header, ...rows].join('\r\n'));
 }
 
+export interface Annex13PartyRow {
+  fiscalYear: string;
+  docType: 'SALES' | 'PURCHASE';
+  docCount: number;
+  partyKey: string;
+  partyName: string;
+  partyPan: string;
+  netCumulativeAmount: number;
+}
+
 /**
- * Annex-13 filing CSV: sales and purchase transactions at or above the
- * NPR 1 lakh threshold, formula-neutralised and BOM-prefixed.
+ * Aggregates net fiscal-year transactions per party (invoices minus credit
+ * notes for sales; purchases minus debit notes for purchases) and returns
+ * only party-side totals meeting or exceeding the NPR 1,00,000 Annex 13
+ * reporting threshold.
+ */
+export function buildAnnex13Summary(state: KoshLedgerState): Annex13PartyRow[] {
+  const map = new Map<string, Annex13PartyRow>();
+
+  const partyBucketKey = (
+    fiscalYear: string,
+    docType: 'SALES' | 'PURCHASE',
+    pan: string,
+    partyId: string,
+    partyName: string
+  ): { mapKey: string; partyKey: string; cleanPan: string } => {
+    const cleanPan = (pan ?? '').replace(/\D+/g, '');
+    const partyKey = cleanPan || partyId || partyName.trim().toLowerCase();
+    return {
+      mapKey: `${fiscalYear}::${docType}::${partyKey}`,
+      partyKey,
+      cleanPan,
+    };
+  };
+
+  const addAmount = (
+    fiscalYear: string,
+    docType: 'SALES' | 'PURCHASE',
+    pan: string,
+    partyId: string,
+    partyName: string,
+    deltaAmount: number,
+    incrementCount: number
+  ) => {
+    const { mapKey, partyKey, cleanPan } = partyBucketKey(fiscalYear, docType, pan, partyId, partyName);
+    const existing = map.get(mapKey);
+    if (existing) {
+      existing.netCumulativeAmount = roundPaisa(existing.netCumulativeAmount + deltaAmount);
+      existing.docCount += incrementCount;
+      if (!existing.partyPan && cleanPan) existing.partyPan = cleanPan;
+      if (!existing.partyName && partyName) existing.partyName = partyName;
+      return;
+    }
+    map.set(mapKey, {
+      fiscalYear,
+      docType,
+      docCount: Math.max(0, incrementCount),
+      partyKey,
+      partyName,
+      partyPan: cleanPan,
+      netCumulativeAmount: roundPaisa(deltaAmount),
+    });
+  };
+
+  for (const inv of state.invoices) {
+    addAmount(inv.fiscalYear, 'SALES', inv.customerPan, inv.partyId, inv.customerName, inv.totalAmount, 1);
+  }
+  for (const cn of state.creditNotes) {
+    addAmount(cn.fiscalYear, 'SALES', cn.customerPan, cn.partyId, cn.customerName, -cn.totalAmount, 0);
+  }
+  for (const p of state.purchases) {
+    addAmount(p.fiscalYear, 'PURCHASE', p.supplierPan, p.partyId, p.supplierName, p.grossAmount, 1);
+  }
+  for (const dn of state.debitNotes ?? []) {
+    addAmount(dn.fiscalYear, 'PURCHASE', dn.supplierPan, dn.partyId, dn.supplierName, -dn.totalAmount, 0);
+  }
+
+  return Array.from(map.values())
+    .filter((row) => row.netCumulativeAmount >= ANNEX13_THRESHOLD_NPR)
+    .sort((a, b) =>
+      a.fiscalYear !== b.fiscalYear
+        ? a.fiscalYear.localeCompare(b.fiscalYear)
+        : a.docType !== b.docType
+          ? a.docType.localeCompare(b.docType)
+          : b.netCumulativeAmount - a.netCumulativeAmount
+    );
+}
+
+/**
+ * Annex-13 filing CSV: fiscal-year cumulative sales and purchase totals per
+ * party at or above the NPR 1 lakh threshold (net of credit/debit notes),
+ * formula-neutralised and UTF-8 BOM-prefixed.
  */
 export function buildAnnex13FilingCsv(state: KoshLedgerState): string {
   const header = [
     'Annex13_Threshold_1L',
     'Doc_Type',
-    'Doc_No',
-    'Date_BS',
+    'Doc_Count',
+    'Fiscal_Year',
     'Party_Name',
     'Party_PAN',
     'Total_Amount_NPR',
   ].join(',');
 
-  const salesRows = state.invoices
-    .filter((inv) => inv.totalAmount >= ANNEX13_THRESHOLD_NPR)
-    .map((inv) => ['SALES', inv.billNo, inv.dateBs, inv.customerName, inv.customerPan, inv.totalAmount]);
-
-  const purchaseRows = state.purchases
-    .filter((p) => p.grossAmount >= ANNEX13_THRESHOLD_NPR)
-    .map((p) => ['PURCHASE', p.billRefNo, p.dateBs, p.supplierName, p.supplierPan, p.grossAmount]);
-
-  const rows = [...salesRows, ...purchaseRows].map((r) => r.map(escapeCsvCell).join(','));
+  const rows = buildAnnex13Summary(state).map((row) =>
+    [
+      row.docType,
+      'FY_CUMULATIVE',
+      row.docCount,
+      row.fiscalYear,
+      row.partyName,
+      row.partyPan,
+      row.netCumulativeAmount,
+    ]
+      .map(escapeCsvCell)
+      .join(',')
+  );
 
   return withUtf8Bom([header, ...rows].join('\r\n'));
 }
@@ -337,6 +432,108 @@ export function buildAnnex13FilingCsv(state: KoshLedgerState): string {
 
 export type FilingDeadlineStatus = 'OVERDUE' | 'DUE_SOON' | 'ON_TRACK' | 'CLEAR';
 
+export interface MonthlyNetVatBreakdown {
+  fiscalYear: string;
+  monthPrefix: string;
+  outputVat: number;
+  creditNoteVat: number;
+  inputVat: number;
+  debitNoteVat: number;
+  priorCreditApplied: number;
+  netPayable: number;
+  creditCarryForwardNpr: number;
+}
+
+/**
+ * Computes net VAT payable for a BS month within its fiscal year:
+ *   (output VAT - credit note VAT) - (input VAT - debit note VAT) - prior credit carry-forward
+ * When the net position is negative, payable is 0 and the excess rolls forward
+ * as VAT credit carry-forward into subsequent months.
+ */
+export function computeMonthlyNetVat(state: KoshLedgerState, targetDateBs: string): MonthlyNetVatBreakdown {
+  const fiscalYear = getNepalFiscalYearFromBs(targetDateBs);
+  const targetMonth = targetDateBs.slice(0, 7);
+
+  const monthBuckets = new Map<
+    string,
+    { outputVat: number; creditNoteVat: number; inputVat: number; debitNoteVat: number }
+  >();
+  const ensureBucket = (month: string) => {
+    let bucket = monthBuckets.get(month);
+    if (!bucket) {
+      bucket = { outputVat: 0, creditNoteVat: 0, inputVat: 0, debitNoteVat: 0 };
+      monthBuckets.set(month, bucket);
+    }
+    return bucket;
+  };
+  ensureBucket(targetMonth);
+
+  for (const inv of state.invoices) {
+    if (inv.fiscalYear !== fiscalYear) continue;
+    const m = inv.dateBs.slice(0, 7);
+    if (m <= targetMonth) ensureBucket(m).outputVat += inv.vatAmount;
+  }
+  for (const cn of state.creditNotes) {
+    if (cn.fiscalYear !== fiscalYear) continue;
+    const m = cn.dateBs.slice(0, 7);
+    if (m <= targetMonth) ensureBucket(m).creditNoteVat += cn.vatAmount;
+  }
+  for (const p of state.purchases) {
+    if (p.fiscalYear !== fiscalYear) continue;
+    const m = p.dateBs.slice(0, 7);
+    if (m <= targetMonth) ensureBucket(m).inputVat += p.vatAmount;
+  }
+  for (const dn of state.debitNotes ?? []) {
+    if (dn.fiscalYear !== fiscalYear) continue;
+    const m = dn.dateBs.slice(0, 7);
+    if (m <= targetMonth) ensureBucket(m).debitNoteVat += dn.vatAmount;
+  }
+
+  const orderedMonths = Array.from(monthBuckets.keys()).sort();
+  let carryForward = 0;
+  let lastResult: MonthlyNetVatBreakdown = {
+    fiscalYear,
+    monthPrefix: targetMonth,
+    outputVat: 0,
+    creditNoteVat: 0,
+    inputVat: 0,
+    debitNoteVat: 0,
+    priorCreditApplied: 0,
+    netPayable: 0,
+    creditCarryForwardNpr: 0,
+  };
+
+  for (const m of orderedMonths) {
+    const b = monthBuckets.get(m)!;
+    const outputVat = roundPaisa(b.outputVat);
+    const creditNoteVat = roundPaisa(b.creditNoteVat);
+    const inputVat = roundPaisa(b.inputVat);
+    const debitNoteVat = roundPaisa(b.debitNoteVat);
+    const netBeforeCarry = roundPaisa(outputVat - creditNoteVat - (inputVat - debitNoteVat));
+    const priorCreditApplied = carryForward;
+    const afterCarry = roundPaisa(netBeforeCarry - priorCreditApplied);
+    const netPayable = afterCarry > 0 ? afterCarry : 0;
+    const nextCarry = afterCarry < 0 ? roundPaisa(Math.abs(afterCarry)) : 0;
+
+    if (m === targetMonth) {
+      lastResult = {
+        fiscalYear,
+        monthPrefix: m,
+        outputVat,
+        creditNoteVat,
+        inputVat,
+        debitNoteVat,
+        priorCreditApplied,
+        netPayable,
+        creditCarryForwardNpr: nextCarry,
+      };
+    }
+    carryForward = nextCarry;
+  }
+
+  return lastResult;
+}
+
 export interface FilingDeadline {
   id: 'vat' | 'vendor-tds' | 'payroll-tds';
   label: string;
@@ -345,6 +542,7 @@ export interface FilingDeadline {
   status: FilingDeadlineStatus;
   daysRemaining: number;
   amountDueNpr: number;
+  creditCarryForwardNpr?: number;
 }
 
 function dueStatus(todayBs: string, dueDateBs: string, hasPending: boolean): { status: FilingDeadlineStatus; daysRemaining: number } {
@@ -357,28 +555,24 @@ function dueStatus(todayBs: string, dueDateBs: string, hasPending: boolean): { s
 
 /**
  * The three statutory trackers every operator watches:
- *  - VAT Maskebari: a month's VAT is due by the 25th of the following month.
+ *  - VAT Maskebari: net VAT (output - credit notes - input + debit notes - carry-forward) due by the 25th of the following month.
  *  - Vendor e-TDS: withheld TDS due by the 25th of the following month.
  *  - Payroll TDS: monthly salary TDS due by the 25th of the following month.
  */
 export function getFilingDeadlines(state: KoshLedgerState, todayAd: string): FilingDeadline[] {
   const today = adToBs(todayAd);
   const todayBs = today.formatted;
-  const currentBsMonthPrefix = `${today.year}-${String(today.month).padStart(2, '0')}`;
   const nextMonth25 = getTdsDueDateBs(todayBs); // 25th of the following BS month
 
-  const vatAmountDue = roundPaisa(
-    state.invoices
-      .filter((inv) => inv.dateBs.startsWith(currentBsMonthPrefix))
-      .reduce((sum, inv) => sum + inv.vatAmount, 0)
-  );
+  const netVat = computeMonthlyNetVat(state, todayBs);
   const vat: FilingDeadline = {
     id: 'vat',
     label: 'VAT Maskebari (monthly return + payment)',
     labelNe: 'भ्याट मसकेबारी (मासिक दाखिला तथा भुक्तानी)',
     dueDateBs: nextMonth25,
-    ...dueStatus(todayBs, nextMonth25, true),
-    amountDueNpr: vatAmountDue,
+    ...dueStatus(todayBs, nextMonth25, netVat.netPayable > 0),
+    amountDueNpr: netVat.netPayable,
+    creditCarryForwardNpr: netVat.creditCarryForwardNpr,
   };
 
   const pendingVendor = state.purchases

@@ -17,14 +17,54 @@ export const CBMS_QUEUE_KEY = 'kosh_cbms_queue_v1';
 
 export const CBMS_MAX_ATTEMPTS = 5;
 
+const DEFAULT_QUEUE_WORKSPACE_ID = 'default';
+
 export interface CbmsQueueStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
 }
 
-export function loadCbmsQueue(storage: CbmsQueueStorage): CbmsQueue {
-  const raw = storage.getItem(CBMS_QUEUE_KEY);
+/**
+ * Returns the storage key scoped to the given workspace so queued CBMS
+ * documents from one company/branch never leak into another.
+ * Keeps the legacy key for the default workspace for seamless upgrades.
+ */
+export function getCbmsQueueKey(workspaceId?: string): string {
+  const clean = workspaceId?.trim();
+  if (!clean || clean === DEFAULT_QUEUE_WORKSPACE_ID) {
+    return CBMS_QUEUE_KEY;
+  }
+  return `${CBMS_QUEUE_KEY}:${clean}`;
+}
+
+/**
+ * Maps a configured CBMS base URL to the official IRD dual endpoints
+ * (`/api/bill` for sales invoices, `/api/billreturn` for credit notes).
+ * If a caller already configured an explicit path (e.g. a custom proxy route),
+ * that URL is returned unchanged.
+ */
+export function resolveCbmsEndpointUrl(configuredUrl: string, docType: CbmsDocType): string {
+  const trimmed = configuredUrl.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (trimmed.endsWith('/api/bill') || trimmed.endsWith('/api/billreturn')) {
+    const base = trimmed.replace(/\/api\/(bill|billreturn)$/, '');
+    return `${base}${docType === 'CREDIT_NOTE' ? '/api/billreturn' : '/api/bill'}`;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    const hasCustomPath = parsed.pathname && parsed.pathname !== '/' && parsed.pathname !== '/api';
+    if (hasCustomPath) return trimmed;
+    const basePath = parsed.pathname.replace(/\/+$/, '');
+    parsed.pathname = `${basePath}${docType === 'CREDIT_NOTE' ? '/api/billreturn' : '/api/bill'}`.replace(/\/+/g, '/');
+    return parsed.toString();
+  } catch {
+    return trimmed;
+  }
+}
+
+export function loadCbmsQueue(storage: CbmsQueueStorage, workspaceId?: string): CbmsQueue {
+  const raw = storage.getItem(getCbmsQueueKey(workspaceId));
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -42,16 +82,17 @@ export function loadCbmsQueue(storage: CbmsQueueStorage): CbmsQueue {
   }
 }
 
-export function saveCbmsQueue(storage: CbmsQueueStorage, queue: CbmsQueue): void {
+export function saveCbmsQueue(storage: CbmsQueueStorage, queue: CbmsQueue, workspaceId?: string): void {
+  const key = getCbmsQueueKey(workspaceId);
   if (queue.length === 0) {
-    storage.removeItem(CBMS_QUEUE_KEY);
+    storage.removeItem(key);
     return;
   }
-  storage.setItem(CBMS_QUEUE_KEY, JSON.stringify(queue));
+  storage.setItem(key, JSON.stringify(queue));
 }
 
-export function clearCbmsQueue(storage: CbmsQueueStorage): void {
-  storage.removeItem(CBMS_QUEUE_KEY);
+export function clearCbmsQueue(storage: CbmsQueueStorage, workspaceId?: string): void {
+  storage.removeItem(getCbmsQueueKey(workspaceId));
 }
 
 export interface CbmsEnqueueResult {

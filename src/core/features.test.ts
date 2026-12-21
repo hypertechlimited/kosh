@@ -6,11 +6,13 @@ import { issueCreditNote, issueTaxInvoice, settleUdharo } from './irdEngine';
 import { createInitialKoshState } from './seedData';
 import {
   buildAnnex13FilingCsv,
+  buildAnnex13Summary,
   buildBalanceConfirmation,
   buildEtdsFilingCsv,
   buildInvoiceShareMessage,
   buildUdharoReminderMessage,
   buildWhatsAppHref,
+  computeMonthlyNetVat,
   getFilingDeadlines,
   MAX_BRANDING_IMAGE_BYTES,
   normalizeNepalPhoneForShare,
@@ -204,3 +206,189 @@ test('getFilingDeadlines returns VAT Maskebari, Vendor e-TDS, and Payroll TDS tr
     assert.ok(['OVERDUE', 'DUE_SOON', 'ON_TRACK', 'CLEAR'].includes(d.status));
   }
 });
+
+test('Annex 13 aggregates cumulative FY party totals across multiple small bills and deducts credit notes', () => {
+  const base = createInitialKoshState();
+  const state = {
+    ...base,
+    invoices: [
+      {
+        ...base.invoices[0],
+        id: 'a13_1',
+        billNo: 'INV-2083/84-9001',
+        fiscalYear: '2083/84',
+        partyId: 'p_a13',
+        customerName: 'Cumul Party',
+        customerPan: '600001234',
+        totalAmount: 60000,
+      },
+      {
+        ...base.invoices[0],
+        id: 'a13_2',
+        billNo: 'INV-2083/84-9002',
+        fiscalYear: '2083/84',
+        partyId: 'p_a13',
+        customerName: 'Cumul Party',
+        customerPan: '600001234',
+        totalAmount: 55000,
+      },
+    ],
+    creditNotes: [
+      {
+        ...(base.creditNotes[0] ?? {
+          id: 'cn_a13',
+          creditNoteNo: 'CN-2083/84-9001',
+          fiscalYear: '2083/84',
+          originalInvoiceId: 'a13_2',
+          originalBillNo: 'INV-2083/84-9002',
+          dateAd: '2026-12-17',
+          dateBs: '2083-09-02',
+          partyId: 'p_a13',
+          customerName: 'Cumul Party',
+          customerPan: '600001234',
+          reasonCode: 'GOODS_RETURNED' as const,
+          reasonDetail: 'Return',
+          taxableAmount: 8849.56,
+          nonTaxableAmount: 0,
+          vatAmount: 1150.44,
+          totalAmount: 10000,
+          cbmsStatus: 'PENDING_SYNC' as const,
+          enteredBy: 'Owner',
+          createdAtIso: '2026-12-17T00:00:00.000Z',
+        }),
+        fiscalYear: '2083/84',
+        partyId: 'p_a13',
+        customerName: 'Cumul Party',
+        customerPan: '600001234',
+        totalAmount: 10000,
+      },
+    ],
+    purchases: [],
+    debitNotes: [],
+  };
+
+  const rows = buildAnnex13Summary(state);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].partyPan, '600001234');
+  assert.equal(rows[0].docCount, 2);
+  assert.equal(rows[0].netCumulativeAmount, 105000);
+});
+
+test('computeMonthlyNetVat offsets input VAT and carries excess credit forward across BS months', () => {
+  const base = createInitialKoshState();
+  const state = {
+    ...base,
+    invoices: [
+      { ...base.invoices[0], fiscalYear: '2083/84', dateBs: '2083-04-15', vatAmount: 1000 },
+      { ...base.invoices[0], id: 'inv_m5', fiscalYear: '2083/84', dateBs: '2083-05-15', vatAmount: 2500 },
+    ],
+    creditNotes: [],
+    purchases: [
+      { ...base.purchases[0], fiscalYear: '2083/84', dateBs: '2083-04-10', vatAmount: 1800 },
+    ],
+    debitNotes: [],
+  };
+
+  const shrawan = computeMonthlyNetVat(state, '2083-04-20');
+  assert.equal(shrawan.netPayable, 0);
+  assert.equal(shrawan.creditCarryForwardNpr, 800);
+
+  const bhadra = computeMonthlyNetVat(state, '2083-05-20');
+  assert.equal(bhadra.priorCreditApplied, 800);
+  assert.equal(bhadra.netPayable, 1700);
+  assert.equal(bhadra.creditCarryForwardNpr, 0);
+});
+
+
+test('Annex 13 aggregates cumulative FY party totals across multiple small bills and deducts credit notes', () => {
+  const base = createInitialKoshState();
+  const state = {
+    ...base,
+    invoices: [
+      {
+        ...base.invoices[0],
+        id: 'a13_1',
+        billNo: 'INV-2083/84-9001',
+        fiscalYear: '2083/84',
+        partyId: 'p_a13',
+        customerName: 'Cumul Party',
+        customerPan: '600001234',
+        totalAmount: 60000,
+      },
+      {
+        ...base.invoices[0],
+        id: 'a13_2',
+        billNo: 'INV-2083/84-9002',
+        fiscalYear: '2083/84',
+        partyId: 'p_a13',
+        customerName: 'Cumul Party',
+        customerPan: '600001234',
+        totalAmount: 55000,
+      },
+    ],
+    creditNotes: [
+      {
+        ...(base.creditNotes[0] ?? {
+          id: 'cn_a13',
+          creditNoteNo: 'CN-2083/84-9001',
+          fiscalYear: '2083/84',
+          originalInvoiceId: 'a13_2',
+          originalBillNo: 'INV-2083/84-9002',
+          dateAd: '2026-12-17',
+          dateBs: '2083-09-02',
+          partyId: 'p_a13',
+          customerName: 'Cumul Party',
+          customerPan: '600001234',
+          reasonCode: 'GOODS_RETURNED' as const,
+          reasonDetail: 'Return',
+          taxableAmount: 8849.56,
+          nonTaxableAmount: 0,
+          vatAmount: 1150.44,
+          totalAmount: 10000,
+          cbmsStatus: 'PENDING_SYNC' as const,
+          enteredBy: 'Owner',
+          createdAtIso: '2026-12-17T00:00:00.000Z',
+        }),
+        fiscalYear: '2083/84',
+        partyId: 'p_a13',
+        customerName: 'Cumul Party',
+        customerPan: '600001234',
+        totalAmount: 10000,
+      },
+    ],
+    purchases: [],
+    debitNotes: [],
+  };
+
+  const rows = buildAnnex13Summary(state);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].partyPan, '600001234');
+  assert.equal(rows[0].docCount, 2);
+  assert.equal(rows[0].netCumulativeAmount, 105000);
+});
+
+test('computeMonthlyNetVat offsets input VAT and carries excess credit forward across BS months', () => {
+  const base = createInitialKoshState();
+  const state = {
+    ...base,
+    invoices: [
+      { ...base.invoices[0], fiscalYear: '2083/84', dateBs: '2083-04-15', vatAmount: 1000 },
+      { ...base.invoices[0], id: 'inv_m5', fiscalYear: '2083/84', dateBs: '2083-05-15', vatAmount: 2500 },
+    ],
+    creditNotes: [],
+    purchases: [
+      { ...base.purchases[0], fiscalYear: '2083/84', dateBs: '2083-04-10', vatAmount: 1800 },
+    ],
+    debitNotes: [],
+  };
+
+  const shrawan = computeMonthlyNetVat(state, '2083-04-20');
+  assert.equal(shrawan.netPayable, 0);
+  assert.equal(shrawan.creditCarryForwardNpr, 800);
+
+  const bhadra = computeMonthlyNetVat(state, '2083-05-20');
+  assert.equal(bhadra.priorCreditApplied, 800);
+  assert.equal(bhadra.netPayable, 1700);
+  assert.equal(bhadra.creditCarryForwardNpr, 0);
+});
+

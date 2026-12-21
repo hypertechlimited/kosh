@@ -17,6 +17,16 @@ export const BS_MONTH_NAMES = [
 ] as const;
 
 export const BS_MONTH_DAYS: Record<number, readonly number[]> = {
+  2070: [31, 31, 31, 32, 31, 31, 29, 30, 30, 29, 30, 30], // 365
+  2071: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
+  2072: [31, 32, 31, 32, 31, 30, 30, 29, 30, 29, 30, 30], // 365
+  2073: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31], // 366
+  2074: [31, 31, 31, 32, 31, 31, 30, 29, 30, 29, 30, 30], // 365
+  2075: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
+  2076: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30], // 365
+  2077: [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31], // 366
+  2078: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
+  2079: [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30], // 365
   2080: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30], // 365
   2081: [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31], // 366
   2082: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
@@ -26,6 +36,18 @@ export const BS_MONTH_DAYS: Record<number, readonly number[]> = {
   2086: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30], // 365
   2087: [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31], // 366
   2088: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
+  2089: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
+  2090: [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30], // 365
+  2091: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31], // 366
+  2092: [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31], // 365
+  2093: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
+  2094: [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30], // 365
+  2095: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31], // 366
+  2096: [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31], // 365
+  2097: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
+  2098: [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30], // 365
+  2099: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31], // 366
+  2100: [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31], // 365
 };
 
 const ANCHOR_BS_YEAR = 2083;
@@ -52,7 +74,7 @@ function formatUtcMsToAd(utcMs: number): string {
 function getYearTotalDays(bsYear: number): number {
   const months = BS_MONTH_DAYS[bsYear];
   if (!months) {
-    throw new Error(`BS year ${bsYear} outside supported lookup range (2080-2088)`);
+    throw new Error(`BS year ${bsYear} outside supported lookup range (2070-2100)`);
   }
   return months.reduce((acc, days) => acc + days, 0);
 }
@@ -113,7 +135,7 @@ export function adToBs(adDate: string): BsDateParts {
     }
   }
 
-  throw new Error(`AD date ${adDate} is outside supported BS range (2080-2088 BS)`);
+  throw new Error(`AD date ${adDate} is outside supported BS range (2070-2100 BS)`);
 }
 
 export function bsToAd(bsDate: string): string {
@@ -127,7 +149,7 @@ export function bsToAd(bsDate: string): string {
 
   const monthDays = BS_MONTH_DAYS[year];
   if (!monthDays) {
-    throw new Error(`BS year ${year} outside supported lookup range (2080-2088)`);
+    throw new Error(`BS year ${year} outside supported lookup range (2070-2100)`);
   }
   if (month < 1 || month > 12) {
     throw new Error(`Invalid BS month: ${month}`);
@@ -234,7 +256,7 @@ export function getFiscalYearStartBsDate(fiscalYear: string): string {
   }
   const startYear = Number(match[1]);
   if (!BS_MONTH_DAYS[startYear]) {
-    throw new Error(`BS year ${startYear} outside supported lookup range (2080-2088)`);
+    throw new Error(`BS year ${startYear} outside supported lookup range (2070-2100)`);
   }
   return `${startYear}-04-01`;
 }
@@ -247,7 +269,7 @@ export function getFiscalYearEndBsDate(fiscalYear: string): string {
   const endYear = Number(match[1]) + 1;
   const monthDays = BS_MONTH_DAYS[endYear];
   if (!monthDays) {
-    throw new Error(`BS year ${endYear} outside supported lookup range (2080-2088)`);
+    throw new Error(`BS year ${endYear} outside supported lookup range (2070-2100)`);
   }
   const ashadhDays = monthDays[2]; // month index 2 = Ashadh
   return `${endYear}-03-${String(ashadhDays).padStart(2, '0')}`;

@@ -1,0 +1,502 @@
+import type React from 'react';
+import { Camera, Printer, QrCode, RotateCcw, ScanBarcode, ShoppingBag, Trash2 } from 'lucide-react';
+import { formatNpr } from '../../core/bikramSambat';
+import { tx } from '../../core/i18n';
+import type { CreateInvoiceLineInput } from '../../core/irdEngine';
+import { getPaymentChannelMeta, PAYMENT_CHANNELS } from '../../core/paymentsEngine';
+import type {
+  InventoryItem,
+  KoshLedgerState,
+  Language,
+  MerchantQrChannel,
+  Party,
+  PaymentChannel,
+  TaxInvoice,
+} from '../../core/types';
+import { DynamicPaymentQr } from '../DynamicPaymentQr';
+import { Button, Modal } from '../ui';
+
+export interface PosQuickBillPanelProps {
+  state: KoshLedgerState;
+  language: Language;
+  focusTarget?: string;
+  isPanOnlyCompany: boolean;
+  scanInputRef: React.RefObject<HTMLInputElement | null>;
+  skuSearch: string;
+  onSkuSearchChange: (val: string) => void;
+  onBarcodeOrEnterAdd: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  onOpenCameraScan: () => void;
+  scanFeedback: { type: 'added' | 'error'; text: string } | null;
+  filteredSkus: InventoryItem[];
+  onAddItemToCart: (itemId: string) => void;
+  cart: CreateInvoiceLineInput[];
+  onSetCart: (next: CreateInvoiceLineInput[]) => void;
+  cartTotals: {
+    taxableAmount: number;
+    nonTaxableAmount: number;
+    vatAmount: number;
+    totalAmount: number;
+  } | null;
+  customers: Party[];
+  partyId: string;
+  onSetPartyId: (id: string) => void;
+  paymentMode: TaxInvoice['paymentMode'];
+  onSetPaymentMode: (mode: TaxInvoice['paymentMode']) => void;
+  paymentChannel: PaymentChannel;
+  onSetPaymentChannel: (ch: PaymentChannel) => void;
+  paymentReferenceId: string;
+  onSetPaymentReferenceId: (ref: string) => void;
+  showPosQrModal: boolean;
+  onSetShowPosQrModal: (open: boolean) => void;
+  lastPostedInvoice: TaxInvoice | null;
+  onOpenReceipt: (inv: TaxInvoice) => void;
+  onRepeatLastBill: () => void;
+  onOpenZReport: () => void;
+  posError: string;
+  posCreditWarning: string;
+  onCheckout: () => void;
+  onOverrideCheckout: () => void;
+}
+
+export function PosQuickBillPanel({
+  state,
+  language,
+  focusTarget,
+  isPanOnlyCompany,
+  scanInputRef,
+  skuSearch,
+  onSkuSearchChange,
+  onBarcodeOrEnterAdd,
+  onOpenCameraScan,
+  scanFeedback,
+  filteredSkus,
+  onAddItemToCart,
+  cart,
+  onSetCart,
+  cartTotals,
+  customers,
+  partyId,
+  onSetPartyId,
+  paymentMode,
+  onSetPaymentMode,
+  paymentChannel,
+  onSetPaymentChannel,
+  paymentReferenceId,
+  onSetPaymentReferenceId,
+  showPosQrModal,
+  onSetShowPosQrModal,
+  lastPostedInvoice,
+  onOpenReceipt,
+  onRepeatLastBill,
+  onOpenZReport,
+  posError,
+  posCreditWarning,
+  onCheckout,
+  onOverrideCheckout,
+}: PosQuickBillPanelProps) {
+  const hasLastBill = Boolean(lastPostedInvoice ?? state.invoices[0]);
+
+  return (
+    <>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                {tx(language, 'Scan Barcode or Tap Product for POS Bill', 'बारकोड स्क्यान वा सामान छानेर POS बिल बनाउनुहोस्')}
+              </h2>
+              <p className="text-xs text-slate-500">
+                {tx(
+                  language,
+                  isPanOnlyCompany
+                    ? 'Shortcuts: F2 / / scan · Enter add · F8 / Ctrl+Enter bill · PAN-only 0% VAT mode active.'
+                    : 'Shortcuts: F2 / / scan · Enter add · F8 / Ctrl+Enter bill · Enforces FEFO & 13% VAT.',
+                  isPanOnlyCompany
+                    ? 'सर्टकट: F2 स्क्यान · Enter थप्नु · F8 बिल · पान-मात्र ०% भ्याट सक्रिय।'
+                    : 'सर्टकट: F2 स्क्यान · Enter थप्नु · F8 बिल · FEFO र १३% भ्याट लागू हुन्छ।'
+                )}
+              </p>
+            </div>
+            <div className="relative w-full sm:w-64">
+              <ScanBarcode
+                className="w-3.5 h-3.5 text-teal-700 absolute left-2.5 top-2.5 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                ref={scanInputRef}
+                data-kosh-search="true"
+                type="text"
+                inputMode="search"
+                value={skuSearch}
+                onChange={(e) => onSkuSearchChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === '/' && !skuSearch) {
+                    e.preventDefault();
+                    return;
+                  }
+                  onBarcodeOrEnterAdd(e);
+                }}
+                placeholder={tx(language, 'Scan barcode / SKU + Enter...', 'बारकोड / SKU स्क्यान + Enter...')}
+                aria-label={tx(language, 'Scan barcode or filter POS items', 'बारकोड स्क्यान वा सामान खोज्नुहोस्')}
+                className="pl-8 pr-10 py-1.5 text-xs bg-white border border-slate-300 rounded-md w-full focus:border-teal-700 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={onOpenCameraScan}
+                aria-label={tx(language, 'Scan with camera', 'क्यामेराले स्क्यान गर्नुहोस्')}
+                className="absolute right-1 top-0.5 inline-flex items-center justify-center w-8 h-8 rounded-md text-teal-700 hover:bg-teal-50 transition-colors duration-(--duration-fast)"
+              >
+                <Camera className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {scanFeedback && (
+            <div
+              className={`px-3 py-2 rounded text-xs border ${
+                scanFeedback.type === 'added'
+                  ? 'bg-teal-50 border-teal-200 text-teal-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-800'
+              }`}
+            >
+              {scanFeedback.text}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {filteredSkus.map((item) => {
+              const isLow = item.stockQty <= item.reorderLevel;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onAddItemToCart(item.id)}
+                  disabled={item.stockQty <= 0}
+                  className="text-left p-3.5 border border-slate-200 rounded-md hover:border-teal-600 hover:bg-teal-50/30 disabled:opacity-50 transition-colors duration-(--duration-fast)"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-mono text-xs text-slate-500">
+                      {item.sku}
+                      {item.barcode ? ` · ${item.barcode}` : ''}
+                    </span>
+                    <span className={`font-mono text-xs font-medium ${isLow ? 'text-amber-700' : 'text-slate-600'}`}>
+                      {item.stockQty} {item.unit}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs font-semibold text-slate-900 line-clamp-1">{item.name}</p>
+                  <div className="mt-1.5 flex items-center justify-between text-xs">
+                    <span className="font-mono tabular-nums font-medium text-teal-800">
+                      {formatNpr(item.sellingPrice)} / {item.unit}
+                    </span>
+                    <span className="text-xs text-slate-500">
+                      {item.altUnit
+                        ? `1 ${item.altUnit} = ${item.conversionFactor} ${item.unit}`
+                        : isPanOnlyCompany
+                          ? tx(language, 'PAN (0% VAT)', 'पान (०% भ्याट)')
+                          : item.isVatExempt
+                            ? tx(language, 'VAT Exempt', 'भ्याट छुट')
+                            : tx(language, '+13% VAT', '+१३% भ्याट')}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section
+          id="pos-cart-card"
+          className={`lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-4 ${focusTarget === 'pos-cart-card' ? 'kosh-focus-highlight' : ''}`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+            <div className="flex items-center gap-2">
+              <ShoppingBag className="w-4 h-4 text-teal-700" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-slate-900">
+                {tx(language, 'POS Counter Cart', 'POS काउन्टर कार्ट')}
+              </h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {hasLastBill && (
+                <Button
+                  size="xs"
+                  variant="subtle"
+                  onClick={onRepeatLastBill}
+                  title={tx(language, 'Load items from last invoice into cart', 'अघिल्लो बिलका सामान कार्टमा लोड गर्नुहोस्')}
+                >
+                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                  {tx(language, 'Repeat Last', 'अघिल्लो')}
+                </Button>
+              )}
+              <Button size="xs" variant="secondary" onClick={onOpenZReport}>
+                <Printer className="w-3 h-3" aria-hidden="true" />
+                {tx(language, 'Z-Report', 'Z-रिपोर्ट')}
+              </Button>
+              {lastPostedInvoice && (
+                <Button size="xs" variant="ghost" onClick={() => onOpenReceipt(lastPostedInvoice)}>
+                  <Printer className="w-3 h-3 text-teal-700" aria-hidden="true" />
+                  {tx(language, 'Receipt', 'रसिद')}
+                </Button>
+              )}
+              {cart.length > 0 && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => onSetCart([])}
+                  className="text-slate-500 hover:text-rose-700"
+                >
+                  {tx(language, 'Clear', 'खाली गर्नुहोस्')}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {posError && (
+            <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
+              {posError}
+            </div>
+          )}
+          {posCreditWarning && (
+            <div className="p-3 text-xs text-amber-950 bg-amber-50 border border-amber-300 rounded space-y-2">
+              <p className="font-semibold">{tx(language, 'Credit Limit Exceeded', 'उधारो सीमा नाघ्यो')}</p>
+              <p>{posCreditWarning}</p>
+              <Button size="xs" variant="danger" onClick={onOverrideCheckout}>
+                {tx(language, 'Override Credit Limit & Bill', 'सीमा नाघेर पनि बिल काट्नुहोस्')}
+              </Button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="pos-party" className="block text-xs font-medium text-slate-600 mb-1">
+                {tx(language, 'Customer', 'ग्राहक')}
+              </label>
+              <select
+                id="pos-party"
+                value={partyId}
+                onChange={(e) => onSetPartyId(e.target.value)}
+                className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded"
+              >
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="pos-mode" className="block text-xs font-medium text-slate-600 mb-1">
+                {tx(language, 'Payment Mode', 'भुक्तानी माध्यम')}
+              </label>
+              <select
+                id="pos-mode"
+                value={paymentMode}
+                onChange={(e) => onSetPaymentMode(e.target.value as TaxInvoice['paymentMode'])}
+                className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded"
+              >
+                <option value="CASH">{tx(language, 'Cash', 'नगद')}</option>
+                <option value="BANK_QR">{tx(language, 'QR / Wallet / Bank', 'QR / वालेट / बैंक')}</option>
+                <option value="UDHARO_CREDIT">{tx(language, 'Udharo Credit', 'उधारो')}</option>
+              </select>
+            </div>
+          </div>
+
+          {isPanOnlyCompany && (
+            <div className="px-3 py-1.5 text-xs bg-amber-50 border border-amber-200 rounded text-amber-900">
+              {tx(language, 'PAN-Only Mode: 0% VAT · prints as ORIGINAL PAN INVOICE', 'पान-मात्र मोड: ०% भ्याट लाग्नेछ')}
+            </div>
+          )}
+
+          {paymentMode === 'BANK_QR' && (
+            <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="pos-channel" className="block text-xs font-medium text-slate-600 mb-1">
+                    {tx(language, 'Sub-Channel', 'भुक्तानी च्यानल')}
+                  </label>
+                  <select
+                    id="pos-channel"
+                    value={paymentChannel}
+                    onChange={(e) => onSetPaymentChannel(e.target.value as PaymentChannel)}
+                    className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded"
+                  >
+                    {PAYMENT_CHANNELS.filter((c) => c.settlementAccountCode === '1020').map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {language === 'ne' ? c.labelNe : c.labelEn}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="pos-prn" className="block text-xs font-medium text-slate-600 mb-1">
+                    {tx(language, 'PRN / Txn ID', 'PRN / कारोबार नं.')}
+                  </label>
+                  <input
+                    id="pos-prn"
+                    type="text"
+                    value={paymentReferenceId}
+                    onChange={(e) => onSetPaymentReferenceId(e.target.value)}
+                    placeholder={getPaymentChannelMeta(paymentChannel).referencePlaceholder || 'Ref ID'}
+                    className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded font-mono"
+                  />
+                </div>
+              </div>
+              {(state.company.merchantQrImages?.[paymentChannel as MerchantQrChannel] ||
+                state.company.merchantEmvCoPayloads?.[paymentChannel as MerchantQrChannel]) && (
+                <Button
+                  size="sm"
+                  variant="subtle"
+                  onClick={() => onSetShowPosQrModal(true)}
+                  className="w-full"
+                >
+                  <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+                  {tx(language, 'Show Merchant QR to Customer', 'ग्राहकलाई मर्चेन्ट QR देखाउनुहोस्')}
+                </Button>
+              )}
+            </div>
+          )}
+
+          {cart.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-md">
+              {tx(
+                language,
+                'Scan a barcode or select products from the left to build an IRD POS Tax Invoice.',
+                'छिटो IRD POS कर बीजक बनाउन बारकोड स्क्यान गर्नुहोस् वा बायाँबाट सामान छान्नुहोस्।'
+              )}
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-64 overflow-y-auto divide-y divide-slate-100">
+              {cart.map((line, idx) => {
+                const invItem = state.inventory.find((i) => i.id === line.itemId);
+                return (
+                  <div key={line.itemCode} className="pt-2 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-slate-900 truncate">{line.description}</p>
+                      <p className="text-xs text-slate-500 font-mono">
+                        {formatNpr(line.unitPrice, false)} / {line.unit}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {invItem?.altUnit && invItem.conversionFactor && (
+                        <select
+                          aria-label={`Unit for ${line.description}`}
+                          value={line.unit}
+                          onChange={(e) => {
+                            const nextUnit = e.target.value;
+                            const isAlt = nextUnit === invItem.altUnit;
+                            const nextPrice = isAlt
+                              ? invItem.sellingPrice * (invItem.conversionFactor ?? 1)
+                              : invItem.sellingPrice;
+                            const next = [...cart];
+                            next[idx] = { ...line, unit: nextUnit, unitPrice: nextPrice };
+                            onSetCart(next);
+                          }}
+                          className="px-1.5 py-1 text-xs bg-white border border-slate-300 rounded"
+                        >
+                          <option value={invItem.unit}>{invItem.unit}</option>
+                          <option value={invItem.altUnit}>{invItem.altUnit}</option>
+                        </select>
+                      )}
+                      <input
+                        type="number"
+                        min="1"
+                        aria-label={`Quantity for ${line.description}`}
+                        value={line.quantity}
+                        onChange={(e) => {
+                          const qty = Math.max(1, Number(e.target.value) || 1);
+                          const next = [...cart];
+                          next[idx] = { ...line, quantity: qty };
+                          onSetCart(next);
+                        }}
+                        className="w-14 px-2 py-1 text-xs border border-slate-300 rounded font-mono text-right"
+                      />
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        onClick={() => onSetCart(cart.filter((_, i) => i !== idx))}
+                        aria-label={`Remove ${line.description}`}
+                        className="px-1.5 text-slate-400 hover:text-rose-600"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {cartTotals && (
+            <div className="border-t border-slate-200 pt-3 space-y-1 text-xs">
+              <div className="flex justify-between text-slate-600">
+                <span>
+                  {isPanOnlyCompany
+                    ? tx(language, 'Subtotal', 'उपजम्मा')
+                    : tx(language, 'Taxable + Exempt', 'करयोग्य + करछुट')}
+                </span>
+                <span className="font-mono tabular-nums">
+                  {formatNpr(cartTotals.taxableAmount + cartTotals.nonTaxableAmount)}
+                </span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>
+                  {isPanOnlyCompany
+                    ? tx(language, 'VAT (N/A — PAN Bill)', 'भ्याट (लाग्दैन — पान)')
+                    : tx(language, '13% VAT', '१३% भ्याट')}
+                </span>
+                <span className="font-mono tabular-nums">{formatNpr(cartTotals.vatAmount)}</span>
+              </div>
+              <div className="flex justify-between text-sm font-bold text-slate-900 border-t border-slate-200 pt-1.5">
+                <span>{tx(language, 'POS Net Total', 'कुल जम्मा')}</span>
+                <span className="font-mono tabular-nums">{formatNpr(cartTotals.totalAmount)}</span>
+              </div>
+            </div>
+          )}
+
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={onCheckout}
+            disabled={cart.length === 0}
+            className="w-full"
+          >
+            {tx(language, 'Complete POS Bill (F8)', 'POS बिल पूरा गर्नुहोस् (F8)')}
+          </Button>
+        </section>
+      </div>
+
+      <Modal
+        open={showPosQrModal}
+        onClose={() => onSetShowPosQrModal(false)}
+        labelledBy="pos-qr-modal-title"
+        title={`${language === 'ne' ? getPaymentChannelMeta(paymentChannel).labelNe : getPaymentChannelMeta(paymentChannel).labelEn} — ${tx(language, 'Scan to Pay', 'स्क्यान गरी भुक्तानी')}`}
+        maxWidthClass="max-w-sm"
+      >
+        <div className="flex flex-col items-center gap-3 text-center">
+          <DynamicPaymentQr
+            baseEmvCoPayload={state.company.merchantEmvCoPayloads?.[paymentChannel as MerchantQrChannel]}
+            staticQrImageUrl={state.company.merchantQrImages?.[paymentChannel as MerchantQrChannel]}
+            amountNpr={cartTotals?.totalAmount}
+            referenceLabel={paymentReferenceId.trim() || state.company.panVatNo}
+            alt={`${paymentChannel} merchant QR`}
+            language={language}
+          />
+          <div className="text-xs text-slate-700 space-y-1">
+            <p className="font-semibold text-slate-900">{state.company.legalName}</p>
+            {cartTotals && (
+              <p className="font-mono text-base font-bold text-teal-800">
+                {formatNpr(cartTotals.totalAmount)}
+              </p>
+            )}
+            <p className="text-xs text-slate-500">
+              {tx(
+                language,
+                'Record PRN/Txn ID after payment. Status stays Pending Match until reconciled via CSV.',
+                'भुक्तानीपछि PRN/कारोबार नं. प्रविष्ट गर्नुहोस्। CSV मिलान नभएसम्म स्थानीय दर्ता रहन्छ।'
+              )}
+            </p>
+          </div>
+        </div>
+      </Modal>
+    </>
+  );
+}
