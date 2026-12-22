@@ -1,33 +1,34 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 @import "./assets/fonts/latin-variable.css";
 @import "./assets/fonts/noto-sans-devanagari.css";
 
-@theme {
+@theme inline {
   /* 60-30-10 Semantic Surface, Ink, Accent & Status Tokens */
-  --color-surface-canvas: var(--color-slate-50);
-  --color-surface-panel: var(--color-white);
-  --color-surface-muted: var(--color-slate-100);
-  --color-border-hairline: var(--color-slate-200);
-  --color-border-strong: var(--color-slate-300);
+  --color-surface-canvas: var(--kosh-surface-canvas);
+  --color-surface-panel: var(--kosh-surface-panel);
+  --color-surface-muted: var(--kosh-surface-muted);
+  --color-border-hairline: var(--kosh-border-hairline);
+  --color-border-strong: var(--kosh-border-strong);
 
-  --color-ink-primary: var(--color-slate-900);
-  --color-ink-secondary: var(--color-slate-600);
-  --color-ink-muted: var(--color-slate-500);
+  --color-ink-primary: var(--kosh-ink-primary);
+  --color-ink-secondary: var(--kosh-ink-secondary);
+  --color-ink-muted: var(--kosh-ink-muted);
 
-  --color-accent-primary: var(--color-teal-700);
-  --color-accent-hover: var(--color-teal-800);
-  --color-accent-ring: var(--color-teal-600);
-  --color-accent-soft: var(--color-teal-50);
+  --color-accent-primary: var(--kosh-accent-primary);
+  --color-accent-hover: var(--kosh-accent-hover);
+  --color-accent-ring: var(--kosh-accent-ring);
+  --color-accent-soft: var(--kosh-accent-soft);
 
-  --color-status-positive: var(--color-emerald-700);
-  --color-status-positive-soft: var(--color-emerald-50);
-  --color-status-positive-border: var(--color-emerald-200);
-  --color-status-caution: var(--color-amber-700);
-  --color-status-caution-soft: var(--color-amber-50);
-  --color-status-caution-border: var(--color-amber-200);
-  --color-status-critical: var(--color-rose-700);
-  --color-status-critical-soft: var(--color-rose-50);
-  --color-status-critical-border: var(--color-rose-200);
+  --color-status-positive: var(--kosh-status-positive);
+  --color-status-positive-soft: var(--kosh-status-positive-soft);
+  --color-status-positive-border: var(--kosh-status-positive-border);
+  --color-status-caution: var(--kosh-status-caution);
+  --color-status-caution-soft: var(--kosh-status-caution-soft);
+  --color-status-caution-border: var(--kosh-status-caution-border);
+  --color-status-critical: var(--kosh-status-critical);
+  --color-status-critical-soft: var(--kosh-status-critical-soft);
+  --color-status-critical-border: var(--kosh-status-critical-border);
 
   /* Ergonomics, Motion & Stacking */
   --touch-target: 44px;
@@ -41,17 +42,78 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --font-display: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
     --font-sans: 'DM Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', 'Noto Sans Devanagari', ui-monospace, SFMono-Regular, monospace;
+
+    --kosh-surface-canvas: #f8fafc;
+    --kosh-surface-panel: #ffffff;
+    --kosh-surface-muted: #f1f5f9;
+    --kosh-border-hairline: #e2e8f0;
+    --kosh-border-strong: #cbd5e1;
+
+    --kosh-ink-primary: #0f172a;
+    --kosh-ink-secondary: #475569;
+    --kosh-ink-muted: #64748b;
+
+    --kosh-accent-primary: #0f766e;
+    --kosh-accent-hover: #115e59;
+    --kosh-accent-ring: #0d9488;
+    --kosh-accent-soft: #f0fdfa;
+
+    --kosh-status-positive: #047857;
+    --kosh-status-positive-soft: #ecfdf5;
+    --kosh-status-positive-border: #a7f3d0;
+    --kosh-status-caution: #b45309;
+    --kosh-status-caution-soft: #fffbeb;
+    --kosh-status-caution-border: #fde68a;
+    --kosh-status-critical: #be123c;
+    --kosh-status-critical-soft: #fff1f2;
+    --kosh-status-critical-border: #fecdd3;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --kosh-surface-canvas: #020617;
+    --kosh-surface-panel: #0f172a;
+    --kosh-surface-muted: #1e293b;
+    --kosh-border-hairline: #1e293b;
+    --kosh-border-strong: #334155;
+
+    --kosh-ink-primary: #f8fafc;
+    --kosh-ink-secondary: #cbd5e1;
+    --kosh-ink-muted: #94a3b8;
+
+    --kosh-accent-primary: #0f766e;
+    --kosh-accent-hover: #0d9488;
+    --kosh-accent-ring: #2dd4bf;
+    --kosh-accent-soft: #042f2e;
+
+    --kosh-status-positive: #34d399;
+    --kosh-status-positive-soft: #022c22;
+    --kosh-status-positive-border: #065f46;
+    --kosh-status-caution: #fbbf24;
+    --kosh-status-caution-soft: #451a03;
+    --kosh-status-caution-border: #92400e;
+    --kosh-status-critical: #fb7185;
+    --kosh-status-critical-soft: #4c0519;
+    --kosh-status-critical-border: #9f1239;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: var(--color-surface-canvas);
-    color: var(--color-ink-primary);
+    background-color: var(--kosh-surface-canvas);
+    color: var(--kosh-ink-primary);
     -webkit-font-smoothing: antialiased;
     line-height: 1.5;
+    overscroll-behavior: none;
   }
 
   h1, h2, h3, h4 {

@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import qrcodeGenerator from 'qrcode-generator';
+import React, { useMemo } from 'react';
 import { QrCode } from 'lucide-react';
 import { tx } from '../core/i18n';
 import { buildDynamicEmvCoQr } from '../core/paymentsEngine';
 import type { Language } from '../core/types';
+import { QrSvg } from './QrSvg';
 
 export interface DynamicPaymentQrProps {
   baseEmvCoPayload?: string;
@@ -12,12 +12,13 @@ export interface DynamicPaymentQrProps {
   referenceLabel?: string;
   alt: string;
   language: Language;
+  compact?: boolean;
   className?: string;
 }
 
 /**
- * Renders an amount-locked dynamic EMVCo / NepalPay QR code offline using
- * `qrcode-generator` when a merchant has configured a valid base EMVCo payload.
+ * Renders a crisp vector SVG amount-locked dynamic EMVCo / NepalPay QR code
+ * offline when a merchant has configured a valid base EMVCo payload.
  * Falls back cleanly to the uploaded static merchant QR image otherwise.
  */
 export const DynamicPaymentQr: React.FC<DynamicPaymentQrProps> = ({
@@ -27,37 +28,28 @@ export const DynamicPaymentQr: React.FC<DynamicPaymentQrProps> = ({
   referenceLabel,
   alt,
   language,
-  className = 'w-60 h-60 object-contain border border-slate-200 rounded-md bg-white p-2',
+  compact = false,
+  className = 'w-60 h-60 object-contain border border-slate-200 dark:border-slate-700 rounded-md bg-white p-2',
 }) => {
-  const [dynamicDataUrl, setDynamicDataUrl] = useState<string | null>(null);
-
   const dynamicResult = useMemo(() => {
     if (!baseEmvCoPayload?.trim() || !amountNpr || amountNpr <= 0) return null;
     return buildDynamicEmvCoQr(baseEmvCoPayload, { amountNpr, referenceLabel });
   }, [baseEmvCoPayload, amountNpr, referenceLabel]);
 
-  useEffect(() => {
-    if (!dynamicResult?.ok || !dynamicResult.payload) {
-      setDynamicDataUrl(null);
-      return;
-    }
-    try {
-      const qr = qrcodeGenerator(0, 'M');
-      qr.addData(dynamicResult.payload);
-      qr.make();
-      setDynamicDataUrl(qr.createDataURL(6, 4));
-    } catch {
-      setDynamicDataUrl(null);
-    }
-  }, [dynamicResult]);
-
-  if (dynamicDataUrl && dynamicResult?.ok) {
+  if (dynamicResult?.ok && dynamicResult.payload) {
     return (
-      <div className="flex flex-col items-center gap-2">
-        <img src={dynamicDataUrl} alt={`${alt} (dynamic amount-locked)`} className={className} />
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+      <div className={`flex flex-col items-center ${compact ? 'gap-0.5' : 'gap-2'}`}>
+        <QrSvg
+          payload={dynamicResult.payload}
+          sizePx={compact ? 84 : 220}
+          alt={`${alt} (dynamic amount-locked)`}
+          className={className}
+        />
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 dark:text-emerald-300">
           <QrCode className="w-3 h-3" aria-hidden="true" />
-          {tx(language, 'Dynamic EMVCo · Amount Locked', 'डायनामिक EMVCo · रकम लक')}
+          {compact
+            ? tx(language, 'Pay QR (Locked)', 'पे QR (रकम लक)')
+            : tx(language, 'Dynamic EMVCo · Amount Locked', 'डायनामिक EMVCo · रकम लक')}
         </span>
       </div>
     );
@@ -65,10 +57,12 @@ export const DynamicPaymentQr: React.FC<DynamicPaymentQrProps> = ({
 
   if (staticQrImageUrl) {
     return (
-      <div className="flex flex-col items-center gap-2">
+      <div className={`flex flex-col items-center ${compact ? 'gap-0.5' : 'gap-2'}`}>
         <img src={staticQrImageUrl} alt={alt} className={className} />
-        <span className="text-xs text-slate-500">
-          {tx(language, 'Static merchant QR (customer enters amount)', 'स्थिर मर्चेन्ट QR (ग्राहकले रकम राख्ने)')}
+        <span className="text-xs text-slate-500 dark:text-slate-400">
+          {compact
+            ? tx(language, 'Pay QR', 'पे QR')
+            : tx(language, 'Static merchant QR (customer enters amount)', 'स्थिर मर्चेन्ट QR (ग्राहकले रकम राख्ने)')}
         </span>
       </div>
     );

@@ -31,13 +31,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return (
         <div
           role="alert"
-          className="flex flex-col items-center justify-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-6 py-12 text-center"
+          className="flex flex-col items-center justify-center gap-3 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/50 px-6 py-12 text-center"
         >
-          <AlertTriangle className="w-8 h-8 text-rose-500" aria-hidden="true" />
-          <p className="text-sm font-semibold text-rose-900">
+          <AlertTriangle className="w-8 h-8 text-rose-500 dark:text-rose-400" aria-hidden="true" />
+          <p className="text-sm font-semibold text-rose-900 dark:text-rose-200">
             {this.props.sectionLabel} could not be displayed.
           </p>
-          <p className="max-w-md text-xs text-rose-700">
+          <p className="max-w-md text-xs text-rose-700 dark:text-rose-300">
             Your ledger data is safe on this device. Reload the section, or restart the app if the
             problem repeats.
           </p>

@@ -9,21 +9,24 @@ import {
   ShieldCheck,
   Workflow,
   BookOpen,
-  Menu,
-  X,
-  Keyboard,
-  Building2,
   CalendarCheck2,
   Lock,
   Search,
   UserCheck,
+  Sun,
+  Moon,
+  Monitor,
 } from 'lucide-react';
 import {
   findClosedDaybookConflict,
   getDueRecurringTemplates,
   recordDaybookOverrideAudit,
 } from './core/automationEngine';
-import { adToBs } from './core/bikramSambat';
+import {
+  adToBs,
+  formatBsDisplay,
+  formatFiscalYear,
+} from './core/bikramSambat';
 import { computeFinancialSummary, computePartyBalances, computeTrialBalance } from './core/doubleEntry';
 import { KOSH_I18N, tx } from './core/i18n';
 import { verifyAuditChain } from './core/irdEngine';
@@ -77,6 +80,7 @@ import {
   WorkspaceMeta,
 } from './storage/koshStore';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { useTheme } from './hooks/useTheme';
 const OverviewView = lazy(() =>
   import('./components/OverviewView').then((m) => ({ default: m.OverviewView }))
 );
@@ -127,8 +131,12 @@ import { FabSpeedDial } from './components/FabSpeedDial';
 import { ErrorBoundary, Skeleton, SkeletonText } from './components/ui';
 import { WorkspaceBanners } from './components/shell/WorkspaceBanners';
 import { ShortcutsModal } from './components/shell/ShortcutsModal';
+import { NavigationRail } from './components/shell/NavigationRail';
+import { MobileBottomNav } from './components/shell/MobileBottomNav';
+import { MobileNavDrawer } from './components/shell/MobileNavDrawer';
 
 const LANG_STORAGE_KEY = 'kosh_lang';
+const SIDEBAR_COLLAPSED_KEY = 'kosh_sidebar_collapsed';
 
 export default function App() {
   const [state, setState] = useState<KoshLedgerState>(() => createInitialKoshState());
@@ -157,6 +165,13 @@ export default function App() {
   const [editingOperator, setEditingOperator] = useState(false);
   const [operatorDraft, setOperatorDraft] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [notice, setNotice] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
@@ -172,6 +187,7 @@ export default function App() {
   const [firstSeenIso] = useState<string>(() => ensureFirstSeenIso());
   const [lastBackupIso, setLastBackupIso] = useState<string | null>(() => getLastBackupIso());
   const [dismissedBackupBanner, setDismissedBackupBanner] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
   const revisionRef = useRef<number>(0);
   const lastSnapshotDayRef = useRef<string>('');
   const lastSnapshotVoucherCountRef = useRef<number>(0);
@@ -183,6 +199,7 @@ export default function App() {
     }
   });
   const isOnline = useOnlineStatus();
+  const { themeMode, setThemeMode, cycleThemeMode } = useTheme();
 
   const strings = KOSH_I18N[language];
   const backupStatus = useMemo(
@@ -218,6 +235,7 @@ export default function App() {
       if (!canAccessNav(activeStaff?.role, intent.section)) {
         setActiveNav('pos');
         setNavIntent(null);
+        mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
         setNotice(
           tx(
             language,
@@ -229,6 +247,9 @@ export default function App() {
       }
       setActiveNav(intent.section);
       setNavIntent(intent);
+      if (!intent.focusId) {
+        mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+      }
       if (intent.guideTopic) {
         setGuideTopic(intent.guideTopic);
       }
@@ -351,12 +372,25 @@ export default function App() {
     }
   };
 
+  const handleToggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+
   const handleSelectNav = useCallback(
     (section: NavSection) => {
       if (!canAccessNav(activeStaff?.role, section)) {
         setActiveNav('pos');
         setNavIntent(null);
         setMobileMenuOpen(false);
+        mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
         setNotice(
           tx(
             language,
@@ -369,6 +403,7 @@ export default function App() {
       setActiveNav(section);
       setNavIntent(null);
       setMobileMenuOpen(false);
+      mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
     },
     [activeStaff?.role, language]
   );
@@ -582,11 +617,11 @@ export default function App() {
 
   const todayBs = useMemo(() => {
     try {
-      return adToBs(activeDateAd).display;
+      return formatBsDisplay(adToBs(activeDateAd).formatted, language);
     } catch {
-      return '02 Poush 2083';
+      return formatBsDisplay('2083-09-02', language);
     }
-  }, [activeDateAd]);
+  }, [activeDateAd, language]);
 
   const summary = useMemo(
     () => computeFinancialSummary(state.accounts, state.journalEntries, state.purchases),
@@ -764,6 +799,11 @@ export default function App() {
     handlePostStockAdjustment,
     handleAddGodown,
     handleTransferGodown,
+    handleIssueChallan,
+    handleIssueChallanFromInvoice,
+    handleUpdateChallanStatus,
+    handleIssueGatePass,
+    handleUpdateGatePassStatus,
     handleCreateQuotation,
     handleConvertQuotation,
     handleCancelQuotation,
@@ -886,291 +926,108 @@ export default function App() {
   const subTabProp = navIntent && navIntent.section === activeNav ? navIntent.subTab : undefined;
   const focusProp = navIntent && navIntent.section === activeNav ? navIntent.focusId : undefined;
 
+  const ThemeIcon = themeMode === 'dark' ? Moon : themeMode === 'light' ? Sun : Monitor;
+  const themeLabel =
+    themeMode === 'dark'
+      ? tx(language, 'Dark', 'गाढा')
+      : themeMode === 'light'
+        ? tx(language, 'Light', 'उज्यालो')
+        : tx(language, 'System', 'प्रणाली');
+
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900" data-hydrated={hydrated ? 'true' : 'false'}>
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-r border-slate-200 no-print">
-        <div className="h-16 px-5 flex items-center gap-3 border-b border-slate-200">
-          <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="Kosh" className="w-7 h-7 rounded" referrerPolicy="no-referrer" />
-          <span className="text-lg font-bold tracking-tight text-slate-900">{strings.brand}</span>
-        </div>
+    <div
+      className="h-dvh w-full overflow-hidden flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 print:h-auto print:overflow-visible"
+      data-hydrated={hydrated ? 'true' : 'false'}
+    >
+      <NavigationRail
+        brand={strings.brand}
+        language={language}
+        navItems={navItems}
+        activeNav={activeNav}
+        dueRecurringCount={dueRecurringCount}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={handleToggleSidebar}
+        onSelectNav={handleSelectNav}
+        onSetLanguage={handleSetLanguage}
+        themeMode={themeMode}
+        onCycleTheme={cycleThemeMode}
+        onOpenShortcuts={() => setShowShortcutsModal(true)}
+        editingOperator={editingOperator}
+        operatorDraft={operatorDraft}
+        operatorName={state.company.operatorName || ''}
+        onStartEditOperator={() => {
+          setOperatorDraft(state.company.operatorName || '');
+          setEditingOperator(true);
+        }}
+        onChangeOperatorDraft={setOperatorDraft}
+        onCancelEditOperator={() => setEditingOperator(false)}
+        onSaveOperator={handleSaveOperatorName}
+        companyLegalName={state.company.legalName}
+        companyBranchName={state.company.branchName}
+        panVatNo={state.company.panVatNo}
+        fiscalYear={state.company.fiscalYear}
+        workspaceCount={workspaces.length}
+        onOpenWorkspaceModal={() => setShowWorkspaceModal(true)}
+      />
 
-        <nav aria-label="Primary navigation" className="flex-1 px-3 py-4 space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeNav === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-current={active ? 'page' : undefined}
-                onClick={() => handleSelectNav(item.id)}
-                className={`w-full flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap ${
-                  active
-                    ? 'bg-teal-50 text-teal-800'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
-                }`}
-              >
-                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-teal-700' : 'text-slate-400'}`} aria-hidden="true" />
-                <span className="flex-1 text-left">{item.label}</span>
-                {item.id === 'advisor' && dueRecurringCount > 0 && (
-                  <span className="font-mono tabular-nums text-xs font-semibold text-amber-700">
-                    {dueRecurringCount}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="p-4 border-t border-slate-200 text-xs space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded" role="group" aria-label="Language switcher">
-              <button
-                type="button"
-                aria-pressed={language === 'en'}
-                onClick={() => handleSetLanguage('en')}
-                className={`px-2 py-1 text-xs font-medium rounded-xs ${
-                  language === 'en' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                aria-pressed={language === 'ne'}
-                onClick={() => handleSetLanguage('ne')}
-                className={`px-2 py-1 text-xs font-medium rounded-xs ${
-                  language === 'ne' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                ने
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowShortcutsModal(true)}
-              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-200 rounded bg-white"
-              aria-label="Open keyboard shortcuts"
-            >
-              <Keyboard className="w-3 h-3" aria-hidden="true" />
-              <span>?</span>
-            </button>
-          </div>
-
-          {editingOperator ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSaveOperatorName();
-              }}
-              className="flex items-center gap-1.5"
-            >
-              <input
-                type="text"
-                value={operatorDraft}
-                onChange={(e) => setOperatorDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') setEditingOperator(false);
-                }}
-                placeholder={tx(language, 'Operator / cashier name', 'अपरेटर नाम')}
-                aria-label={tx(language, 'Operator or cashier name', 'अपरेटर नाम')}
-                className="flex-1 min-w-0 px-2 py-1 text-xs bg-white border border-teal-400 rounded outline-none"
-              />
-              <button
-                type="submit"
-                className="px-2 py-1 text-xs font-medium text-white bg-teal-700 rounded hover:bg-teal-800 shrink-0"
-              >
-                {tx(language, 'Save', 'सेभ')}
-              </button>
-            </form>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setOperatorDraft(state.company.operatorName || '');
-                setEditingOperator(true);
-              }}
-              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md bg-slate-50 border border-slate-200 hover:bg-slate-100 text-xs text-slate-700"
-              title={tx(language, 'Switch active cashier / operator stamped on new entries', 'नयाँ प्रविष्टिमा रहने अपरेटर नाम बदल्नुहोस्')}
-            >
-              <span className="flex items-center gap-1.5 min-w-0">
-                <UserCheck className="w-3.5 h-3.5 text-teal-700 shrink-0" aria-hidden="true" />
-                <span className="truncate font-medium">
-                  {state.company.operatorName || tx(language, 'Set operator', 'अपरेटर राख्नुहोस्')}
-                </span>
-              </span>
-              <span className="text-xs text-teal-700 shrink-0">{tx(language, 'Switch', 'बदल')}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setShowWorkspaceModal(true)}
-            className="w-full text-left p-2 -mx-2 rounded-md hover:bg-slate-100/90 transition-colors space-y-0.5 border border-transparent hover:border-slate-200"
-            aria-label={tx(language, 'Switch company or branch workspace', 'कम्पनी वा शाखा परिवर्तन गर्नुहोस्')}
-          >
-            <p className="flex items-center gap-1.5 font-semibold text-slate-900 truncate">
-              <Building2 className="w-3.5 h-3.5 text-teal-700 shrink-0" aria-hidden="true" />
-              <span className="truncate">
-                {state.company.legalName}
-                {state.company.branchName ? ` · ${state.company.branchName}` : ''}
-              </span>
-            </p>
-            <p className="text-slate-500 font-mono tabular-nums pl-5">
-              {tx(language, 'PAN', 'प्यान')} {state.company.panVatNo} · {tx(language, 'FY', 'आ.व.')} {state.company.fiscalYear}
-            </p>
-            <p className="text-teal-700 text-xs font-medium pl-5">
-              {tx(language, `Switch workspace (${workspaces.length || 1})`, `कार्यक्षेत्र बदल्नुहोस् (${workspaces.length || 1})`)}
-            </p>
-          </button>
-        </div>
-      </aside>
-
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex no-print">
-          <button
-            type="button"
-            aria-label="Close menu"
-            className="fixed inset-0 bg-slate-900/40 cursor-default"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="relative w-72 max-w-[85vw] bg-white h-full border-r border-slate-200 flex flex-col z-10">
-            <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200">
-              <div className="flex items-center gap-2.5">
-                <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="Kosh" className="w-6 h-6 rounded" referrerPolicy="no-referrer" />
-                <span className="text-base font-bold text-slate-900">{strings.brand}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label="Close navigation menu"
-                className="touch-target inline-flex items-center justify-center -mr-2 text-slate-500 rounded-md"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <nav aria-label="Mobile navigation" className="flex-1 p-3 space-y-1 overflow-y-auto">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = activeNav === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => handleSelectNav(item.id)}
-                    className={`w-full min-h-11 flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap ${
-                      active ? 'bg-teal-50 text-teal-800' : 'text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-            <div className="p-4 pb-safe border-t border-slate-200 text-xs space-y-3">
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setShowWorkspaceModal(true);
-                  }}
-                  className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors duration-150"
-                >
-                  <Building2 className="w-3.5 h-3.5 text-teal-700 shrink-0" aria-hidden="true" />
-                  <span className="whitespace-nowrap">{tx(language, 'Workspaces', 'कार्यक्षेत्र')}</span>
-                </button>
-                {(!activeStaff || canPerformAction(activeStaff.role, 'CLOSE_DAYBOOK')) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      setShowDaybookModal(true);
-                    }}
-                    className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors duration-150"
-                  >
-                    <CalendarCheck2 className="w-3.5 h-3.5 text-teal-700 shrink-0" aria-hidden="true" />
-                    <span className="whitespace-nowrap">{tx(language, 'Close Daybook', 'दिन खाता बन्द')}</span>
-                  </button>
-                )}
-              </div>
-              <div className="flex items-center justify-between">
-                <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded" role="group" aria-label="Mobile language switcher">
-                  <button
-                    type="button"
-                    aria-pressed={language === 'en'}
-                    onClick={() => handleSetLanguage('en')}
-                    className={`px-2 py-1 text-xs font-medium rounded-xs ${
-                      language === 'en' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                    }`}
-                  >
-                    EN
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={language === 'ne'}
-                    onClick={() => handleSetLanguage('ne')}
-                    className={`px-2 py-1 text-xs font-medium rounded-xs ${
-                      language === 'ne' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                    }`}
-                  >
-                    ने
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setShowShortcutsModal(true);
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 border border-slate-200 rounded"
-                >
-                  <Keyboard className="w-3 h-3" aria-hidden="true" />
-                  {strings.actions.shortcuts}
-                </button>
-              </div>
-            </div>
-          </aside>
-        </div>
-      )}
+      <MobileNavDrawer
+        open={mobileMenuOpen}
+        brand={strings.brand}
+        language={language}
+        navItems={navItems}
+        activeNav={activeNav}
+        dueRecurringCount={dueRecurringCount}
+        themeMode={themeMode}
+        canCloseDaybook={!activeStaff || canPerformAction(activeStaff.role, 'CLOSE_DAYBOOK')}
+        onClose={() => setMobileMenuOpen(false)}
+        onSelectNav={handleSelectNav}
+        onOpenWorkspaces={() => setShowWorkspaceModal(true)}
+        onOpenDaybook={() => setShowDaybookModal(true)}
+        onSetLanguage={handleSetLanguage}
+        onSetThemeMode={setThemeMode}
+        onOpenShortcuts={() => setShowShortcutsModal(true)}
+        shortcutsLabel={strings.actions.shortcuts}
+      />
 
       {/* Main Content Shell */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="min-h-16 pt-safe bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-6 no-print">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation menu"
-              className="lg:hidden touch-target inline-flex items-center justify-center -ml-2 text-slate-600 hover:text-slate-900 rounded-md shrink-0"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        <header className="h-12 sm:h-16 pt-safe shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 no-print">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src={`${import.meta.env.BASE_URL}icon.svg`}
+              alt={strings.brand}
+              className="w-6 h-6 rounded sm:hidden shrink-0"
+              referrerPolicy="no-referrer"
+            />
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-400 hidden sm:inline whitespace-nowrap">{strings.brand}</span>
-              <span className="text-slate-300 hidden sm:inline" aria-hidden="true">/</span>
-              <h1 className="font-semibold text-slate-900 truncate">{activeTitle}</h1>
+              <span className="text-slate-400 dark:text-slate-500 hidden sm:inline whitespace-nowrap">{strings.brand}</span>
+              <span className="text-slate-300 dark:text-slate-700 hidden sm:inline" aria-hidden="true">/</span>
+              <h1 className="font-semibold text-slate-900 dark:text-slate-100 truncate">{activeTitle}</h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <span className="hidden md:inline text-xs text-slate-500 whitespace-nowrap font-mono tabular-nums">
-              {todayBs} · {tx(language, 'FY', 'आ.व.')} {state.company.fiscalYear}
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <span className="hidden md:inline text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap font-mono tabular-nums">
+              {todayBs} · {tx(language, 'FY', 'आ.व.')} {formatFiscalYear(state.company.fiscalYear, language)}
             </span>
+            <button
+              type="button"
+              onClick={cycleThemeMode}
+              aria-label={tx(language, `Theme: ${themeLabel}`, `थिम: ${themeLabel}`)}
+              title={tx(language, `Theme: ${themeLabel} (click to switch)`, `थिम: ${themeLabel}`)}
+              className="inline-flex items-center justify-center w-9 h-9 sm:w-auto sm:h-auto sm:px-2 sm:py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100 lg:hidden"
+            >
+              <ThemeIcon className="w-4 h-4" aria-hidden="true" />
+            </button>
             <button
               type="button"
               onClick={() => setShowCommandPalette(true)}
               aria-label={tx(language, 'Open quick search (Ctrl+K)', 'छिटो खोज खोल्नुहोस् (Ctrl+K)')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-md hover:bg-slate-100 hover:text-slate-900 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
             >
-              <Search className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+              <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
               <span className="hidden sm:inline">{tx(language, 'Search', 'खोज')}</span>
-              <kbd className="hidden lg:inline px-1 py-0.5 text-xs font-mono text-slate-500 bg-white border border-slate-200 rounded">
+              <kbd className="hidden lg:inline px-1 py-0.5 text-xs font-mono text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded">
                 Ctrl+K
               </kbd>
             </button>
@@ -1178,24 +1035,24 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowDaybookModal(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
               >
-                <CalendarCheck2 className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+                <CalendarCheck2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
                 {tx(language, 'Close Daybook', 'दिन खाता बन्द')}
               </button>
             )}
-            {pinConfig?.enabled && (
-              <div className="inline-flex items-center gap-1.5">
-                {activeStaff && (
-                  <span
-                    className="hidden md:inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-teal-900 bg-teal-50 border border-teal-200 rounded-md whitespace-nowrap"
-                    title={`${activeStaff.name} (${getStaffRoleLabel(activeStaff.role, language)})`}
-                  >
-                    <UserCheck className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
-                    <span>{activeStaff.name}</span>
-                    <span className="text-teal-700">· {getStaffRoleLabel(activeStaff.role, language)}</span>
-                  </span>
-                )}
+            <div className="inline-flex items-center gap-1.5">
+              <span
+                className="hidden md:inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-teal-900 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md whitespace-nowrap"
+                title={`${activeStaff?.name || state.company.operatorName || 'Owner'} (${getStaffRoleLabel(activeStaff?.role ?? 'OWNER', language)})`}
+              >
+                <UserCheck className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+                <span>{activeStaff?.name || state.company.operatorName || tx(language, 'Owner', 'मालिक')}</span>
+                <span className="text-teal-700 dark:text-teal-400">
+                  · {getStaffRoleLabel(activeStaff?.role ?? 'OWNER', language)}
+                </span>
+              </span>
+              {pinConfig?.enabled && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1204,12 +1061,12 @@ export default function App() {
                   }}
                   aria-label={tx(language, 'Lock workspace with PIN', 'PIN द्वारा लक गर्नुहोस्')}
                   title={tx(language, 'Lock workspace', 'लक गर्नुहोस्')}
-                  className="inline-flex items-center justify-center w-9 h-9 text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-slate-50 hover:text-slate-900"
+                  className="inline-flex items-center justify-center w-9 h-9 text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100"
                 >
                   <Lock className="w-4 h-4" aria-hidden="true" />
                 </button>
-              </div>
-            )}
+              )}
+            </div>
             <PWAInstallButton language={language} />
           </div>
         </header>
@@ -1234,7 +1091,11 @@ export default function App() {
           onDismissGuideReturn={() => setNavIntent(null)}
         />
 
-        <main className="flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 max-w-[1280px] w-full mx-auto">
+        <main
+          ref={mainRef}
+          className="flex-1 overflow-y-auto overscroll-y-contain print:overflow-visible p-4 pb-20 sm:p-6 sm:pb-24 lg:p-8"
+        >
+          <div className="max-w-[1280px] w-full mx-auto">
           <Suspense
             fallback={
               <div className="space-y-4" role="status" aria-label="Loading section">
@@ -1259,9 +1120,14 @@ export default function App() {
               pendingCbmsCount={pendingCbmsCount}
               dueRecurringCount={dueRecurringCount}
               language={language}
+              activeStaff={activeStaff}
+              pinLockEnabled={Boolean(pinConfig?.enabled)}
               onNavigate={handleSelectNav}
               onOpenNewInvoice={handleOpenNewInvoice}
               onSyncCbms={handleSyncCbms}
+              onOpenAuditReport={() =>
+                applyNavigationIntent({ section: 'reports', subTab: 'audit', nonce: Date.now() })
+              }
               onPostAllDueRecurring={handlePostAllDueRecurring}
               onOpenGuide={handleOpenGuide}
               onFollowShortLink={handleFollowShortLink}
@@ -1292,6 +1158,31 @@ export default function App() {
               onPrefillPurchase={handlePrefillPurchase}
               onAddGodown={handleAddGodown}
               onTransferGodown={handleTransferGodown}
+              onIssueTransferChallan={(input) => {
+                const item = state.inventory.find((i) => i.id === input.itemId);
+                const dest = (state.godowns ?? []).find((g) => g.id === input.toGodownId);
+                if (!item) return undefined;
+                return handleIssueChallan({
+                  dateAd: state.company.activeDateAd ?? new Date().toISOString().slice(0, 10),
+                  purpose: 'STOCK_TRANSFER',
+                  partyName: dest ? dest.name : input.toGodownId,
+                  partyAddress: dest?.location,
+                  partyPhone: dest?.phone,
+                  fromGodownId: input.fromGodownId,
+                  toGodownId: input.toGodownId,
+                  ...(input.note ? { deliveryInfo: { deliveryNote: input.note } } : {}),
+                  lines: [
+                    {
+                      itemId: item.id,
+                      itemCode: item.sku,
+                      description: item.name,
+                      unit: item.unit,
+                      quantity: input.qty,
+                      estimatedValue: Number((input.qty * item.weightedAvgCost).toFixed(2)),
+                    },
+                  ],
+                });
+              }}
             />
             </ErrorBoundary>
           )}
@@ -1313,6 +1204,11 @@ export default function App() {
               onCancelQuotation={handleCancelQuotation}
               onIssueCreditNote={handleIssueCreditNote}
               onPrintInvoice={handlePrintInvoice}
+              onIssueChallan={handleIssueChallan}
+              onIssueChallanFromInvoice={handleIssueChallanFromInvoice}
+              onUpdateChallanStatus={handleUpdateChallanStatus}
+              onIssueGatePass={handleIssueGatePass}
+              onUpdateGatePassStatus={handleUpdateGatePassStatus}
             />
             </ErrorBoundary>
           )}
@@ -1375,6 +1271,8 @@ export default function App() {
             <ReportsView
               state={state}
               language={language}
+              activeOperatorName={activeStaff?.name ?? state.company.operatorName}
+              activeStaffRoleLabel={getStaffRoleLabel(activeStaff?.role ?? 'OWNER', language)}
               requestedSubTab={subTabProp}
               focusTarget={focusProp}
               onOpenGuide={handleOpenGuide}
@@ -1400,6 +1298,9 @@ export default function App() {
               lastBackupIso={lastBackupIso ?? state.company.lastBackupExportIso ?? null}
               onBackupExported={handleBackupExported}
               onOpenGuide={handleOpenGuide}
+              onOpenAuditReport={() =>
+                applyNavigationIntent({ section: 'reports', subTab: 'audit', nonce: Date.now() })
+              }
               onSyncCbms={handleSyncCbms}
               onResetDemo={handleResetDemo}
               onUpdateTerminalId={handleUpdateTerminalId}
@@ -1467,13 +1368,30 @@ export default function App() {
             onOpenDaybookClose={() => setShowDaybookModal(true)}
           />
         )}
-      </Suspense>
+          </Suspense>
+          </div>
         </main>
+
+        <MobileBottomNav
+          language={language}
+          navItems={navItems}
+          activeNav={activeNav}
+          onSelectNav={handleSelectNav}
+          onOpenMore={() => setMobileMenuOpen(true)}
+        />
       </div>
 
-      {!mobileMenuOpen && !isReadOnlyRole(activeStaff?.role) && (
-        <FabSpeedDial actions={visibleCreateActions} language={language} onSelect={handleQuickAction} />
-      )}
+      {!mobileMenuOpen &&
+        !isLocked &&
+        !showCommandPalette &&
+        !showManualDrawer &&
+        !showShortcutsModal &&
+        !showWorkspaceModal &&
+        !showDaybookModal &&
+        !pendingOverride &&
+        !isReadOnlyRole(activeStaff?.role) && (
+          <FabSpeedDial actions={visibleCreateActions} language={language} onSelect={handleQuickAction} />
+        )}
 
       <ShortcutsModal
         open={showShortcutsModal}

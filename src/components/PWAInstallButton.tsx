@@ -22,7 +22,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ language = '
       <button
         type="button"
         onClick={install}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
       >
         <Download className="w-3.5 h-3.5" aria-hidden="true" />
         {tx(language, 'Install App', 'एप राख्नुहोस्')}
@@ -36,7 +36,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ language = '
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
         >
           {tx(language, 'Install App', 'एप राख्नुहोस्')}
         </button>
@@ -47,7 +47,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ language = '
           labelledBy="ios-install-title"
           title={tx(language, 'Install Kosh on iPhone / iPad', 'iPhone / iPad मा कोष राख्नुहोस्')}
         >
-          <p className="text-xs text-slate-600 leading-relaxed">
+          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             {language === 'ne' ? (
               <>
                 १. Safari मा <strong>Share</strong> आइकन थिच्नुहोस्।<br />

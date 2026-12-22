@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Copy, FileCheck2, Plus, Printer, RotateCcw, Search } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { getBusinessModeProfile, sanitizeCustomFieldValues } from '../core/customization';
+import type { CreateChallanInput, CreateGatePassInput } from '../core/dispatchEngine';
 import { tx } from '../core/i18n';
 import {
   calculateInvoiceLines,
@@ -13,6 +14,9 @@ import { GuideTopicId } from '../core/navigation';
 import { isReadOnlyRole, StaffRole } from '../core/security';
 import {
   CreditNote,
+  DeliveryChallan,
+  DeliveryInfo,
+  GatePass,
   KoshLedgerState,
   Language,
   PaymentChannel,
@@ -24,7 +28,14 @@ import { CreditNoteModal } from './invoices/CreditNoteModal';
 import { InvoiceComposerModal } from './invoices/InvoiceComposerModal';
 import { InvoicePrintModal } from './invoices/InvoicePrintModal';
 import { QuotationsRegister } from './invoices/QuotationsRegister';
-import { Button, DataTable, EmptyState, SegmentedTabs, StatusLabel } from './ui';
+import { Button, DataTable, EmptyState, SegmentedTabs, Skeleton, StatusLabel } from './ui';
+
+const DispatchRegister = lazy(() =>
+  import('./invoices/DispatchRegister').then((m) => ({ default: m.DispatchRegister }))
+);
+const DispatchPrintModal = lazy(() =>
+  import('./invoices/DispatchPrintModal').then((m) => ({ default: m.DispatchPrintModal }))
+);
 
 interface InvoicesViewProps {
   state: KoshLedgerState;
@@ -46,6 +57,9 @@ interface InvoicesViewProps {
     salesman?: string;
     area?: string;
     projectTag?: string;
+    isAbbreviatedTaxInvoice?: boolean;
+    dispatchGodownId?: string;
+    deliveryInfo?: DeliveryInfo;
     customFields?: Record<string, string>;
   }) => void;
   onCreateQuotation?: (input: {
@@ -69,6 +83,20 @@ interface InvoicesViewProps {
     returnQuantities?: Record<string, number>;
   }) => void;
   onPrintInvoice: (invoiceId: string) => TaxInvoice;
+  onIssueChallan?: (input: Omit<CreateChallanInput, 'actor' | 'timestampIso'>) => DeliveryChallan | void;
+  onIssueChallanFromInvoice?: (invoice: TaxInvoice) => DeliveryChallan | void;
+  onUpdateChallanStatus?: (input: {
+    challanId: string;
+    status: DeliveryChallan['status'];
+    receivedByName?: string;
+    receivedNote?: string;
+  }) => void;
+  onIssueGatePass?: (input: Omit<CreateGatePassInput, 'actor' | 'timestampIso'>) => GatePass | void;
+  onUpdateGatePassStatus?: (input: {
+    gatePassId: string;
+    status: GatePass['status'];
+    securityRemark?: string;
+  }) => void;
 }
 
 const DEFAULT_LINE: CreateInvoiceLineInput = {
@@ -96,10 +124,17 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   onCancelQuotation,
   onIssueCreditNote,
   onPrintInvoice,
+  onIssueChallan,
+  onIssueChallanFromInvoice,
+  onUpdateChallanStatus,
+  onIssueGatePass,
+  onUpdateGatePassStatus,
 }) => {
   const readOnlyAuditor = isReadOnlyRole(activeStaffRole);
   const modeProfile = getBusinessModeProfile(state.company.businessMode);
-  const [filter, setFilter] = useState<'all' | 'issued' | 'reversed' | 'pending' | 'quotations'>('all');
+  const [filter, setFilter] = useState<
+    'all' | 'issued' | 'reversed' | 'pending' | 'quotations' | 'dispatch'
+  >('all');
   const [search, setSearch] = useState('');
   const [composerMode, setComposerMode] = useState<'INVOICE' | 'QUOTATION'>('INVOICE');
 
@@ -121,6 +156,9 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const [salesman, setSalesman] = useState('');
   const [area, setArea] = useState('');
   const [projectTag, setProjectTag] = useState('');
+  const [dispatchGodownId, setDispatchGodownId] = useState('');
+  const [deliveryInfo, setDeliveryInfo] = useState<DeliveryInfo>({});
+  const [isAbbreviatedTaxInvoice, setIsAbbreviatedTaxInvoice] = useState(false);
   const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({});
   const [lines, setLines] = useState<CreateInvoiceLineInput[]>([{ ...DEFAULT_LINE }]);
   const [formError, setFormError] = useState('');
@@ -128,6 +166,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
 
   const [printingInvoice, setPrintingInvoice] = useState<TaxInvoice | null>(null);
   const [printingQuotation, setPrintingQuotation] = useState<ProformaQuotation | null>(null);
+  const [quickChallan, setQuickChallan] = useState<DeliveryChallan | null>(null);
+  const [quickGatePass, setQuickGatePass] = useState<GatePass | null>(null);
   const isPanOnlyCompany = state.company.isVatRegistered === false;
 
   const [convertTarget, setConvertTarget] = useState<ProformaQuotation | null>(null);
@@ -290,6 +330,16 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
           ...(salesman.trim() ? { salesman: salesman.trim() } : {}),
           ...(area.trim() ? { area: area.trim() } : {}),
           ...(projectTag.trim() ? { projectTag: projectTag.trim() } : {}),
+          ...(isAbbreviatedTaxInvoice ? { isAbbreviatedTaxInvoice: true } : {}),
+          ...(dispatchGodownId ? { dispatchGodownId } : {}),
+          ...(deliveryInfo.vehicleNo ||
+          deliveryInfo.driverName ||
+          deliveryInfo.driverPhone ||
+          deliveryInfo.transporterName ||
+          deliveryInfo.destinationAddress ||
+          deliveryInfo.packageCount
+            ? { deliveryInfo }
+            : {}),
           customFields: sanitizeCustomFieldValues(customFieldValues),
         });
       }
@@ -298,6 +348,9 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       setSalesman('');
       setArea('');
       setProjectTag('');
+      setDispatchGodownId('');
+      setDeliveryInfo({});
+      setIsAbbreviatedTaxInvoice(false);
       setCustomFieldValues({});
       setCreditLimitWarning('');
       onCloseNewModal();
@@ -407,6 +460,14 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                   `कोटेसन (${(state.quotations ?? []).length})`
                 ),
               },
+              {
+                id: 'dispatch',
+                label: tx(
+                  language,
+                  `Dispatch (${(state.challans ?? []).length + (state.gatePasses ?? []).length})`,
+                  `चलानी / गेटपास (${(state.challans ?? []).length + (state.gatePasses ?? []).length})`
+                ),
+              },
             ]}
           />
         </div>
@@ -425,7 +486,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               placeholder={tx(language, 'Search bill no, party, PAN...', 'बिल नं., ग्राहक वा PAN खोज्नुहोस्...')}
               aria-label={tx(language, 'Search tax invoices', 'कर बीजक खोज्नुहोस्')}
-              className="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700 w-full"
+              className="pl-8 pr-3 py-1.5 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700 w-full"
             />
           </div>
           {!readOnlyAuditor && (
@@ -468,25 +529,43 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-slate-600">
+        <p className="text-xs text-slate-600 dark:text-slate-400">
           {filter === 'quotations'
             ? tx(
                 language,
                 'Proforma Quotations are non-posting estimates — zero stock deduction or VAT entry occurs until you convert to a Tax Invoice.',
                 'प्रोफर्मा कोटेसन अनुमानित दर मात्र हो — कर बीजकमा रूपान्तरण नगर्दासम्म स्टक वा भ्याट खातामा असर पर्दैन।'
               )
-            : tx(
-                language,
-                'IRD Electronic Billing Rule: Posted tax invoices cannot be edited or deleted. Use Credit Note for full reversals or partial item returns.',
-                'IRD नियम: जारी भइसकेको कर बीजक सच्याउन वा मेटाउन मिल्दैन। सामान फिर्ता वा रद्द गर्न क्रेडिट नोट प्रयोग गर्नुहोस्।'
-              )}
+            : filter === 'dispatch'
+              ? tx(
+                  language,
+                  'Delivery Challans (DC) and Gate Passes (GP) track physical goods dispatch, vehicles, drivers, and receiver acknowledgements without altering tax ledger totals.',
+                  'डेलिभरी चलानी (DC) र गेटपास (GP) ले सामानको भौतिक निकासी, गाडी, चालक र बुझ्ने व्यक्तिको विवरण सुरक्षित राख्छ।'
+                )
+              : tx(
+                  language,
+                  'IRD Electronic Billing Rule: Posted tax invoices cannot be edited or deleted. Use Credit Note for full reversals or partial item returns.',
+                  'IRD नियम: जारी भइसकेको कर बीजक सच्याउन वा मेटाउन मिल्दैन। सामान फिर्ता वा रद्द गर्न क्रेडिट नोट प्रयोग गर्नुहोस्।'
+                )}
         </p>
         {onOpenGuide && (
           <HowItWorksLink topic="sales" language={language} onOpenGuide={onOpenGuide} />
         )}
       </div>
 
-      {filter === 'quotations' ? (
+      {filter === 'dispatch' ? (
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <DispatchRegister
+            state={state}
+            language={language}
+            readOnlyAuditor={readOnlyAuditor}
+            onCreateChallan={onIssueChallan}
+            onUpdateChallanStatus={onUpdateChallanStatus}
+            onCreateGatePass={onIssueGatePass}
+            onUpdateGatePassStatus={onUpdateGatePassStatus}
+          />
+        </Suspense>
+      ) : filter === 'quotations' ? (
         <QuotationsRegister
           quotations={filteredQuotations}
           company={state.company}
@@ -515,7 +594,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       ) : (
         <section
           id="invoices-register-card"
-          className={`bg-white border border-slate-200 rounded-lg overflow-hidden ${focusTarget === 'invoices-register-card' ? 'kosh-focus-highlight' : ''}`}
+          className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden ${focusTarget === 'invoices-register-card' ? 'kosh-focus-highlight' : ''}`}
         >
           {filteredInvoices.length === 0 ? (
             <EmptyState
@@ -533,9 +612,16 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     header: tx(language, 'Bill No', 'बिल नं.'),
                     primary: true,
                     cell: (inv) => (
-                      <span className="font-mono font-medium text-slate-900 whitespace-nowrap">
-                        {inv.billNo}
-                      </span>
+                      <div>
+                        <span className="font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                          {inv.billNo}
+                        </span>
+                        {(inv.challanNo || inv.gatePassNo) && (
+                          <div className="text-xs font-mono text-teal-700 dark:text-teal-400 whitespace-nowrap">
+                            {[inv.challanNo, inv.gatePassNo].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
+                      </div>
                     ),
                   },
                   {
@@ -544,8 +630,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     muted: true,
                     cell: (inv) => (
                       <div className="whitespace-nowrap">
-                        <div>{formatBsDisplay(inv.dateBs)}</div>
-                        <div className="font-mono text-xs text-slate-500">{inv.dateAd}</div>
+                        <div>{formatBsDisplay(inv.dateBs, language)}</div>
+                        <div className="font-mono text-xs text-slate-500 dark:text-slate-400">{inv.dateAd}</div>
                       </div>
                     ),
                   },
@@ -554,8 +640,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     header: tx(language, 'Customer & PAN', 'ग्राहक र PAN'),
                     cell: (inv) => (
                       <div>
-                        <div className="font-medium text-slate-900">{inv.customerName}</div>
-                        <div className="text-xs text-slate-500 font-mono">
+                        <div className="font-medium text-slate-900 dark:text-slate-100">{inv.customerName}</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                           PAN {inv.customerPan || tx(language, 'Retail', 'खुद्रा')} ·{' '}
                           {inv.paymentMode.replace('_', ' ')}
                         </div>
@@ -568,7 +654,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     align: 'right',
                     numeric: true,
                     hideOnMobile: true,
-                    cell: (inv) => formatNpr(inv.taxableAmount, false),
+                    cell: (inv) => formatNpr(inv.taxableAmount, false, language),
                   },
                   {
                     key: 'vat',
@@ -576,16 +662,16 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     align: 'right',
                     numeric: true,
                     hideOnMobile: true,
-                    cell: (inv) => formatNpr(inv.vatAmount, false),
+                    cell: (inv) => formatNpr(inv.vatAmount, false, language),
                   },
                   {
                     key: 'total',
-                    header: tx(language, 'Total (NPR)', 'कुल जम्मा (रू)'),
+                    header: tx(language, 'Total (NPR)', 'कुल जम्मा (रु)'),
                     align: 'right',
                     numeric: true,
                     cell: (inv) => (
-                      <span className="font-semibold text-slate-900">
-                        {formatNpr(inv.totalAmount, false)}
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        {formatNpr(inv.totalAmount, false, language)}
                       </span>
                     ),
                   },
@@ -615,7 +701,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                               : tx(language, 'Queued Offline', 'अफलाइन लाममा')}
                           </StatusLabel>
                           {inv.printCount > 0 && (
-                            <span className="text-xs text-slate-500">
+                            <span className="text-xs text-slate-500 dark:text-slate-400">
                               · {tx(language, 'Prints:', 'प्रिन्ट:')} {inv.printCount}
                             </span>
                           )}
@@ -656,7 +742,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                             variant="ghost"
                             onClick={() => openCreditNoteModal(inv)}
                             aria-label={`Credit Note for ${inv.billNo}`}
-                            className="text-rose-700 hover:bg-rose-50 hover:text-rose-800 border border-rose-200"
+                            className="text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-800 dark:hover:text-rose-300 border border-rose-200 dark:border-rose-800/60"
                           >
                             <RotateCcw className="w-3 h-3" aria-hidden="true" />
                             {tx(language, 'Credit Note', 'क्रेडिट नोट')}
@@ -672,10 +758,10 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         </section>
       )}
 
-      {state.creditNotes.length > 0 && filter !== 'quotations' && (
-        <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200">
-            <h3 className="text-sm font-semibold text-slate-900">
+      {state.creditNotes.length > 0 && filter !== 'quotations' && filter !== 'dispatch' && (
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {tx(language, 'Issued Credit Notes (Sales Returns & Cancellations)', 'जारी क्रेडिट नोटहरू (बिक्री फिर्ता र रद्द)')}
             </h3>
           </div>
@@ -690,10 +776,10 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                   header: tx(language, 'Credit Note No', 'क्रेडिट नोट नं.'),
                   primary: true,
                   cell: (cn) => (
-                    <span className="font-mono font-medium text-rose-700">
+                    <span className="font-mono font-medium text-rose-700 dark:text-rose-400">
                       {cn.creditNoteNo}
                       {cn.isPartial && (
-                        <span className="ml-1.5 text-xs text-amber-700">
+                        <span className="ml-1.5 text-xs text-amber-700 dark:text-amber-400">
                           {tx(language, '(Partial)', '(आंशिक)')}
                         </span>
                       )}
@@ -710,7 +796,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                   key: 'date',
                   header: tx(language, 'Date (BS)', 'मिति (बि.सं.)'),
                   muted: true,
-                  cell: (cn) => formatBsDisplay(cn.dateBs),
+                  cell: (cn) => formatBsDisplay(cn.dateBs, language),
                 },
                 {
                   key: 'reason',
@@ -724,12 +810,12 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 },
                 {
                   key: 'total',
-                  header: tx(language, 'Reversed Total (NPR)', 'फिर्ता कुल (रू)'),
+                  header: tx(language, 'Reversed Total (NPR)', 'फिर्ता कुल (रु)'),
                   align: 'right',
                   numeric: true,
                   cell: (cn) => (
-                    <span className="font-medium text-rose-700">
-                      -{formatNpr(cn.totalAmount, false)}
+                    <span className="font-medium text-rose-700 dark:text-rose-400">
+                      -{formatNpr(cn.totalAmount, false, language)}
                     </span>
                   ),
                 },
@@ -782,6 +868,12 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         onSetArea={setArea}
         projectTag={projectTag}
         onSetProjectTag={setProjectTag}
+        dispatchGodownId={dispatchGodownId}
+        onSetDispatchGodownId={setDispatchGodownId}
+        deliveryInfo={deliveryInfo}
+        onSetDeliveryInfo={setDeliveryInfo}
+        isAbbreviatedTaxInvoice={isAbbreviatedTaxInvoice}
+        onSetIsAbbreviatedTaxInvoice={setIsAbbreviatedTaxInvoice}
         customFieldValues={customFieldValues}
         onSetCustomFieldValues={setCustomFieldValues}
         lines={lines}
@@ -798,14 +890,77 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       />
 
       <InvoicePrintModal
-        invoice={printingInvoice}
+        invoice={
+          printingInvoice
+            ? state.invoices.find((i) => i.id === printingInvoice.id) ?? printingInvoice
+            : null
+        }
         company={state.company}
         state={state}
         customerPhone={state.parties.find((p) => p.id === printingInvoice?.partyId)?.phone}
         language={language}
         defaultFormat={state.company.defaultPrintFormat ?? 'a4'}
         onClose={() => setPrintingInvoice(null)}
+        onIssueChallan={
+          !readOnlyAuditor && onIssueChallanFromInvoice
+            ? (inv) => {
+                const created = onIssueChallanFromInvoice(inv);
+                if (created) {
+                  setPrintingInvoice(null);
+                  setQuickChallan(created);
+                }
+              }
+            : undefined
+        }
+        onIssueGatePass={
+          !readOnlyAuditor && onIssueGatePass
+            ? (inv) => {
+                const linkedChallan = inv.challanNo
+                  ? (state.challans ?? []).find((c) => c.challanNo === inv.challanNo)
+                  : undefined;
+                const created = onIssueGatePass({
+                  dateAd: activeDateAd,
+                  purpose: 'SALES_DISPATCH',
+                  returnable: false,
+                  linkedChallanId: linkedChallan?.id,
+                  linkedInvoiceId: inv.id,
+                  partyName: inv.customerName,
+                  fromGodownId: inv.dispatchGodownId,
+                  destination: inv.deliveryInfo?.destinationAddress || inv.customerAddress || inv.customerName,
+                  vehicleNo: inv.deliveryInfo?.vehicleNo,
+                  driverName: inv.deliveryInfo?.driverName,
+                  driverPhone: inv.deliveryInfo?.driverPhone,
+                  totalPackages: inv.deliveryInfo?.packageCount,
+                  lines: inv.lines.map((l) => ({
+                    itemCode: l.itemCode,
+                    description: l.description,
+                    unit: l.unit,
+                    quantity: l.quantity,
+                  })),
+                });
+                if (created) {
+                  setPrintingInvoice(null);
+                  setQuickGatePass(created);
+                }
+              }
+            : undefined
+        }
       />
+
+      {(quickChallan || quickGatePass) && (
+        <Suspense fallback={null}>
+          <DispatchPrintModal
+            challan={quickChallan}
+            gatePass={quickGatePass}
+            company={state.company}
+            language={language}
+            onClose={() => {
+              setQuickChallan(null);
+              setQuickGatePass(null);
+            }}
+          />
+        </Suspense>
+      )}
 
       <CreditNoteModal
         target={creditTarget}

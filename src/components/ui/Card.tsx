@@ -16,7 +16,7 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
 export function Card({ padding = 'md', className = '', ...rest }: CardProps) {
   return (
     <div
-      className={`rounded-xl border border-slate-200 bg-white shadow-xs ${PADDING_CLASSES[padding]} ${className}`}
+      className={`rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs ${PADDING_CLASSES[padding]} ${className}`}
       {...rest}
     />
   );

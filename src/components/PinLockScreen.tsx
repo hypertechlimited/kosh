@@ -3,6 +3,7 @@ import { Delete, Lock, ShieldCheck } from 'lucide-react';
 import { tx } from '../core/i18n';
 import { PinLockConfig, StaffRole, verifyPinAttempt } from '../core/security';
 import { Language } from '../core/types';
+import { useScrollLock } from '../hooks/useScrollLock';
 
 export interface UnlockedStaffSession {
   id: string;
@@ -27,6 +28,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
   onUnlock,
   onUpdateConfig,
 }) => {
+  useScrollLock(true);
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
@@ -112,19 +114,19 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={tx(language, 'Workspace PIN Lock', 'कार्यक्षेत्र पिन लक')}
-      className="fixed inset-0 z-[100] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[100] bg-slate-900/75 dark:bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overscroll-contain"
     >
-      <div className="w-full max-w-sm bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+      <div className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
         <div className="text-center space-y-1.5">
-          <div className="w-11 h-11 mx-auto rounded-full bg-teal-50 border border-teal-200 flex items-center justify-center">
-            <Lock className="w-5 h-5 text-teal-700" aria-hidden="true" />
+          <div className="w-11 h-11 mx-auto rounded-full bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 flex items-center justify-center">
+            <Lock className="w-5 h-5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
           </div>
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
             {tx(language, 'Kosh Session Locked', 'कोष सत्र लक गरिएको छ')}
           </h2>
-          <p className="text-xs text-slate-500 truncate">{companyName}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{companyName}</p>
           {staffCount > 1 && (
-            <p className="text-xs text-teal-800 font-medium">
+            <p className="text-xs text-teal-800 dark:text-teal-300 font-medium">
               {tx(
                 language,
                 `Enter your Owner, Accountant, or Cashier PIN (${staffCount} staff configured)`,
@@ -141,14 +143,14 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
               className={`w-3 h-3 rounded-full border transition-colors ${
                 idx < pin.length
                   ? 'bg-teal-700 border-teal-700'
-                  : 'bg-slate-100 border-slate-300'
+                  : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700'
               }`}
             />
           ))}
         </div>
 
         {error && (
-          <p role="alert" className="text-xs text-center text-rose-700 font-medium">
+          <p role="alert" className="text-xs text-center text-rose-700 dark:text-rose-400 font-medium">
             {error}
           </p>
         )}
@@ -164,9 +166,9 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                 disabled={cooldownSec > 0 || checking}
                 onClick={() => handleKeyPress(k)}
                 aria-label={k === 'del' ? 'Backspace' : k}
-                className="h-12 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-50 font-mono text-base font-semibold text-slate-900 flex items-center justify-center"
+                className="h-12 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 font-mono text-base font-semibold text-slate-900 dark:text-slate-100 flex items-center justify-center"
               >
-                {k === 'del' ? <Delete className="w-4 h-4 text-slate-600" aria-hidden="true" /> : k}
+                {k === 'del' ? <Delete className="w-4 h-4 text-slate-600 dark:text-slate-300" aria-hidden="true" /> : k}
               </button>
             )
           )}
@@ -184,7 +186,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
             : tx(language, 'Unlock Workspace', 'कार्यक्षेत्र खोल्नुहोस्')}
         </button>
 
-        <p className="text-xs text-center text-slate-500">
+        <p className="text-xs text-center text-slate-500 dark:text-slate-400">
           {tx(
             language,
             'PIN lock protects shared-counter access. Use Encrypted Backups for file-level AES-256 protection.',

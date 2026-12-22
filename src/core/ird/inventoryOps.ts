@@ -344,8 +344,29 @@ export function getItemGodownStockMap(
 
 export function addGodown(
   state: KoshLedgerState,
-  input: { name: string; location?: string; timestampIso?: string }
-): { state: KoshLedgerState; godown: { id: string; name: string; location?: string } } {
+  input: {
+    name: string;
+    location?: string;
+    code?: string;
+    kind?: 'RETAIL_STORE' | 'MAIN_GODOWN' | 'BRANCH_DEPOT' | 'TRANSIT_HOLD';
+    managerName?: string;
+    phone?: string;
+    capacityNote?: string;
+    timestampIso?: string;
+  }
+): {
+  state: KoshLedgerState;
+  godown: {
+    id: string;
+    name: string;
+    location?: string;
+    code?: string;
+    kind?: 'RETAIL_STORE' | 'MAIN_GODOWN' | 'BRANCH_DEPOT' | 'TRANSIT_HOLD';
+    managerName?: string;
+    phone?: string;
+    capacityNote?: string;
+  };
+} {
   const cleanName = input.name.trim();
   if (!cleanName) {
     throw new Error('Godown name is required.');
@@ -365,6 +386,11 @@ export function addGodown(
     id,
     name: cleanName,
     ...(input.location?.trim() ? { location: input.location.trim() } : {}),
+    ...(input.code?.trim() ? { code: input.code.trim().toUpperCase() } : {}),
+    ...(input.kind ? { kind: input.kind } : {}),
+    ...(input.managerName?.trim() ? { managerName: input.managerName.trim() } : {}),
+    ...(input.phone?.trim() ? { phone: input.phone.trim() } : {}),
+    ...(input.capacityNote?.trim() ? { capacityNote: input.capacityNote.trim() } : {}),
   };
   return {
     godown,

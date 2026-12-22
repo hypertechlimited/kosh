@@ -33,17 +33,17 @@ export function Schedule2AssetsSection({
       id="fixed-assets-card"
       className={`space-y-6 ${focusTarget === 'fixed-assets-card' ? 'kosh-focus-highlight rounded-lg' : ''}`}
     >
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               {tx(
                 language,
                 'Schedule 2 Fixed Assets & Tax Depreciation (Pools A–E)',
                 'अनुसूची २ स्थिर सम्पत्ति र कर ह्रासकट्टी (समूह A–E)'
               )}
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {tx(
                 language,
                 'WDV Pool rates (5%/25%/20%/15%/SLM) · Shrawan–Poush 100%, Magh–Chaitra 2/3, Baisakh–Ashadh 1/3 · Pool < NPR 2,000 full write-off.',
@@ -64,13 +64,13 @@ export function Schedule2AssetsSection({
             >
               <Play className="w-3.5 h-3.5" aria-hidden="true" />
               {tx(language, 'Post Depreciation', 'ह्रासकट्टी प्रविष्ट')} (
-              {formatNpr(schedule2.totalDepreciation)})
+              {formatNpr(schedule2.totalDepreciation, true, language)})
             </Button>
           </div>
         </div>
 
         {depError && (
-          <div className="mx-5 mt-4 p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
+          <div className="mx-5 mt-4 p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded">
             {depError}
           </div>
         )}
@@ -88,8 +88,8 @@ export function Schedule2AssetsSection({
                 header: tx(language, 'Code & Pool', 'कोड र समूह'),
                 cell: (r) => (
                   <span className="font-mono">
-                    <span className="font-medium text-slate-900">{r.asset.assetCode}</span>
-                    <span className="ml-1.5 text-slate-500">
+                    <span className="font-medium text-slate-900 dark:text-slate-100">{r.asset.assetCode}</span>
+                    <span className="ml-1.5 text-slate-500 dark:text-slate-400">
                       Pool {r.asset.pool} ({r.asset.ratePercent}%)
                     </span>
                   </span>
@@ -100,10 +100,10 @@ export function Schedule2AssetsSection({
                 header: tx(language, 'Asset Description', 'सम्पत्ति विवरण'),
                 primary: true,
                 cell: (r) => (
-                  <span className="font-medium text-slate-900">
+                  <span className="font-medium text-slate-900 dark:text-slate-100">
                     {r.asset.name}
                     {r.lowPoolWriteOffApplied ? (
-                      <span className="ml-2 text-xs font-normal text-amber-800">
+                      <span className="ml-2 text-xs font-normal text-amber-800 dark:text-amber-300">
                         · &lt;2,000 Write-off
                       </span>
                     ) : null}
@@ -115,7 +115,7 @@ export function Schedule2AssetsSection({
                 header: tx(language, 'Acquired (BS)', 'खरिद मिति'),
                 muted: true,
                 cell: (r) =>
-                  `${formatBsDisplay(r.asset.acquiredDateBs)} · ${Math.round(r.absorptionFactor * 100)}%`,
+                  `${formatBsDisplay(r.asset.acquiredDateBs, language)} · ${Math.round(r.absorptionFactor * 100)}%`,
               },
               {
                 key: 'cost',
@@ -123,7 +123,7 @@ export function Schedule2AssetsSection({
                 align: 'right',
                 numeric: true,
                 hideOnMobile: true,
-                cell: (r) => formatNpr(r.asset.costBasis, false),
+                cell: (r) => formatNpr(r.asset.costBasis, false, language),
               },
               {
                 key: 'accum',
@@ -132,8 +132,8 @@ export function Schedule2AssetsSection({
                 numeric: true,
                 hideOnMobile: true,
                 cell: (r) => (
-                  <span className="text-slate-600">
-                    {formatNpr(r.asset.accumulatedDepreciation, false)}
+                  <span className="text-slate-600 dark:text-slate-400">
+                    {formatNpr(r.asset.accumulatedDepreciation, false, language)}
                   </span>
                 ),
               },
@@ -142,7 +142,7 @@ export function Schedule2AssetsSection({
                 header: tx(language, 'Opening WDV', 'प्रारम्भिक WDV'),
                 align: 'right',
                 numeric: true,
-                cell: (r) => formatNpr(r.wdvOpening, false),
+                cell: (r) => formatNpr(r.wdvOpening, false, language),
               },
               {
                 key: 'fyDep',
@@ -150,8 +150,8 @@ export function Schedule2AssetsSection({
                 align: 'right',
                 numeric: true,
                 cell: (r) => (
-                  <span className="font-semibold text-teal-800">
-                    {formatNpr(r.annualDepreciation, false)}
+                  <span className="font-semibold text-teal-800 dark:text-teal-300">
+                    {formatNpr(r.annualDepreciation, false, language)}
                   </span>
                 ),
               },
@@ -166,7 +166,7 @@ export function Schedule2AssetsSection({
                           size="xs"
                           variant="secondary"
                           onClick={() => onOpenDispose(r.asset, r.wdvOpening)}
-                          className="text-rose-700 border-rose-200 hover:bg-rose-50"
+                          className="text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/50"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                           {tx(language, 'Dispose', 'हटाउनुहोस्')}
@@ -181,9 +181,9 @@ export function Schedule2AssetsSection({
       </section>
 
       {disposedAssets.length > 0 && (
-        <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200">
-            <h3 className="text-sm font-semibold text-slate-900">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {tx(
                 language,
                 'Disposed / Sold Fixed Assets Register',
@@ -208,13 +208,13 @@ export function Schedule2AssetsSection({
                   key: 'name',
                   header: tx(language, 'Asset', 'सम्पत्ति'),
                   primary: true,
-                  cell: (a) => <span className="font-medium text-slate-900">{a.name}</span>,
+                  cell: (a) => <span className="font-medium text-slate-900 dark:text-slate-100">{a.name}</span>,
                 },
                 {
                   key: 'disposed',
                   header: tx(language, 'Disposed (BS)', 'निस्कासन मिति'),
                   muted: true,
-                  cell: (a) => (a.disposedDateBs ? formatBsDisplay(a.disposedDateBs) : '-'),
+                  cell: (a) => (a.disposedDateBs ? formatBsDisplay(a.disposedDateBs, language) : '-'),
                 },
                 {
                   key: 'cost',
@@ -222,7 +222,7 @@ export function Schedule2AssetsSection({
                   align: 'right',
                   numeric: true,
                   hideOnMobile: true,
-                  cell: (a) => formatNpr(a.costBasis, false),
+                  cell: (a) => formatNpr(a.costBasis, false, language),
                 },
                 {
                   key: 'accum',
@@ -230,7 +230,7 @@ export function Schedule2AssetsSection({
                   align: 'right',
                   numeric: true,
                   hideOnMobile: true,
-                  cell: (a) => formatNpr(a.accumulatedDepreciation, false),
+                  cell: (a) => formatNpr(a.accumulatedDepreciation, false, language),
                 },
                 {
                   key: 'proceeds',
@@ -238,8 +238,8 @@ export function Schedule2AssetsSection({
                   align: 'right',
                   numeric: true,
                   cell: (a) => (
-                    <span className="font-medium text-slate-900">
-                      {formatNpr(a.disposalProceeds ?? 0, false)}
+                    <span className="font-medium text-slate-900 dark:text-slate-100">
+                      {formatNpr(a.disposalProceeds ?? 0, false, language)}
                     </span>
                   ),
                 },

@@ -220,8 +220,8 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
       primary: true,
       cell: (m) => (
         <div>
-          <p className="font-mono font-medium text-slate-900">{m.row.referenceId}</p>
-          <p className="text-xs text-slate-500">
+          <p className="font-mono font-medium text-slate-900 dark:text-slate-100">{m.row.referenceId}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {m.row.dateAd} {m.row.description ? `· ${m.row.description}` : ''}
           </p>
         </div>
@@ -235,14 +235,14 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
           <p
             className={`text-xs font-medium ${
               m.status === 'AUTO_MATCHED'
-                ? 'text-emerald-700'
+                ? 'text-emerald-700 dark:text-emerald-400'
                 : m.status === 'REVIEW'
-                  ? 'text-amber-700'
+                  ? 'text-amber-700 dark:text-amber-400'
                   : m.status === 'SUGGESTED'
-                    ? 'text-teal-700'
+                    ? 'text-teal-700 dark:text-teal-400'
                     : m.status === 'DUPLICATE'
-                      ? 'text-slate-400'
-                      : 'text-slate-700'
+                      ? 'text-slate-400 dark:text-slate-500'
+                      : 'text-slate-700 dark:text-slate-300'
             }`}
           >
             {m.status === 'AUTO_MATCHED'
@@ -259,7 +259,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
                     ? tx(language, 'Already Reconciled', 'पहिले मिलान भएको')
                     : tx(language, 'Standalone', 'स्वतन्त्र')}
           </p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {m.matchedDocNo ? `${m.matchedDocNo} · ` : ''}
             {m.reason}
           </p>
@@ -271,7 +271,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
       header: tx(language, 'Gross', 'कुल'),
       align: 'right',
       numeric: true,
-      cell: (m) => formatNpr(m.row.grossAmount),
+      cell: (m) => formatNpr(m.row.grossAmount, true, language),
     },
     {
       key: 'mdr',
@@ -292,8 +292,8 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
               setFeeOverrides((prev) => ({ ...prev, [m.row.rowIndex]: e.target.value }));
             }}
             aria-label={`MDR fee for ${m.row.referenceId}`}
-            className={`w-24 text-right font-mono tabular-nums text-xs px-2 py-1 border rounded disabled:bg-slate-50 ${
-              isInvalid ? 'border-rose-500 bg-rose-50/40' : 'border-slate-300'
+            className={`w-24 text-right font-mono tabular-nums text-xs px-2 py-1 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border rounded disabled:bg-slate-50 dark:disabled:bg-slate-800 ${
+              isInvalid ? 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30' : 'border-slate-300 dark:border-slate-700'
             }`}
           />
         );
@@ -302,17 +302,17 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
   ];
 
   return (
-    <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+    <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             {tx(
               language,
               'Exception-First Bank & Wallet Reconciliation',
               'बैंक र वालेट CSV स्वतः मिलान'
             )}
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {tx(
               language,
               'Exceptions surface first. Matching PRN rows verify invoices as Statement Matched with strict MDR fee validation.',
@@ -323,7 +323,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
         <button
           type="button"
           onClick={() => runParse(SAMPLE_CSV, preset)}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline"
         >
           <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
           {tx(language, 'Load Sample Preview', 'नमुना CSV हेर्नुहोस्')}
@@ -339,7 +339,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
             id="csv-preset"
             value={preset}
             onChange={(e) => setPreset(e.target.value as StatementPreset)}
-            className="h-11 px-3 text-xs border border-slate-300 rounded-md bg-white"
+            className="h-11 px-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
           >
             {STATEMENT_PRESET_META.map((meta) => (
               <option key={meta.code} value={meta.code}>
@@ -349,7 +349,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
           </select>
         </div>
 
-        <label className="inline-flex items-center gap-2 h-11 px-4 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-300 rounded-md cursor-pointer hover:bg-slate-100">
+        <label className="inline-flex items-center gap-2 h-11 px-4 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
           <Upload className="w-3.5 h-3.5" aria-hidden="true" />
           <span>{tx(language, 'Choose Statement CSV', 'CSV फाइल छान्नुहोस्')}</span>
           <input type="file" accept=".csv,text/csv" onChange={handleFile} className="sr-only" />
@@ -373,7 +373,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
       </div>
 
       {error && (
-        <p role="alert" className="text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded px-3 py-2">
+        <p role="alert" className="text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded px-3 py-2">
           {error}
         </p>
       )}
@@ -392,8 +392,8 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
                 { id: 'duplicates', label: tx(language, `Duplicates (${summary.duplicates})`, `दोहोरिएका (${summary.duplicates})`) },
               ]}
             />
-            <p className="text-xs text-slate-600 font-mono tabular-nums">
-              {tx(language, 'Selected Net:', 'छानिएको खुद:')} {formatNpr(summary.selectedNet)} ({tx(language, 'MDR', 'MDR')} {formatNpr(summary.selectedMdr)})
+            <p className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+              {tx(language, 'Selected Net:', 'छानिएको खुद:')} {formatNpr(summary.selectedNet, true, language)} ({tx(language, 'MDR', 'MDR')} {formatNpr(summary.selectedMdr, true, language)})
             </p>
           </div>
           <DataTable

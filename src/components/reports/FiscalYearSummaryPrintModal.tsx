@@ -71,7 +71,7 @@ export function FiscalYearSummaryPrintModal({
     schedule2.rows.reduce((sum, r) => sum + Math.max(0, r.wdvOpening - r.annualDepreciation), 0)
   );
   const latestBsDate = state.journalEntries[0]?.dateBs
-    ? formatBsDisplay(state.journalEntries[0].dateBs)
+    ? formatBsDisplay(state.journalEntries[0].dateBs, language)
     : `FY ${state.company.fiscalYear}`;
 
   return (
@@ -87,8 +87,8 @@ export function FiscalYearSummaryPrintModal({
       maxWidthClass="max-w-3xl"
     >
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 no-print border-b border-slate-200 pb-3">
-          <p className="text-xs text-slate-600">
+        <div className="flex flex-wrap items-center justify-between gap-2 no-print border-b border-slate-200 dark:border-slate-800 pb-3">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             {tx(
               language,
               'A4 bilingual statutory summary formatted for your CA/Auditor and IRD annual filing.',
@@ -101,7 +101,7 @@ export function FiscalYearSummaryPrintModal({
           </Button>
         </div>
 
-        <article className="print-a4-invoice bg-white border border-slate-200 rounded-md p-6 space-y-5 text-xs text-slate-800">
+        <article className="print-a4-invoice bg-white border border-slate-200 dark:border-slate-700 rounded-md p-6 space-y-5 text-xs text-slate-800">
           {/* Header */}
           <header className="flex items-start justify-between gap-4 border-b-2 border-slate-800 pb-4">
             <div className="space-y-0.5">
@@ -135,44 +135,44 @@ export function FiscalYearSummaryPrintModal({
                 <tr>
                   <th className="py-2 px-3 border border-slate-300 font-semibold">{tx(language, 'Particulars', 'विवरण')}</th>
                   <th className="py-2 px-3 border border-slate-300 font-semibold text-right">{tx(language, 'Count', 'संख्या')}</th>
-                  <th className="py-2 px-3 border border-slate-300 font-semibold text-right">{tx(language, 'Amount (NPR)', 'रकम (रु.)')}</th>
+                  <th className="py-2 px-3 border border-slate-300 font-semibold text-right">{tx(language, 'Amount (NPR)', 'रकम (रु)')}</th>
                 </tr>
               </thead>
               <tbody className="font-mono tabular-nums">
                 <tr>
                   <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Gross Sales (Tax Invoices)', 'कुल बिक्री (कर बीजक)')}</td>
                   <td className="py-1.5 px-3 border border-slate-200 text-right">{state.invoices.length}</td>
-                  <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(summary.totalRevenue, false)}</td>
+                  <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(summary.totalRevenue, false, language)}</td>
                 </tr>
                 <tr>
                   <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Less: Sales Returns (Credit Notes)', 'घट: बिक्री फिर्ता (क्रेडिट नोट)')}</td>
                   <td className="py-1.5 px-3 border border-slate-200 text-right">{state.creditNotes.length}</td>
-                  <td className="py-1.5 px-3 border border-slate-200 text-right">-{formatNpr(summary.salesReturns, false)}</td>
+                  <td className="py-1.5 px-3 border border-slate-200 text-right">-{formatNpr(summary.salesReturns, false, language)}</td>
                 </tr>
                 <tr className="bg-slate-50/70 font-semibold">
                   <td className="py-1.5 px-3 border border-slate-300 font-sans">{tx(language, 'Net Sales Revenue', 'खुद बिक्री आम्दानी')}</td>
                   <td className="py-1.5 px-3 border border-slate-300 text-right">—</td>
-                  <td className="py-1.5 px-3 border border-slate-300 text-right">{formatNpr(summary.netSales, false)}</td>
+                  <td className="py-1.5 px-3 border border-slate-300 text-right">{formatNpr(summary.netSales, false, language)}</td>
                 </tr>
                 <tr>
                   <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Gross Purchases (Base Amount)', 'कुल खरिद (आधार रकम)')}</td>
                   <td className="py-1.5 px-3 border border-slate-200 text-right">{state.purchases.length}</td>
-                  <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(totalPurchasesBase, false)}</td>
+                  <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(totalPurchasesBase, false, language)}</td>
                 </tr>
                 <tr>
                   <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Less: Purchase Returns (Debit Notes)', 'घट: खरिद फिर्ता (डेबिट नोट)')}</td>
                   <td className="py-1.5 px-3 border border-slate-200 text-right">{(state.debitNotes ?? []).length}</td>
-                  <td className="py-1.5 px-3 border border-slate-200 text-right">-{formatNpr(totalDebitNotes, false)}</td>
+                  <td className="py-1.5 px-3 border border-slate-200 text-right">-{formatNpr(totalDebitNotes, false, language)}</td>
                 </tr>
                 <tr>
                   <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Output VAT Collected (GL 2100)', 'उठाएको बिक्री भ्याट (GL 2100)')}</td>
                   <td className="py-1.5 px-3 border border-slate-200 text-right">—</td>
-                  <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(summary.outputVat, false)}</td>
+                  <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(summary.outputVat, false, language)}</td>
                 </tr>
                 <tr>
                   <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Input VAT Credit (GL 1200)', 'दाबी योग्य खरिद भ्याट (GL 1200)')}</td>
                   <td className="py-1.5 px-3 border border-slate-200 text-right">—</td>
-                  <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(summary.inputVat, false)}</td>
+                  <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(summary.inputVat, false, language)}</td>
                 </tr>
                 <tr className="bg-teal-50/60 font-semibold text-teal-900">
                   <td className="py-1.5 px-3 border border-slate-300 font-sans">
@@ -181,7 +181,7 @@ export function FiscalYearSummaryPrintModal({
                       : tx(language, 'VAT Credit Carry-Forward', 'भ्याट क्रेडिट बाँकी')}
                   </td>
                   <td className="py-1.5 px-3 border border-slate-300 text-right">—</td>
-                  <td className="py-1.5 px-3 border border-slate-300 text-right">{formatNpr(Math.abs(summary.netVatPayable), false)}</td>
+                  <td className="py-1.5 px-3 border border-slate-300 text-right">{formatNpr(Math.abs(summary.netVatPayable), false, language)}</td>
                 </tr>
               </tbody>
             </table>
@@ -197,27 +197,27 @@ export function FiscalYearSummaryPrintModal({
                 <tbody className="font-mono tabular-nums">
                   <tr>
                     <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Total Expenses', 'जम्मा खर्च')}</td>
-                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(summary.totalExpenses, false)}</td>
+                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(summary.totalExpenses, false, language)}</td>
                   </tr>
                   <tr className="font-semibold bg-slate-50/70">
                     <td className="py-1.5 px-3 border border-slate-300 font-sans">{tx(language, 'Net Profit / (Loss)', 'खुद नाफा / (नोक्सान)')}</td>
-                    <td className="py-1.5 px-3 border border-slate-300 text-right">{formatNpr(summary.netProfit, false)}</td>
+                    <td className="py-1.5 px-3 border border-slate-300 text-right">{formatNpr(summary.netProfit, false, language)}</td>
                   </tr>
                   <tr>
                     <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Cash & Bank Balance', 'नगद र बैंक मौज्दात')}</td>
-                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(summary.cashAndBank, false)}</td>
+                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(summary.cashAndBank, false, language)}</td>
                   </tr>
                   <tr>
                     <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Udharo Receivable (AR)', 'लिनुपर्ने उधारो')}</td>
-                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(receivableTotal, false)}</td>
+                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(receivableTotal, false, language)}</td>
                   </tr>
                   <tr>
                     <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Suppliers Payable (AP)', 'तिर्नुपर्ने साहु')}</td>
-                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(payableTotal, false)}</td>
+                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(payableTotal, false, language)}</td>
                   </tr>
                   <tr>
                     <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Fixed Assets Closing WDV', 'स्थिर सम्पत्ति खुद मूल्य')}</td>
-                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(totalAssetsWdv, false)}</td>
+                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(totalAssetsWdv, false, language)}</td>
                   </tr>
                 </tbody>
               </table>
@@ -231,15 +231,15 @@ export function FiscalYearSummaryPrintModal({
                 <tbody className="font-mono tabular-nums">
                   <tr>
                     <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Pending Vendor/Rent TDS', 'बाँकी सेवा/भाडा TDS')}</td>
-                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(pendingVendorTds, false)}</td>
+                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(pendingVendorTds, false, language)}</td>
                   </tr>
                   <tr>
                     <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Pending Salary TDS (11112)', 'बाँकी तलब TDS')}</td>
-                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(pendingSalaryTds, false)}</td>
+                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(pendingSalaryTds, false, language)}</td>
                   </tr>
                   <tr>
                     <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Pending SSF / EPF (GL 2300)', 'बाँकी SSF / सञ्चय कोष')}</td>
-                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(pendingSsf, false)}</td>
+                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(pendingSsf, false, language)}</td>
                   </tr>
                   <tr>
                     <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Trial Balance Total (Dr = Cr)', 'सन्तुलन परीक्षण (डे.=क्रे.)')}</td>
@@ -249,7 +249,7 @@ export function FiscalYearSummaryPrintModal({
                   </tr>
                   <tr>
                     <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'Balance Sheet Total', 'वासलात जम्मा')}</td>
-                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(balanceSheet.totalAssets, false)}</td>
+                    <td className="py-1.5 px-3 border border-slate-200 text-right">{formatNpr(balanceSheet.totalAssets, false, language)}</td>
                   </tr>
                   <tr>
                     <td className="py-1.5 px-3 border border-slate-200 font-sans">{tx(language, 'SHA-256 Audit Chain', 'SHA-256 अडिट चेन')}</td>

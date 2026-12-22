@@ -282,8 +282,8 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
       primary: true,
       cell: (row) => (
         <div>
-          <p className="font-medium text-slate-900">{row.name}</p>
-          <p className="text-xs text-slate-500">
+          <p className="font-medium text-slate-900 dark:text-slate-100">{row.name}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {row.kind === 'TAX_INVOICE'
               ? tx(language, 'Tax Invoice', 'कर बीजक')
               : row.kind === 'PURCHASE_TDS'
@@ -301,8 +301,8 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
       cell: (row) => {
         const isDue = dueTemplates.some((d) => d.id === row.id);
         return (
-          <span className={isDue ? 'text-amber-700 font-semibold' : 'text-slate-700'}>
-            {formatBsDisplay(row.nextDueDateBs)}
+          <span className={isDue ? 'text-amber-700 dark:text-amber-300 font-semibold' : 'text-slate-700 dark:text-slate-300'}>
+            {formatBsDisplay(row.nextDueDateBs, language)}
             {isDue ? ` · ${tx(language, 'Due', 'बाँकी')}` : ''}
           </span>
         );
@@ -320,7 +320,7 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
             : row.kind === 'TAX_INVOICE'
               ? (row.invoiceLines ?? []).reduce((s, l) => s + l.quantity * l.unitPrice, 0)
               : (row.journalLines ?? []).reduce((s, l) => s + l.debit, 0);
-        return formatNpr(amt);
+        return formatNpr(amt, true, language);
       },
     },
     {
@@ -355,9 +355,9 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
               aria-label={row.enabled ? `Pause ${row.name}` : `Enable ${row.name}`}
             >
               {row.enabled ? (
-                <Pause className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
+                <Pause className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" aria-hidden="true" />
               ) : (
-                <Play className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+                <Play className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
               )}
             </Button>
           )}
@@ -368,7 +368,7 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
               onClick={() => onDeleteRecurring(row.id)}
               aria-label={`Delete ${row.name}`}
             >
-              <Trash2 className="w-3.5 h-3.5 text-rose-700" aria-hidden="true" />
+              <Trash2 className="w-3.5 h-3.5 text-rose-700 dark:text-rose-400" aria-hidden="true" />
             </Button>
           )}
         </div>
@@ -383,8 +383,8 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
       primary: true,
       cell: (row) => (
         <div>
-          <p className="font-medium text-slate-900">{row.label}</p>
-          <p className="text-xs text-slate-500">
+          <p className="font-medium text-slate-900 dark:text-slate-100">{row.label}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {row.trigger.replace(/_/g, ' ')} · {new Date(row.savedAtIso).toLocaleString()}
           </p>
         </div>
@@ -424,10 +424,10 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
     <div id="tax-advisor-card" className={`space-y-6 max-w-5xl ${focusTarget === 'tax-advisor-card' ? 'kosh-focus-highlight' : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
             {tx(language, 'Automation & Compliance Hub', 'स्वचालन तथा अनुपालन केन्द्र')}
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {tx(
               language,
               '100% deterministic, zero-AI offline workflows: live audits, recurring schedules, local backup vault, and Nepal tax rules.',
@@ -450,40 +450,40 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
 
       {/* Top KPI summary row — single-elevation, zero-pill metadata */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white border border-slate-200 rounded-lg p-3.5">
-          <p className="text-xs text-slate-500">{tx(language, 'Audit Checks', 'अडिट जाँच')}</p>
-          <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums mt-1">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400">{tx(language, 'Audit Checks', 'अडिट जाँच')}</p>
+          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums mt-1">
             {audit.passCount}/{audit.checks.length}
           </p>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {audit.actionCount} {tx(language, 'action item(s)', 'ध्यान दिनुपर्ने')}
           </p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-3.5">
-          <p className="text-xs text-slate-500">{tx(language, 'Due Recurring', 'बाँकी नियमित')}</p>
-          <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums mt-1">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400">{tx(language, 'Due Recurring', 'बाँकी नियमित')}</p>
+          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums mt-1">
             {dueTemplates.length}
           </p>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {recurringRows.length} {tx(language, 'total template(s)', 'कुल टेम्प्लेट')}
           </p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-3.5">
-          <p className="text-xs text-slate-500">{tx(language, 'Stock & Expiry Alerts', 'स्टक र म्याद')}</p>
-          <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums mt-1">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400">{tx(language, 'Stock & Expiry Alerts', 'स्टक र म्याद')}</p>
+          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums mt-1">
             {totalLowSkus + expiryQueue.length}
           </p>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {totalLowSkus} {tx(language, 'low', 'न्यून')} · {expiryQueue.length} {tx(language, 'expiry', 'म्याद')}
           </p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-3.5">
-          <p className="text-xs text-slate-500">{tx(language, 'Local Snapshots', 'स्थानीय ब्याकअप')}</p>
-          <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums mt-1">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400">{tx(language, 'Local Snapshots', 'स्थानीय ब्याकअप')}</p>
+          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums mt-1">
             {snapshots.length}
           </p>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {tx(language, 'Next 25th BS:', 'अर्को २५ गते:')} {formatBsDisplay(dueSummary.vatDueBs)}
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            {tx(language, 'Next 25th BS:', 'अर्को २५ गते:')} {formatBsDisplay(dueSummary.vatDueBs, language)}
           </p>
         </div>
       </div>
@@ -527,9 +527,9 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
       )}
 
       {tab === 'actions' && (
-        <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-slate-900">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {tx(language, 'Automated Checks & One-Click Fixes', 'स्वचालित जाँच र एक-क्लिक समाधान')}
             </h3>
             {dueTemplates.length > 0 && onPostRecurring && (
@@ -547,26 +547,26 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
               </Button>
             )}
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {audit.checks.map((check) => {
               const fix = resolveAuditAction(check.id);
               return (
                 <div key={check.id} className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center gap-3">
                   <div className="flex items-start gap-3 min-w-0 flex-1">
                     {check.status === 'PASS' ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+                      <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                     ) : (
-                      <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                      <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline gap-2">
-                        <p className="text-xs font-semibold text-slate-900">
+                        <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                           {language === 'ne' ? check.titleNe : check.title}
                         </p>
-                        <span className="text-xs text-slate-400">·</span>
-                        <span className="text-xs font-mono text-slate-500">{check.statutoryRef}</span>
+                        <span className="text-xs text-slate-400 dark:text-slate-500">·</span>
+                        <span className="text-xs font-mono text-slate-500 dark:text-slate-400">{check.statutoryRef}</span>
                       </div>
-                      <p className="text-xs text-slate-600 mt-1">{check.detail}</p>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">{check.detail}</p>
                     </div>
                   </div>
                   {fix && (
@@ -583,13 +583,13 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
       )}
 
       {tab === 'recurring' && (
-        <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 {tx(language, 'Recurring Bills & Scheduled Vouchers', 'नियमित बिल र स्वचालित भौचर')}
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {tx(
                   language,
                   'Schedule monthly rent (with 10% TDS), internet/utilities, retainers, or repeating journals. Period keys guarantee zero duplicates.',
@@ -632,13 +632,13 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
 
       {tab === 'vault' && (
         <div className="space-y-4">
-          <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   {tx(language, 'Automated Local Backup Policy', 'स्वचालित स्थानीय ब्याकअप नीति')}
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {tx(
                     language,
                     'Snapshots stay privately inside this browser’s IndexedDB vault — zero cloud or server required.',
@@ -664,14 +664,14 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
 
             <form onSubmit={handleSavePolicy} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
               <div>
-                <label htmlFor="backup-schedule" className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="backup-schedule" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   {tx(language, 'Auto-Snapshot Trigger', 'स्न्यापसट तालिका')}
                 </label>
                 <select
                   id="backup-schedule"
                   value={policySchedule}
                   onChange={(e) => setPolicySchedule(e.target.value as AutoBackupSchedule)}
-                  className="w-full h-11 px-3 text-xs border border-slate-300 rounded-md bg-white"
+                  className="w-full h-11 px-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                 >
                   <option value="ON_DAYBOOK_CLOSE">{tx(language, 'On Daybook Close', 'दिन खाता बन्द हुँदा')}</option>
                   <option value="DAILY">{tx(language, 'Once Per Day', 'दिनको एक पटक')}</option>
@@ -680,7 +680,7 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
                 </select>
               </div>
               <div>
-                <label htmlFor="backup-every-n" className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="backup-every-n" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   {tx(language, 'Voucher Interval (N)', 'भौचर अन्तराल')}
                 </label>
                 <input
@@ -691,11 +691,11 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
                   disabled={policySchedule !== 'EVERY_N_VOUCHERS'}
                   value={policyEveryN}
                   onChange={(e) => setPolicyEveryN(e.target.value)}
-                  className="w-full h-11 px-3 text-xs font-mono border border-slate-300 rounded-md disabled:bg-slate-50"
+                  className="w-full h-11 px-3 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50"
                 />
               </div>
               <div>
-                <label htmlFor="backup-max-snaps" className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="backup-max-snaps" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   {tx(language, 'Max Retained Snapshots', 'अधिकतम स्न्यापसट')}
                 </label>
                 <input
@@ -705,7 +705,7 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
                   max={50}
                   value={policyMaxSnaps}
                   onChange={(e) => setPolicyMaxSnaps(e.target.value)}
-                  className="w-full h-11 px-3 text-xs font-mono border border-slate-300 rounded-md"
+                  className="w-full h-11 px-3 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
                 />
               </div>
               <Button type="submit" variant="secondary">
@@ -714,8 +714,8 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
             </form>
           </section>
 
-          <section className="bg-white border border-slate-200 rounded-lg p-4">
-            <h3 className="text-sm font-semibold text-slate-900 mb-3 px-1">
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-3 px-1">
               {tx(language, 'Rotating Local Snapshot Vault', 'स्थानीय स्न्यापसट भल्ट')}
             </h3>
             <DataTable
@@ -735,16 +735,16 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
       )}
 
       {tab === 'rules' && (
-        <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-medium text-slate-700">
+            <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
               {tx(
                 language,
                 'Deterministic Nepal Tax Rule Evaluator (VAT Act 2052 · Income Tax Act 2058)',
                 'स्थानीय नेपाल कर नियम परीक्षक (भ्याट ऐन २०५२ · आयकर ऐन २०५८)'
               )}
             </p>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
               {tx(language, '100% offline · Zero external calls', '१००% अफलाइन')}
             </span>
           </div>
@@ -760,7 +760,7 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
                     setQuestion(sample.en);
                     setAnswer(answerOfflineTaxQuery(sample.en, state));
                   }}
-                  className="text-left px-3 py-1.5 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:border-teal-600 transition-colors"
+                  className="text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md hover:border-teal-600 dark:hover:border-teal-500 transition-colors"
                 >
                   {label}
                 </button>
@@ -782,7 +782,7 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
                 'Query VAT, TDS rates, Annex 13, Credit Notes, Salary Slabs, or Stock Valuation...',
                 'भ्याट, TDS दर, अनुसूची १३, क्रेडिट नोट, तलब कर वा स्टक मूल्यांकन जाँच गर्नुहोस्...'
               )}
-              className="flex-1 h-11 px-3 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700"
+              className="flex-1 h-11 px-3 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700 dark:focus:ring-teal-500"
             />
             <Button type="submit" variant="primary">
               <Search className="w-3.5 h-3.5" aria-hidden="true" />
@@ -790,7 +790,7 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
             </Button>
           </form>
 
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 whitespace-pre-wrap leading-relaxed font-mono tabular-nums">
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed font-mono tabular-nums">
             {answer}
           </div>
         </section>
@@ -806,7 +806,7 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
         <form onSubmit={handleSaveTemplate} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="sm:col-span-2">
-              <label htmlFor="tpl-name" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="tpl-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {tx(language, 'Schedule Name', 'नाम')}
               </label>
               <input
@@ -815,18 +815,18 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
                 value={tplName}
                 onChange={(e) => setTplName(e.target.value)}
                 placeholder="e.g. Shop Rent (Putalisadak)"
-                className="w-full h-11 px-3 text-xs border border-slate-300 rounded-md"
+                className="w-full h-11 px-3 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
               />
             </div>
             <div>
-              <label htmlFor="tpl-kind" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="tpl-kind" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {tx(language, 'Document Type', 'प्रकार')}
               </label>
               <select
                 id="tpl-kind"
                 value={tplKind}
                 onChange={(e) => setTplKind(e.target.value as RecurringKind)}
-                className="w-full h-11 px-3 text-xs border border-slate-300 rounded-md bg-white"
+                className="w-full h-11 px-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
               >
                 <option value="PURCHASE_TDS">{tx(language, 'Purchase / Expense with TDS', 'खरिद / खर्च (TDS सहित)')}</option>
                 <option value="TAX_INVOICE">{tx(language, 'Recurring Sales Invoice', 'नियमित बिक्री बीजक')}</option>
@@ -834,14 +834,14 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
               </select>
             </div>
             <div>
-              <label htmlFor="tpl-cadence" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="tpl-cadence" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {tx(language, 'Frequency', 'आवृत्ति')}
               </label>
               <select
                 id="tpl-cadence"
                 value={tplCadence}
                 onChange={(e) => setTplCadence(e.target.value as RecurringCadence)}
-                className="w-full h-11 px-3 text-xs border border-slate-300 rounded-md bg-white"
+                className="w-full h-11 px-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
               >
                 <option value="MONTHLY">{tx(language, 'Monthly (BS)', 'मासिक (BS)')}</option>
                 <option value="QUARTERLY">{tx(language, 'Quarterly (BS)', 'त्रैमासिक (BS)')}</option>
@@ -849,7 +849,7 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
               </select>
             </div>
             <div>
-              <label htmlFor="tpl-next-date" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="tpl-next-date" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {tx(language, 'First / Next Due Date (AD)', 'अर्को मिति (AD)')}
               </label>
               <input
@@ -857,11 +857,11 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
                 type="date"
                 value={tplNextDateAd}
                 onChange={(e) => setTplNextDateAd(e.target.value)}
-                className="w-full h-11 px-3 text-xs font-mono border border-slate-300 rounded-md"
+                className="w-full h-11 px-3 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
               />
             </div>
             <div>
-              <label htmlFor="tpl-day" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="tpl-day" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {tx(language, 'Day of BS Month (1–28)', 'महिनाको गते (१–२८)')}
               </label>
               <input
@@ -871,19 +871,19 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
                 max={28}
                 value={tplDay}
                 onChange={(e) => setTplDay(e.target.value)}
-                className="w-full h-11 px-3 text-xs font-mono border border-slate-300 rounded-md"
+                className="w-full h-11 px-3 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
               />
             </div>
             {tplKind !== 'MANUAL_JOURNAL' && (
               <div>
-                <label htmlFor="tpl-party" className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="tpl-party" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   {tx(language, 'Party', 'पार्टी')}
                 </label>
                 <select
                   id="tpl-party"
                   value={tplPartyId}
                   onChange={(e) => setTplPartyId(e.target.value)}
-                  className="w-full h-11 px-3 text-xs border border-slate-300 rounded-md bg-white"
+                  className="w-full h-11 px-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                 >
                   {state.parties.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -894,7 +894,7 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
               </div>
             )}
             <div>
-              <label htmlFor="tpl-amount" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="tpl-amount" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {tx(language, 'Base Amount (NPR)', 'आधार रकम (NPR)')}
               </label>
               <input
@@ -904,21 +904,21 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
                 value={tplAmount}
                 onChange={(e) => setTplAmount(e.target.value)}
                 placeholder="25000"
-                className="w-full h-11 px-3 text-xs font-mono border border-slate-300 rounded-md"
+                className="w-full h-11 px-3 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
               />
             </div>
 
             {tplKind === 'PURCHASE_TDS' && (
               <>
                 <div>
-                  <label htmlFor="tpl-exp" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="tpl-exp" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     {tx(language, 'Expense Account', 'खर्च खाता')}
                   </label>
                   <select
                     id="tpl-exp"
                     value={tplExpenseCode}
                     onChange={(e) => setTplExpenseCode(e.target.value)}
-                    className="w-full h-11 px-3 text-xs border border-slate-300 rounded-md bg-white"
+                    className="w-full h-11 px-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                   >
                     {expenseAccounts.map((a) => (
                       <option key={a.code} value={a.code}>
@@ -928,14 +928,14 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="tpl-tds" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="tpl-tds" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     {tx(language, 'TDS Category', 'TDS वर्ग')}
                   </label>
                   <select
                     id="tpl-tds"
                     value={tplTds}
                     onChange={(e) => setTplTds(e.target.value as TdsCategoryCode | 'NONE')}
-                    className="w-full h-11 px-3 text-xs border border-slate-300 rounded-md bg-white"
+                    className="w-full h-11 px-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                   >
                     <option value="NONE">No TDS</option>
                     {Object.values(NEPAL_TDS_RULES).map((r) => (
@@ -951,7 +951,7 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
             {tplKind === 'TAX_INVOICE' && (
               <>
                 <div>
-                  <label htmlFor="tpl-desc" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="tpl-desc" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     {tx(language, 'Line Description', 'विवरण')}
                   </label>
                   <input
@@ -959,18 +959,18 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
                     type="text"
                     value={tplDesc}
                     onChange={(e) => setTplDesc(e.target.value)}
-                    className="w-full h-11 px-3 text-xs border border-slate-300 rounded-md"
+                    className="w-full h-11 px-3 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
                   />
                 </div>
                 <div>
-                  <label htmlFor="tpl-mode" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="tpl-mode" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     {tx(language, 'Payment Mode', 'भुक्तानी माध्यम')}
                   </label>
                   <select
                     id="tpl-mode"
                     value={tplPaymentMode}
                     onChange={(e) => setTplPaymentMode(e.target.value as 'CASH' | 'BANK_QR' | 'UDHARO_CREDIT')}
-                    className="w-full h-11 px-3 text-xs border border-slate-300 rounded-md bg-white"
+                    className="w-full h-11 px-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                   >
                     <option value="UDHARO_CREDIT">Udharo Credit</option>
                     <option value="BANK_QR">Bank / QR</option>
@@ -983,14 +983,14 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
             {tplKind === 'MANUAL_JOURNAL' && (
               <>
                 <div>
-                  <label htmlFor="tpl-dr" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="tpl-dr" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     {tx(language, 'Debit Account', 'डेबिट खाता')}
                   </label>
                   <select
                     id="tpl-dr"
                     value={tplDrCode}
                     onChange={(e) => setTplDrCode(e.target.value)}
-                    className="w-full h-11 px-3 text-xs border border-slate-300 rounded-md bg-white"
+                    className="w-full h-11 px-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                   >
                     {state.accounts.map((a) => (
                       <option key={a.code} value={a.code}>
@@ -1000,14 +1000,14 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="tpl-cr" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="tpl-cr" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     {tx(language, 'Credit Account', 'क्रेडिट खाता')}
                   </label>
                   <select
                     id="tpl-cr"
                     value={tplCrCode}
                     onChange={(e) => setTplCrCode(e.target.value)}
-                    className="w-full h-11 px-3 text-xs border border-slate-300 rounded-md bg-white"
+                    className="w-full h-11 px-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                   >
                     {state.accounts.map((a) => (
                       <option key={a.code} value={a.code}>
@@ -1020,7 +1020,7 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
             )}
 
             {tplKind !== 'MANUAL_JOURNAL' && (
-              <label className="flex items-center gap-2 text-xs text-slate-700 sm:col-span-2">
+              <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 sm:col-span-2">
                 <input
                   type="checkbox"
                   checked={tplVat}
@@ -1031,9 +1031,9 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
             )}
           </div>
 
-          {tplError && <p className="text-xs text-rose-700">{tplError}</p>}
+          {tplError && <p className="text-xs text-rose-700 dark:text-rose-400">{tplError}</p>}
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
             <Button type="button" variant="secondary" onClick={() => setShowNewTemplate(false)}>
               {tx(language, 'Cancel', 'रद्द')}
             </Button>

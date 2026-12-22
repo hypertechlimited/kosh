@@ -46,9 +46,9 @@ export function CreditNoteModal({
       )}
       maxWidthClass="max-w-lg"
     >
-      <p className="text-xs text-slate-600">
+      <p className="text-xs text-slate-600 dark:text-slate-400">
         {tx(language, 'Customer:', 'ग्राहक:')}{' '}
-        <span className="font-medium text-slate-900">{target?.customerName}</span>.{' '}
+        <span className="font-medium text-slate-900 dark:text-slate-100">{target?.customerName}</span>.{' '}
         {tx(
           language,
           'Adjust return quantities below for partial returns or keep full quantities to reverse the whole bill.',
@@ -57,14 +57,14 @@ export function CreditNoteModal({
       </p>
 
       {cnError && (
-        <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
+        <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded">
           {cnError}
         </div>
       )}
 
       <form onSubmit={onSubmit} className="space-y-4">
-        <div className="border border-slate-200 rounded-md divide-y divide-slate-100 text-xs">
-          <div className="px-3 py-2 bg-slate-50 flex items-center justify-between font-medium text-slate-600">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-md divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+          <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between font-medium text-slate-600 dark:text-slate-300">
             <span>{tx(language, 'Line Item (Remaining Returnable)', 'सामान (फिर्ता गर्न बाँकी परिमाण)')}</span>
             <Button size="xs" variant="ghost" onClick={() => onSetCnQuantities(remainingForTarget)}>
               {tx(language, 'Reset Full Qty', 'पूरा परिमाण राख्नुहोस्')}
@@ -75,10 +75,10 @@ export function CreditNoteModal({
             return (
               <div key={line.id} className="px-3 py-2.5 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-medium text-slate-900 truncate">{line.description}</p>
-                  <p className="text-xs text-slate-500 font-mono">
+                  <p className="font-medium text-slate-900 dark:text-slate-100 truncate">{line.description}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                     {tx(language, 'Remaining:', 'बाँकी:')} {maxRem} {line.unit} @{' '}
-                    {formatNpr(line.unitPrice, false)}
+                    {formatNpr(line.unitPrice, false, language)}
                   </p>
                 </div>
                 <input
@@ -102,7 +102,7 @@ export function CreditNoteModal({
                       [line.id]: Math.min(maxRem, parsed.value),
                     });
                   }}
-                  className="w-20 px-2 py-1 text-xs border border-slate-300 rounded font-mono text-right"
+                  className="w-20 px-2 py-1 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
                 />
               </div>
             );
@@ -110,14 +110,14 @@ export function CreditNoteModal({
         </div>
 
         <div>
-          <label htmlFor="cn-reason-code" className="block text-xs font-medium text-slate-700 mb-1">
+          <label htmlFor="cn-reason-code" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
             {tx(language, 'IRD Reason Code', 'IRD कारण कोड')}
           </label>
           <select
             id="cn-reason-code"
             value={cnReasonCode}
             onChange={(e) => onSetCnReasonCode(e.target.value as CreditNote['reasonCode'])}
-            className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
+            className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
           >
             <option value="DAMAGED_GOODS">{tx(language, 'Damaged Goods Returned', 'बिग्रिएको सामान फिर्ता')}</option>
             <option value="GOODS_RETURNED">{tx(language, 'Customer Sales Return', 'ग्राहक बिक्री फिर्ता')}</option>
@@ -127,7 +127,7 @@ export function CreditNoteModal({
         </div>
 
         <div>
-          <label htmlFor="cn-reason-detail" className="block text-xs font-medium text-slate-700 mb-1">
+          <label htmlFor="cn-reason-detail" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
             {tx(language, 'Mandatory Reason Details', 'अनिवार्य कारण विवरण')}
           </label>
           <textarea
@@ -140,7 +140,7 @@ export function CreditNoteModal({
               'Specify exact reason for IRD audit trail...',
               'IRD अडिटको लागि स्पष्ट कारण लेख्नुहोस्...'
             )}
-            className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
+            className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
           />
         </div>
 

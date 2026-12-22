@@ -100,10 +100,17 @@ export interface InventoryItem {
   stockByGodown?: Record<string, number>;
 }
 
+export type GodownKind = 'RETAIL_STORE' | 'MAIN_GODOWN' | 'BRANCH_DEPOT' | 'TRANSIT_HOLD';
+
 export interface GodownDefinition {
   id: string;
   name: string;
   location?: string;
+  code?: string;
+  kind?: GodownKind;
+  managerName?: string;
+  phone?: string;
+  capacityNote?: string;
 }
 
 export interface StockMovement {
@@ -297,6 +304,103 @@ export interface StaffGuardrailsConfig {
   blockCashierBackdate?: boolean;
 }
 
+export type DeliveryStatus = 'PENDING' | 'DISPATCHED' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED';
+
+export interface DeliveryInfo {
+  dispatchDateAd?: string;
+  dispatchDateBs?: string;
+  dispatchGodownId?: string;
+  dispatchGodownName?: string;
+  destinationAddress?: string;
+  receiverName?: string;
+  receiverPhone?: string;
+  vehicleNo?: string;
+  driverName?: string;
+  driverPhone?: string;
+  transporterName?: string;
+  packageCount?: number;
+  weightNote?: string;
+  ewayOrRefNo?: string;
+  deliveryNote?: string;
+  status?: DeliveryStatus;
+  deliveredAtIso?: string;
+}
+
+export type ChallanPurpose = 'SALES_DISPATCH' | 'STOCK_TRANSFER' | 'RETURNABLE_SAMPLE' | 'JOB_WORK';
+
+export interface ChallanLine {
+  id: string;
+  itemId?: string;
+  itemCode: string;
+  hsCode?: string;
+  description: string;
+  unit: string;
+  quantity: number;
+  batchNo?: string;
+  estimatedValue?: number;
+}
+
+export interface DeliveryChallan {
+  id: string;
+  challanNo: string; // e.g. DC-2083/84-0001
+  fiscalYear: string;
+  dateAd: string;
+  dateBs: string;
+  purpose: ChallanPurpose;
+  linkedInvoiceId?: string;
+  linkedBillNo?: string;
+  partyId?: string;
+  partyName: string;
+  partyPan?: string;
+  partyAddress?: string;
+  partyPhone?: string;
+  fromGodownId?: string;
+  fromGodownName?: string;
+  toGodownId?: string;
+  toGodownName?: string;
+  lines: ChallanLine[];
+  totalPackages?: number;
+  totalEstimatedValue: number;
+  deliveryInfo: DeliveryInfo;
+  status: 'DISPATCHED' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED';
+  receivedByName?: string;
+  receivedNote?: string;
+  deliveredDateBs?: string;
+  gatePassId?: string;
+  gatePassNo?: string;
+  issuedBy: string;
+  createdAtIso: string;
+}
+
+export interface GatePass {
+  id: string;
+  gatePassNo: string; // e.g. GP-2083/84-0001
+  fiscalYear: string;
+  dateAd: string;
+  dateBs: string;
+  exitTime?: string;
+  purpose: ChallanPurpose;
+  returnable: boolean;
+  expectedReturnDateBs?: string;
+  linkedInvoiceId?: string;
+  linkedBillNo?: string;
+  linkedChallanId?: string;
+  linkedChallanNo?: string;
+  partyName: string;
+  fromGodownId?: string;
+  fromGodownName?: string;
+  destination: string;
+  vehicleNo?: string;
+  driverName?: string;
+  driverPhone?: string;
+  totalPackages?: number;
+  lines: ChallanLine[];
+  authorizedBy: string;
+  securityRemark?: string;
+  status: 'ISSUED' | 'EXITED' | 'RETURNED' | 'CANCELLED';
+  createdAtIso: string;
+}
+
 export interface TaxInvoice {
   id: string;
   billNo: string; // e.g. INV-2083/84-0001 or T1-INV-2083/84-0001
@@ -307,11 +411,13 @@ export interface TaxInvoice {
   partyId: string;
   customerName: string;
   customerPan: string;
+  customerAddress?: string;
   paymentMode: 'CASH' | 'BANK_QR' | 'UDHARO_CREDIT' | 'SPLIT';
   paymentChannel?: PaymentChannel;
   paymentReferenceId?: string; // PRN / Txn ID / UTR / Card last-4
   paymentVerificationStatus?: PaymentVerificationStatus;
   isPanOnlyBill?: boolean;
+  isAbbreviatedTaxInvoice?: boolean;
   splitBreakdown?: SplitPaymentBreakdown; // required when paymentMode === 'SPLIT'
   lines: InvoiceLine[];
   grossAmount: number;
@@ -331,6 +437,10 @@ export interface TaxInvoice {
   salesman?: string;
   area?: string;
   projectTag?: string;
+  dispatchGodownId?: string;
+  deliveryInfo?: DeliveryInfo;
+  challanNo?: string;
+  gatePassNo?: string;
   customFields?: Record<string, string>;
   status: 'ISSUED' | 'PARTIALLY_REVERSED' | 'REVERSED';
   reversedByCreditNoteId?: string;
@@ -652,6 +762,10 @@ export type AuditAction =
   | 'CONVERT_GRN'
   | 'CANCEL_PO'
   | 'GODOWN_TRANSFER'
+  | 'ISSUE_CHALLAN'
+  | 'UPDATE_CHALLAN_STATUS'
+  | 'ISSUE_GATEPASS'
+  | 'UPDATE_GATEPASS_STATUS'
   | 'UPDATE_TAX_RULE_PACK'
   | 'PLUGIN_TOGGLED'
   | 'CA_AUDIT_VERIFIED'
@@ -668,6 +782,8 @@ export interface AuditLogEntry {
     | 'CREDIT_NOTE'
     | 'DEBIT_NOTE'
     | 'QUOTATION'
+    | 'CHALLAN'
+    | 'GATEPASS'
     | 'PURCHASE_BILL'
     | 'UDHARO'
     | 'PDC'
@@ -932,6 +1048,8 @@ export interface KoshLedgerState {
   stockMovements: StockMovement[];
   invoices: TaxInvoice[];
   quotations?: ProformaQuotation[];
+  challans?: DeliveryChallan[];
+  gatePasses?: GatePass[];
   creditNotes: CreditNote[];
   purchases: PurchaseBill[];
   purchaseOrders?: PurchaseOrder[];
@@ -952,6 +1070,8 @@ export interface KoshLedgerState {
   auditLogs: AuditLogEntry[];
   nextInvoiceSeqByFy: Record<string, number>;
   nextQuotationSeqByFy?: Record<string, number>;
+  nextChallanSeqByFy?: Record<string, number>;
+  nextGatePassSeqByFy?: Record<string, number>;
   nextCreditNoteSeqByFy: Record<string, number>;
   nextDebitNoteSeqByFy: Record<string, number>;
   nextVoucherSeqByFy: Record<string, number>;

@@ -1,6 +1,8 @@
 // Fresh Bikram Sambat (BS) Calendar & Nepal Fiscal Engine
 // Anchored precisely to 2083-01-01 BS === 2026-04-14 AD
 
+import type { Language } from './types';
+
 export const BS_MONTH_NAMES = [
   'Baisakh',
   'Jestha',
@@ -15,6 +17,31 @@ export const BS_MONTH_NAMES = [
   'Falgun',
   'Chaitra',
 ] as const;
+
+export const BS_MONTH_NAMES_NE = [
+  'बैशाख',
+  'जेठ',
+  'असार',
+  'श्रावण',
+  'भदौ',
+  'असोज',
+  'कार्तिक',
+  'मंसिर',
+  'पौष',
+  'माघ',
+  'फाल्गुन',
+  'चैत्र',
+] as const;
+
+const DEVANAGARI_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'] as const;
+
+export function toDevanagariDigits(value: string | number): string {
+  return String(value).replace(/\d/g, (digit) => DEVANAGARI_DIGITS[Number(digit)] ?? digit);
+}
+
+export function fromDevanagariDigits(value: string): string {
+  return value.replace(/[०-९]/g, (ch) => String(ch.charCodeAt(0) - 0x0966));
+}
 
 export const BS_MONTH_DAYS: Record<number, readonly number[]> = {
   2070: [31, 31, 31, 32, 31, 31, 29, 30, 30, 29, 30, 30], // 365
@@ -55,7 +82,8 @@ const ANCHOR_AD_UTC_MS = Date.UTC(2026, 3, 14); // 2026-04-14 (month is 0-indexe
 const MS_PER_DAY = 86_400_000;
 
 function parseAdDate(adDate: string): number {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(adDate.trim());
+  const clean = fromDevanagariDigits(adDate.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
   if (!match) {
     throw new Error(`Invalid AD date format: ${adDate}`);
   }
@@ -139,7 +167,8 @@ export function adToBs(adDate: string): BsDateParts {
 }
 
 export function bsToAd(bsDate: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(bsDate.trim());
+  const clean = fromDevanagariDigits(bsDate.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
   if (!match) {
     throw new Error(`Invalid BS date format: ${bsDate}`);
   }
@@ -200,14 +229,33 @@ export function getFiscalYearBsMonths(fiscalYear: string): BsFiscalMonthOption[]
   });
 }
 
-export function formatBsDisplay(bsDate: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(bsDate.trim());
-  if (!match) return bsDate;
+export function formatBsDisplay(bsDate: string, language: Language = 'en'): string {
+  const clean = fromDevanagariDigits(bsDate.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+  if (!match) return language === 'ne' ? toDevanagariDigits(bsDate) : bsDate;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
+  const dayStr = String(day).padStart(2, '0');
+  if (language === 'ne') {
+    const monthNe = BS_MONTH_NAMES_NE[month - 1] ?? String(month);
+    return `${toDevanagariDigits(dayStr)} ${monthNe} ${toDevanagariDigits(year)}`;
+  }
   const monthName = BS_MONTH_NAMES[month - 1] ?? String(month);
-  return `${String(day).padStart(2, '0')} ${monthName} ${year}`;
+  return `${dayStr} ${monthName} ${year}`;
+}
+
+export function formatAdDisplay(adDate: string, language: Language = 'en'): string {
+  const clean = fromDevanagariDigits(adDate.trim());
+  return language === 'ne' ? toDevanagariDigits(clean) : clean;
+}
+
+export function formatFiscalYear(fiscalYear: string, language: Language = 'en'): string {
+  return language === 'ne' ? toDevanagariDigits(fiscalYear) : fiscalYear;
+}
+
+export function formatCount(value: number | string, language: Language = 'en'): string {
+  return language === 'ne' ? toDevanagariDigits(value) : String(value);
 }
 
 export function formatBsForCbms(bsDate: string): string {
@@ -293,9 +341,11 @@ export function getTdsDueDateBs(transactionBsDate: string): string {
 
 /**
  * Format currency using Nepal's South Asian numbering system (X,XX,XXX.XX).
+ * Renders "NPR X,XX,XXX.XX" in English and "रु X,XX,XXX.XX" with Devanagari numerals in Nepali.
  */
-export function formatNpr(amount: number, includePrefix = true): string {
-  const rounded = Math.round((amount + Number.EPSILON) * 100) / 100;
+export function formatNpr(amount: number, includePrefix = true, language: Language = 'en'): string {
+  const safeAmount = Number.isFinite(amount) ? amount : 0;
+  const rounded = Math.round((safeAmount + Number.EPSILON) * 100) / 100;
   const isNegative = rounded < 0;
   const abs = Math.abs(rounded);
   const [intPart, decPart] = abs.toFixed(2).split('.');
@@ -309,6 +359,11 @@ export function formatNpr(amount: number, includePrefix = true): string {
   }
 
   const sign = isNegative ? '-' : '';
+  const numberText = `${formattedInt}.${decPart}`;
+  if (language === 'ne') {
+    const prefix = includePrefix ? 'रु ' : '';
+    return `${sign}${prefix}${toDevanagariDigits(numberText)}`;
+  }
   const prefix = includePrefix ? 'NPR ' : '';
-  return `${sign}${prefix}${formattedInt}.${decPart}`;
+  return `${sign}${prefix}${numberText}`;
 }

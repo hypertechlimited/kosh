@@ -5,6 +5,7 @@ import {
   FileCode2,
   Lock,
   Play,
+  Printer,
   Puzzle,
   ShieldCheck,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ interface PlugHarnessPanelProps {
   language: Language;
   activeStaffRole?: StaffRole | null;
   onTogglePlugin?: (pluginId: string, enabled: boolean) => void;
+  onOpenAuditReport?: () => void;
 }
 
 const DEFAULT_CUSTOM_PLUG_JSON = JSON.stringify(
@@ -75,6 +77,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
   language,
   activeStaffRole,
   onTogglePlugin,
+  onOpenAuditReport,
 }) => {
   const readOnly = isReadOnlyRole(activeStaffRole);
   const plugins = useMemo(() => getRegisteredPlugins(), []);
@@ -139,44 +142,44 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
     {
       key: 'date',
       header: tx(language, 'Date', 'मिति'),
-      cell: (r) => <span className="font-mono text-slate-700">{r.dateAd}</span>,
+      cell: (r) => <span className="font-mono text-slate-700 dark:text-slate-300">{r.dateAd}</span>,
     },
     {
       key: 'ref',
       header: tx(language, 'Ref / PRN', 'रेफ नं'),
       primary: true,
-      cell: (r) => <span className="font-mono font-medium text-slate-900">{r.referenceId}</span>,
+      cell: (r) => <span className="font-mono font-medium text-slate-900 dark:text-slate-100">{r.referenceId}</span>,
     },
     {
       key: 'desc',
       header: tx(language, 'Particulars', 'विवरण'),
-      cell: (r) => <span className="text-slate-700">{r.description}</span>,
+      cell: (r) => <span className="text-slate-700 dark:text-slate-300">{r.description}</span>,
     },
     {
       key: 'credit',
       header: tx(language, 'Credit (NPR)', 'जम्मा'),
       align: 'right',
       numeric: true,
-      cell: (r) => <span className="font-mono text-emerald-700">{r.creditAmount.toFixed(2)}</span>,
+      cell: (r) => <span className="font-mono text-emerald-700 dark:text-emerald-400">{r.creditAmount.toFixed(2)}</span>,
     },
     {
       key: 'debit',
       header: tx(language, 'Debit (NPR)', 'खर्च'),
       align: 'right',
       numeric: true,
-      cell: (r) => <span className="font-mono text-slate-700">{r.debitAmount.toFixed(2)}</span>,
+      cell: (r) => <span className="font-mono text-slate-700 dark:text-slate-300">{r.debitAmount.toFixed(2)}</span>,
     },
   ];
 
   return (
     <div id="plug-harness-panel" className="space-y-6">
       {/* 1. Sealed Core + Plug Slot Registry */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-start justify-between gap-3">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <Puzzle className="w-4 h-4 text-teal-700 shrink-0" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-slate-900">
+              <Puzzle className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 {tx(
                   language,
                   'Kosh Plug Harness — Capability-Gated Extensions',
@@ -184,7 +187,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
                 )}
               </h3>
             </div>
-            <p className="text-xs text-slate-600 max-w-2xl">
+            <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl">
               {tx(
                 language,
                 'Extend bank parsers, vertical audits, and print footers without risking IRD billing sequences, SHA-256 audit chains, or Dr = Cr ledger invariants.',
@@ -193,8 +196,8 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-slate-600">
-            <Lock className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+          <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+            <Lock className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
             <span>{tx(language, 'Sealed Double-Entry Core', 'सुरक्षित दोहोरो प्रविष्टि कोर')}</span>
             <span aria-hidden="true">·</span>
             <span>
@@ -203,7 +206,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
           </div>
         </div>
 
-        <div className="divide-y divide-slate-200">
+        <div className="divide-y divide-slate-200 dark:divide-slate-800">
           {plugins.map((plug) => {
             const active = enabledIds.has(plug.manifest.id);
             return (
@@ -213,17 +216,17 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-slate-900">
+                    <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                       {language === 'ne' ? plug.manifest.nameNe : plug.manifest.name}
                     </span>
                     <StatusLabel tone={active ? 'positive' : 'neutral'} showIcon={false}>
                       {active ? tx(language, 'Enabled', 'सक्रिय') : tx(language, 'Off', 'बन्द')}
                     </StatusLabel>
                   </div>
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
                     {language === 'ne' ? plug.manifest.descriptionNe : plug.manifest.description}
                   </p>
-                  <p className="text-xs text-slate-500 font-mono">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                     {slotLabel(plug.manifest.slot, language)} · v{plug.manifest.version} ·{' '}
                     {plug.manifest.capabilities.join(' · ')}
                   </p>
@@ -249,12 +252,12 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
       </section>
 
       {/* 2. CA / IRD Statutory Self-Audit & Plug Conformance Runner */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-teal-700 shrink-0" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-slate-900">
+              <ShieldCheck className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 {tx(
                   language,
                   'CA / IRD Self-Audit Tie-Out & Plug Conformance Pack',
@@ -262,7 +265,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
                 )}
               </h3>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {tx(
                 language,
                 'Verifies Trial Balance, AR/AP/Inventory GL 1300 tie-outs, GL 2100/2110/2120 tax controls, bill sequence continuity, and sealed core invariants.',
@@ -276,6 +279,12 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
               {tx(language, 'Run Full CA Verification', 'पूर्ण CA जाँच चलाउनुहोस्')}
             </Button>
+            {onOpenAuditReport && (
+              <Button size="sm" variant="secondary" onClick={onOpenAuditReport}>
+                <Printer className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+                {tx(language, 'Printable CA Report', 'प्रिन्ट योग्य CA रिपोर्ट')}
+              </Button>
+            )}
             {auditReport && (
               <Button size="sm" variant="secondary" onClick={handleDownloadCaReport}>
                 <Download className="w-3.5 h-3.5" aria-hidden="true" />
@@ -287,8 +296,8 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
 
         {auditReport ? (
           <div className="p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-3 border-b border-slate-100">
-              <div className="flex flex-wrap items-center gap-2 text-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex flex-wrap items-center gap-2 text-slate-700 dark:text-slate-300">
                 <StatusLabel
                   tone={
                     auditReport.overallStatus === 'VERIFIED'
@@ -306,19 +315,19 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
                 </span>
               </div>
               {conformanceSummary && (
-                <span className="font-mono text-slate-600">
+                <span className="font-mono text-slate-600 dark:text-slate-400">
                   {conformanceSummary.checkedPlugins} Plugs Tested · Sealed Core:{' '}
                   {conformanceSummary.sealedCoreVerified ? 'Intact' : 'Alert'}
                 </span>
               )}
             </div>
 
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {auditReport.checks.map((item) => (
                 <div key={item.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
                   <div className="min-w-0">
-                    <p className="font-medium text-slate-900">{item.title}</p>
-                    <p className="text-slate-600 mt-0.5">{item.detail}</p>
+                    <p className="font-medium text-slate-900 dark:text-slate-100">{item.title}</p>
+                    <p className="text-slate-600 dark:text-slate-400 mt-0.5">{item.detail}</p>
                   </div>
                   <StatusLabel
                     tone={
@@ -340,11 +349,11 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
                   className="py-2.5 flex items-start justify-between gap-3 text-xs"
                 >
                   <div className="min-w-0">
-                    <p className="font-medium text-slate-900">
+                    <p className="font-medium text-slate-900 dark:text-slate-100">
                       {pf.title}{' '}
-                      <span className="font-mono text-slate-500">({pf.pluginId})</span>
+                      <span className="font-mono text-slate-500 dark:text-slate-400">({pf.pluginId})</span>
                     </p>
-                    <p className="text-slate-600 mt-0.5">{pf.detail}</p>
+                    <p className="text-slate-600 dark:text-slate-400 mt-0.5">{pf.detail}</p>
                   </div>
                   <StatusLabel
                     tone={
@@ -363,7 +372,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
             </div>
           </div>
         ) : (
-          <div className="px-5 py-6 text-xs text-slate-500">
+          <div className="px-5 py-6 text-xs text-slate-500 dark:text-slate-400">
             {tx(
               language,
               'Click "Run Full CA Verification" to test every subledger tie-out, bill sequence continuity, and active plugin invariants.',
@@ -374,19 +383,19 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
       </section>
 
       {/* 3. Sandboxed Custom Bank Parser Manifest Tester */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <FileCode2 className="w-4 h-4 text-teal-700 shrink-0" aria-hidden="true" />
+            <FileCode2 className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 {tx(
                   language,
                   'Sandboxed Bank Parser Manifest Tester (Web Worker)',
                   'स्यान्डबक्स बैंक पार्सर परीक्षण (Web Worker)'
                 )}
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 {tx(
                   language,
                   'Test declarative JSON bank CSV adapters in an isolated Web Worker with zero DOM or database access.',
@@ -396,7 +405,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
             </div>
           </div>
           <Button size="sm" variant="secondary" onClick={handleRunSandboxTest}>
-            <Play className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+            <Play className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
             {tx(language, 'Test in Sandbox', 'स्यान्डबक्समा चलाउनुहोस्')}
           </Button>
         </div>
@@ -404,7 +413,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
         <div className="p-5 space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
             <div>
-              <label htmlFor="custom-plug-json" className="block font-medium text-slate-700 mb-1">
+              <label htmlFor="custom-plug-json" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {tx(language, 'Declarative Plug Manifest JSON', 'प्लग म्यानिफेस्ट JSON')}
               </label>
               <textarea
@@ -412,11 +421,11 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
                 rows={8}
                 value={customSpecText}
                 onChange={(e) => setCustomSpecText(e.target.value)}
-                className="w-full p-2.5 font-mono text-xs bg-slate-50 border border-slate-300 rounded-md"
+                className="w-full p-2.5 font-mono text-xs bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
               />
             </div>
             <div>
-              <label htmlFor="custom-plug-csv" className="block font-medium text-slate-700 mb-1">
+              <label htmlFor="custom-plug-csv" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {tx(language, 'Sample Bank Statement CSV', 'नमूना बैंक स्टेटमेन्ट CSV')}
               </label>
               <textarea
@@ -424,18 +433,18 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
                 rows={8}
                 value={sampleCsvText}
                 onChange={(e) => setSampleCsvText(e.target.value)}
-                className="w-full p-2.5 font-mono text-xs bg-slate-50 border border-slate-300 rounded-md"
+                className="w-full p-2.5 font-mono text-xs bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
               />
             </div>
           </div>
 
           {sandboxError && (
-            <p className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded text-xs">
+            <p className="p-2.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 rounded text-xs">
               {sandboxError}
             </p>
           )}
           {sandboxStatus && (
-            <p className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded text-xs">
+            <p className="p-2.5 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded text-xs">
               {sandboxStatus}
             </p>
           )}

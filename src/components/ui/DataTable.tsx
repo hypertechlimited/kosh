@@ -32,8 +32,8 @@ const CELL_PADDING = {
 };
 
 const HEAD_CLASSES = {
-  sm: 'py-2.5 px-4 border-b border-slate-200 bg-slate-50/70',
-  xs: 'py-2 px-3 border-b border-slate-200 bg-slate-50',
+  sm: 'py-2.5 px-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70',
+  xs: 'py-2 px-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900',
 };
 
 export function DataTable<T>({
@@ -52,7 +52,7 @@ export function DataTable<T>({
       return <EmptyState title={emptyTitle} description={emptyDescription} />;
     }
     return (
-      <p className="text-xs text-slate-500 py-8 text-center">
+      <p className="text-xs text-slate-500 dark:text-slate-400 py-8 text-center">
         {caption ?? 'No records in the selected scope.'}
       </p>
     );
@@ -66,7 +66,9 @@ export function DataTable<T>({
   const cellClasses = (column: DataTableColumn<T>): string => {
     const alignment = column.align === 'right' ? 'text-right' : 'text-left';
     const numeric = column.numeric ? 'font-mono tabular-nums' : '';
-    const muted = column.muted ? 'text-slate-500' : 'text-slate-700';
+    const muted = column.muted
+      ? 'text-slate-500 dark:text-slate-400'
+      : 'text-slate-700 dark:text-slate-200';
     return `${pad} ${alignment} ${numeric} ${muted}`;
   };
 
@@ -96,7 +98,7 @@ export function DataTable<T>({
         <table className="w-full text-left border-collapse text-xs">
           {caption ? <caption className="sr-only">{caption}</caption> : null}
           <thead>
-            <tr className={`${HEAD_CLASSES[size]} font-medium text-slate-500`}>
+            <tr className={`${HEAD_CLASSES[size]} font-medium text-slate-500 dark:text-slate-400`}>
               {columns.map((column) => (
                 <th
                   key={column.key}
@@ -108,7 +110,7 @@ export function DataTable<T>({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 text-xs">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
             {rows.map((row, index) => (
               <tr
                 key={rowKey(row, index)}
@@ -126,8 +128,8 @@ export function DataTable<T>({
                 }
                 className={
                   onRowClick
-                    ? 'cursor-pointer transition-colors duration-150 hover:bg-slate-50 focus-visible:bg-teal-50/50 focus-visible:outline-none'
-                    : 'transition-colors duration-150 hover:bg-slate-50/60'
+                    ? 'cursor-pointer transition-colors duration-150 hover:bg-slate-50 dark:hover:bg-slate-800/60 focus-visible:bg-teal-50/50 dark:focus-visible:bg-teal-950/50 focus-visible:outline-none'
+                    : 'transition-colors duration-150 hover:bg-slate-50/60 dark:hover:bg-slate-800/40'
                 }
               >
                 {columns.map((column) => (
@@ -140,7 +142,7 @@ export function DataTable<T>({
           </tbody>
           {hasFooter ? (
             <tfoot>
-              <tr className="border-t-2 border-slate-300 bg-slate-50 text-xs font-semibold text-slate-900">
+              <tr className="border-t-2 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-slate-100">
                 {renderFooterCells()}
               </tr>
             </tfoot>
@@ -167,25 +169,25 @@ export function DataTable<T>({
                   }
                 : undefined
             }
-            className={`rounded-lg border border-slate-200 bg-white p-3 ${
-              onRowClick ? 'cursor-pointer active:bg-slate-50' : ''
+            className={`rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 ${
+              onRowClick ? 'cursor-pointer active:bg-slate-50 dark:active:bg-slate-800' : ''
             }`}
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="text-sm font-medium text-slate-900 min-w-0">
+              <div className="text-sm font-medium text-slate-900 dark:text-slate-100 min-w-0">
                 {primaryColumn.cell(row)}
               </div>
             </div>
             <dl className="mt-2 space-y-1.5">
               {cardColumns.map((column) => (
                 <div key={column.key} className="flex items-baseline justify-between gap-3 text-xs">
-                  <dt className="text-slate-500">{column.header}</dt>
+                  <dt className="text-slate-500 dark:text-slate-400">{column.header}</dt>
                   <dd
                     className={`${
                       column.align === 'right' || column.numeric
                         ? 'text-right font-mono tabular-nums'
-                        : 'text-right text-slate-700'
-                    } ${column.muted ? 'text-slate-500' : 'text-slate-900'}`}
+                        : 'text-right text-slate-700 dark:text-slate-300'
+                    } ${column.muted ? 'text-slate-500 dark:text-slate-400' : 'text-slate-900 dark:text-slate-100'}`}
                   >
                     {column.cell(row)}
                   </dd>
@@ -195,7 +197,7 @@ export function DataTable<T>({
           </div>
         ))}
         {hasFooter ? (
-          <div className="rounded-lg border-2 border-slate-300 bg-slate-50 p-3 text-xs font-semibold text-slate-900">
+          <div className="rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 text-xs font-semibold text-slate-900 dark:text-slate-100">
             {columns
               .filter((c) => c.footer !== undefined && !c.hideOnMobile)
               .map((c) => (

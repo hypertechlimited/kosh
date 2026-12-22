@@ -1,10 +1,13 @@
 import {
+  computeBalanceSheet,
   computeFinancialSummary,
   computeMonthlyVatMaskebari,
   computePartyBalances,
   computeTrialBalance,
+  roundPaisa,
 } from './doubleEntry';
 import { computeInventoryValuation } from './inventoryEngine';
+import { getGodownList, getItemGodownStockMap } from './irdEngine';
 import { verifyAuditChain } from './ird/auditAndSeq';
 import { toPaisa } from './money';
 import { executeEnabledAuditPlugs } from './plugins/harness';
@@ -19,6 +22,21 @@ export interface CaAuditCheckItem {
   detail: string;
 }
 
+export interface CaAuditFinancialSnapshot {
+  trialDebit: number;
+  trialCredit: number;
+  netSales: number;
+  netProfit: number;
+  netVatPayable: number;
+  cashAndBank: number;
+  receivables: number;
+  payables: number;
+  inventoryValue: number;
+  balanceSheetAssets: number;
+  balanceSheetLiabEquity: number;
+  pendingTdsSsf: number;
+}
+
 export interface CaAuditVerificationReport {
   generatedAtIso: string;
   companyName: string;
@@ -28,10 +46,15 @@ export interface CaAuditVerificationReport {
   checks: CaAuditCheckItem[];
   sequenceGaps: string[];
   pluginFindings: PluginAuditFinding[];
+  financialSnapshot: CaAuditFinancialSnapshot;
   metrics: {
     invoiceCount: number;
     creditNoteCount: number;
     purchaseCount: number;
+    challanCount: number;
+    gatePassCount: number;
+    skuCount: number;
+    partyCount: number;
     journalEntryCount: number;
     auditLogCount: number;
     daybookOverrideCount: number;
@@ -99,6 +122,7 @@ export function runCaAuditVerification(
 
   // 2. AR & AP Subledger Control Ties (GL 1100 & GL 2010)
   const summary = computeFinancialSummary(state.accounts, state.journalEntries, state.purchases);
+  const balanceSheet = computeBalanceSheet(state.accounts, state.journalEntries, state.purchases);
   const balances = computePartyBalances(
     state.parties,
     state.invoices,
@@ -156,18 +180,22 @@ export function runCaAuditVerification(
     detail: `Net VAT Payable NPR ${maskebari.netVatPayable.toFixed(2)} · Excise NPR ${gl2110.toFixed(2)} · HST/ESF NPR ${gl2120.toFixed(2)}.`,
   });
 
-  // 5. Gapless Invoice & Credit Note Sequence Continuity
+  // 5. Gapless Invoice, Credit Note, Challan & Gate Pass Sequence Continuity
+  const challans = state.challans ?? [];
+  const gatePasses = state.gatePasses ?? [];
   const invGaps = scanSequenceGaps(state.invoices.map((i) => i.billNo));
   const cnGaps = scanSequenceGaps(state.creditNotes.map((c) => c.creditNoteNo));
-  const sequenceGaps = [...invGaps, ...cnGaps];
+  const dcGaps = scanSequenceGaps(challans.map((c) => c.challanNo));
+  const gpGaps = scanSequenceGaps(gatePasses.map((g) => g.gatePassNo));
+  const sequenceGaps = [...invGaps, ...cnGaps, ...dcGaps, ...gpGaps];
   checks.push({
     id: 'sequence-continuity',
     category: 'SEQUENCE',
     status: sequenceGaps.length === 0 ? 'PASS' : 'FAIL',
-    title: 'IRD Invoice & Credit Note Sequence Continuity',
+    title: 'IRD Invoice, CN, Delivery Challan & Gate Pass Sequence Continuity',
     detail:
       sequenceGaps.length === 0
-        ? `All ${state.invoices.length} invoice(s) and ${state.creditNotes.length} credit note(s) are sequential and gapless.`
+        ? `All ${state.invoices.length} invoice(s), ${state.creditNotes.length} CN(s), ${challans.length} challan(s), and ${gatePasses.length} gate pass(es) are sequential and gapless.`
         : `Detected ${sequenceGaps.length} sequence issue(s): ${sequenceGaps.slice(0, 3).join('; ')}`,
   });
 
@@ -199,6 +227,89 @@ export function runCaAuditVerification(
         : `${pendingCbmsCount} offline/queued document(s) pending government CBMS transmission.`,
   });
 
+  // 8. B2B / Annex 13 Buyer PAN Integrity (bills >= NPR 100,000 require valid 9-digit PAN)
+  const b2bPanIssues: string[] = [];
+  for (const inv of state.invoices) {
+    if (inv.status === 'REVERSED') continue;
+    const cleanPan = (inv.customerPan ?? '').trim();
+    if (cleanPan && !/^\d{9}$/.test(cleanPan)) {
+      b2bPanIssues.push(`${inv.billNo} invalid PAN "${cleanPan}"`);
+    } else if (inv.totalAmount >= 100_000 && !/^\d{9}$/.test(cleanPan)) {
+      b2bPanIssues.push(`${inv.billNo} >= NPR 1,00,000 missing 9-digit Buyer PAN`);
+    }
+  }
+  checks.push({
+    id: 'b2b-pan-threshold',
+    category: 'TAX_BOOK',
+    status: b2bPanIssues.length === 0 ? 'PASS' : 'WARN',
+    title: 'Annex 13 High-Value (>= 1,00,000) & Buyer PAN Validation',
+    detail:
+      b2bPanIssues.length === 0
+        ? 'All active invoices satisfy 9-digit Buyer PAN format and high-value Annex 13 requirements.'
+        : `${b2bPanIssues.length} PAN warning(s): ${b2bPanIssues.slice(0, 3).join('; ')}`,
+  });
+
+  // 9. Inventory Negative Stock, Batch & Multi-Godown Tie-Out
+  const godowns = getGodownList(state);
+  const stockIssues: string[] = [];
+  for (const item of state.inventory) {
+    if (item.stockQty < -0.0001) {
+      stockIssues.push(`${item.sku} negative stock (${item.stockQty})`);
+    }
+    if ((item.batches ?? []).some((b) => b.qty < -0.0001)) {
+      stockIssues.push(`${item.sku} negative batch qty`);
+    }
+    const gMap = getItemGodownStockMap(item, godowns);
+    let godownSum = 0;
+    for (const [gId, qty] of Object.entries(gMap)) {
+      if (qty < -0.0001) {
+        stockIssues.push(`${item.sku} negative qty in ${gId}`);
+      }
+      godownSum += qty;
+    }
+    if (Math.abs(godownSum - item.stockQty) > 0.01) {
+      stockIssues.push(`${item.sku} godown sum (${godownSum}) != SKU stock (${item.stockQty})`);
+    }
+  }
+  checks.push({
+    id: 'inventory-godown-integrity',
+    category: 'SUBLEDGER',
+    status: stockIssues.length === 0 ? 'PASS' : 'FAIL',
+    title: 'SKU, Batch & Multi-Godown Physical Stock Integrity',
+    detail:
+      stockIssues.length === 0
+        ? `All ${state.inventory.length} SKU(s) across ${godowns.length} store/godown(s) tie cleanly with zero negative balances.`
+        : `Detected ${stockIssues.length} stock issue(s): ${stockIssues.slice(0, 3).join('; ')}`,
+  });
+
+  // 10. Pending Statutory TDS & SSF Deposit Readiness (25th BS Rule)
+  const pendingVendorTds = roundPaisa(
+    state.purchases
+      .filter((p) => !p.tdsDeposited)
+      .reduce((s, p) => s + Math.max(0, p.tdsAmount - (p.tdsReversedAmount ?? 0)), 0)
+  );
+  const pendingPayrollTds = roundPaisa(
+    (state.payrollRecords ?? [])
+      .filter((p) => !p.tdsDeposited)
+      .reduce((s, p) => s + Math.max(0, p.monthlySalaryTds), 0)
+  );
+  const pendingSsf = roundPaisa(
+    (state.payrollRecords ?? [])
+      .filter((p) => !p.ssfDeposited)
+      .reduce((s, p) => s + Math.max(0, p.monthlyRetirementEmployee + p.monthlyRetirementEmployer), 0)
+  );
+  const totalPendingStatutory = roundPaisa(pendingVendorTds + pendingPayrollTds + pendingSsf);
+  checks.push({
+    id: 'pending-tds-ssf',
+    category: 'TAX_BOOK',
+    status: totalPendingStatutory > 0 ? 'WARN' : 'PASS',
+    title: 'Statutory TDS (Vendor/Salary) & SSF Deposit Readiness',
+    detail:
+      totalPendingStatutory === 0
+        ? 'All recorded TDS & SSF deductions have been marked deposited.'
+        : `Pending deposit NPR ${totalPendingStatutory.toFixed(2)} (Vendor TDS ${pendingVendorTds.toFixed(2)} · Salary TDS ${pendingPayrollTds.toFixed(2)} · SSF ${pendingSsf.toFixed(2)}) due by 25th BS.`,
+  });
+
   const pluginFindings = executeEnabledAuditPlugs(state);
 
   const anyFail =
@@ -215,10 +326,28 @@ export function runCaAuditVerification(
     checks,
     sequenceGaps,
     pluginFindings,
+    financialSnapshot: {
+      trialDebit: tb.totalDebit,
+      trialCredit: tb.totalCredit,
+      netSales: summary.netSales,
+      netProfit: summary.netProfit,
+      netVatPayable: summary.netVatPayable,
+      cashAndBank: summary.cashAndBank,
+      receivables: arSum,
+      payables: apSum,
+      inventoryValue: invVal.totalAssetValue,
+      balanceSheetAssets: balanceSheet.totalAssets,
+      balanceSheetLiabEquity: balanceSheet.totalLiabilitiesAndEquity,
+      pendingTdsSsf: totalPendingStatutory,
+    },
     metrics: {
       invoiceCount: state.invoices.length,
       creditNoteCount: state.creditNotes.length,
       purchaseCount: state.purchases.length,
+      challanCount: challans.length,
+      gatePassCount: gatePasses.length,
+      skuCount: state.inventory.length,
+      partyCount: state.parties.length,
       journalEntryCount: state.journalEntries.length,
       auditLogCount: state.auditLogs.length,
       daybookOverrideCount,

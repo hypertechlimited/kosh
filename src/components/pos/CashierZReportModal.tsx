@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Printer, X } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { computeCashierShiftSummary } from '../../core/shiftReport';
 import type { KoshLedgerState, Language } from '../../core/types';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface CashierZReportModalProps {
   open: boolean;
@@ -23,6 +24,22 @@ export const CashierZReportModal: React.FC<CashierZReportModalProps> = ({
   const defaultDate = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
   const [dateAd, setDateAd] = useState(defaultDate);
   const [format, setFormat] = useState<'80mm' | 'a4'>('80mm');
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useScrollLock(open);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
 
   const summary = useMemo(
     () => computeCashierShiftSummary(state, dateAd, operatorName),
@@ -33,13 +50,13 @@ export const CashierZReportModal: React.FC<CashierZReportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 dark:bg-slate-950/75 p-4 overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="z-report-title"
     >
       <div
-        className={`bg-white border border-slate-300 rounded-lg w-full max-h-[90vh] overflow-y-auto ${
+        className={`bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-h-[90dvh] overflow-y-auto overscroll-y-contain ${
           format === '80mm' ? 'max-w-sm p-4 space-y-3 print-thermal-80mm' : 'max-w-xl p-6 space-y-4 print-a4-invoice'
         }`}
       >
@@ -85,7 +102,7 @@ export const CashierZReportModal: React.FC<CashierZReportModalProps> = ({
             <p className="font-bold text-sm mt-0.5">{state.company.legalName}</p>
             <p className="text-slate-600">PAN: {state.company.panVatNo}</p>
             <p className="text-slate-600">
-              {formatBsDisplay(summary.dateBs)} ({summary.dateAd})
+              {formatBsDisplay(summary.dateBs, language)} ({summary.dateAd})
             </p>
             <p className="text-slate-600">
               {tx(language, 'Cashier:', 'क्यासियर:')} {summary.operatorName}
@@ -105,7 +122,7 @@ export const CashierZReportModal: React.FC<CashierZReportModalProps> = ({
             )}
             <div className="flex justify-between">
               <span>{tx(language, 'Credit Notes / Returns', 'फिर्ता / क्रेडिट नोट')}</span>
-              <span className="tabular-nums">{summary.creditNoteCount} ({formatNpr(summary.returnsTotal)})</span>
+              <span className="tabular-nums">{summary.creditNoteCount} ({formatNpr(summary.returnsTotal, true, language)})</span>
             </div>
           </div>
 
@@ -117,7 +134,7 @@ export const CashierZReportModal: React.FC<CashierZReportModalProps> = ({
               summary.byChannel.map((row) => (
                 <div key={row.channel} className="flex justify-between gap-2">
                   <span>{row.channel.replace('_', ' ')} ({row.count})</span>
-                  <span className="tabular-nums">{formatNpr(row.amount)}</span>
+                  <span className="tabular-nums">{formatNpr(row.amount, true, language)}</span>
                 </div>
               ))
             )}
@@ -126,19 +143,19 @@ export const CashierZReportModal: React.FC<CashierZReportModalProps> = ({
           <div className="space-y-1">
             <div className="flex justify-between">
               <span>{tx(language, 'Gross Sales', 'कुल बिक्री')}</span>
-              <span className="tabular-nums">{formatNpr(summary.grossSales)}</span>
+              <span className="tabular-nums">{formatNpr(summary.grossSales, true, language)}</span>
             </div>
             <div className="flex justify-between">
               <span>{tx(language, 'VAT Collected', 'संकलित भ्याट')}</span>
-              <span className="tabular-nums">{formatNpr(summary.vatCollected)}</span>
+              <span className="tabular-nums">{formatNpr(summary.vatCollected, true, language)}</span>
             </div>
             <div className="flex justify-between font-bold border-t border-slate-900 pt-1">
               <span>{tx(language, 'Net Sales', 'खुद बिक्री')}</span>
-              <span className="tabular-nums">{formatNpr(summary.netSales)}</span>
+              <span className="tabular-nums">{formatNpr(summary.netSales, true, language)}</span>
             </div>
             <div className="flex justify-between font-bold text-teal-900 bg-teal-50 px-2 py-1 rounded">
               <span>{tx(language, 'Expected Cash in Drawer', 'गल्लामा हुनुपर्ने नगद')}</span>
-              <span className="tabular-nums">{formatNpr(summary.expectedCashInDrawer)}</span>
+              <span className="tabular-nums">{formatNpr(summary.expectedCashInDrawer, true, language)}</span>
             </div>
           </div>
 

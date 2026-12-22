@@ -102,13 +102,13 @@ export function PosQuickBillPanel({
   return (
     <>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <section className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {tx(language, 'Scan Barcode or Tap Product for POS Bill', 'बारकोड स्क्यान वा सामान छानेर POS बिल बनाउनुहोस्')}
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 {tx(
                   language,
                   isPanOnlyCompany
@@ -122,7 +122,7 @@ export function PosQuickBillPanel({
             </div>
             <div className="relative w-full sm:w-64">
               <ScanBarcode
-                className="w-3.5 h-3.5 text-teal-700 absolute left-2.5 top-2.5 pointer-events-none"
+                className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 absolute left-2.5 top-2.5 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -141,13 +141,13 @@ export function PosQuickBillPanel({
                 }}
                 placeholder={tx(language, 'Scan barcode / SKU + Enter...', 'बारकोड / SKU स्क्यान + Enter...')}
                 aria-label={tx(language, 'Scan barcode or filter POS items', 'बारकोड स्क्यान वा सामान खोज्नुहोस्')}
-                className="pl-8 pr-10 py-1.5 text-xs bg-white border border-slate-300 rounded-md w-full focus:border-teal-700 focus:outline-none"
+                className="pl-8 pr-10 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md w-full focus:border-teal-700 dark:focus:border-teal-500 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={onOpenCameraScan}
                 aria-label={tx(language, 'Scan with camera', 'क्यामेराले स्क्यान गर्नुहोस्')}
-                className="absolute right-1 top-0.5 inline-flex items-center justify-center w-8 h-8 rounded-md text-teal-700 hover:bg-teal-50 transition-colors duration-(--duration-fast)"
+                className="absolute right-1 top-0.5 inline-flex items-center justify-center w-8 h-8 rounded-md text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/50 transition-colors duration-(--duration-fast)"
               >
                 <Camera className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -158,8 +158,8 @@ export function PosQuickBillPanel({
             <div
               className={`px-3 py-2 rounded text-xs border ${
                 scanFeedback.type === 'added'
-                  ? 'bg-teal-50 border-teal-200 text-teal-900'
-                  : 'bg-rose-50 border-rose-200 text-rose-800'
+                  ? 'bg-teal-50 dark:bg-teal-950/50 border-teal-200 dark:border-teal-800 text-teal-900 dark:text-teal-200'
+                  : 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
               }`}
             >
               {scanFeedback.text}
@@ -176,27 +176,27 @@ export function PosQuickBillPanel({
                   type="button"
                   onClick={() => onAddItemToCart(item.id)}
                   disabled={item.stockQty <= 0}
-                  className="text-left p-3.5 border border-slate-200 rounded-md hover:border-teal-600 hover:bg-teal-50/30 disabled:opacity-50 transition-colors duration-(--duration-fast)"
+                  className="text-left p-3.5 border border-slate-200 dark:border-slate-800 rounded-md hover:border-teal-600 dark:hover:border-teal-500 hover:bg-teal-50/30 dark:hover:bg-teal-950/30 disabled:opacity-50 transition-colors duration-(--duration-fast)"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="font-mono text-xs text-slate-500">
+                    <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
                       {item.sku}
                       {item.barcode ? ` · ${item.barcode}` : ''}
                       {modeProfile.features.emphasizeRackLocation && item.rackLocation ? ` · ${item.rackLocation}` : ''}
                     </span>
-                    <span className={`font-mono text-xs font-medium ${isLow ? 'text-amber-700' : 'text-slate-600'}`}>
+                    <span className={`font-mono text-xs font-medium ${isLow ? 'text-amber-700 dark:text-amber-400' : 'text-slate-600 dark:text-slate-400'}`}>
                       {item.stockQty} {item.unit}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs font-semibold text-slate-900 line-clamp-1">{item.name}</p>
+                  <p className="mt-1 text-xs font-semibold text-slate-900 dark:text-slate-100 line-clamp-1">{item.name}</p>
                   {modeProfile.features.emphasizeGenericSalt && item.genericName && (
-                    <p className="text-xs text-teal-800 line-clamp-1">{item.genericName}</p>
+                    <p className="text-xs text-teal-800 dark:text-teal-300 line-clamp-1">{item.genericName}</p>
                   )}
                   <div className="mt-1.5 flex items-center justify-between text-xs">
-                    <span className="font-mono tabular-nums font-medium text-teal-800">
-                      {formatNpr(effectiveRate)} / {item.unit}
+                    <span className="font-mono tabular-nums font-medium text-teal-800 dark:text-teal-300">
+                      {formatNpr(effectiveRate, true, language)} / {item.unit}
                     </span>
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
                       {item.altUnit
                         ? `1 ${item.altUnit} = ${item.conversionFactor} ${item.unit}`
                         : isPanOnlyCompany
@@ -214,12 +214,12 @@ export function PosQuickBillPanel({
 
         <section
           id="pos-cart-card"
-          className={`lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-4 ${focusTarget === 'pos-cart-card' ? 'kosh-focus-highlight' : ''}`}
+          className={`lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4 ${focusTarget === 'pos-cart-card' ? 'kosh-focus-highlight' : ''}`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
             <div className="flex items-center gap-2">
-              <ShoppingBag className="w-4 h-4 text-teal-700" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-slate-900">
+              <ShoppingBag className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {tx(language, 'POS Counter Cart', 'POS काउन्टर कार्ट')}
               </h2>
             </div>
@@ -241,7 +241,7 @@ export function PosQuickBillPanel({
               </Button>
               {lastPostedInvoice && (
                 <Button size="xs" variant="ghost" onClick={() => onOpenReceipt(lastPostedInvoice)}>
-                  <Printer className="w-3 h-3 text-teal-700" aria-hidden="true" />
+                  <Printer className="w-3 h-3 text-teal-700 dark:text-teal-400" aria-hidden="true" />
                   {tx(language, 'Receipt', 'रसिद')}
                 </Button>
               )}
@@ -250,7 +250,7 @@ export function PosQuickBillPanel({
                   size="xs"
                   variant="ghost"
                   onClick={() => onSetCart([])}
-                  className="text-slate-500 hover:text-rose-700"
+                  className="text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-400"
                 >
                   {tx(language, 'Clear', 'खाली गर्नुहोस्')}
                 </Button>
@@ -259,12 +259,12 @@ export function PosQuickBillPanel({
           </div>
 
           {posError && (
-            <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
+            <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded">
               {posError}
             </div>
           )}
           {posCreditWarning && (
-            <div className="p-3 text-xs text-amber-950 bg-amber-50 border border-amber-300 rounded space-y-2">
+            <div className="p-3 text-xs text-amber-950 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 rounded space-y-2">
               <p className="font-semibold">{tx(language, 'Credit Limit Exceeded', 'उधारो सीमा नाघ्यो')}</p>
               <p>{posCreditWarning}</p>
               <Button size="xs" variant="danger" onClick={onOverrideCheckout}>
@@ -275,14 +275,14 @@ export function PosQuickBillPanel({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="pos-party" className="block text-xs font-medium text-slate-600 mb-1">
+              <label htmlFor="pos-party" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                 {tx(language, 'Customer', 'ग्राहक')}
               </label>
               <select
                 id="pos-party"
                 value={partyId}
                 onChange={(e) => onSetPartyId(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded"
+                className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
               >
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -292,14 +292,14 @@ export function PosQuickBillPanel({
               </select>
             </div>
             <div>
-              <label htmlFor="pos-mode" className="block text-xs font-medium text-slate-600 mb-1">
+              <label htmlFor="pos-mode" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                 {tx(language, 'Payment Mode', 'भुक्तानी माध्यम')}
               </label>
               <select
                 id="pos-mode"
                 value={paymentMode}
                 onChange={(e) => onSetPaymentMode(e.target.value as TaxInvoice['paymentMode'])}
-                className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded"
+                className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
               >
                 <option value="CASH">{tx(language, 'Cash', 'नगद')}</option>
                 <option value="BANK_QR">{tx(language, 'QR / Wallet / Bank', 'QR / वालेट / बैंक')}</option>
@@ -309,23 +309,23 @@ export function PosQuickBillPanel({
           </div>
 
           {isPanOnlyCompany && (
-            <div className="px-3 py-1.5 text-xs bg-amber-50 border border-amber-200 rounded text-amber-900">
+            <div className="px-3 py-1.5 text-xs bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded text-amber-900 dark:text-amber-200">
               {tx(language, 'PAN-Only Mode: 0% VAT · prints as ORIGINAL PAN INVOICE', 'पान-मात्र मोड: ०% भ्याट लाग्नेछ')}
             </div>
           )}
 
           {paymentMode === 'BANK_QR' && (
-            <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md space-y-2">
+            <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md space-y-2">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
-                  <label htmlFor="pos-channel" className="block text-xs font-medium text-slate-600 mb-1">
+                  <label htmlFor="pos-channel" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                     {tx(language, 'Sub-Channel', 'भुक्तानी च्यानल')}
                   </label>
                   <select
                     id="pos-channel"
                     value={paymentChannel}
                     onChange={(e) => onSetPaymentChannel(e.target.value as PaymentChannel)}
-                    className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded"
+                    className="w-full px-2 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
                   >
                     {PAYMENT_CHANNELS.filter((c) => c.settlementAccountCode === '1020').map((c) => (
                       <option key={c.code} value={c.code}>
@@ -335,7 +335,7 @@ export function PosQuickBillPanel({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="pos-prn" className="block text-xs font-medium text-slate-600 mb-1">
+                  <label htmlFor="pos-prn" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                     {tx(language, 'PRN / Txn ID', 'PRN / कारोबार नं.')}
                   </label>
                   <input
@@ -344,7 +344,7 @@ export function PosQuickBillPanel({
                     value={paymentReferenceId}
                     onChange={(e) => onSetPaymentReferenceId(e.target.value)}
                     placeholder={getPaymentChannelMeta(paymentChannel).referencePlaceholder || 'Ref ID'}
-                    className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded font-mono"
+                    className="w-full px-2 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono"
                   />
                 </div>
               </div>
@@ -364,7 +364,7 @@ export function PosQuickBillPanel({
           )}
 
           {cart.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-md">
+            <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-700 rounded-md">
               {tx(
                 language,
                 'Scan a barcode or select products from the left to build an IRD POS Tax Invoice.',
@@ -372,15 +372,15 @@ export function PosQuickBillPanel({
               )}
             </div>
           ) : (
-            <div className="space-y-2 max-h-64 overflow-y-auto divide-y divide-slate-100">
+            <div className="space-y-2 max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
               {cart.map((line, idx) => {
                 const invItem = state.inventory.find((i) => i.id === line.itemId);
                 return (
                   <div key={line.itemCode} className="pt-2 flex items-center justify-between gap-2 text-xs">
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium text-slate-900 truncate">{line.description}</p>
-                      <p className="text-xs text-slate-500 font-mono">
-                        {formatNpr(line.unitPrice, false)} / {line.unit}
+                      <p className="font-medium text-slate-900 dark:text-slate-100 truncate">{line.description}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                        {formatNpr(line.unitPrice, false, language)} / {line.unit}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -395,7 +395,7 @@ export function PosQuickBillPanel({
                             next[idx] = { ...line, unit: nextUnit, unitPrice: nextPrice };
                             onSetCart(next);
                           }}
-                          className="px-1.5 py-1 text-xs bg-white border border-slate-300 rounded"
+                          className="px-1.5 py-1 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
                         >
                           <option value={invItem.unit}>{invItem.unit}</option>
                           <option value={invItem.altUnit}>{invItem.altUnit}</option>
@@ -412,14 +412,14 @@ export function PosQuickBillPanel({
                           next[idx] = { ...line, quantity: qty };
                           onSetCart(next);
                         }}
-                        className="w-14 px-2 py-1 text-xs border border-slate-300 rounded font-mono text-right"
+                        className="w-14 px-2 py-1 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
                       />
                       <Button
                         size="xs"
                         variant="ghost"
                         onClick={() => onSetCart(cart.filter((_, i) => i !== idx))}
                         aria-label={`Remove ${line.description}`}
-                        className="px-1.5 text-slate-400 hover:text-rose-600"
+                        className="px-1.5 text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>
@@ -431,28 +431,28 @@ export function PosQuickBillPanel({
           )}
 
           {cartTotals && (
-            <div className="border-t border-slate-200 pt-3 space-y-1 text-xs">
-              <div className="flex justify-between text-slate-600">
+            <div className="border-t border-slate-200 dark:border-slate-800 pt-3 space-y-1 text-xs">
+              <div className="flex justify-between text-slate-600 dark:text-slate-400">
                 <span>
                   {isPanOnlyCompany
                     ? tx(language, 'Subtotal', 'उपजम्मा')
                     : tx(language, 'Taxable + Exempt', 'करयोग्य + करछुट')}
                 </span>
                 <span className="font-mono tabular-nums">
-                  {formatNpr(cartTotals.taxableAmount + cartTotals.nonTaxableAmount)}
+                  {formatNpr(cartTotals.taxableAmount + cartTotals.nonTaxableAmount, true, language)}
                 </span>
               </div>
-              <div className="flex justify-between text-slate-600">
+              <div className="flex justify-between text-slate-600 dark:text-slate-400">
                 <span>
                   {isPanOnlyCompany
                     ? tx(language, 'VAT (N/A — PAN Bill)', 'भ्याट (लाग्दैन — पान)')
                     : tx(language, '13% VAT', '१३% भ्याट')}
                 </span>
-                <span className="font-mono tabular-nums">{formatNpr(cartTotals.vatAmount)}</span>
+                <span className="font-mono tabular-nums">{formatNpr(cartTotals.vatAmount, true, language)}</span>
               </div>
-              <div className="flex justify-between text-sm font-bold text-slate-900 border-t border-slate-200 pt-1.5">
+              <div className="flex justify-between text-sm font-bold text-slate-900 dark:text-slate-100 border-t border-slate-200 dark:border-slate-800 pt-1.5">
                 <span>{tx(language, 'POS Net Total', 'कुल जम्मा')}</span>
-                <span className="font-mono tabular-nums">{formatNpr(cartTotals.totalAmount)}</span>
+                <span className="font-mono tabular-nums">{formatNpr(cartTotals.totalAmount, true, language)}</span>
               </div>
             </div>
           )}
@@ -485,14 +485,14 @@ export function PosQuickBillPanel({
             alt={`${paymentChannel} merchant QR`}
             language={language}
           />
-          <div className="text-xs text-slate-700 space-y-1">
-            <p className="font-semibold text-slate-900">{state.company.legalName}</p>
+          <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1">
+            <p className="font-semibold text-slate-900 dark:text-slate-100">{state.company.legalName}</p>
             {cartTotals && (
-              <p className="font-mono text-base font-bold text-teal-800">
-                {formatNpr(cartTotals.totalAmount)}
+              <p className="font-mono text-base font-bold text-teal-800 dark:text-teal-300">
+                {formatNpr(cartTotals.totalAmount, true, language)}
               </p>
             )}
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               {tx(
                 language,
                 'Record PRN/Txn ID after payment. Status stays Pending Match until reconciled via CSV.',

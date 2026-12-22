@@ -32,7 +32,7 @@ export function SegmentedTabs<T extends string>({
     <div
       role="group"
       aria-label={ariaLabel}
-      className={`flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-md w-fit ${className}`}
+      className={`flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-md w-fit ${className}`}
     >
       {items.map((item) => {
         const active = item.id === value;
@@ -43,10 +43,10 @@ export function SegmentedTabs<T extends string>({
             disabled={item.disabled}
             aria-pressed={active}
             onClick={() => onChange(item.id)}
-            className={`${padClass} font-medium rounded whitespace-nowrap transition-colors duration-(--duration-fast) disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
+            className={`${padClass} font-medium rounded whitespace-nowrap transition-colors duration-(--duration-fast) disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 dark:focus-visible:outline-teal-400 ${
               active
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
             {item.label}

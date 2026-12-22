@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { ArrowRightLeft, Plus, Printer, X } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
@@ -7,6 +8,7 @@ import type {
   ProformaQuotation,
   TaxInvoice,
 } from '../../core/types';
+import { useScrollLock } from '../../hooks/useScrollLock';
 import { Button, DataTable, EmptyState, Modal, StatusLabel } from '../ui';
 
 export interface QuotationsRegisterProps {
@@ -50,6 +52,23 @@ export function QuotationsRegister({
   convertCreditWarn,
   onConfirmConvert,
 }: QuotationsRegisterProps) {
+  const onSetPrintingRef = useRef(onSetPrintingQuotation);
+  onSetPrintingRef.current = onSetPrintingQuotation;
+  const isPreviewOpen = Boolean(printingQuotation);
+  useScrollLock(isPreviewOpen);
+
+  useEffect(() => {
+    if (!isPreviewOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onSetPrintingRef.current(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isPreviewOpen]);
+
   const renderQuoteStatus = (qt: ProformaQuotation) => {
     if (qt.status === 'CONVERTED') {
       return (
@@ -66,7 +85,7 @@ export function QuotationsRegister({
 
   return (
     <>
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
         {quotations.length === 0 ? (
           <EmptyState
             title={tx(language, 'No proforma quotations created yet.', 'हालसम्म कुनै प्रोफर्मा कोटेसन बनाइएको छैन।')}
@@ -92,7 +111,7 @@ export function QuotationsRegister({
                   header: tx(language, 'Quotation No', 'कोटेसन नं.'),
                   primary: true,
                   cell: (qt) => (
-                    <span className="font-mono font-medium text-slate-900 whitespace-nowrap">
+                    <span className="font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
                       {qt.quotationNo}
                     </span>
                   ),
@@ -103,10 +122,10 @@ export function QuotationsRegister({
                   muted: true,
                   cell: (qt) => (
                     <div className="whitespace-nowrap">
-                      <div>{formatBsDisplay(qt.dateBs)}</div>
+                      <div>{formatBsDisplay(qt.dateBs, language)}</div>
                       {qt.validUntilBs ? (
-                        <div className="text-xs text-slate-500">
-                          {tx(language, 'Valid:', 'म्याद:')} {formatBsDisplay(qt.validUntilBs)}
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          {tx(language, 'Valid:', 'म्याद:')} {formatBsDisplay(qt.validUntilBs, language)}
                         </div>
                       ) : null}
                     </div>
@@ -117,8 +136,8 @@ export function QuotationsRegister({
                   header: tx(language, 'Customer & PAN', 'ग्राहक र PAN'),
                   cell: (qt) => (
                     <div>
-                      <div className="font-medium text-slate-900">{qt.customerName}</div>
-                      <div className="text-xs text-slate-500 font-mono">
+                      <div className="font-medium text-slate-900 dark:text-slate-100">{qt.customerName}</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                         PAN {qt.customerPan || tx(language, 'Retail', 'खुद्रा')}
                         {qt.note ? ` · ${qt.note}` : ''}
                       </div>
@@ -131,7 +150,7 @@ export function QuotationsRegister({
                   align: 'right',
                   numeric: true,
                   hideOnMobile: true,
-                  cell: (qt) => formatNpr(qt.taxableAmount, false),
+                  cell: (qt) => formatNpr(qt.taxableAmount, false, language),
                 },
                 {
                   key: 'vat',
@@ -139,14 +158,18 @@ export function QuotationsRegister({
                   align: 'right',
                   numeric: true,
                   hideOnMobile: true,
-                  cell: (qt) => formatNpr(qt.vatAmount, false),
+                  cell: (qt) => formatNpr(qt.vatAmount, false, language),
                 },
                 {
                   key: 'total',
                   header: tx(language, 'Estimate Total', 'अनुमानित जम्मा'),
                   align: 'right',
                   numeric: true,
-                  cell: (qt) => <span className="font-semibold text-slate-900">{formatNpr(qt.totalAmount, false)}</span>,
+                  cell: (qt) => (
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      {formatNpr(qt.totalAmount, false, language)}
+                    </span>
+                  ),
                 },
                 {
                   key: 'status',
@@ -199,20 +222,20 @@ export function QuotationsRegister({
           `${convertTarget?.quotationNo} लाई कर बीजक बनाउनुहोस्`
         )}
       >
-        <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs space-y-1">
-          <p className="font-semibold text-slate-900">{convertTarget?.customerName}</p>
-          <p className="text-slate-600 font-mono">
+        <div className="p-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded text-xs space-y-1">
+          <p className="font-semibold text-slate-900 dark:text-slate-100">{convertTarget?.customerName}</p>
+          <p className="text-slate-600 dark:text-slate-400 font-mono">
             {convertTarget?.lines.length} {tx(language, 'item(s)', 'सामान')} ·{' '}
-            {formatNpr(convertTarget?.totalAmount ?? 0)}
+            {formatNpr(convertTarget?.totalAmount ?? 0, true, language)}
           </p>
         </div>
         {convertError && (
-          <div className="p-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded">
+          <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 rounded">
             {convertError}
           </div>
         )}
         {convertCreditWarn && (
-          <div className="p-3 text-xs text-amber-950 bg-amber-50 border border-amber-300 rounded space-y-2">
+          <div className="p-3 text-xs text-amber-950 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 rounded space-y-2">
             <p>{convertCreditWarn}</p>
             <Button size="xs" variant="danger" onClick={() => onConfirmConvert(true)}>
               {tx(language, 'Override Limit & Issue Invoice', 'सीमा नाघेर पनि बीजक जारी गर्नुहोस्')}
@@ -221,14 +244,14 @@ export function QuotationsRegister({
         )}
         <div className="space-y-3 text-xs">
           <div>
-            <label htmlFor="convert-mode" className="block font-medium text-slate-700 mb-1">
+            <label htmlFor="convert-mode" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
               {tx(language, 'Select Payment Mode', 'भुक्तानी माध्यम छान्नुहोस्')}
             </label>
             <select
               id="convert-mode"
               value={convertMode}
               onChange={(e) => onSetConvertMode(e.target.value as TaxInvoice['paymentMode'])}
-              className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
+              className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
             >
               <option value="CASH">{tx(language, 'Cash', 'नगद')}</option>
               <option value="BANK_QR">{tx(language, 'Bank / Fonepay QR', 'बैंक / फोनपे QR')}</option>
@@ -249,12 +272,12 @@ export function QuotationsRegister({
       {/* Proforma Quotation Print Preview Modal */}
       {printingQuotation && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 dark:bg-slate-950/75 p-4 overscroll-contain"
           role="dialog"
           aria-modal="true"
           aria-labelledby="print-qt-title"
         >
-          <div className="bg-white border border-slate-300 rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-5 print-a4-invoice">
+          <div className="bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-y-contain p-6 space-y-5 print-a4-invoice">
             <div className="flex items-start justify-between border-b border-slate-200 pb-4">
               <div>
                 <p id="print-qt-title" className="text-xs font-mono font-semibold text-amber-800">
@@ -293,12 +316,12 @@ export function QuotationsRegister({
                   {printingQuotation.quotationNo}
                 </p>
                 <p className="text-slate-600">
-                  {formatBsDisplay(printingQuotation.dateBs)} ({printingQuotation.dateAd})
+                  {formatBsDisplay(printingQuotation.dateBs, language)} ({printingQuotation.dateAd})
                 </p>
                 {printingQuotation.validUntilBs && (
                   <p className="text-slate-600">
                     {tx(language, 'Valid Until:', 'म्याद:')}{' '}
-                    {formatBsDisplay(printingQuotation.validUntilBs)}
+                    {formatBsDisplay(printingQuotation.validUntilBs, language)}
                   </p>
                 )}
               </div>
@@ -326,15 +349,15 @@ export function QuotationsRegister({
                       {line.quantity} {line.unit}
                     </td>
                     <td className="py-2 px-3 text-right font-mono tabular-nums">
-                      {formatNpr(line.unitPrice, false)}
+                      {formatNpr(line.unitPrice, false, language)}
                     </td>
                     <td className="py-2 px-3 text-right font-mono tabular-nums">
                       {line.isVatExempt
                         ? tx(language, 'Exempt', 'छुट')
-                        : formatNpr(line.vatAmount, false)}
+                        : formatNpr(line.vatAmount, false, language)}
                     </td>
                     <td className="py-2 px-3 text-right font-mono tabular-nums font-medium">
-                      {formatNpr(line.lineTotal, false)}
+                      {formatNpr(line.lineTotal, false, language)}
                     </td>
                   </tr>
                 ))}
@@ -346,19 +369,19 @@ export function QuotationsRegister({
                 <div className="flex justify-between text-slate-600">
                   <span>{tx(language, 'Taxable Value', 'करयोग्य मूल्य')}</span>
                   <span className="font-mono tabular-nums">
-                    {formatNpr(printingQuotation.taxableAmount)}
+                    {formatNpr(printingQuotation.taxableAmount, true, language)}
                   </span>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>{tx(language, '13% VAT', '१३% भ्याट')}</span>
                   <span className="font-mono tabular-nums">
-                    {formatNpr(printingQuotation.vatAmount)}
+                    {formatNpr(printingQuotation.vatAmount, true, language)}
                   </span>
                 </div>
                 <div className="flex justify-between font-semibold text-sm text-slate-900 border-t border-slate-200 pt-1.5">
                   <span>{tx(language, 'Estimate Total', 'अनुमानित जम्मा')}</span>
                   <span className="font-mono tabular-nums">
-                    {formatNpr(printingQuotation.totalAmount)}
+                    {formatNpr(printingQuotation.totalAmount, true, language)}
                   </span>
                 </div>
               </div>

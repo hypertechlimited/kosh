@@ -15,6 +15,8 @@ import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
 import { isReadOnlyRole, StaffRole } from '../core/security';
 import {
+  DeliveryChallan,
+  GodownKind,
   InventoryItem,
   KoshLedgerState,
   Language,
@@ -39,6 +41,9 @@ const GodownsPanel = lazy(() =>
 );
 const StockModals = lazy(() =>
   import('./pos/StockModals').then((m) => ({ default: m.StockModals }))
+);
+const DispatchPrintModal = lazy(() =>
+  import('./invoices/DispatchPrintModal').then((m) => ({ default: m.DispatchPrintModal }))
 );
 
 interface InventoryPosViewProps {
@@ -93,7 +98,14 @@ interface InventoryPosViewProps {
     reason?: string;
   }) => void;
   onPrefillPurchase?: (itemId: string, qty: number, supplierId?: string) => void;
-  onAddGodown?: (input: { name: string; location?: string }) => void;
+  onAddGodown?: (input: {
+    name: string;
+    location?: string;
+    code?: string;
+    kind?: GodownKind;
+    managerName?: string;
+    phone?: string;
+  }) => void;
   onTransferGodown?: (input: {
     itemId: string;
     fromGodownId: string;
@@ -101,7 +113,14 @@ interface InventoryPosViewProps {
     qty: number;
     dateAd: string;
     note?: string;
-  }) => void;
+  }) => string | void;
+  onIssueTransferChallan?: (input: {
+    itemId: string;
+    fromGodownId: string;
+    toGodownId: string;
+    qty: number;
+    note?: string;
+  }) => DeliveryChallan | void;
   activeOperatorName?: string;
 }
 
@@ -120,8 +139,10 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   onPrefillPurchase,
   onAddGodown,
   onTransferGodown,
+  onIssueTransferChallan,
   activeOperatorName,
 }) => {
+  const [transferChallan, setTransferChallan] = useState<DeliveryChallan | null>(null);
   const hideCostForRole = shouldHideCostFromRole(activeStaffRole, state.company.staffGuardrails);
   const readOnlyAuditor = isReadOnlyRole(activeStaffRole);
   const modeProfile = getBusinessModeProfile(state.company.businessMode);
@@ -191,7 +212,11 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
 
   useEffect(() => {
     if (activeTab === 'pos') {
-      const id = window.setTimeout(() => scanInputRef.current?.focus(), 60);
+      const id = window.setTimeout(() => {
+        if (!document.querySelector('[role="dialog"]')) {
+          scanInputRef.current?.focus();
+        }
+      }, 60);
       return () => window.clearTimeout(id);
     }
   }, [activeTab]);
@@ -503,33 +528,33 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
         className="grid grid-cols-1 sm:grid-cols-3 gap-4"
         aria-label={tx(language, 'Inventory valuation metrics', 'मौज्दात मूल्याङ्कन विवरण')}
       >
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             {tx(language, 'Inventory Asset Value (GL 1300)', 'मौज्दात सम्पत्ति मूल्य (GL 1300)')}
           </p>
-          <p className="mt-1.5 text-xl font-semibold text-slate-900 font-mono tabular-nums">
+          <p className="mt-1.5 text-xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
             {hideCostForRole
               ? tx(language, 'Restricted (Policy)', 'सीमित (नियम)')
-              : formatNpr(valuation.totalAssetValue)}
+              : formatNpr(valuation.totalAssetValue, true, language)}
           </p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             {tx(language, 'Active SKUs & Base Units', 'सक्रिय SKU र एकाइ')}
           </p>
-          <p className="mt-1.5 text-xl font-semibold text-slate-900 font-mono tabular-nums">
+          <p className="mt-1.5 text-xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
             {valuation.skuCount} {tx(language, 'SKUs', 'SKU')} · {valuation.totalUnits} {tx(language, 'units', 'एकाइ')}
           </p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             {tx(language, 'Reorder & FEFO Alerts', 'रिअर्डर र म्याद (FEFO) सूचना')}
           </p>
           <p
             className={`mt-1.5 text-xl font-semibold font-mono tabular-nums ${
               valuation.lowStockItems.length + valuation.expiredBatches.length > 0
-                ? 'text-amber-700'
-                : 'text-emerald-700'
+                ? 'text-amber-700 dark:text-amber-400'
+                : 'text-emerald-700 dark:text-emerald-400'
             }`}
           >
             {valuation.lowStockItems.length} {tx(language, 'low', 'कम')} ·{' '}
@@ -539,7 +564,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       </section>
 
       {(valuation.expiredBatches.length > 0 || valuation.expiringSoonBatches.length > 0) && (
-        <div className="px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-md text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-4 py-2.5 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 rounded-md text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
           <span>
             {tx(language, 'FEFO Batch Watch:', 'FEFO ब्याच निगरानी:')}{' '}
             {valuation.expiredBatches.length > 0
@@ -568,7 +593,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
               setAdjError('');
               setShowAdjModal(true);
             }}
-            className="text-amber-950 underline underline-offset-2"
+            className="text-amber-950 dark:text-amber-200 underline underline-offset-2"
           >
             {tx(language, 'Adjust / Write Off', 'मिलान / घटाउनुहोस्')}
           </Button>
@@ -681,11 +706,11 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       {activeTab === 'stock' && (
         <section
           id="stock-master-card"
-          className={`bg-white border border-slate-200 rounded-lg overflow-hidden ${focusTarget === 'stock-master-card' ? 'kosh-focus-highlight' : ''}`}
+          className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden ${focusTarget === 'stock-master-card' ? 'kosh-focus-highlight' : ''}`}
         >
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center gap-2">
-            <Package className="w-4 h-4 text-teal-700" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-slate-900">
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
+            <Package className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {tx(language, 'Weighted-Average Inventory Valuation & Batches', 'भारित औसत (Weighted Average) मौज्दात र ब्याच विवरण')}
             </h2>
           </div>
@@ -700,13 +725,13 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                     const activeLots = item.batches?.filter((b) => b.qty > 0) ?? [];
                     return (
                       <div>
-                        <p className="font-medium text-slate-900">
+                        <p className="font-medium text-slate-900 dark:text-slate-100">
                           {item.name}
                           {item.genericName && modeProfile.features.emphasizeGenericSalt
                             ? ` (${item.genericName})`
                             : ''}
                         </p>
-                        <p className="text-xs font-mono text-slate-500">
+                        <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
                           {item.sku}
                           {item.barcode ? ` · ${item.barcode}` : ''}
                           {item.hsCode ? ` · HS ${item.hsCode}` : ''}
@@ -716,7 +741,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                             : ''}
                         </p>
                         {activeLots.length > 0 && (
-                          <p className="text-xs font-mono text-teal-800 mt-0.5">
+                          <p className="text-xs font-mono text-teal-800 dark:text-teal-400 mt-0.5">
                             FEFO: {activeLots.map((b) => `${b.batchNo} (${b.qty}, exp ${b.expiryDateAd ?? 'N/A'})`).join(' · ')}
                           </p>
                         )}
@@ -741,11 +766,11 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                     const byGd = godowns.length > 1 ? getItemGodownStockMap(item, godowns) : null;
                     return (
                       <div>
-                        <span className={isLow ? 'text-amber-700 font-semibold' : 'text-slate-900 font-medium'}>
+                        <span className={isLow ? 'text-amber-700 dark:text-amber-400 font-semibold' : 'text-slate-900 dark:text-slate-100 font-medium'}>
                           {item.stockQty} {item.unit}
                         </span>
                         {byGd && (
-                          <div className="text-xs font-mono text-slate-500">
+                          <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
                             {godowns.map((g) => `${g.name.split(' ')[0]}:${byGd[g.id] ?? 0}`).join(' · ')}
                           </div>
                         )}
@@ -760,7 +785,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                         header: tx(language, 'Avg Cost', 'औसत लागत'),
                         align: 'right' as const,
                         numeric: true,
-                        cell: (item: InventoryItem) => formatNpr(item.weightedAvgCost, false),
+                        cell: (item: InventoryItem) => formatNpr(item.weightedAvgCost, false, language),
                       },
                     ]
                   : []),
@@ -770,18 +795,18 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                   align: 'right',
                   numeric: true,
                   hideOnMobile: true,
-                  cell: (item: InventoryItem) => formatNpr(item.sellingPrice, false),
+                  cell: (item: InventoryItem) => formatNpr(item.sellingPrice, false, language),
                 },
                 ...(!hideCostForRole
                   ? [
                       {
                         key: 'val',
-                        header: tx(language, 'Stock Value (NPR)', 'मौज्दात मूल्य (रू)'),
+                        header: tx(language, 'Stock Value (NPR)', 'मौज्दात मूल्य (रु)'),
                         align: 'right' as const,
                         numeric: true,
                         cell: (item: InventoryItem) => (
-                          <span className="font-semibold text-slate-900">
-                            {formatNpr(item.stockQty * item.weightedAvgCost, false)}
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">
+                            {formatNpr(item.stockQty * item.weightedAvgCost, false, language)}
                           </span>
                         ),
                       },
@@ -804,14 +829,22 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
             readOnlyAuditor={readOnlyAuditor}
             onAddGodown={onAddGodown}
             onTransferGodown={onTransferGodown}
+            onIssueTransferChallan={
+              onIssueTransferChallan
+                ? (input) => {
+                    const created = onIssueTransferChallan(input);
+                    if (created) setTransferChallan(created);
+                  }
+                : undefined
+            }
           />
         </Suspense>
       )}
 
       {activeTab === 'movements' && (
-        <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200">
-            <h2 className="text-sm font-semibold text-slate-900">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {tx(language, 'Chronological Stock Movements', 'क्रमानुसार स्टक आगत-निर्गत विवरण')}
             </h2>
           </div>
@@ -824,8 +857,8 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                   primary: true,
                   cell: (m: StockMovement) => (
                     <div>
-                      <p className="font-medium text-slate-900">{m.itemName}</p>
-                      <p className="text-xs font-mono text-slate-500">
+                      <p className="font-medium text-slate-900 dark:text-slate-100">{m.itemName}</p>
+                      <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
                         {m.sku} · {m.referenceNo}
                         {m.batchNo ? ` · ${m.batchNo}` : ''}
                       </p>
@@ -836,7 +869,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                   key: 'date',
                   header: tx(language, 'Date (BS)', 'मिति (बि.सं.)'),
                   muted: true,
-                  cell: (m: StockMovement) => formatBsDisplay(m.dateBs),
+                  cell: (m: StockMovement) => formatBsDisplay(m.dateBs, language),
                 },
                 {
                   key: 'type',
@@ -851,17 +884,17 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                   align: 'right',
                   numeric: true,
                   cell: (m: StockMovement) => (
-                    <span className={m.qtyDelta < 0 ? 'text-rose-700 font-medium' : 'text-emerald-700 font-medium'}>
+                    <span className={m.qtyDelta < 0 ? 'text-rose-700 dark:text-rose-400 font-medium' : 'text-emerald-700 dark:text-emerald-400 font-medium'}>
                       {m.qtyDelta > 0 ? `+${m.qtyDelta}` : m.qtyDelta}
                     </span>
                   ),
                 },
                 {
                   key: 'cost',
-                  header: tx(language, 'Total Cost (NPR)', 'कुल लागत (रू)'),
+                  header: tx(language, 'Total Cost (NPR)', 'कुल लागत (रु)'),
                   align: 'right',
                   numeric: true,
-                  cell: (m: StockMovement) => formatNpr(m.totalCost, false),
+                  cell: (m: StockMovement) => formatNpr(m.totalCost, false, language),
                 },
               ] satisfies DataTableColumn<StockMovement>[]}
               rows={state.stockMovements}
@@ -1004,6 +1037,16 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           'उत्पादनको बारकोडमा क्यामेरा तेर्साउनुहोस्। मिल्ने SKU सिधै कार्टमा थपिन्छ।'
         )}
       />
+      {transferChallan && (
+        <Suspense fallback={null}>
+          <DispatchPrintModal
+            challan={transferChallan}
+            company={state.company}
+            language={language}
+            onClose={() => setTransferChallan(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

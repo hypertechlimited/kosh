@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Printer, X } from 'lucide-react';
 import { amountToWordsNpr } from '../../core/amountInWords';
 import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import type { CompanyProfile, Language, PayrollRecord } from '../../core/types';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 interface PayslipModalProps {
   record: PayrollRecord | null;
@@ -18,16 +19,33 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
   language,
   onClose,
 }) => {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const isOpen = Boolean(record);
+  useScrollLock(isOpen);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
+
   if (!record) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 dark:bg-slate-950/75 p-4 overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="payslip-title"
     >
-      <div className="bg-white border border-slate-300 rounded-lg w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 space-y-4 print-a4-invoice">
+      <div className="bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-w-xl max-h-[90dvh] overflow-y-auto overscroll-y-contain p-6 space-y-4 print-a4-invoice">
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
           <div className="flex items-start gap-3">
             {company.logoDataUrl && (
@@ -60,21 +78,21 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
           <div className="text-right">
             <p className="text-slate-500">{tx(language, 'Payslip No.', 'स्लिप नं.')}</p>
             <p className="font-mono font-semibold text-slate-900">{record.payrollNo}</p>
-            <p className="text-slate-600">{formatBsDisplay(record.dateBs)} · FY {record.fiscalYear}</p>
+            <p className="text-slate-600">{formatBsDisplay(record.dateBs, language)} · FY {record.fiscalYear}</p>
           </div>
         </div>
 
-        <table className="w-full text-xs border-collapse border border-slate-200">
+        <table data-print-table="true" className="w-full text-xs border-collapse border border-slate-200">
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
               <th className="py-2 px-3 text-left">{tx(language, 'Component', 'शीर्षक')}</th>
-              <th className="py-2 px-3 text-right">{tx(language, 'Amount (NPR)', 'रकम (रु.)')}</th>
+              <th className="py-2 px-3 text-right">{tx(language, 'Amount (NPR)', 'रकम (रु)')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
             <tr>
               <td className="py-2 px-3">{tx(language, 'Monthly Gross Salary', 'मासिक कुल तलब')}</td>
-              <td className="py-2 px-3 text-right font-mono tabular-nums">{formatNpr(record.monthlyGross)}</td>
+              <td className="py-2 px-3 text-right font-mono tabular-nums">{formatNpr(record.monthlyGross, true, language)}</td>
             </tr>
             <tr>
               <td className="py-2 px-3 text-slate-600">
@@ -83,7 +101,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
                   : tx(language, 'Employer PF/CIT Contribution (Info)', 'रोजगारदाता सञ्चय कोष/CIT')}
               </td>
               <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-600">
-                {formatNpr(record.monthlyRetirementEmployer)}
+                {formatNpr(record.monthlyRetirementEmployer, true, language)}
               </td>
             </tr>
             <tr>
@@ -93,7 +111,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
                   : tx(language, 'Less: Employee PF/CIT Deduction', 'घटाउने: कर्मचारी कोष कटौती')}
               </td>
               <td className="py-2 px-3 text-right font-mono tabular-nums text-rose-700">
-                -{formatNpr(record.monthlyRetirementEmployee)}
+                -{formatNpr(record.monthlyRetirementEmployee, true, language)}
               </td>
             </tr>
             <tr>
@@ -101,13 +119,13 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
                 {tx(language, 'Less: Monthly Salary TDS Withheld', 'घटाउने: मासिक तलब टीडीएस')}
               </td>
               <td className="py-2 px-3 text-right font-mono tabular-nums text-rose-700">
-                -{formatNpr(record.monthlySalaryTds)}
+                -{formatNpr(record.monthlySalaryTds, true, language)}
               </td>
             </tr>
             <tr className="bg-teal-50 font-bold text-slate-900">
               <td className="py-2.5 px-3">{tx(language, 'Net Take-Home Pay', 'खुद भुक्तानी तलब')}</td>
               <td className="py-2.5 px-3 text-right font-mono tabular-nums text-sm text-teal-900">
-                {formatNpr(record.monthlyNetPay)}
+                {formatNpr(record.monthlyNetPay, true, language)}
               </td>
             </tr>
           </tbody>

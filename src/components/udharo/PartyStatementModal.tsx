@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { MessageCircle, Printer, X } from 'lucide-react';
 import { adToBs, diffBsDays, formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
@@ -10,6 +10,7 @@ import {
   normalizeNepalPhoneForShare,
 } from '../../core/shareTemplates';
 import type { KoshLedgerState, Language, Party } from '../../core/types';
+import { useScrollLock } from '../../hooks/useScrollLock';
 import { DataTable } from '../ui';
 
 interface PartyStatementModalProps {
@@ -25,6 +26,23 @@ export const PartyStatementModal: React.FC<PartyStatementModalProps> = ({
   language,
   onClose,
 }) => {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const isOpen = Boolean(party);
+  useScrollLock(isOpen);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
+
   const confirmation = useMemo(
     () => (party ? buildBalanceConfirmation(state, party) : null),
     [state, party]
@@ -64,12 +82,12 @@ export const PartyStatementModal: React.FC<PartyStatementModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 dark:bg-slate-950/75 p-4 overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="party-stmt-title"
     >
-      <div className="bg-white border border-slate-300 rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-5 print-a4-invoice">
+      <div className="bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-y-contain p-6 space-y-5 print-a4-invoice">
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
           <div className="flex items-start gap-3">
             {state.company.logoDataUrl && (
@@ -111,7 +129,7 @@ export const PartyStatementModal: React.FC<PartyStatementModalProps> = ({
           <div className="text-right space-y-0.5">
             <p className="text-slate-500">{tx(language, 'Statement Date', 'स्टेटमेन्ट मिति')}</p>
             <p className="font-mono font-semibold text-slate-900">
-              {formatBsDisplay(confirmation.generatedDateBs)} ({confirmation.generatedDateAd})
+              {formatBsDisplay(confirmation.generatedDateBs, language)} ({confirmation.generatedDateAd})
             </p>
             <p className="text-slate-600">{tx(language, 'FY', 'आ.व.')} {state.company.fiscalYear}</p>
           </div>
@@ -120,19 +138,19 @@ export const PartyStatementModal: React.FC<PartyStatementModalProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
           <div className="p-3 bg-slate-50 border border-slate-200 rounded">
             <p className="text-slate-500">{tx(language, 'Receivable (Dr)', 'लिनुपर्ने')}</p>
-            <p className="font-mono font-bold text-slate-900 mt-1">{formatNpr(confirmation.receivableBalance)}</p>
+            <p className="font-mono font-bold text-slate-900 mt-1">{formatNpr(confirmation.receivableBalance, true, language)}</p>
           </div>
           <div className="p-3 bg-slate-50 border border-slate-200 rounded">
             <p className="text-slate-500">{tx(language, 'Payable (Cr)', 'तिर्नुपर्ने')}</p>
-            <p className="font-mono font-bold text-slate-900 mt-1">{formatNpr(confirmation.payableBalance)}</p>
+            <p className="font-mono font-bold text-slate-900 mt-1">{formatNpr(confirmation.payableBalance, true, language)}</p>
           </div>
           <div className="p-3 bg-slate-50 border border-slate-200 rounded">
             <p className="text-slate-500">{tx(language, 'Total Receipts', 'कुल प्राप्ति')}</p>
-            <p className="font-mono font-semibold text-emerald-700 mt-1">{formatNpr(confirmation.totalReceipts)}</p>
+            <p className="font-mono font-semibold text-emerald-700 mt-1">{formatNpr(confirmation.totalReceipts, true, language)}</p>
           </div>
           <div className="p-3 bg-slate-50 border border-slate-200 rounded">
             <p className="text-slate-500">{tx(language, 'Total Payments', 'कुल भुक्तानी')}</p>
-            <p className="font-mono font-semibold text-slate-900 mt-1">{formatNpr(confirmation.totalPayments)}</p>
+            <p className="font-mono font-semibold text-slate-900 mt-1">{formatNpr(confirmation.totalPayments, true, language)}</p>
           </div>
         </div>
 
@@ -142,19 +160,19 @@ export const PartyStatementModal: React.FC<PartyStatementModalProps> = ({
             <div className="grid grid-cols-4 gap-2 text-center font-mono">
               <div className="p-2 bg-emerald-50 border border-emerald-200 rounded">
                 <p className="text-xs text-emerald-800 font-sans">0–30 days</p>
-                <p className="font-semibold">{formatNpr(aging.d0_30, false)}</p>
+                <p className="font-semibold">{formatNpr(aging.d0_30, false, language)}</p>
               </div>
               <div className="p-2 bg-amber-50 border border-amber-200 rounded">
                 <p className="text-xs text-amber-800 font-sans">31–60 days</p>
-                <p className="font-semibold">{formatNpr(aging.d31_60, false)}</p>
+                <p className="font-semibold">{formatNpr(aging.d31_60, false, language)}</p>
               </div>
               <div className="p-2 bg-amber-50 border border-amber-200 rounded">
                 <p className="text-xs text-amber-800 font-sans">61–90 days</p>
-                <p className="font-semibold">{formatNpr(aging.d61_90, false)}</p>
+                <p className="font-semibold">{formatNpr(aging.d61_90, false, language)}</p>
               </div>
               <div className="p-2 bg-rose-50 border border-rose-200 rounded">
                 <p className="text-xs text-rose-800 font-sans">90+ days</p>
-                <p className="font-semibold">{formatNpr(aging.d90p, false)}</p>
+                <p className="font-semibold">{formatNpr(aging.d90p, false, language)}</p>
               </div>
             </div>
           </div>
@@ -171,7 +189,7 @@ export const PartyStatementModal: React.FC<PartyStatementModalProps> = ({
               {
                 key: 'date',
                 header: tx(language, 'Date (BS)', 'मिति'),
-                cell: (s) => <span className="font-mono">{formatBsDisplay(s.dateBs)}</span>,
+                cell: (s) => <span className="font-mono">{formatBsDisplay(s.dateBs, language)}</span>,
               },
               {
                 key: 'receipt',
@@ -189,7 +207,7 @@ export const PartyStatementModal: React.FC<PartyStatementModalProps> = ({
                 header: tx(language, 'Amount', 'रकम'),
                 align: 'right',
                 numeric: true,
-                cell: (s) => formatNpr(s.amount),
+                cell: (s) => formatNpr(s.amount, true, language),
               },
             ]}
           />

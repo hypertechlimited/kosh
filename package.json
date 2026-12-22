@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "lint:eslint": "eslint src",
-    "test": "tsx --test src/core/engine.test.ts src/core/hardening.test.ts src/core/tallyImport.test.ts src/core/cbmsQueue.test.ts src/core/automation.test.ts src/core/security.test.ts src/core/features.test.ts src/core/payments.test.ts src/core/posReconRoles.test.ts src/core/workflows.test.ts src/core/customization.test.ts src/core/wave2.test.ts src/core/money.test.ts src/core/invariantFuzz.test.ts src/core/plugins/harness.test.ts src/core/auditPack.test.ts src/core/closeChecklist.test.ts src/storage/store.test.ts",
+    "test": "tsx --test src/core/engine.test.ts src/core/hardening.test.ts src/core/tallyImport.test.ts src/core/cbmsQueue.test.ts src/core/automation.test.ts src/core/security.test.ts src/core/serverSync.test.ts src/core/features.test.ts src/core/payments.test.ts src/core/posReconRoles.test.ts src/core/workflows.test.ts src/core/customization.test.ts src/core/wave2.test.ts src/core/money.test.ts src/core/invariantFuzz.test.ts src/core/plugins/harness.test.ts src/core/auditPack.test.ts src/core/closeChecklist.test.ts src/core/koshQr.test.ts src/core/dispatchEngine.test.ts src/core/invoiceExport.test.ts src/storage/store.test.ts",
     "verify": "npm run lint && npm run lint:eslint && npm run design && npm test && npm run build && npm run budget",
     "design": "node scripts/check-design-rules.mjs",
     "budget": "node scripts/check-bundle-budget.mjs"

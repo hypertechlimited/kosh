@@ -43,7 +43,7 @@ export function CbmsModals({
           </>
         }
       >
-        <pre className="p-3 bg-slate-900 text-slate-100 rounded-md text-xs font-mono overflow-x-auto max-h-80">
+        <pre className="p-3 bg-slate-900 dark:bg-slate-950 text-slate-100 dark:border dark:border-slate-800 rounded-md text-xs font-mono overflow-x-auto max-h-80">
           {cbmsPreview ? JSON.stringify(cbmsPreview.json, null, 2) : ''}
         </pre>
         <div className="flex justify-end gap-2">
@@ -65,14 +65,14 @@ export function CbmsModals({
         maxWidthClass="max-w-2xl"
       >
         <div className="space-y-3">
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             {tx(
               language,
               'Taxpayer profile, software controls, monotonic FY counters, and up to 20 sample invoices formatted for IRD Annex 3 electronic billing application.',
               'IRD अनुसूची ३ ई-बिलिङ अनुमतिको लागि करदाता विवरण, सफ्टवेयर नियन्त्रण, क्रम संख्या र नमुना २० बीजकहरू।'
             )}
           </p>
-          <pre className="p-3 bg-slate-900 text-slate-100 rounded-md text-xs font-mono overflow-x-auto max-h-80 whitespace-pre-wrap">
+          <pre className="p-3 bg-slate-900 dark:bg-slate-950 text-slate-100 dark:border dark:border-slate-800 rounded-md text-xs font-mono overflow-x-auto max-h-80 whitespace-pre-wrap">
             {annex3Pack?.textSummary ?? ''}
           </pre>
           <div className="flex flex-wrap justify-end gap-2">
@@ -129,14 +129,14 @@ export function CbmsModals({
         size="lg"
       >
         <div className="space-y-3">
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             {tx(
               language,
               'Use these validated payload fields to file queued bills manually on the IRD CBMS portal whenever automated transmission is offline.',
               'अफलाइन हुँदा IRD CBMS पोर्टलमा म्यानुअल दाखिला गर्न तलका प्रमाणित विवरण प्रयोग गर्नुहोस्।'
             )}
           </p>
-          <pre className="p-3 bg-slate-900 text-slate-100 rounded-md text-xs font-mono overflow-x-auto max-h-80 whitespace-pre">
+          <pre className="p-3 bg-slate-900 dark:bg-slate-950 text-slate-100 dark:border dark:border-slate-800 rounded-md text-xs font-mono overflow-x-auto max-h-80 whitespace-pre">
             {fallbackSheetText ?? ''}
           </pre>
           <div className="flex justify-end gap-2">

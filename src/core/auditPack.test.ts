@@ -33,10 +33,44 @@ test('runCaAuditVerification passes double-entry, subledgers, sequence continuit
   }).state;
 
   const report = runCaAuditVerification(withExcise);
+  assert.equal(report.checks.length, 10);
   assert.equal(report.checks.find((c) => c.id === 'tb-balance')?.status, 'PASS');
   assert.equal(report.checks.find((c) => c.id === 'ar-ap-tie')?.status, 'PASS');
   assert.equal(report.checks.find((c) => c.id === 'inv-1300-tie')?.status, 'PASS');
   assert.equal(report.checks.find((c) => c.id === 'tax-control-tie')?.status, 'PASS');
   assert.equal(report.checks.find((c) => c.id === 'sequence-continuity')?.status, 'PASS');
   assert.equal(report.checks.find((c) => c.id === 'hash-chain')?.status, 'PASS');
+  assert.equal(report.checks.find((c) => c.id === 'b2b-pan-threshold')?.status, 'PASS');
+  assert.equal(report.checks.find((c) => c.id === 'inventory-godown-integrity')?.status, 'PASS');
+  assert.equal(report.financialSnapshot.trialDebit, report.financialSnapshot.trialCredit);
+});
+
+test('runCaAuditVerification flags high-value bills without PAN and negative stock/godown anomalies', () => {
+  const seed = createInitialKoshState();
+  const flagged = issueTaxInvoice(seed, {
+    dateAd: '2026-12-17',
+    partyId: 'p_walkin',
+    paymentMode: 'CASH',
+    lines: [
+      {
+        itemCode: 'BIG-SALE',
+        description: 'Commercial Generator',
+        unit: 'Unit',
+        quantity: 1,
+        unitPrice: 110000,
+      },
+    ],
+  }).state;
+
+  const corruptedStock = {
+    ...flagged,
+    inventory: flagged.inventory.map((item, idx) =>
+      idx === 0 ? { ...item, stockQty: -2 } : item
+    ),
+  };
+
+  const report = runCaAuditVerification(corruptedStock);
+  assert.equal(report.checks.find((c) => c.id === 'b2b-pan-threshold')?.status, 'WARN');
+  assert.equal(report.checks.find((c) => c.id === 'inventory-godown-integrity')?.status, 'FAIL');
+  assert.equal(report.overallStatus, 'FAIL');
 });

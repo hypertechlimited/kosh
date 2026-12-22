@@ -139,22 +139,22 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
   };
 
   const statusBadge = (status: PurchaseOrder['status']) => {
-    if (status === 'BILLED') return 'bg-emerald-50 text-emerald-800 border-emerald-200';
-    if (status === 'RECEIVED') return 'bg-teal-50 text-teal-800 border-teal-200';
-    if (status === 'PARTIAL_GRN') return 'bg-amber-50 text-amber-800 border-amber-200';
-    if (status === 'CANCELLED') return 'bg-rose-50 text-rose-800 border-rose-200';
-    return 'bg-slate-100 text-slate-700 border-slate-200';
+    if (status === 'BILLED') return 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
+    if (status === 'RECEIVED') return 'bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800';
+    if (status === 'PARTIAL_GRN') return 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800';
+    if (status === 'CANCELLED') return 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800';
+    return 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
   };
 
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {tx(language, 'Purchase Orders (PO → GRN → Bill)', 'खरिद आदेश (PO → GRN → बिल)')}
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               {tx(
                 language,
                 'Issue supplier POs, record partial or full Goods Received Notes, and convert GRNs directly into Purchase Bills.',
@@ -187,12 +187,12 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                 key: 'poNo',
                 header: tx(language, 'PO No.', 'PO नं.'),
                 primary: true,
-                cell: (po) => <span className="font-mono font-semibold text-slate-900">{po.poNo}</span>,
+                cell: (po) => <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{po.poNo}</span>,
               },
               {
                 key: 'date',
                 header: tx(language, 'Date (BS)', 'मिति'),
-                cell: (po) => formatBsDisplay(po.dateBs),
+                cell: (po) => formatBsDisplay(po.dateBs, language),
               },
               {
                 key: 'supplier',
@@ -204,7 +204,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                 header: tx(language, 'Est. Total', 'अनुमानित रकम'),
                 align: 'right',
                 numeric: true,
-                cell: (po) => formatNpr(po.estimatedTotal),
+                cell: (po) => formatNpr(po.estimatedTotal, true, language),
               },
               {
                 key: 'status',
@@ -225,7 +225,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => openGrnModal(po)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded hover:bg-teal-100"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-teal-800 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/50"
                       >
                         <PackageCheck className="w-3.5 h-3.5" aria-hidden="true" />
                         {tx(language, 'Receive GRN', 'GRN राख्नुहोस्')}
@@ -235,7 +235,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => onCancelPo(po.id)}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-xs text-rose-700 hover:underline"
+                        className="inline-flex items-center gap-1 px-2 py-1 text-xs text-rose-700 dark:text-rose-400 hover:underline"
                       >
                         <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
                         {tx(language, 'Cancel', 'रद्द')}
@@ -250,9 +250,9 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
       </div>
 
       {/* GRN Register */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-5 py-3 border-b border-slate-200">
-          <h4 className="text-sm font-semibold text-slate-900">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+        <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800">
+          <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             {tx(language, 'Goods Received Notes (GRN)', 'सामान बुझेको विवरण (GRN)')}
           </h4>
         </div>
@@ -268,7 +268,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                 key: 'grn',
                 header: 'GRN',
                 primary: true,
-                cell: (g) => <span className="font-mono font-semibold text-slate-900">{g.grnNo}</span>,
+                cell: (g) => <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{g.grnNo}</span>,
               },
               {
                 key: 'po',
@@ -286,13 +286,13 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                 header: tx(language, 'Value', 'मूल्य'),
                 align: 'right',
                 numeric: true,
-                cell: (g) => formatNpr(g.totalValue),
+                cell: (g) => formatNpr(g.totalValue, true, language),
               },
               {
                 key: 'bill',
                 header: tx(language, 'Purchase Bill', 'खरिद बिल'),
                 cell: (g) => (
-                  <span className="font-mono text-emerald-700">
+                  <span className="font-mono text-emerald-700 dark:text-emerald-400">
                     {g.billedRefNo || tx(language, 'Pending Bill', 'बिल बाँकी')}
                   </span>
                 ),
@@ -310,7 +310,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                         setBillTarget(g);
                         setFormError('');
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-slate-800 rounded hover:bg-slate-900"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-slate-800 dark:bg-slate-700 rounded hover:bg-slate-900 dark:hover:bg-slate-600"
                     >
                       <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
                       {tx(language, 'Convert to Bill', 'बिलमा बदल्नुहोस्')}
@@ -330,17 +330,17 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
         maxWidthClass="max-w-2xl"
       >
         <form onSubmit={handleSubmitPo} className="space-y-4 text-xs">
-          {formError && <p className="text-rose-700 bg-rose-50 border border-rose-200 rounded p-2">{formError}</p>}
+          {formError && <p className="text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded p-2">{formError}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="po-supplier" className="block font-medium text-slate-700 mb-1">
+              <label htmlFor="po-supplier" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {tx(language, 'Supplier', 'आपूर्तिकर्ता')}
               </label>
               <select
                 id="po-supplier"
                 value={partyId}
                 onChange={(e) => setPartyId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
               >
                 {suppliers.map((s) => (
                   <option key={s.id} value={s.id}>{s.name}</option>
@@ -348,7 +348,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
               </select>
             </div>
             <div>
-              <label htmlFor="po-date" className="block font-medium text-slate-700 mb-1">
+              <label htmlFor="po-date" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {tx(language, 'Order Date (AD)', 'आदेश मिति (AD)')}
               </label>
               <input
@@ -356,7 +356,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                 type="date"
                 value={dateAd}
                 onChange={(e) => setDateAd(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
               />
             </div>
           </div>
@@ -387,7 +387,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                       )
                     );
                   }}
-                  className="col-span-3 px-2 py-1.5 border border-slate-300 rounded bg-white"
+                  className="col-span-3 px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                 >
                   <option value="">Custom Item</option>
                   {state.inventory.map((i) => (
@@ -401,7 +401,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                   onChange={(e) =>
                     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, description: e.target.value } : l)))
                   }
-                  className="col-span-4 px-2 py-1.5 border border-slate-300 rounded"
+                  className="col-span-4 px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
                 />
                 <input
                   type="number"
@@ -411,7 +411,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                   onChange={(e) =>
                     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, orderedQty: Number(e.target.value) } : l)))
                   }
-                  className="col-span-2 px-2 py-1.5 border border-slate-300 rounded font-mono text-right"
+                  className="col-span-2 px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
                 />
                 <input
                   type="number"
@@ -421,13 +421,13 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                   onChange={(e) =>
                     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, unitCost: Number(e.target.value) } : l)))
                   }
-                  className="col-span-2 px-2 py-1.5 border border-slate-300 rounded font-mono text-right"
+                  className="col-span-2 px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
                 />
                 <button
                   type="button"
                   disabled={lines.length === 1}
                   onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
-                  className="col-span-1 flex justify-center text-rose-600 disabled:opacity-30"
+                  className="col-span-1 flex justify-center text-rose-600 dark:text-rose-400 disabled:opacity-30"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -436,7 +436,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
             <button
               type="button"
               onClick={() => setLines((prev) => [...prev, { ...EMPTY_PO_LINE }])}
-              className="text-teal-700 font-medium hover:underline"
+              className="text-teal-700 dark:text-teal-400 font-medium hover:underline"
             >
               + {tx(language, 'Add line', 'सामान थप्नुहोस्')}
             </button>
@@ -447,11 +447,11 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
             placeholder={tx(language, 'Optional PO note / delivery terms', 'नोट / डेलिभरी सर्त')}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            className="w-full px-3 py-2 border border-slate-300 rounded-md"
+            className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
           />
 
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setShowNewPo(false)} className="px-3.5 py-2 border border-slate-300 rounded-md">
+            <button type="button" onClick={() => setShowNewPo(false)} className="px-3.5 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-md">
               {tx(language, 'Cancel', 'रद्द')}
             </button>
             <button type="submit" className="px-4 py-2 text-white bg-teal-700 rounded-md hover:bg-teal-800 font-medium">
@@ -469,21 +469,21 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
         maxWidthClass="max-w-lg"
       >
         <form onSubmit={handleSubmitGrn} className="space-y-3 text-xs">
-          {formError && <p className="text-rose-700 bg-rose-50 border border-rose-200 rounded p-2">{formError}</p>}
+          {formError && <p className="text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded p-2">{formError}</p>}
           <input
             type="date"
             value={grnDateAd}
             onChange={(e) => setGrnDateAd(e.target.value)}
-            className="w-full px-3 py-2 border border-slate-300 rounded-md"
+            className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
           />
-          <div className="divide-y divide-slate-200 border border-slate-200 rounded">
+          <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded">
             {(grnTarget?.lines ?? []).map((l) => {
               const rem = Math.max(0, l.orderedQty - l.receivedQty);
               return (
                 <div key={l.id} className="p-2.5 flex items-center justify-between gap-2">
                   <div>
-                    <p className="font-medium text-slate-900">{l.description}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="font-medium text-slate-900 dark:text-slate-100">{l.description}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       Remaining: {rem} {l.unit}
                     </p>
                   </div>
@@ -494,14 +494,14 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                     step="any"
                     value={grnQtys[l.id] ?? 0}
                     onChange={(e) => setGrnQtys((prev) => ({ ...prev, [l.id]: Number(e.target.value) }))}
-                    className="w-24 px-2 py-1 border border-slate-300 rounded font-mono text-right"
+                    className="w-24 px-2 py-1 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
                   />
                 </div>
               );
             })}
           </div>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setGrnTarget(null)} className="px-3.5 py-2 border border-slate-300 rounded-md">
+            <button type="button" onClick={() => setGrnTarget(null)} className="px-3.5 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-md">
               {tx(language, 'Cancel', 'रद्द')}
             </button>
             <button type="submit" className="px-4 py-2 text-white bg-teal-700 rounded-md font-medium">
@@ -519,9 +519,9 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
         maxWidthClass="max-w-md"
       >
         <form onSubmit={handleSubmitBill} className="space-y-3 text-xs">
-          {formError && <p className="text-rose-700 bg-rose-50 border border-rose-200 rounded p-2">{formError}</p>}
+          {formError && <p className="text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded p-2">{formError}</p>}
           <div>
-            <label htmlFor="grn-bill-no" className="block font-medium text-slate-700 mb-1">
+            <label htmlFor="grn-bill-no" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
               {tx(language, 'Supplier Invoice No.', 'आपूर्तिकर्ताको बिल नं.')}
             </label>
             <input
@@ -531,17 +531,17 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
               value={billNo}
               onChange={(e) => setBillNo(e.target.value)}
               placeholder="e.g. SUP-2083-105"
-              className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono"
+              className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
             />
           </div>
-          <label className="flex items-center gap-2">
+          <label className="flex items-center gap-2 text-slate-800 dark:text-slate-200">
             <input type="checkbox" checked={billVat} onChange={(e) => setBillVat(e.target.checked)} />
             <span>{tx(language, 'Has 13% VAT Tax Invoice', '१३% भ्याट कर बीजक हो')}</span>
           </label>
           <select
             value={billTds}
             onChange={(e) => setBillTds(e.target.value as TdsCategoryCode | 'NONE')}
-            className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
+            className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
           >
             <option value="NONE">No TDS</option>
             <option value="GOODS_1_5">Goods / Contract 1.5% TDS</option>
@@ -551,14 +551,14 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
           <select
             value={billPay}
             onChange={(e) => setBillPay(e.target.value as 'PAID_CASH' | 'PAID_BANK' | 'PAYABLE')}
-            className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
+            className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
           >
             <option value="PAYABLE">Accounts Payable (Credit)</option>
             <option value="PAID_CASH">Paid Cash</option>
             <option value="PAID_BANK">Paid Bank / QR</option>
           </select>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setBillTarget(null)} className="px-3.5 py-2 border border-slate-300 rounded-md">
+            <button type="button" onClick={() => setBillTarget(null)} className="px-3.5 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-md">
               {tx(language, 'Cancel', 'रद्द')}
             </button>
             <button type="submit" className="px-4 py-2 text-white bg-teal-700 rounded-md font-medium">

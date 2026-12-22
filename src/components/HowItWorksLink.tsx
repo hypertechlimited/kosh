@@ -18,7 +18,7 @@ export const HowItWorksLink: React.FC<HowItWorksLinkProps> = ({
     <button
       type="button"
       onClick={() => onOpenGuide(topic)}
-      className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap transition-colors"
+      className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 whitespace-nowrap transition-colors"
     >
       <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
       <span>{language === 'ne' ? 'यो कसरी काम गर्छ →' : 'How this works →'}</span>

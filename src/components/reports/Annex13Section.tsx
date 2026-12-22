@@ -18,13 +18,13 @@ export const Annex13Section: React.FC<Annex13SectionProps> = ({
   annexThresholdOnly,
   onToggleThreshold,
 }) => (
-  <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-    <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+  <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+    <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 className="text-base font-semibold text-slate-900">
+        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
           {tx(language, 'Annex 13 — Counterparty Transaction Schedule', 'अनुसूची १३ — असामी कारोबार विवरण')}
         </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
           {tx(
             language,
             'Annual PAN-grouped totals net of Credit Notes & Debit Notes. Rows marked ≥1L exceed the NPR 1,00,000 IRD disclosure threshold.',
@@ -32,7 +32,7 @@ export const Annex13Section: React.FC<Annex13SectionProps> = ({
           )}
         </p>
       </div>
-      <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer min-h-11 md:min-h-0">
+      <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer min-h-11 md:min-h-0">
         <input
           type="checkbox"
           checked={annexThresholdOnly}
@@ -51,17 +51,17 @@ export const Annex13Section: React.FC<Annex13SectionProps> = ({
           {
             key: 'pan',
             header: tx(language, 'PAN / VAT No', 'PAN / VAT नं.'),
-            cell: (row) => <span className="font-mono text-slate-700">{row.panVatNo}</span>,
+            cell: (row) => <span className="font-mono text-slate-700 dark:text-slate-300">{row.panVatNo}</span>,
           },
           {
             key: 'party',
             header: tx(language, 'Counterparty Name', 'असामीको नाम'),
             primary: true,
             cell: (row) => (
-              <span className="font-medium text-slate-900">
+              <span className="font-medium text-slate-900 dark:text-slate-100">
                 {row.partyName}
                 {row.totalAmount >= 100000 ? (
-                  <span className="ml-2 text-xs font-mono text-teal-800">· ≥1L Annex 13</span>
+                  <span className="ml-2 text-xs font-mono text-teal-800 dark:text-teal-300">· ≥1L Annex 13</span>
                 ) : null}
               </span>
             ),
@@ -78,7 +78,7 @@ export const Annex13Section: React.FC<Annex13SectionProps> = ({
             align: 'right',
             numeric: true,
             hideOnMobile: true,
-            cell: (row) => formatNpr(row.taxableSalesOrPurchase, false),
+            cell: (row) => formatNpr(row.taxableSalesOrPurchase, false, language),
           },
           {
             key: 'exempt',
@@ -86,21 +86,21 @@ export const Annex13Section: React.FC<Annex13SectionProps> = ({
             align: 'right',
             numeric: true,
             hideOnMobile: true,
-            cell: (row) => formatNpr(row.exemptAmount, false),
+            cell: (row) => formatNpr(row.exemptAmount, false, language),
           },
           {
             key: 'vat',
             header: tx(language, 'VAT (13%)', 'भ्याट (१३%)'),
             align: 'right',
             numeric: true,
-            cell: (row) => formatNpr(row.vatAmount, false),
+            cell: (row) => formatNpr(row.vatAmount, false, language),
           },
           {
             key: 'total',
-            header: tx(language, 'Net Total (NPR)', 'खुद जम्मा (रू)'),
+            header: tx(language, 'Net Total (NPR)', 'खुद जम्मा (रु)'),
             align: 'right',
             numeric: true,
-            cell: (row) => <span className="font-semibold text-slate-900">{formatNpr(row.totalAmount, false)}</span>,
+            cell: (row) => <span className="font-semibold text-slate-900 dark:text-slate-100">{formatNpr(row.totalAmount, false, language)}</span>,
           },
         ]}
       />

@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import type { ShortLinkSlug } from '../core/navigation';
 import type { Language } from '../core/types';
 import { tx } from '../core/i18n';
+import { useScrollLock } from '../hooks/useScrollLock';
 import type { QuickAction } from './QuickActions';
 
 export interface FabSpeedDialProps {
@@ -15,6 +16,8 @@ export function FabSpeedDial({ actions, language, onSelect }: FabSpeedDialProps)
   const [open, setOpen] = useState(false);
   const fabRef = useRef<HTMLButtonElement>(null);
   const firstItemRef = useRef<HTMLButtonElement>(null);
+
+  useScrollLock(open);
 
   useEffect(() => {
     if (!open) return;
@@ -38,12 +41,12 @@ export function FabSpeedDial({ actions, language, onSelect }: FabSpeedDialProps)
     <div className="lg:hidden">
       {open && (
         <div
-          className="fixed inset-0 z-20 bg-slate-900/30 no-print"
+          className="fixed inset-0 z-20 bg-slate-900/35 dark:bg-slate-950/65 no-print overscroll-contain"
           onClick={() => setOpen(false)}
           aria-hidden="true"
         />
       )}
-      <div className="fixed z-30 right-4 bottom-[calc(1.25rem_+_env(safe-area-inset-bottom))] flex flex-col items-end gap-2 no-print">
+      <div className="fixed z-30 right-4 bottom-[calc(4.25rem_+_env(safe-area-inset-bottom))] sm:bottom-[calc(1.25rem_+_env(safe-area-inset-bottom))] flex flex-col items-end gap-2 no-print">
         {open && (
           <div role="menu" aria-label={tx(language, 'Create shortcuts', 'सर्टकट')}>
             <ul className="flex flex-col items-end gap-2">
@@ -56,9 +59,9 @@ export function FabSpeedDial({ actions, language, onSelect }: FabSpeedDialProps)
                       role="menuitem"
                       type="button"
                       onClick={() => handleSelect(action.slug)}
-                      className="inline-flex items-center gap-2 min-h-11 rounded-full border border-slate-200 bg-white px-4 shadow-lg text-xs font-medium text-slate-800"
+                      className="inline-flex items-center gap-2 min-h-11 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 shadow-lg text-xs font-medium text-slate-800 dark:text-slate-100"
                     >
-                      <Icon className="w-4 h-4 text-teal-700" aria-hidden="true" />
+                      <Icon className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
                       <span className="whitespace-nowrap">{tx(language, action.en, action.ne)}</span>
                     </button>
                   </li>

@@ -10,6 +10,13 @@ import {
   roundNpr,
   toPaisa,
 } from './money';
+import {
+  formatBsDisplay,
+  formatFiscalYear,
+  formatNpr,
+  fromDevanagariDigits,
+  toDevanagariDigits,
+} from './bikramSambat';
 
 test('toPaisa and roundNpr handle classic IEEE-754 float boundary edge cases', () => {
   assert.equal(toPaisa(1.005), 101);
@@ -51,5 +58,18 @@ test('parseStrictAmount rejects malformed, negative, and over-precision input ex
   assert.equal(parseStrictAmount('12.345').ok, false);
   assert.equal(parseStrictAmount('0', { allowZero: false }).ok, false);
   assert.deepEqual(parseStrictAmount('-10.25', { allowNegative: true }), { ok: true, value: -10.25 });
+});
+
+test('parseStrictAmount normalizes Devanagari numerals and formats रु in Nepali mode', () => {
+  assert.deepEqual(parseStrictAmount('१,२५०.५०'), { ok: true, value: 1250.5 });
+  assert.deepEqual(parseStrictAmount('०', { allowZero: true }), { ok: true, value: 0 });
+  assert.equal(toDevanagariDigits('2083/84'), '२०८३/८४');
+  assert.equal(fromDevanagariDigits('२०८३-०९-०२'), '2083-09-02');
+  assert.equal(formatNpr(123456.78, true, 'en'), 'NPR 1,23,456.78');
+  assert.equal(formatNpr(123456.78, true, 'ne'), 'रु १,२३,४५६.७८');
+  assert.equal(formatNpr(-500, true, 'ne'), '-रु ५००.००');
+  assert.equal(formatBsDisplay('2083-09-02', 'en'), '02 Poush 2083');
+  assert.equal(formatBsDisplay('2083-09-02', 'ne'), '०२ पौष २०८३');
+  assert.equal(formatFiscalYear('2083/84', 'ne'), '२०८३/८४');
 });
 

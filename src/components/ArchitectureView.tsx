@@ -191,38 +191,38 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
       case 'sales':
         return tx(
           language,
-          `Live register: ${state.invoices.length} invoices · ${state.creditNotes.length} credit notes · Net Sales ${formatNpr(summary.netSales)}`,
-          `जारी बिल: ${state.invoices.length} · क्रेडिट नोट: ${state.creditNotes.length} · कुल बिक्री: ${formatNpr(summary.netSales)}`
+          `Live register: ${state.invoices.length} invoices · ${state.creditNotes.length} credit notes · Net Sales ${formatNpr(summary.netSales, true, language)}`,
+          `जारी बिल: ${state.invoices.length} · क्रेडिट नोट: ${state.creditNotes.length} · कुल बिक्री: ${formatNpr(summary.netSales, true, language)}`
         );
       case 'inventory':
         return tx(
           language,
-          `Live stock: ${state.inventory.length} SKUs · Inventory Asset GL 1300 at ${formatNpr(summary.inventoryGlBalance)}`,
-          `सक्रिय सामान (SKUs): ${state.inventory.length} · कुल मौज्दात मूल्य: ${formatNpr(summary.inventoryGlBalance)}`
+          `Live stock: ${state.inventory.length} SKUs · Inventory Asset GL 1300 at ${formatNpr(summary.inventoryGlBalance, true, language)}`,
+          `सक्रिय सामान (SKUs): ${state.inventory.length} · कुल मौज्दात मूल्य: ${formatNpr(summary.inventoryGlBalance, true, language)}`
         );
       case 'udharo':
         return tx(
           language,
-          `Live Khata: ${state.parties.length} parties · Receivable ${formatNpr(summary.receivablesUdharo)} · Payable ${formatNpr(summary.payablesSuppliers)}`,
-          `दर्ता पार्टी: ${state.parties.length} · उठ्न बाँकी उधारो: ${formatNpr(summary.receivablesUdharo)} · तिर्न बाँकी: ${formatNpr(summary.payablesSuppliers)}`
+          `Live Khata: ${state.parties.length} parties · Receivable ${formatNpr(summary.receivablesUdharo, true, language)} · Payable ${formatNpr(summary.payablesSuppliers, true, language)}`,
+          `दर्ता पार्टी: ${state.parties.length} · उठ्न बाँकी उधारो: ${formatNpr(summary.receivablesUdharo, true, language)} · तिर्न बाँकी: ${formatNpr(summary.payablesSuppliers, true, language)}`
         );
       case 'purchases':
         return tx(
           language,
-          `Live bills: ${state.purchases.length} purchases · Pending TDS GL 2200 at ${formatNpr(summary.tdsPayable)}`,
-          `खरिद बिल: ${state.purchases.length} · तिर्न बाँकी TDS (GL 2200): ${formatNpr(summary.tdsPayable)}`
+          `Live bills: ${state.purchases.length} purchases · Pending TDS GL 2200 at ${formatNpr(summary.tdsPayable, true, language)}`,
+          `खरिद बिल: ${state.purchases.length} · तिर्न बाँकी TDS (GL 2200): ${formatNpr(summary.tdsPayable, true, language)}`
         );
       case 'payroll_assets':
         return tx(
           language,
-          `Live records: ${(state.payrollRecords ?? []).length} payroll runs · ${(state.fixedAssets ?? []).length} fixed assets (Net ${formatNpr(summary.fixedAssetsNet)})`,
-          `तलब प्रविष्टि: ${(state.payrollRecords ?? []).length} · स्थिर सम्पत्ति: ${(state.fixedAssets ?? []).length} (नेट ${formatNpr(summary.fixedAssetsNet)})`
+          `Live records: ${(state.payrollRecords ?? []).length} payroll runs · ${(state.fixedAssets ?? []).length} fixed assets (Net ${formatNpr(summary.fixedAssetsNet, true, language)})`,
+          `तलब प्रविष्टि: ${(state.payrollRecords ?? []).length} · स्थिर सम्पत्ति: ${(state.fixedAssets ?? []).length} (नेट ${formatNpr(summary.fixedAssetsNet, true, language)})`
         );
       case 'reports':
         return tx(
           language,
-          `Live return: Net VAT ${formatNpr(summary.netVatPayable)} · ${state.journalEntries.length} balanced journal vouchers`,
-          `तिर्नुपर्ने खुद भ्याट: ${formatNpr(summary.netVatPayable)} · जम्मा भौचर: ${state.journalEntries.length}`
+          `Live return: Net VAT ${formatNpr(summary.netVatPayable, true, language)} · ${state.journalEntries.length} balanced journal vouchers`,
+          `तिर्नुपर्ने खुद भ्याट: ${formatNpr(summary.netVatPayable, true, language)} · जम्मा भौचर: ${state.journalEntries.length}`
         );
       case 'safety':
         return tx(
@@ -238,17 +238,17 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Header & Search */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 space-y-4">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1 max-w-2xl">
-            <h2 className="text-lg font-semibold text-slate-900">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
               {tx(
                 language,
                 'Kosh Manual — Step-by-Step Guide & Reference',
                 'कोष प्रयोग पुस्तिका — चरणबद्ध सिकाइ र सन्दर्भ'
               )}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
               {tx(
                 language,
                 'Follow illustrated wikiHow steps for daily work, expand the Encyclopedia drawer for Debit/Credit rules, or jump straight to any screen with #go/ short links.',
@@ -260,7 +260,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
           <div className="flex items-center gap-2 shrink-0 w-full md:w-auto">
             <div className="relative flex-1 md:w-64">
               <Search
-                className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"
+                className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
@@ -270,7 +270,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={tx(language, 'Search VAT, Udharo, TDS...', 'भ्याट, उधारो, TDS खोज्नुहोस्...')}
-                className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+                className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-600 dark:focus:border-teal-500"
               />
             </div>
             <button
@@ -279,7 +279,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md border text-xs font-medium whitespace-nowrap transition-colors ${
                 showWalkthrough
                   ? 'bg-teal-700 border-teal-700 text-white'
-                  : 'bg-white border-slate-200 text-slate-700 hover:border-teal-600 hover:text-teal-700'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-teal-600 hover:text-teal-700 dark:hover:text-teal-400'
               }`}
             >
               <PlayCircle className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
@@ -289,25 +289,25 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
         </div>
 
         {/* Direct Short-Link Quick Strip */}
-        <div className="pt-3 border-t border-slate-100">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
             {tx(language, 'Quick-Jump Short Links', 'प्रत्यक्ष सर्ट लिङ्कहरू')}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {filteredLinks.slice(0, searchQuery.trim() ? 18 : 6).map((target) => (
               <div
                 key={target.slug}
-                className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-md hover:border-teal-600 transition-colors"
+                className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md hover:border-teal-600 dark:hover:border-teal-500 transition-colors"
               >
                 <button
                   type="button"
                   onClick={() => onFollowShortLink(target.slug)}
                   className="text-left min-w-0 flex-1"
                 >
-                  <span className="block font-mono text-xs font-semibold text-teal-700 truncate">
+                  <span className="block font-mono text-xs font-semibold text-teal-700 dark:text-teal-400 truncate">
                     {target.code}
                   </span>
-                  <span className="block text-xs text-slate-700 truncate">
+                  <span className="block text-xs text-slate-700 dark:text-slate-300 truncate">
                     {getShortLinkLabel(target, language)}
                   </span>
                 </button>
@@ -315,10 +315,10 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   type="button"
                   onClick={() => handleCopyShortLink(target)}
                   aria-label={tx(language, `Copy ${target.code}`, `${target.code} कपी गर्नुहोस्`)}
-                  className="p-1.5 rounded text-slate-400 hover:text-teal-700 hover:bg-white shrink-0"
+                  className="p-1.5 rounded text-slate-400 dark:text-slate-500 hover:text-teal-700 dark:hover:text-teal-400 hover:bg-white dark:hover:bg-slate-800 shrink-0"
                 >
                   {copiedSlug === target.slug ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-700" strokeWidth={2} aria-hidden="true" />
+                    <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" strokeWidth={2} aria-hidden="true" />
                   ) : (
                     <Copy className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
                   )}
@@ -341,7 +341,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Chapter Navigation Rail */}
         <aside className="lg:col-span-4 xl:col-span-3 space-y-1.5 lg:sticky lg:top-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 px-1 pb-1">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1 pb-1">
             {tx(language, 'Chapters', 'अध्यायहरू')}
           </p>
           <nav aria-label={tx(language, 'Manual chapters', 'पुस्तिका अध्यायहरू')} className="space-y-1.5">
@@ -359,12 +359,12 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   onClick={() => setActiveTopic(ch.id)}
                   className={`w-full text-left px-3 py-2.5 rounded-lg border flex items-center gap-2.5 transition-colors ${
                     isActive
-                      ? 'bg-teal-50 border-teal-300 text-teal-900'
-                      : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                      ? 'bg-teal-50 dark:bg-teal-950/60 border-teal-300 dark:border-teal-700 text-teal-900 dark:text-teal-200'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                   }`}
                 >
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${isActive ? 'text-teal-700' : 'text-slate-400'}`}
+                    className={`w-4 h-4 shrink-0 ${isActive ? 'text-teal-700 dark:text-teal-400' : 'text-slate-400 dark:text-slate-500'}`}
                     strokeWidth={1.75}
                     aria-hidden="true"
                   />
@@ -373,7 +373,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   </span>
                   <span
                     className={`text-xs font-mono tabular-nums shrink-0 ${
-                      doneCount === ch.steps.length ? 'text-emerald-700 font-semibold' : 'text-slate-400'
+                      doneCount === ch.steps.length ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-slate-400 dark:text-slate-500'
                     }`}
                   >
                     {doneCount}/{ch.steps.length}
@@ -396,12 +396,12 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
           />
 
           {/* Interactive Double-Entry Walkthrough */}
-          <section className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4">
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 space-y-4">
             <div className="space-y-1">
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 {tx(language, 'Interactive Double-Entry Sandbox', 'अन्तरक्रियात्मक दोहोरो लेखा उदाहरण')}
               </h3>
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
                 {tx(
                   language,
                   'Pick a common Nepali business event to see the exact Debit and Credit legs Kosh posts automatically.',
@@ -420,7 +420,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                     className={`px-3 py-1.5 rounded-md border text-xs font-medium transition-colors ${
                       demoScenario === key
                         ? 'bg-teal-700 border-teal-700 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-teal-600'
+                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-teal-600 dark:hover:border-teal-500'
                     }`}
                   >
                     {tx(language, DEMO_SCENARIOS[key].titleEn, DEMO_SCENARIOS[key].titleNe)}
@@ -429,11 +429,11 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
               )}
             </div>
 
-            <p className="text-xs text-slate-700">
+            <p className="text-xs text-slate-700 dark:text-slate-300">
               {tx(language, activeDemo.exampleEn, activeDemo.exampleNe)}
             </p>
 
-            <div className="border border-slate-200 rounded-md overflow-hidden">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-md overflow-hidden">
               <DataTable
                 size="xs"
                 caption={tx(language, 'Double-entry walkthrough example', 'दोहोरो लेखा उदाहरण')}
@@ -444,7 +444,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                     key: 'account',
                     header: tx(language, 'Ledger Account', 'लेखा खाता'),
                     primary: true,
-                    cell: (m) => <span className="font-medium text-slate-900 whitespace-nowrap">{m.account}</span>,
+                    cell: (m) => <span className="font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">{m.account}</span>,
                   },
                   {
                     key: 'side',
@@ -452,7 +452,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                     cell: (m) => (
                       <span
                         className={`font-mono font-semibold whitespace-nowrap ${
-                          m.effect === 'DR' ? 'text-teal-700' : 'text-slate-700'
+                          m.effect === 'DR' ? 'text-teal-700 dark:text-teal-400' : 'text-slate-700 dark:text-slate-300'
                         }`}
                       >
                         {m.effect === 'DR' ? 'DEBIT' : 'CREDIT'}
@@ -464,7 +464,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                     header: tx(language, 'Amount', 'रकम'),
                     align: 'right',
                     numeric: true,
-                    cell: (m) => <span className="font-semibold text-slate-900 whitespace-nowrap">{m.amount}</span>,
+                    cell: (m) => <span className="font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">{m.amount}</span>,
                   },
                   {
                     key: 'meaning',
@@ -478,8 +478,8 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
           </section>
 
           {/* Complete Short-Link Directory */}
-          <section className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-3">
-            <h3 className="text-sm font-semibold text-slate-900">
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 space-y-3">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {tx(language, 'Complete Quick-Jump Short-Link Directory', 'सम्पूर्ण सर्ट लिङ्क निर्देशिका')}
             </h3>
             <DataTable
@@ -493,7 +493,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   key: 'code',
                   header: tx(language, 'Short Link', 'सर्ट लिङ्क'),
                   cell: (target) => (
-                    <span className="font-mono font-semibold text-teal-700 whitespace-nowrap">
+                    <span className="font-mono font-semibold text-teal-700 dark:text-teal-400 whitespace-nowrap">
                       {target.code}
                     </span>
                   ),
@@ -503,7 +503,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   header: tx(language, 'Destination', 'सुविधा'),
                   primary: true,
                   cell: (target) => (
-                    <span className="font-medium text-slate-900 whitespace-nowrap">
+                    <span className="font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
                       {getShortLinkLabel(target, language)}
                     </span>
                   ),
@@ -522,7 +522,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onFollowShortLink(target.slug)}
-                      className="inline-flex items-center gap-1 text-teal-700 hover:text-teal-800 font-medium whitespace-nowrap"
+                      className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium whitespace-nowrap"
                     >
                       <span>{tx(language, 'Go', 'जानुहोस्')}</span>
                       <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />

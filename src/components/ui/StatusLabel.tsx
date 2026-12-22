@@ -11,10 +11,10 @@ export interface StatusLabelProps {
 }
 
 const TONE_TEXT: Record<StatusTone, string> = {
-  positive: 'text-emerald-700',
-  caution: 'text-amber-700',
-  critical: 'text-rose-700',
-  neutral: 'text-slate-600',
+  positive: 'text-emerald-700 dark:text-emerald-400',
+  caution: 'text-amber-700 dark:text-amber-400',
+  critical: 'text-rose-700 dark:text-rose-400',
+  neutral: 'text-slate-600 dark:text-slate-400',
 };
 
 const TONE_ICON = {

@@ -1,5 +1,7 @@
 import 'dotenv/config';
+import crypto from 'crypto';
 import express from 'express';
+import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import {fileURLToPath} from 'url';
@@ -10,6 +12,86 @@ const __dirname = path.dirname(__filename);
 const rawPort = process.env.PORT ? Number(process.env.PORT) : 3000;
 const PORT = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 3000;
 const isProduction = process.env.NODE_ENV === 'production';
+
+const WORKSPACE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+const REVISION_NUM_RE = /^\d{1,9}$/;
+const MAX_HISTORY_REVISIONS = 10;
+const SYNC_DATA_DIR = path.resolve(
+  process.env.KOSH_SYNC_DATA_DIR?.trim() || path.join(__dirname, '.kosh-sync-data')
+);
+const SYNC_HISTORY_DIR = path.resolve(SYNC_DATA_DIR, 'history');
+
+function timingSafeBearerMatch(headerValue: string | undefined, expectedSecret: string): boolean {
+  if (!headerValue || !expectedSecret) return false;
+  const prefix = 'Bearer ';
+  if (!headerValue.startsWith(prefix)) return false;
+  const provided = headerValue.slice(prefix.length).trim();
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expectedSecret, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function resolveWorkspaceSyncFile(workspaceId: string): string | null {
+  if (!WORKSPACE_ID_RE.test(workspaceId)) return null;
+  const resolved = path.resolve(SYNC_DATA_DIR, `${workspaceId}.enc.json`);
+  if (!resolved.startsWith(SYNC_DATA_DIR + path.sep)) return null;
+  return resolved;
+}
+
+function resolveWorkspaceHistoryDir(workspaceId: string): string | null {
+  if (!WORKSPACE_ID_RE.test(workspaceId)) return null;
+  const resolved = path.resolve(SYNC_HISTORY_DIR, workspaceId);
+  if (!resolved.startsWith(SYNC_HISTORY_DIR + path.sep)) return null;
+  return resolved;
+}
+
+function archivePreviousSnapshot(workspaceId: string, existingRecord: {
+  serverRevision: number;
+  updatedAtIso: string;
+  envelope: unknown;
+}): void {
+  const histDir = resolveWorkspaceHistoryDir(workspaceId);
+  if (!histDir || !Number.isInteger(existingRecord.serverRevision) || existingRecord.serverRevision <= 0) {
+    return;
+  }
+  fs.mkdirSync(histDir, {recursive: true});
+  const snapFile = path.resolve(histDir, `rev-${existingRecord.serverRevision}.enc.json`);
+  if (!snapFile.startsWith(histDir + path.sep)) return;
+  if (!fs.existsSync(snapFile)) {
+    fs.writeFileSync(snapFile, JSON.stringify(existingRecord), 'utf8');
+  }
+  // Retain only the newest MAX_HISTORY_REVISIONS archived snapshots
+  const entries = fs
+    .readdirSync(histDir)
+    .map((name) => {
+      const m = /^rev-(\d+)\.enc\.json$/.exec(name);
+      return m ? {name, rev: Number(m[1])} : null;
+    })
+    .filter((item): item is {name: string; rev: number} => item !== null)
+    .sort((a, b) => b.rev - a.rev);
+
+  for (const stale of entries.slice(MAX_HISTORY_REVISIONS)) {
+    try {
+      fs.unlinkSync(path.resolve(histDir, stale.name));
+    } catch {
+      // ignore cleanup failures
+    }
+  }
+}
+
+function isValidEncryptedEnvelope(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const env = value as Record<string, unknown>;
+  return (
+    env.format === 'KOSH_ENCRYPTED_BACKUP' &&
+    env.version === 1 &&
+    env.cipher === 'AES-256-GCM' &&
+    typeof env.salt === 'string' &&
+    typeof env.iv === 'string' &&
+    typeof env.ciphertext === 'string'
+  );
+}
 
 async function startServer() {
   const app = express();
@@ -39,8 +121,242 @@ async function startServer() {
   });
 
   app.get('/api/health', (_req, res) => {
-    res.json({status: 'ok', service: 'kosh-accounting', mode: 'offline-first'});
+    const syncConfigured = Boolean(process.env.KOSH_SYNC_TOKEN?.trim());
+    res.json({
+      status: 'ok',
+      service: 'kosh-accounting',
+      mode: 'offline-first',
+      syncEnabled: syncConfigured,
+      historySupported: true,
+    });
   });
+
+  const requireSyncAuth: express.RequestHandler = (req, res, next) => {
+    const token = process.env.KOSH_SYNC_TOKEN?.trim();
+    if (!token) {
+      res.status(503).json({
+        error: 'Self-hosted sync is not enabled on this server (set KOSH_SYNC_TOKEN in .env).',
+      });
+      return;
+    }
+    if (!timingSafeBearerMatch(req.headers.authorization, token)) {
+      res.status(401).json({error: 'Invalid or missing sync Bearer token.'});
+      return;
+    }
+    next();
+  };
+
+  app.get('/api/sync/:workspaceId/history', requireSyncAuth, (req, res) => {
+    const filePath = resolveWorkspaceSyncFile(req.params.workspaceId);
+    const histDir = resolveWorkspaceHistoryDir(req.params.workspaceId);
+    if (!filePath || !histDir) {
+      res.status(400).json({error: 'Invalid workspace identifier.'});
+      return;
+    }
+
+    const snapshots: Array<{
+      serverRevision: number;
+      updatedAtIso: string;
+      byteSize: number;
+      isCurrent: boolean;
+      meta?: Record<string, unknown>;
+    }> = [];
+
+    let currentRevision = 0;
+    const addRecordMeta = (recordPath: string, isCurrent: boolean) => {
+      try {
+        const stat = fs.statSync(recordPath);
+        const raw = fs.readFileSync(recordPath, 'utf8');
+        const parsed = JSON.parse(raw) as {
+          serverRevision: number;
+          updatedAtIso: string;
+          envelope?: {meta?: Record<string, unknown>};
+        };
+        if (typeof parsed.serverRevision === 'number') {
+          if (isCurrent) currentRevision = parsed.serverRevision;
+          snapshots.push({
+            serverRevision: parsed.serverRevision,
+            updatedAtIso: parsed.updatedAtIso,
+            byteSize: stat.size,
+            isCurrent,
+            meta: parsed.envelope?.meta,
+          });
+        }
+      } catch {
+        // skip unreadable snapshots
+      }
+    };
+
+    if (fs.existsSync(filePath)) {
+      addRecordMeta(filePath, true);
+    }
+    if (fs.existsSync(histDir)) {
+      for (const name of fs.readdirSync(histDir)) {
+        if (/^rev-\d+\.enc\.json$/.test(name)) {
+          addRecordMeta(path.resolve(histDir, name), false);
+        }
+      }
+    }
+
+    snapshots.sort((a, b) => b.serverRevision - a.serverRevision);
+    res.json({
+      workspaceId: req.params.workspaceId,
+      currentRevision,
+      snapshots,
+    });
+  });
+
+  app.get('/api/sync/:workspaceId/history/:revision', requireSyncAuth, (req, res) => {
+    const filePath = resolveWorkspaceSyncFile(req.params.workspaceId);
+    const histDir = resolveWorkspaceHistoryDir(req.params.workspaceId);
+    if (!filePath || !histDir || !REVISION_NUM_RE.test(req.params.revision)) {
+      res.status(400).json({error: 'Invalid workspace identifier or revision number.'});
+      return;
+    }
+    const targetRev = Number(req.params.revision);
+
+    // Check current file first in case user selects latest revision
+    if (fs.existsSync(filePath)) {
+      try {
+        const current = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
+          serverRevision: number;
+          updatedAtIso: string;
+          envelope: unknown;
+        };
+        if (current.serverRevision === targetRev) {
+          res.setHeader('ETag', `"${current.serverRevision}"`);
+          res.json(current);
+          return;
+        }
+      } catch {
+        // fall through to history lookup
+      }
+    }
+
+    const snapFile = path.resolve(histDir, `rev-${targetRev}.enc.json`);
+    if (!snapFile.startsWith(histDir + path.sep) || !fs.existsSync(snapFile)) {
+      res.status(404).json({error: `Snapshot revision ${targetRev} not found.`});
+      return;
+    }
+
+    try {
+      const stored = JSON.parse(fs.readFileSync(snapFile, 'utf8')) as {
+        serverRevision: number;
+        updatedAtIso: string;
+        envelope: unknown;
+      };
+      res.setHeader('ETag', `"${stored.serverRevision}"`);
+      res.json(stored);
+    } catch {
+      res.status(500).json({error: 'Unable to read archived snapshot.'});
+    }
+  });
+
+  app.get('/api/sync/:workspaceId', requireSyncAuth, (req, res) => {
+    const filePath = resolveWorkspaceSyncFile(req.params.workspaceId);
+    if (!filePath) {
+      res.status(400).json({error: 'Invalid workspace identifier.'});
+      return;
+    }
+    if (!fs.existsSync(filePath)) {
+      res.status(404).json({error: 'No encrypted snapshot found for this workspace.'});
+      return;
+    }
+    try {
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const stored = JSON.parse(raw) as {
+        serverRevision: number;
+        updatedAtIso: string;
+        envelope: unknown;
+      };
+      res.setHeader('ETag', `"${stored.serverRevision}"`);
+      res.json(stored);
+    } catch {
+      res.status(500).json({error: 'Unable to read stored encrypted snapshot.'});
+    }
+  });
+
+  app.put(
+    '/api/sync/:workspaceId',
+    requireSyncAuth,
+    express.json({limit: '10mb'}),
+    (req, res) => {
+      const filePath = resolveWorkspaceSyncFile(req.params.workspaceId);
+      if (!filePath) {
+        res.status(400).json({error: 'Invalid workspace identifier.'});
+        return;
+      }
+      const body = req.body as {baseRevision?: unknown; envelope?: unknown} | undefined;
+      if (!body || !isValidEncryptedEnvelope(body.envelope)) {
+        res.status(400).json({
+          error: 'Payload must contain a valid KOSH_ENCRYPTED_BACKUP (AES-256-GCM) envelope.',
+        });
+        return;
+      }
+
+      fs.mkdirSync(SYNC_DATA_DIR, {recursive: true});
+
+      let currentRevision = 0;
+      let existingRecord: {serverRevision: number; updatedAtIso: string; envelope: unknown} | null =
+        null;
+      if (fs.existsSync(filePath)) {
+        try {
+          existingRecord = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
+            serverRevision: number;
+            updatedAtIso: string;
+            envelope: unknown;
+          };
+          currentRevision =
+            typeof existingRecord.serverRevision === 'number' ? existingRecord.serverRevision : 0;
+        } catch {
+          currentRevision = 0;
+        }
+      }
+
+      const force = req.query.force === 'true';
+      const ifMatchHeader = req.headers['if-match'];
+      const parsedIfMatch =
+        typeof ifMatchHeader === 'string'
+          ? Number(ifMatchHeader.replace(/^"|"$/g, ''))
+          : undefined;
+      const requestedBase = Number.isInteger(parsedIfMatch)
+        ? parsedIfMatch
+        : typeof body.baseRevision === 'number'
+          ? body.baseRevision
+          : 0;
+
+      if (!force && existingRecord && requestedBase !== currentRevision) {
+        res.status(409).json({
+          error: `Revision conflict: server is at revision ${currentRevision}, client sent base ${requestedBase}.`,
+          serverRevision: currentRevision,
+          updatedAtIso: existingRecord.updatedAtIso,
+          envelope: existingRecord.envelope,
+        });
+        return;
+      }
+
+      if (existingRecord) {
+        archivePreviousSnapshot(req.params.workspaceId, existingRecord);
+      }
+
+      const nextRevision = currentRevision + 1;
+      const updatedAtIso = new Date().toISOString();
+      const record = {
+        serverRevision: nextRevision,
+        updatedAtIso,
+        envelope: body.envelope,
+      };
+      const tmpPath = `${filePath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(record), 'utf8');
+      fs.renameSync(tmpPath, filePath);
+
+      res.setHeader('ETag', `"${nextRevision}"`);
+      res.status(200).json({
+        serverRevision: nextRevision,
+        updatedAtIso,
+      });
+    }
+  );
 
   if (!isProduction) {
     const {createServer} = await import('vite');

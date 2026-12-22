@@ -14,6 +14,7 @@ import { applyStockCreditNoteRestoration, applyStockSaleDeduction } from '../inv
 import {
   CreditNote,
   CreditNoteLine,
+  DeliveryInfo,
   InvoiceLine,
   JournalEntry,
   JournalLine,
@@ -214,6 +215,9 @@ export function issueTaxInvoice(
     salesman?: string;
     area?: string;
     projectTag?: string;
+    dispatchGodownId?: string;
+    deliveryInfo?: DeliveryInfo;
+    isAbbreviatedTaxInvoice?: boolean;
     customFields?: Record<string, string>;
     timestampIso?: string;
   }
@@ -320,6 +324,7 @@ export function issueTaxInvoice(
     partyId: party.id,
     customerName: party.name,
     customerPan: party.panVatNo,
+    ...(party.address?.trim() ? { customerAddress: party.address.trim() } : {}),
     paymentMode: input.paymentMode,
     ...(input.paymentChannel ? { paymentChannel: input.paymentChannel } : {}),
     ...(input.paymentReferenceId?.trim() ? { paymentReferenceId: input.paymentReferenceId.trim() } : {}),
@@ -327,6 +332,7 @@ export function issueTaxInvoice(
       ? { paymentVerificationStatus: 'CAPTURED_LOCAL' as const }
       : {}),
     ...(isPanOnly ? { isPanOnlyBill: true } : {}),
+    ...(input.isAbbreviatedTaxInvoice ? { isAbbreviatedTaxInvoice: true } : {}),
     ...(splitParts ? { splitBreakdown: splitParts } : {}),
     lines: enrichedLines,
     grossAmount: calc.grossAmount,
@@ -343,6 +349,8 @@ export function issueTaxInvoice(
     ...(salesman ? { salesman } : {}),
     ...(area ? { area } : {}),
     ...(projectTag ? { projectTag } : {}),
+    ...(input.dispatchGodownId?.trim() ? { dispatchGodownId: input.dispatchGodownId.trim() } : {}),
+    ...(input.deliveryInfo ? { deliveryInfo: input.deliveryInfo } : {}),
     ...(input.customFields && Object.keys(input.customFields).length > 0 ? { customFields: input.customFields } : {}),
     status: 'ISSUED',
     printCount: 0,

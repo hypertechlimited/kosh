@@ -15,13 +15,13 @@ Defined in `src/index.css`:
 | `--duration-normal` | 200ms | Enter/exit transitions |
 | `--z-drawer` / `--z-modal` | 50 | Stacking; never hardcode other z-index values |
 
-Semantic status pairs (defined in `src/index.css`, always mapped to Tailwind palette names):
-- **Neutral 60/30**: `surface-canvas` (`slate-50`), `surface-panel` (`white`), `surface-muted` (`slate-100`), `border-hairline` (`slate-200`), `border-strong` (`slate-300`), `ink-primary` (`slate-900`), `ink-secondary` (`slate-600`), `ink-muted` (`slate-500`).
-- **Action 10**: `accent-primary` (`teal-700`), `accent-hover` (`teal-800`), `accent-ring` (`teal-600`), `accent-soft` (`teal-50`).
+Semantic status pairs (defined in `src/index.css` for `:root` light and `.dark` dark mode via `@custom-variant dark`):
+- **Neutral 60/30**: `surface-canvas` (`slate-50` / `slate-950`), `surface-panel` (`white` / `slate-900`), `surface-muted` (`slate-100` / `slate-800`), `border-hairline` (`slate-200` / `slate-800`), `border-strong` (`slate-300` / `slate-700`), `ink-primary` (`slate-900` / `slate-50`), `ink-secondary` (`slate-600` / `slate-300`), `ink-muted` (`slate-500` / `slate-400`).
+- **Action 10**: `accent-primary` (`teal-700`), `accent-hover` (`teal-800` / `teal-600`), `accent-ring` (`teal-600` / `teal-400`), `accent-soft` (`teal-50` / `teal-950`).
 - **Status pairs**:
-  - Positive / Balanced: `status-positive` (`emerald-700`), `-soft` (`emerald-50`), `-border` (`emerald-200`).
-  - Caution / Pending: `status-caution` (`amber-700`), `-soft` (`amber-50`), `-border` (`amber-200`).
-  - Critical / Overdue / Error: `status-critical` (`rose-700`), `-soft` (`rose-50`), `-border` (`rose-200`).
+  - Positive / Balanced: `status-positive` (`emerald-700` / `emerald-400`), `-soft` (`emerald-50` / `emerald-950`), `-border` (`emerald-200` / `emerald-800`).
+  - Caution / Pending: `status-caution` (`amber-700` / `amber-400`), `-soft` (`amber-50` / `amber-950`), `-border` (`amber-200` / `amber-800`).
+  - Critical / Overdue / Error: `status-critical` (`rose-700` / `rose-400`), `-soft` (`rose-50` / `rose-950`), `-border` (`rose-200` / `rose-800`).
 
 Utilities: `touch-target`, `pt-safe`, `pb-safe`, `px-safe` (notch/home-indicator insets).
 
@@ -62,22 +62,25 @@ modals, or cards inside views.
 - **EmptyState** — icon + title + description + action.
 - **ErrorBoundary** — wraps each top-level view so a render crash never whitescreens the app.
 
-## Responsive rules
+## Responsive & Native Shell Rules
 
 1. Mobile-first: design for 360–430px, then enhance with `sm:`/`md:`/`lg:`.
-2. Tables are desktop artifacts: below `md`, lists render as stacked cards via `DataTable`.
+2. Fixed viewport shell (`h-dvh overflow-hidden`) with independent `<main>` scroll (`overflow-y-auto overscroll-y-contain`) and automatic scroll-to-top on primary navigation changes.
+3. Adaptive navigation by screen size: Mobile (`<640px`) fixed bottom tab bar (4 core tabs + More drawer, aggregate sticky chrome ≤15% height); Tablet (`640–1023px`) compact 72px left rail; Desktop (`>=1024px`) persistent collapsible 256px sidebar.
+4. Tables are desktop artifacts: below `md`, lists render as stacked cards via `DataTable`.
    `overflow-x-auto` is a last resort, never the primary mobile pattern for data the user must read.
-3. Touch targets: ≥44px on anything reachable in the mobile shell (header, drawer, POS,
+5. Touch targets: ≥44px on anything reachable in the mobile shell (header, bottom bar, drawer, POS,
    modals). Desktop sidebar may stay dense (pointer input).
-4. Safe areas: shell chrome uses `pt-safe`/`pb-safe`; modals and sheets end with `pb-safe`.
-5. Focus is visible: global `:focus-visible` ring; never remove outlines without a replacement.
-6. Motion: only opacity/transform, ≤200ms (`--duration-normal`), respect `prefers-reduced-motion`.
+6. Safe areas: shell chrome uses `pt-safe`/`pb-safe`; modals and sheets end with `pb-safe`.
+7. Focus is visible: global `:focus-visible` ring; never remove outlines without a replacement.
+8. Motion: only opacity/transform, ≤200ms (`--duration-normal`), respect `prefers-reduced-motion`.
 
 ## Anti-slop rules (hard)
 
 - No gradients as decoration. No emoji as UI icons (lucide-react only).
 - No raw hex literals in `src/**/*.tsx` — use Tailwind palette names (`slate`, `teal`, `emerald`, `amber`, `rose`) or CSS `var(--color-*)` tokens (never `red`, `sky`, or `orange`).
 - No `border-l-2` / `border-l-4` accent stripes.
+- Physical paper/thermal print templates (`InvoicePrintModal`, `PayslipModal`, `CashierZReportModal`, `PartyStatementModal`) stay crisp white paper regardless of active UI dark mode.
 - Guide and manual illustrations use flat semantic vector SVG plates (wikiHow-style) driven by `var(--color-*)` tokens and live `tx()` labels — no static raster guide screenshots.
 - Every PR runs at 375px and 1280px before merge.
 

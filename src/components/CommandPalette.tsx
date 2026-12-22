@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { formatNpr } from '../core/bikramSambat';
+import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { tx } from '../core/i18n';
 import type { NavSection, ShortLinkSlug } from '../core/navigation';
 import type { KoshLedgerState, Language } from '../core/types';
@@ -157,8 +157,8 @@ export function CommandPalette({
           group: 'invoice',
           labelEn: `${inv.billNo} · ${inv.customerName}`,
           labelNe: `${inv.billNo} · ${inv.customerName}`,
-          metaEn: `${formatNpr(inv.totalAmount)} · ${inv.dateBs}`,
-          metaNe: `${formatNpr(inv.totalAmount)} · ${inv.dateBs}`,
+          metaEn: `${formatNpr(inv.totalAmount, true, 'en')} · ${formatBsDisplay(inv.dateBs, 'en')}`,
+          metaNe: `${formatNpr(inv.totalAmount, true, 'ne')} · ${formatBsDisplay(inv.dateBs, 'ne')}`,
           hintEn: 'Invoice',
           hintNe: 'बीजक',
           run: () => onNavigate('invoices', 'invoices', `inv-${inv.id}`),
@@ -220,8 +220,8 @@ export function CommandPalette({
           group: 'sku',
           labelEn: `${sku.sku} · ${sku.name}`,
           labelNe: `${sku.sku} · ${sku.name}`,
-          metaEn: `Qty ${sku.stockQty} · ${formatNpr(sku.sellingPrice)}`,
-          metaNe: `मौज्दात ${sku.stockQty} · ${formatNpr(sku.sellingPrice)}`,
+          metaEn: `Qty ${sku.stockQty} · ${formatNpr(sku.sellingPrice, true, 'en')}`,
+          metaNe: `मौज्दात ${sku.stockQty} · ${formatNpr(sku.sellingPrice, true, 'ne')}`,
           hintEn: 'SKU',
           hintNe: 'सामान',
           run: () => onNavigate('pos', 'inventory', `sku-${sku.id}`),
@@ -275,10 +275,10 @@ export function CommandPalette({
             : 'Search actions, invoices, parties, GL accounts, or SKUs…'
         }
         aria-label={isNe ? 'आदेश वा विवरण खोज्नुहोस्' : 'Search commands or ledger records'}
-        className="w-full h-11 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+        className="w-full h-11 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
       />
       <ul
-        className="mt-2 max-h-80 overflow-y-auto divide-y divide-slate-100"
+        className="mt-2 max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800"
         role="listbox"
         aria-label={isNe ? 'उपलब्ध परिणामहरू' : 'Matching commands and records'}
       >
@@ -295,7 +295,7 @@ export function CommandPalette({
                 className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 text-left text-sm transition-colors ${
                   active
                     ? 'bg-teal-700 text-white'
-                    : 'text-slate-900 hover:bg-slate-50'
+                    : 'text-slate-900 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
                 <div className="min-w-0">
@@ -305,7 +305,7 @@ export function CommandPalette({
                   {(cmd.metaEn || cmd.metaNe) && (
                     <div
                       className={`truncate text-xs font-mono tabular-nums mt-0.5 ${
-                        active ? 'text-teal-100' : 'text-slate-500'
+                        active ? 'text-teal-100' : 'text-slate-500 dark:text-slate-400'
                       }`}
                     >
                       {isNe ? cmd.metaNe : cmd.metaEn}

@@ -140,7 +140,12 @@ export function parseStrictAmount(
   }
 ): StrictAmountResult {
   const label = options?.label ?? 'Amount';
-  const trimmed = raw.trim().replace(/,/g, '');
+  const normalizedDigits = raw
+    .trim()
+    .replace(/[०-९]/g, (ch) => String(ch.charCodeAt(0) - 0x0966))
+    .replace(/[−–]/g, '-')
+    .replace(/,/g, '');
+  const trimmed = normalizedDigits;
   if (trimmed === '') {
     if (options?.allowEmpty) {
       return { ok: true, value: options.emptyValue ?? 0 };

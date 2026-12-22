@@ -56,34 +56,34 @@ export const FilingExportsBar: React.FC<FilingExportsBarProps> = ({
   };
 
   return (
-    <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 no-print">
+    <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 no-print">
       <div className="text-xs">
-        <p className="font-semibold text-slate-900">
+        <p className="font-semibold text-slate-900 dark:text-slate-100">
           {tx(language, 'Portal & CA Export Pack', 'पोर्टल र लेखापरीक्षक निर्यात')}
         </p>
-        {notice && <p className="text-emerald-700 mt-0.5">{notice}</p>}
+        {notice && <p className="text-emerald-700 dark:text-emerald-400 mt-0.5">{notice}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={handleEtdsCsv}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700/80"
         >
-          <Download className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+          <Download className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
           {tx(language, 'e-TDS CSV', 'ई-टीडीएस CSV')}
         </button>
         <button
           type="button"
           onClick={handleAnnex13Csv}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700/80"
         >
-          <Download className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+          <Download className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
           {tx(language, 'Annex 13 CSV', 'अनुसूची १३ CSV')}
         </button>
         <button
           type="button"
           onClick={handleTallyXml}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-800 rounded-md hover:bg-slate-900"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-800 dark:bg-teal-700 rounded-md hover:bg-slate-900 dark:hover:bg-teal-600"
         >
           <FileCode2 className="w-3.5 h-3.5" aria-hidden="true" />
           {tx(language, 'Tally XML Export', 'Tally XML निर्यात')}

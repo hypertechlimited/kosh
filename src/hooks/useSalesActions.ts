@@ -26,8 +26,27 @@ import {
   recordInvoicePrint,
   transferStockBetweenGodowns,
 } from '../core/irdEngine';
+import {
+  issueChallanFromInvoice,
+  issueDeliveryChallan,
+  issueGatePass,
+  updateChallanStatus,
+  updateGatePassStatus,
+  type CreateChallanInput,
+  type CreateGatePassInput,
+} from '../core/dispatchEngine';
 import { isReadOnlyRole, validateCbmsEndpointUrl } from '../core/security';
-import { CreditNote, PaymentChannel, PriceTier, SplitPaymentBreakdown, TaxInvoice } from '../core/types';
+import {
+  CreditNote,
+  DeliveryChallan,
+  DeliveryInfo,
+  GatePass,
+  GodownKind,
+  PaymentChannel,
+  PriceTier,
+  SplitPaymentBreakdown,
+  TaxInvoice,
+} from '../core/types';
 import type { LedgerActionDeps } from './types';
 
 export function useSalesActions(deps: LedgerActionDeps) {
@@ -59,6 +78,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
   const handleCreateInvoice = (input: {
     dateAd: string;
     partyId: string;
+    customerAddress?: string;
     paymentMode: TaxInvoice['paymentMode'];
     paymentChannel?: PaymentChannel;
     paymentReferenceId?: string;
@@ -68,6 +88,9 @@ export function useSalesActions(deps: LedgerActionDeps) {
     salesman?: string;
     area?: string;
     projectTag?: string;
+    isAbbreviatedTaxInvoice?: boolean;
+    dispatchGodownId?: string;
+    deliveryInfo?: DeliveryInfo;
     customFields?: Record<string, string>;
   }): TaxInvoice | void => {
     assertMutable();
@@ -181,12 +204,20 @@ export function useSalesActions(deps: LedgerActionDeps) {
     });
   };
 
-  const handleAddGodown = (input: { name: string; location?: string }) => {
+  const handleAddGodown = (input: {
+    name: string;
+    location?: string;
+    code?: string;
+    kind?: GodownKind;
+    managerName?: string;
+    phone?: string;
+    capacityNote?: string;
+  }) => {
     assertMutable();
     const res = addGodown(state, input);
     commitState(
       res.state,
-      tx(language, `Added godown "${res.godown.name}"`, `नयाँ गोदाम थपियो: ${res.godown.name}`)
+      tx(language, `Added store/godown "${res.godown.name}"`, `नयाँ गोदाम थपियो: ${res.godown.name}`)
     );
   };
 
@@ -197,7 +228,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
     qty: number;
     dateAd: string;
     note?: string;
-  }) => {
+  }): string => {
     assertMutable();
     const res = transferStockBetweenGodowns(withActiveActor(state), input);
     commitState(
@@ -207,6 +238,64 @@ export function useSalesActions(deps: LedgerActionDeps) {
         `Transferred stock (${res.transferRef}; total valuation unchanged)`,
         `गोदाम स्टक सारियो (${res.transferRef})`
       )
+    );
+    return res.transferRef;
+  };
+
+  const handleIssueChallan = (input: Omit<CreateChallanInput, 'actor' | 'timestampIso'>): DeliveryChallan => {
+    assertMutable();
+    const res = issueDeliveryChallan(withActiveActor(state), input);
+    commitState(
+      restoreCompanyOperator(res.state, state),
+      tx(language, `Issued Challan ${res.challan.challanNo}`, `चलानी ${res.challan.challanNo} जारी भयो`)
+    );
+    return res.challan;
+  };
+
+  const handleIssueChallanFromInvoice = (invoice: TaxInvoice): DeliveryChallan => {
+    assertMutable();
+    const res = issueChallanFromInvoice(withActiveActor(state), invoice);
+    commitState(
+      restoreCompanyOperator(res.state, state),
+      tx(language, `Issued Challan ${res.challan.challanNo} for ${invoice.billNo}`, `${invoice.billNo} को चलानी ${res.challan.challanNo} जारी भयो`)
+    );
+    return res.challan;
+  };
+
+  const handleUpdateChallanStatus = (input: {
+    challanId: string;
+    status: DeliveryChallan['status'];
+    receivedByName?: string;
+    receivedNote?: string;
+  }) => {
+    assertMutable();
+    const res = updateChallanStatus(withActiveActor(state), input);
+    commitState(
+      restoreCompanyOperator(res.state, state),
+      tx(language, `Updated ${res.challan.challanNo} → ${res.challan.status}`, `${res.challan.challanNo} → ${res.challan.status}`)
+    );
+  };
+
+  const handleIssueGatePass = (input: Omit<CreateGatePassInput, 'actor' | 'timestampIso'>): GatePass => {
+    assertMutable();
+    const res = issueGatePass(withActiveActor(state), input);
+    commitState(
+      restoreCompanyOperator(res.state, state),
+      tx(language, `Issued Gate Pass ${res.gatePass.gatePassNo}`, `गेटपास ${res.gatePass.gatePassNo} जारी भयो`)
+    );
+    return res.gatePass;
+  };
+
+  const handleUpdateGatePassStatus = (input: {
+    gatePassId: string;
+    status: GatePass['status'];
+    securityRemark?: string;
+  }) => {
+    assertMutable();
+    const res = updateGatePassStatus(withActiveActor(state), input);
+    commitState(
+      restoreCompanyOperator(res.state, state),
+      tx(language, `Updated ${res.gatePass.gatePassNo} → ${res.gatePass.status}`, `${res.gatePass.gatePassNo} → ${res.gatePass.status}`)
     );
   };
 
@@ -417,6 +506,11 @@ export function useSalesActions(deps: LedgerActionDeps) {
     handlePostStockAdjustment,
     handleAddGodown,
     handleTransferGodown,
+    handleIssueChallan,
+    handleIssueChallanFromInvoice,
+    handleUpdateChallanStatus,
+    handleIssueGatePass,
+    handleUpdateGatePassStatus,
     handleCreateQuotation,
     handleConvertQuotation,
     handleCancelQuotation,

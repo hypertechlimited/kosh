@@ -78,13 +78,13 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
   };
 
   return (
-    <div className="pt-4 border-t border-slate-200 space-y-3 text-xs">
+    <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3 text-xs">
       <div>
-        <h5 className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-          <Users className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+        <h5 className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+          <Users className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
           {tx(language, 'Staff PIN Roles (Owner, Accountant, Cashier, Auditor)', 'कर्मचारी पिन भूमिकाहरू')}
         </h5>
-        <p className="text-xs text-slate-500 mt-0.5">
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
           {tx(
             language,
             'Cashiers bill at POS/Invoices only. Accountants handle books, TDS, reports & bank recon. Auditors get Read-Only inspection & exports across ledgers. Owners hold full control.',
@@ -93,19 +93,19 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
         </p>
       </div>
 
-      <div className="divide-y divide-slate-200 border border-slate-200 rounded-md">
+      <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-md">
         {users.map((u) => (
-          <div key={u.id} className="px-3 py-2 flex items-center justify-between gap-2 bg-slate-50/50">
+          <div key={u.id} className="px-3 py-2 flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-800/40">
             <div className="min-w-0">
-              <p className="font-medium text-slate-900 truncate">{u.name}</p>
-              <p className="text-xs text-slate-500">{getStaffRoleLabel(u.role, language)}</p>
+              <p className="font-medium text-slate-900 dark:text-slate-100 truncate">{u.name}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{getStaffRoleLabel(u.role, language)}</p>
             </div>
             {isOwner && (
               <button
                 type="button"
                 onClick={() => handleRemove(u.id, u.name)}
                 aria-label={`Remove ${u.name}`}
-                className="p-1.5 text-slate-400 hover:text-rose-700 rounded hover:bg-rose-50"
+                className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-rose-700 dark:hover:text-rose-400 rounded hover:bg-rose-50 dark:hover:bg-rose-950/40"
               >
                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -117,7 +117,7 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
       {isOwner ? (
         <form onSubmit={handleAddStaff} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
           <div className="sm:col-span-4">
-            <label htmlFor="staff-name" className="block font-medium text-slate-700 mb-1">
+            <label htmlFor="staff-name" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
               {tx(language, 'Staff Name', 'कर्मचारीको नाम')}
             </label>
             <input
@@ -126,18 +126,18 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={tx(language, 'e.g. Sita Rai', 'उदा. सीता राई')}
-              className="w-full h-10 px-2.5 border border-slate-300 rounded-md bg-white"
+              className="w-full h-10 px-2.5 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
             />
           </div>
           <div className="sm:col-span-3">
-            <label htmlFor="staff-role" className="block font-medium text-slate-700 mb-1">
+            <label htmlFor="staff-role" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
               {tx(language, 'Role', 'भूमिका')}
             </label>
             <select
               id="staff-role"
               value={role}
               onChange={(e) => setRole(e.target.value as StaffRole)}
-              className="w-full h-10 px-2 border border-slate-300 rounded-md bg-white"
+              className="w-full h-10 px-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
             >
               <option value="CASHIER">{getStaffRoleLabel('CASHIER', language)}</option>
               <option value="ACCOUNTANT">{getStaffRoleLabel('ACCOUNTANT', language)}</option>
@@ -146,7 +146,7 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
             </select>
           </div>
           <div className="sm:col-span-3">
-            <label htmlFor="staff-pin" className="block font-medium text-slate-700 mb-1">
+            <label htmlFor="staff-pin" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
               {tx(language, 'Unique PIN (4–6 digits)', 'पिन (४–६ अंक)')}
             </label>
             <input
@@ -156,7 +156,7 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
               maxLength={6}
               value={pin}
               onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              className="w-full h-10 px-2.5 font-mono border border-slate-300 rounded-md bg-white"
+              className="w-full h-10 px-2.5 font-mono border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
             />
           </div>
           <div className="sm:col-span-2">
@@ -167,13 +167,13 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
           </div>
         </form>
       ) : (
-        <p className="text-xs text-amber-800">
+        <p className="text-xs text-amber-800 dark:text-amber-300">
           {tx(language, 'Only an Owner PIN can add or remove staff accounts.', 'कर्मचारी पिन व्यवस्थापन मालिकले मात्र गर्न सक्छन्।')}
         </p>
       )}
 
-      {error && <p className="text-xs text-rose-700">{error}</p>}
-      {msg && <p className="text-xs text-emerald-700">{msg}</p>}
+      {error && <p className="text-xs text-rose-700 dark:text-rose-400">{error}</p>}
+      {msg && <p className="text-xs text-emerald-700 dark:text-emerald-400">{msg}</p>}
     </div>
   );
 };

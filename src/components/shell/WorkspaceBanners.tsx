@@ -44,9 +44,9 @@ export const WorkspaceBanners: React.FC<WorkspaceBannersProps> = ({
   onDismissGuideReturn,
 }) => {
   return (
-    <>
+    <div className="shrink-0 no-print">
       {!isOnline && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 text-xs text-amber-900 no-print">
+        <div className="bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-900 px-4 sm:px-6 py-2 text-xs text-amber-900 dark:text-amber-200">
           {offlineBannerText}
         </div>
       )}
@@ -55,10 +55,10 @@ export const WorkspaceBanners: React.FC<WorkspaceBannersProps> = ({
         <div
           role="region"
           aria-label={tx(language, 'Offline backup reminder', 'अफलाइन ब्याकअप सम्झना')}
-          className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3 no-print"
+          className="bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-900 px-4 sm:px-6 py-2.5 text-xs text-amber-950 dark:text-amber-100 flex flex-wrap items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+            <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" aria-hidden="true" />
             <span>
               {backupStatus.neverExported
                 ? tx(
@@ -98,10 +98,10 @@ export const WorkspaceBanners: React.FC<WorkspaceBannersProps> = ({
       {conflictBanner && (
         <div
           role="alert"
-          className="bg-amber-50 border-b border-amber-300 px-4 sm:px-6 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3 no-print"
+          className="bg-amber-50 dark:bg-amber-950/70 border-b border-amber-300 dark:border-amber-800 px-4 sm:px-6 py-2.5 text-xs text-amber-950 dark:text-amber-100 flex flex-wrap items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+            <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" aria-hidden="true" />
             <span>{conflictBanner}</span>
           </div>
           <Button
@@ -118,7 +118,7 @@ export const WorkspaceBanners: React.FC<WorkspaceBannersProps> = ({
       {storageWarning && (
         <div
           role="alert"
-          className="bg-rose-50 border-b border-rose-200 px-4 sm:px-6 py-2 text-xs text-rose-900 flex items-center gap-2 no-print"
+          className="bg-rose-50 dark:bg-rose-950/60 border-b border-rose-200 dark:border-rose-900 px-4 sm:px-6 py-2 text-xs text-rose-900 dark:text-rose-200 flex items-center gap-2"
         >
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>{storageWarning}</span>
@@ -128,18 +128,18 @@ export const WorkspaceBanners: React.FC<WorkspaceBannersProps> = ({
       {notice && (
         <div
           role="status"
-          className="bg-teal-50 border-b border-teal-200 px-4 sm:px-6 py-2 text-xs text-teal-900 no-print"
+          className="bg-teal-50 dark:bg-teal-950/60 border-b border-teal-200 dark:border-teal-900 px-4 sm:px-6 py-2 text-xs text-teal-900 dark:text-teal-200"
         >
           {notice}
         </div>
       )}
 
       {showGuideReturn && (
-        <div className="bg-slate-100 border-b border-slate-200 px-4 sm:px-6 py-2 flex items-center justify-between text-xs no-print">
+        <div className="bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-2 flex items-center justify-between text-xs">
           <button
             type="button"
             onClick={onBackToGuide}
-            className="inline-flex items-center gap-1.5 font-medium text-teal-800 hover:text-teal-900"
+            className="inline-flex items-center gap-1.5 font-medium text-teal-800 dark:text-teal-300 hover:text-teal-900 dark:hover:text-teal-200"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{backToEncyclopediaLabel}</span>
@@ -147,13 +147,13 @@ export const WorkspaceBanners: React.FC<WorkspaceBannersProps> = ({
           <button
             type="button"
             onClick={onDismissGuideReturn}
-            className="text-slate-500 hover:text-slate-800"
+            className="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100"
             aria-label="Dismiss guide return strip"
           >
             ×
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 };
