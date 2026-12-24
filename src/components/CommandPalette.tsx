@@ -14,6 +14,7 @@ export interface CommandPaletteProps {
   onQuickAction?: (slug: ShortLinkSlug) => void;
   onOpenNewInvoice?: () => void;
   onOpenDaybookClose?: () => void;
+  onOpenHelp?: () => void;
 }
 
 interface PaletteCommand {
@@ -39,7 +40,13 @@ const SECTION_COMMANDS: Array<{ section: NavSection; en: string; ne: string; sub
   { section: 'compliance', en: 'Go to IRD Compliance', ne: 'अनुपालना' },
   { section: 'advisor', en: 'Go to Automation & Tax Hub', ne: 'स्वचालन तथा कर केन्द्र' },
   { section: 'advisor', subTab: 'close', en: 'Open Month-End Close Checklist', ne: 'महिना-अन्त्य बन्द सूची खोल्नुहोस्' },
-  { section: 'architecture', en: 'Go to Encyclopedia', ne: 'विश्वकोश' },
+  { section: 'settings', subTab: 'profile', en: 'Account & Settings · Profile', ne: 'खाता र सेटिङ · प्रोफाइल' },
+  { section: 'settings', subTab: 'business', en: 'Settings · Business & Tax Defaults', ne: 'सेटिङ · व्यवसाय र कर' },
+  { section: 'settings', subTab: 'print', en: 'Settings · Print, QR & Receipts', ne: 'सेटिङ · प्रिन्ट र QR' },
+  { section: 'settings', subTab: 'security', en: 'Settings · Security, PIN & Staff Roles', ne: 'सेटिङ · सुरक्षा, PIN र भूमिका' },
+  { section: 'settings', subTab: 'sync', en: 'Settings · Sync, Backup & Vault', ne: 'सेटिङ · सिङ्क र ब्याकअप' },
+  { section: 'settings', subTab: 'system', en: 'Settings · System & Extensions', ne: 'सेटिङ · प्रणाली र प्लगइन' },
+  { section: 'architecture', en: 'Open Architecture & Interactive Guide', ne: 'संरचना र गाइड खोल्नुहोस्' },
 ];
 
 const QUICK_COMMANDS: Array<{ slug: ShortLinkSlug; en: string; ne: string }> = [
@@ -63,6 +70,7 @@ export function CommandPalette({
   onQuickAction,
   onOpenNewInvoice,
   onOpenDaybookClose,
+  onOpenHelp,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -100,6 +108,18 @@ export function CommandPalette({
         run: onOpenDaybookClose,
       });
     }
+    if (onOpenHelp) {
+      actionCommands.push({
+        id: 'open-help-drawer',
+        group: 'action',
+        labelEn: 'Open Help, Guide & Shortcuts',
+        labelNe: 'सहायता, गाइड र सर्टकट खोल्नुहोस्',
+        hintEn: 'Help',
+        hintNe: 'सहायता',
+        keywords: 'help manual guide architecture tutorial shortcuts',
+        run: onOpenHelp,
+      });
+    }
     if (onQuickAction) {
       for (const q of QUICK_COMMANDS) {
         actionCommands.push({
@@ -124,7 +144,7 @@ export function CommandPalette({
       run: () => onNavigate(c.section, c.subTab),
     }));
     return [...actionCommands, ...navCommands];
-  }, [onNavigate, onOpenNewInvoice, onOpenDaybookClose, onQuickAction]);
+  }, [onNavigate, onOpenNewInvoice, onOpenDaybookClose, onOpenHelp, onQuickAction]);
 
   const trimmedRaw = query.trim();
   const trimmed = trimmedRaw.toLowerCase();

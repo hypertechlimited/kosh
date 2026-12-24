@@ -54,6 +54,8 @@ export interface StockModalsProps {
   onSetAdjQty: (v: string) => void;
   adjBatchNo: string;
   onSetAdjBatchNo: (v: string) => void;
+  adjUnitCost?: string;
+  onSetAdjUnitCost?: (v: string) => void;
   adjReason: string;
   onSetAdjReason: (v: string) => void;
   adjError: string;
@@ -110,6 +112,8 @@ export function StockModals({
   onSetAdjQty,
   adjBatchNo,
   onSetAdjBatchNo,
+  adjUnitCost = '',
+  onSetAdjUnitCost,
   adjReason,
   onSetAdjReason,
   adjError,
@@ -435,6 +439,36 @@ export function StockModals({
               />
             </div>
           </div>
+          {adjDirection === 'ADJUSTMENT_IN' && onSetAdjUnitCost && (
+            <div>
+              <label htmlFor="adj-unit-cost" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                {tx(
+                  language,
+                  adjSelectedItem && adjSelectedItem.weightedAvgCost > 0
+                    ? 'Unit Cost Override (NPR, Optional)'
+                    : 'Unit Cost (NPR, Required for zero-cost SKU)',
+                  adjSelectedItem && adjSelectedItem.weightedAvgCost > 0
+                    ? 'एकाइ लागत ओभरराइड (रु., ऐच्छिक)'
+                    : 'एकाइ लागत (रु., शून्य लागत SKU को लागि अनिवार्य)'
+                )}
+              </label>
+              <input
+                id="adj-unit-cost"
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={adjUnitCost}
+                onChange={(e) => onSetAdjUnitCost(e.target.value)}
+                required={Boolean(adjSelectedItem && adjSelectedItem.weightedAvgCost <= 0)}
+                placeholder={
+                  adjSelectedItem && adjSelectedItem.weightedAvgCost > 0
+                    ? adjSelectedItem.weightedAvgCost.toFixed(2)
+                    : '0.00'
+                }
+                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
+              />
+            </div>
+          )}
           {adjSelectedItem?.batches && adjSelectedItem.batches.some((b) => b.qty > 0) && (
             <div>
               <label htmlFor="adj-batch" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">

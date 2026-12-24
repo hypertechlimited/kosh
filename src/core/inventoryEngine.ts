@@ -1,4 +1,5 @@
 import { assertFiniteAmount, roundPaisa } from './doubleEntry';
+import { fromPaisa, toPaisa } from './money';
 import { InventoryItem, InvoiceLine, StockBatch, StockMovement } from './types';
 
 export interface InventoryValuationSummary {
@@ -16,18 +17,54 @@ function addDaysIso(dateAd: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/**
+ * Keeps per-godown quantities synchronized with total stockQty.
+ * When `strictGodownId` is provided for an outbound delta, stock is taken ONLY
+ * from that godown and an error is thrown if insufficient stock exists there.
+ */
 function syncGodownStockDelta(
   stockByGodown: Record<string, number> | undefined,
-  delta: number
+  delta: number,
+  options?: {
+    preferredGodownId?: string;
+    strictGodown?: boolean;
+    currentTotalStock?: number;
+    itemLabel?: string;
+    unit?: string;
+  }
 ): Record<string, number> | undefined {
-  if (!stockByGodown) return undefined;
-  const next = { ...stockByGodown };
+  const preferredId = options?.preferredGodownId?.trim() || undefined;
+  const shouldInitialize =
+    !stockByGodown &&
+    Boolean(preferredId && preferredId !== 'MAIN');
+
+  if (!stockByGodown && !shouldInitialize) return undefined;
+
+  const next: Record<string, number> = stockByGodown
+    ? { ...stockByGodown }
+    : { MAIN: roundPaisa(Math.max(0, options?.currentTotalStock ?? 0)) };
+
   if (delta >= 0) {
-    next.MAIN = roundPaisa((next.MAIN ?? 0) + delta);
+    const targetId = preferredId ?? 'MAIN';
+    next[targetId] = roundPaisa((next[targetId] ?? 0) + delta);
     return next;
   }
-  let remaining = Math.abs(delta);
-  const orderedKeys = ['MAIN', ...Object.keys(next).filter((k) => k !== 'MAIN')];
+
+  const outQty = Math.abs(delta);
+  if (preferredId && options?.strictGodown) {
+    const availInGodown = roundPaisa(Math.max(0, next[preferredId] ?? 0));
+    if (outQty > availInGodown + 0.0001) {
+      throw new Error(
+        `Insufficient stock for ${options.itemLabel ?? 'SKU'} in godown ${preferredId}: available ${availInGodown} ${options.unit ?? 'units'}, requested ${outQty}.`
+      );
+    }
+    next[preferredId] = roundPaisa(Math.max(0, availInGodown - outQty));
+    return next;
+  }
+
+  let remaining = outQty;
+  const firstKey = preferredId ?? 'MAIN';
+  const orderedKeys = [firstKey, ...Object.keys(next).filter((k) => k !== firstKey)];
   for (const key of orderedKeys) {
     if (remaining <= 0) break;
     const avail = next[key] ?? 0;
@@ -51,7 +88,7 @@ export function computeInventoryValuation(
   const soonCutoff = addDaysIso(referenceDateAd, 30);
 
   for (const item of inventory) {
-    totalValueCents += Math.round(item.stockQty * item.weightedAvgCost * 100);
+    totalValueCents += toPaisa(item.stockQty * item.weightedAvgCost, `Valuation for ${item.sku}`);
     totalUnits = roundPaisa(totalUnits + item.stockQty);
     if (item.stockQty <= item.reorderLevel) {
       lowStockItems.push(item);
@@ -69,7 +106,7 @@ export function computeInventoryValuation(
   }
 
   return {
-    totalAssetValue: totalValueCents / 100,
+    totalAssetValue: fromPaisa(totalValueCents),
     totalUnits,
     skuCount: inventory.length,
     lowStockItems,
@@ -104,6 +141,9 @@ export function applyStockPurchase(
     referenceNo: string;
     batchNo?: string;
     expiryDateAd?: string;
+    godownId?: string;
+    movementSeq?: number;
+    batchSeq?: number;
   }
 ): { inventory: InventoryItem[]; movements: StockMovement[]; unitCost: number; baseQty: number } {
   const idx = inventory.findIndex((i) => i.id === params.itemId);
@@ -125,22 +165,28 @@ export function applyStockPurchase(
   // Store full precision so stockQty * weightedAvgCost matches GL 1300 to the exact paisa
   const newWeightedAvgCost = newTotalQty > 0 ? newTotalValue / newTotalQty : existing.weightedAvgCost;
   const purchaseUnitCost = roundPaisa(params.totalPurchaseCost / baseQty);
+  const targetGodownId = params.godownId?.trim() || undefined;
 
   let nextBatches = existing.batches ? existing.batches.map((b) => ({ ...b })) : undefined;
   const cleanBatchNo = params.batchNo?.trim();
   if (cleanBatchNo || params.expiryDateAd || (nextBatches && nextBatches.length > 0)) {
     const batchLabel = cleanBatchNo || `LOT-${params.referenceNo}`;
+    const batchSuffix = params.batchSeq ?? (nextBatches?.length ?? 0) + 1;
     const newBatch: StockBatch = {
-      id: `batch_${existing.id}_${(nextBatches?.length ?? 0) + 1}_${Date.now()}`,
+      id: `batch_${existing.id}_${params.referenceNo}_${batchSuffix}`,
       batchNo: batchLabel,
       expiryDateAd: params.expiryDateAd?.trim() || undefined,
       qty: baseQty,
       unitCost: purchaseUnitCost,
+      ...(targetGodownId ? { godownId: targetGodownId } : {}),
     };
     nextBatches = [...(nextBatches ?? []), newBatch];
   }
 
-  const nextGodowns = syncGodownStockDelta(existing.stockByGodown, baseQty);
+  const nextGodowns = syncGodownStockDelta(existing.stockByGodown, baseQty, {
+    preferredGodownId: targetGodownId,
+    currentTotalStock: existing.stockQty,
+  });
   const updatedItem: InventoryItem = {
     ...existing,
     stockQty: newTotalQty,
@@ -149,8 +195,9 @@ export function applyStockPurchase(
     ...(nextGodowns ? { stockByGodown: nextGodowns } : {}),
   };
 
+  const movIdSeq = params.movementSeq ?? movements.length + 1;
   const movement: StockMovement = {
-    id: `mov_${movements.length + 1}_${params.referenceNo}`,
+    id: `mov_${movIdSeq}_${params.referenceNo}_${existing.sku}`,
     dateAd: params.dateAd,
     dateBs: params.dateBs,
     itemId: existing.id,
@@ -162,6 +209,7 @@ export function applyStockPurchase(
     totalCost: roundPaisa(params.totalPurchaseCost),
     referenceNo: params.referenceNo,
     batchNo: cleanBatchNo,
+    ...(targetGodownId ? { godownId: targetGodownId } : {}),
   };
 
   const nextInventory = [...inventory];
@@ -183,6 +231,8 @@ export function applyStockSaleDeduction(
     dateAd: string;
     dateBs: string;
     billNo: string;
+    godownId?: string;
+    movementSeq?: number;
   }
 ): { inventory: InventoryItem[]; movements: StockMovement[]; lines: InvoiceLine[]; totalCogs: number } {
   const working = inventory.map((item) => ({
@@ -192,6 +242,8 @@ export function applyStockSaleDeduction(
   }));
   const newMovements: StockMovement[] = [];
   let totalCogsCents = 0;
+  const dispatchGodownId = params.godownId?.trim() || undefined;
+  const baseMovSeq = params.movementSeq ?? movements.length + 1;
 
   const updatedLines: InvoiceLine[] = params.lines.map((line) => {
     if (!line.itemId) return line;
@@ -210,19 +262,29 @@ export function applyStockSaleDeduction(
       );
     }
 
+    // Deduct from explicit dispatch godown strictly when specified
+    const syncedSaleGodowns = syncGodownStockDelta(item.stockByGodown, -baseQty, {
+      preferredGodownId: dispatchGodownId,
+      strictGodown: Boolean(dispatchGodownId),
+      currentTotalStock: item.stockQty,
+      itemLabel: item.name,
+      unit: item.unit,
+    });
+
     let pickedBatchNo: string | undefined;
     let pickedBatchExpiry: string | undefined;
     if (item.batches && item.batches.length > 0) {
-      const nonExpiredBatches = item.batches
+      const sortFefo = (a: StockBatch, b: StockBatch) => {
+        if (a.expiryDateAd && b.expiryDateAd) return a.expiryDateAd.localeCompare(b.expiryDateAd);
+        if (a.expiryDateAd) return -1;
+        if (b.expiryDateAd) return 1;
+        return 0;
+      };
+      const allNonExpired = item.batches
         .filter((b) => b.qty > 0 && (!b.expiryDateAd || b.expiryDateAd >= params.dateAd))
-        .sort((a, b) => {
-          if (a.expiryDateAd && b.expiryDateAd) return a.expiryDateAd.localeCompare(b.expiryDateAd);
-          if (a.expiryDateAd) return -1;
-          if (b.expiryDateAd) return 1;
-          return 0;
-        });
+        .sort(sortFefo);
 
-      const availableNonExpired = nonExpiredBatches.reduce((sum, b) => sum + b.qty, 0);
+      const availableNonExpired = allNonExpired.reduce((sum, b) => sum + b.qty, 0);
       if (availableNonExpired + 0.0001 < baseQty) {
         const expiredQty = item.batches
           .filter((b) => b.qty > 0 && b.expiryDateAd && b.expiryDateAd < params.dateAd)
@@ -232,8 +294,17 @@ export function applyStockSaleDeduction(
         );
       }
 
+      // Prefer batches matching dispatchGodownId first, then legacy un-assigned batches, then other lots
+      const orderedBatches = dispatchGodownId
+        ? [
+            ...allNonExpired.filter((b) => b.godownId === dispatchGodownId),
+            ...allNonExpired.filter((b) => !b.godownId),
+            ...allNonExpired.filter((b) => b.godownId && b.godownId !== dispatchGodownId),
+          ]
+        : allNonExpired;
+
       let remainingToPick = baseQty;
-      for (const batch of nonExpiredBatches) {
+      for (const batch of orderedBatches) {
         if (remainingToPick <= 0) break;
         const take = Math.min(batch.qty, remainingToPick);
         if (!pickedBatchNo && take > 0) {
@@ -254,12 +325,11 @@ export function applyStockSaleDeduction(
 
     item.stockQty = newQty;
     item.weightedAvgCost = newQty > 0 ? newTotalValue / newQty : 0;
-    const syncedSaleGodowns = syncGodownStockDelta(item.stockByGodown, -baseQty);
     if (syncedSaleGodowns) item.stockByGodown = syncedSaleGodowns;
-    totalCogsCents += Math.round(lineCogs * 100);
+    totalCogsCents += toPaisa(lineCogs, `COGS for ${item.sku}`);
 
     newMovements.push({
-      id: `mov_${movements.length + newMovements.length + 1}_${params.billNo}_${item.sku}`,
+      id: `mov_${baseMovSeq + newMovements.length}_${params.billNo}_${item.sku}`,
       dateAd: params.dateAd,
       dateBs: params.dateBs,
       itemId: item.id,
@@ -271,6 +341,7 @@ export function applyStockSaleDeduction(
       totalCost: lineCogs,
       referenceNo: params.billNo,
       batchNo: pickedBatchNo,
+      ...(dispatchGodownId ? { godownId: dispatchGodownId } : {}),
     });
 
     return {
@@ -287,7 +358,7 @@ export function applyStockSaleDeduction(
     inventory: working,
     movements: [...newMovements, ...movements],
     lines: updatedLines,
-    totalCogs: totalCogsCents / 100,
+    totalCogs: fromPaisa(totalCogsCents),
   };
 }
 
@@ -307,6 +378,9 @@ export function applyStockCreditNoteRestoration(
     dateAd: string;
     dateBs: string;
     creditNoteNo: string;
+    godownId?: string;
+    movementSeq?: number;
+    batchSeq?: number;
   }
 ): { inventory: InventoryItem[]; movements: StockMovement[]; reversedCogs: number } {
   const working = inventory.map((item) => ({
@@ -316,6 +390,8 @@ export function applyStockCreditNoteRestoration(
   }));
   const newMovements: StockMovement[] = [];
   let reversedCogsCents = 0;
+  const targetGodownId = params.godownId?.trim() || undefined;
+  const baseMovSeq = params.movementSeq ?? movements.length + 1;
 
   for (const line of params.lines) {
     if (!line.itemId || line.quantity <= 0) continue;
@@ -333,7 +409,10 @@ export function applyStockCreditNoteRestoration(
     const newValue = roundPaisa(oldValue + restoredValue);
     item.stockQty = newQty;
     item.weightedAvgCost = newQty > 0 ? newValue / newQty : 0;
-    const syncedCnGodowns = syncGodownStockDelta(item.stockByGodown, baseQty);
+    const syncedCnGodowns = syncGodownStockDelta(item.stockByGodown, baseQty, {
+      preferredGodownId: targetGodownId,
+      currentTotalStock: roundPaisa(newQty - baseQty),
+    });
     if (syncedCnGodowns) item.stockByGodown = syncedCnGodowns;
 
     if (item.batches && item.batches.length > 0) {
@@ -343,19 +422,21 @@ export function applyStockCreditNoteRestoration(
       if (targetBatch) {
         targetBatch.qty = roundPaisa(targetBatch.qty + baseQty);
       } else {
+        const batchSuffix = params.batchSeq ?? item.batches.length + 1;
         item.batches.push({
-          id: `batch_ret_${item.id}_${Date.now()}`,
+          id: `batch_ret_${item.id}_${params.creditNoteNo}_${batchSuffix}`,
           batchNo: line.batchNo || `RET-${params.creditNoteNo}`,
           qty: baseQty,
           unitCost: baseQty > 0 ? roundPaisa(restoredValue / baseQty) : 0,
+          ...(targetGodownId ? { godownId: targetGodownId } : {}),
         });
       }
     }
 
-    reversedCogsCents += Math.round(restoredValue * 100);
+    reversedCogsCents += toPaisa(restoredValue, `Restored COGS for ${item.sku}`);
 
     newMovements.push({
-      id: `mov_${movements.length + newMovements.length + 1}_${params.creditNoteNo}_${item.sku}`,
+      id: `mov_${baseMovSeq + newMovements.length}_${params.creditNoteNo}_${item.sku}`,
       dateAd: params.dateAd,
       dateBs: params.dateBs,
       itemId: item.id,
@@ -367,13 +448,14 @@ export function applyStockCreditNoteRestoration(
       totalCost: restoredValue,
       referenceNo: params.creditNoteNo,
       batchNo: line.batchNo,
+      ...(targetGodownId ? { godownId: targetGodownId } : {}),
     });
   }
 
   return {
     inventory: working,
     movements: [...newMovements, ...movements],
-    reversedCogs: reversedCogsCents / 100,
+    reversedCogs: fromPaisa(reversedCogsCents),
   };
 }
 
@@ -386,6 +468,8 @@ export function applyStockDebitNoteOut(
     dateAd: string;
     dateBs: string;
     debitNoteNo: string;
+    godownId?: string;
+    movementSeq?: number;
   }
 ): { inventory: InventoryItem[]; movements: StockMovement[]; stockCostCredited: number } {
   const idx = inventory.findIndex((i) => i.id === params.itemId);
@@ -396,13 +480,32 @@ export function applyStockDebitNoteOut(
     throw new Error(`Insufficient stock for supplier return: available ${existing.stockQty} ${existing.unit}.`);
   }
 
+  const targetGodownId = params.godownId?.trim() || undefined;
+  const nextDnGodowns = syncGodownStockDelta(existing.stockByGodown, -params.qty, {
+    preferredGodownId: targetGodownId,
+    strictGodown: Boolean(targetGodownId),
+    currentTotalStock: existing.stockQty,
+    itemLabel: existing.name,
+    unit: existing.unit,
+  });
+
   const nextBatches = existing.batches ? existing.batches.map((b) => ({ ...b })) : undefined;
   if (nextBatches && nextBatches.length > 0) {
     let rem = params.qty;
     for (let i = nextBatches.length - 1; i >= 0 && rem > 0; i--) {
+      if (targetGodownId && nextBatches[i].godownId && nextBatches[i].godownId !== targetGodownId) {
+        continue;
+      }
       const take = Math.min(nextBatches[i].qty, rem);
       nextBatches[i].qty = roundPaisa(nextBatches[i].qty - take);
       rem = roundPaisa(rem - take);
+    }
+    if (rem > 0) {
+      for (let i = nextBatches.length - 1; i >= 0 && rem > 0; i--) {
+        const take = Math.min(nextBatches[i].qty, rem);
+        nextBatches[i].qty = roundPaisa(nextBatches[i].qty - take);
+        rem = roundPaisa(rem - take);
+      }
     }
   }
 
@@ -412,7 +515,6 @@ export function applyStockDebitNoteOut(
     newQty <= 0.0001 ? oldValue : roundPaisa(params.qty * existing.weightedAvgCost);
   const newValue = roundPaisa(Math.max(0, oldValue - stockCostCredited));
 
-  const nextDnGodowns = syncGodownStockDelta(existing.stockByGodown, -params.qty);
   const updatedItem: InventoryItem = {
     ...existing,
     stockQty: newQty,
@@ -421,8 +523,9 @@ export function applyStockDebitNoteOut(
     ...(nextDnGodowns ? { stockByGodown: nextDnGodowns } : {}),
   };
 
+  const movIdSeq = params.movementSeq ?? movements.length + 1;
   const movement: StockMovement = {
-    id: `mov_${movements.length + 1}_${params.debitNoteNo}`,
+    id: `mov_${movIdSeq}_${params.debitNoteNo}_${existing.sku}`,
     dateAd: params.dateAd,
     dateBs: params.dateBs,
     itemId: existing.id,
@@ -433,6 +536,7 @@ export function applyStockDebitNoteOut(
     unitCost: params.qty > 0 ? roundPaisa(stockCostCredited / params.qty) : 0,
     totalCost: stockCostCredited,
     referenceNo: params.debitNoteNo,
+    ...(targetGodownId ? { godownId: targetGodownId } : {}),
   };
 
   const nextInventory = [...inventory];
@@ -457,6 +561,9 @@ export function applyStockAdjustment(
     dateBs: string;
     referenceNo: string;
     batchNo?: string;
+    godownId?: string;
+    movementSeq?: number;
+    batchSeq?: number;
   }
 ): { inventory: InventoryItem[]; movements: StockMovement[]; adjustmentValue: number } {
   const idx = inventory.findIndex((i) => i.id === params.itemId);
@@ -466,6 +573,8 @@ export function applyStockAdjustment(
   const existing = inventory[idx];
   const oldValue = roundPaisa(existing.stockQty * existing.weightedAvgCost);
   const nextBatches = existing.batches ? existing.batches.map((b) => ({ ...b })) : undefined;
+  const targetGodownId = params.godownId?.trim() || undefined;
+  const movIdSeq = params.movementSeq ?? movements.length + 1;
 
   if (params.direction === 'ADJUSTMENT_OUT') {
     if (existing.stockQty + 0.0001 < params.qty) {
@@ -473,6 +582,13 @@ export function applyStockAdjustment(
         `Cannot write off ${params.qty} ${existing.unit}; only ${existing.stockQty} ${existing.unit} on hand.`
       );
     }
+    const nextAdjOutGodowns = syncGodownStockDelta(existing.stockByGodown, -params.qty, {
+      preferredGodownId: targetGodownId,
+      strictGodown: Boolean(targetGodownId),
+      currentTotalStock: existing.stockQty,
+      itemLabel: existing.name,
+      unit: existing.unit,
+    });
     if (nextBatches && nextBatches.length > 0) {
       let rem = params.qty;
       if (params.batchNo) {
@@ -497,7 +613,6 @@ export function applyStockAdjustment(
       newQty <= 0.0001 ? oldValue : roundPaisa(params.qty * existing.weightedAvgCost);
     const newValue = roundPaisa(Math.max(0, oldValue - adjustmentValue));
 
-    const nextAdjOutGodowns = syncGodownStockDelta(existing.stockByGodown, -params.qty);
     const nextInventory = [...inventory];
     nextInventory[idx] = {
       ...existing,
@@ -508,7 +623,7 @@ export function applyStockAdjustment(
     };
 
     const movement: StockMovement = {
-      id: `mov_${movements.length + 1}_${params.referenceNo}`,
+      id: `mov_${movIdSeq}_${params.referenceNo}_${existing.sku}`,
       dateAd: params.dateAd,
       dateBs: params.dateBs,
       itemId: existing.id,
@@ -520,6 +635,7 @@ export function applyStockAdjustment(
       totalCost: adjustmentValue,
       referenceNo: params.referenceNo,
       batchNo: params.batchNo,
+      ...(targetGodownId ? { godownId: targetGodownId } : {}),
     };
 
     return {
@@ -529,27 +645,37 @@ export function applyStockAdjustment(
     };
   }
 
-  // ADJUSTMENT_IN (Physical count surplus)
-  const unitCost =
-    params.unitCostOverride && params.unitCostOverride > 0
-      ? params.unitCostOverride
-      : existing.weightedAvgCost > 0
-        ? existing.weightedAvgCost
-        : existing.sellingPrice * 0.7;
+  // ADJUSTMENT_IN (Physical count surplus) — never fabricate cost from sellingPrice
+  let unitCost: number;
+  if (params.unitCostOverride !== undefined && Number.isFinite(params.unitCostOverride) && params.unitCostOverride > 0) {
+    unitCost = assertFiniteAmount(params.unitCostOverride, 'Surplus unit cost');
+  } else if (existing.weightedAvgCost > 0) {
+    unitCost = existing.weightedAvgCost;
+  } else {
+    throw new Error(
+      `Surplus adjustment for ${existing.sku} requires an explicit unit cost because its weighted average cost is 0.`
+    );
+  }
+
   const adjustmentValue = roundPaisa(params.qty * unitCost);
   const newQty = roundPaisa(existing.stockQty + params.qty);
   const newValue = roundPaisa(oldValue + adjustmentValue);
 
   if (nextBatches) {
+    const batchSuffix = params.batchSeq ?? nextBatches.length + 1;
     nextBatches.push({
-      id: `batch_adj_${existing.id}_${Date.now()}`,
+      id: `batch_adj_${existing.id}_${params.referenceNo}_${batchSuffix}`,
       batchNo: params.batchNo || `ADJ-${params.referenceNo}`,
       qty: params.qty,
       unitCost: roundPaisa(unitCost),
+      ...(targetGodownId ? { godownId: targetGodownId } : {}),
     });
   }
 
-  const nextAdjInGodowns = syncGodownStockDelta(existing.stockByGodown, params.qty);
+  const nextAdjInGodowns = syncGodownStockDelta(existing.stockByGodown, params.qty, {
+    preferredGodownId: targetGodownId,
+    currentTotalStock: existing.stockQty,
+  });
   const nextInventory = [...inventory];
   nextInventory[idx] = {
     ...existing,
@@ -560,7 +686,7 @@ export function applyStockAdjustment(
   };
 
   const movement: StockMovement = {
-    id: `mov_${movements.length + 1}_${params.referenceNo}`,
+    id: `mov_${movIdSeq}_${params.referenceNo}_${existing.sku}`,
     dateAd: params.dateAd,
     dateBs: params.dateBs,
     itemId: existing.id,
@@ -572,6 +698,7 @@ export function applyStockAdjustment(
     totalCost: adjustmentValue,
     referenceNo: params.referenceNo,
     batchNo: params.batchNo,
+    ...(targetGodownId ? { godownId: targetGodownId } : {}),
   };
 
   return {

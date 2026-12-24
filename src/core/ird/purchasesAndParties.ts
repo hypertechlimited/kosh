@@ -11,6 +11,7 @@ import {
   roundPaisa,
 } from '../doubleEntry';
 import { applyStockDebitNoteOut, applyStockPurchase } from '../inventoryEngine';
+import { allocatePaisaByWeights, fromPaisa, mulRatePaisa, toPaisa } from '../money';
 import {
   JournalEntry,
   JournalLine,
@@ -18,12 +19,27 @@ import {
   Party,
   PaymentChannel,
   PurchaseBill,
+  PurchaseBillLine,
   PurchaseDebitNote,
   TdsCategoryCode,
   UdharoSettlement,
 } from '../types';
 import { appendAuditLog, nextSeq } from './auditAndSeq';
 
+
+export interface PurchaseBillLineInput {
+  itemId?: string;
+  sku?: string;
+  description?: string;
+  unit?: string;
+  qty?: number;
+  baseAmount: number;
+  expenseAccountCode?: string;
+  batchNo?: string;
+  expiryDateAd?: string;
+  godownId?: string;
+  isVatApplicable?: boolean;
+}
 
 export function recordPurchaseWithTds(
   state: KoshLedgerState,
@@ -36,6 +52,10 @@ export function recordPurchaseWithTds(
     hasVatInvoice: boolean;
     tdsCategory: TdsCategoryCode | 'NONE';
     paymentStatus: 'PAID' | 'PAYABLE';
+    paymentMethod?: 'CASH' | 'BANK' | 'PAYABLE';
+    landedCostAccountCode?: '1010' | '1020';
+    godownId?: string;
+    lines?: PurchaseBillLineInput[];
     inventoryItemId?: string;
     inventoryQty?: number;
     purchaseUnit?: string;
@@ -52,12 +72,18 @@ export function recordPurchaseWithTds(
   if (!input.supplierInvoiceNo.trim()) {
     throw new Error('Supplier invoice reference number is required.');
   }
-  assertFiniteAmount(input.baseAmount, 'Purchase base amount');
-  if (input.baseAmount <= 0) {
+  const hasMultiLines = Boolean(input.lines && input.lines.length > 0);
+  const rawBaseAmount = hasMultiLines
+    ? fromPaisa(input.lines!.reduce((sum, l) => sum + toPaisa(assertFiniteAmount(l.baseAmount, 'Purchase line base amount')), 0))
+    : assertFiniteAmount(input.baseAmount, 'Purchase base amount');
+  if (rawBaseAmount <= 0) {
     throw new Error('Purchase base amount must be greater than 0.');
   }
   if (input.landedCostAmount !== undefined) {
     assertFiniteAmount(input.landedCostAmount, 'Purchase landed cost');
+    if (input.landedCostAmount < 0) {
+      throw new Error('Purchase landed cost cannot be negative.');
+    }
   }
   if (input.inventoryQty !== undefined) {
     assertFiniteAmount(input.inventoryQty, 'Purchase inventory quantity');
@@ -79,15 +105,18 @@ export function recordPurchaseWithTds(
     );
   }
   const breakdown = calculateTdsBreakdown({
-    baseAmount: input.baseAmount,
+    baseAmount: rawBaseAmount,
     hasVatInvoice: input.hasVatInvoice,
     tdsCategory: input.tdsCategory,
   });
 
-  const landedCost =
-    input.inventoryItemId && input.landedCostAmount && input.landedCostAmount > 0
-      ? roundPaisa(input.landedCostAmount)
-      : 0;
+  const effectivePaymentMethod: 'CASH' | 'BANK' | 'PAYABLE' =
+    input.paymentMethod ?? (input.paymentStatus === 'PAYABLE' ? 'PAYABLE' : 'BANK');
+  const effectivePaymentStatus: 'PAID' | 'PAYABLE' =
+    effectivePaymentMethod === 'PAYABLE' ? 'PAYABLE' : 'PAID';
+  const landedCostAccount: '1010' | '1020' =
+    input.landedCostAccountCode ?? (effectivePaymentMethod === 'CASH' ? '1010' : '1020');
+  const billGodownId = input.godownId?.trim() || undefined;
 
   const vchSeqResult = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
   const purSeqResult = nextSeq(
@@ -102,26 +131,141 @@ export function recordPurchaseWithTds(
 
   let nextInventory = state.inventory;
   let nextMovements = state.stockMovements;
-  let storedBaseQty = input.inventoryQty;
-  const debitAccountCode = input.inventoryItemId ? '1300' : input.expenseAccountCode;
-  const totalInventoryCapitalized = roundPaisa(breakdown.baseAmount + landedCost);
+  let nextMovementSeq = state.nextMovementSeq ?? state.stockMovements.length + 1;
+  let nextBatchSeq = state.nextBatchSeq ?? 1;
 
-  if (input.inventoryItemId && input.inventoryQty && input.inventoryQty > 0) {
-    const stockRes = applyStockPurchase(state.inventory, state.stockMovements, {
-      itemId: input.inventoryItemId,
-      qty: input.inventoryQty,
-      unit: input.purchaseUnit,
-      totalPurchaseCost: totalInventoryCapitalized,
-      dateAd: input.dateAd,
-      dateBs: bsParts.formatted,
-      referenceNo: billRefNo,
-      batchNo: input.batchNo,
-      expiryDateAd: input.expiryDateAd,
-    });
-    nextInventory = stockRes.inventory;
-    nextMovements = stockRes.movements;
-    storedBaseQty = stockRes.baseQty;
+  // Normalize lines (either multi-line input or legacy single-line input)
+  const normalizedLines: PurchaseBillLine[] = [];
+  let totalLandedCostPaisa = 0;
+  const debitTotalsByAccountPaisa = new Map<string, number>();
+  const addAccountDebit = (code: string, paisa: number) => {
+    if (paisa <= 0) return;
+    debitTotalsByAccountPaisa.set(code, (debitTotalsByAccountPaisa.get(code) ?? 0) + paisa);
+  };
+
+  if (hasMultiLines) {
+    const inputLines = input.lines!;
+    const hasAnyInventoryLine = inputLines.some((l) => Boolean(l.itemId && (l.qty ?? 0) > 0));
+    totalLandedCostPaisa =
+      hasAnyInventoryLine && input.landedCostAmount && input.landedCostAmount > 0
+        ? toPaisa(input.landedCostAmount)
+        : 0;
+    const weights = inputLines.map((l) =>
+      l.itemId && (l.qty ?? 0) > 0 ? toPaisa(l.baseAmount) : 0
+    );
+    const allocatedLanded = allocatePaisaByWeights(totalLandedCostPaisa, weights);
+
+    for (let i = 0; i < inputLines.length; i++) {
+      const l = inputLines[i];
+      const lineBasePaisa = toPaisa(assertFiniteAmount(l.baseAmount, `Purchase line ${i + 1} base amount`));
+      if (lineBasePaisa <= 0) {
+        throw new Error(`Purchase line ${i + 1} base amount must be greater than 0.`);
+      }
+      const lineLandedPaisa = allocatedLanded[i] ?? 0;
+      const lineGodown = l.godownId?.trim() || billGodownId;
+      let baseQty = l.qty;
+
+      if (l.itemId && l.qty && l.qty > 0) {
+        const totalLineCostPaisa = lineBasePaisa + lineLandedPaisa;
+        const stockRes = applyStockPurchase(nextInventory, nextMovements, {
+          itemId: l.itemId,
+          qty: l.qty,
+          unit: l.unit,
+          totalPurchaseCost: fromPaisa(totalLineCostPaisa),
+          dateAd: input.dateAd,
+          dateBs: bsParts.formatted,
+          referenceNo: billRefNo,
+          batchNo: l.batchNo ?? input.batchNo,
+          expiryDateAd: l.expiryDateAd ?? input.expiryDateAd,
+          godownId: lineGodown,
+          movementSeq: nextMovementSeq,
+          batchSeq: nextBatchSeq,
+        });
+        nextMovementSeq += stockRes.movements.length - nextMovements.length;
+        nextBatchSeq += 1;
+        nextInventory = stockRes.inventory;
+        nextMovements = stockRes.movements;
+        baseQty = stockRes.baseQty;
+        addAccountDebit('1300', totalLineCostPaisa);
+      } else {
+        const acct = l.expenseAccountCode?.trim() || input.expenseAccountCode;
+        addAccountDebit(acct, lineBasePaisa);
+      }
+
+      normalizedLines.push({
+        itemId: l.itemId,
+        sku: l.sku,
+        description: l.description,
+        unit: l.unit,
+        qty: l.qty,
+        baseQty,
+        baseAmount: fromPaisa(lineBasePaisa),
+        expenseAccountCode: l.itemId ? '1300' : (l.expenseAccountCode?.trim() || input.expenseAccountCode),
+        ...(lineLandedPaisa > 0 ? { landedCostAmount: fromPaisa(lineLandedPaisa) } : {}),
+        ...(l.batchNo ? { batchNo: l.batchNo } : {}),
+        ...(l.expiryDateAd ? { expiryDateAd: l.expiryDateAd } : {}),
+        ...(lineGodown ? { godownId: lineGodown } : {}),
+        ...(l.isVatApplicable !== undefined ? { isVatApplicable: l.isVatApplicable } : {}),
+      });
+    }
+  } else {
+    totalLandedCostPaisa =
+      input.inventoryItemId && input.landedCostAmount && input.landedCostAmount > 0
+        ? toPaisa(input.landedCostAmount)
+        : 0;
+    const basePaisa = toPaisa(breakdown.baseAmount);
+    const totalInventoryPaisa = basePaisa + totalLandedCostPaisa;
+    let storedBaseQty = input.inventoryQty;
+
+    if (input.inventoryItemId && input.inventoryQty && input.inventoryQty > 0) {
+      const stockRes = applyStockPurchase(nextInventory, nextMovements, {
+        itemId: input.inventoryItemId,
+        qty: input.inventoryQty,
+        unit: input.purchaseUnit,
+        totalPurchaseCost: fromPaisa(totalInventoryPaisa),
+        dateAd: input.dateAd,
+        dateBs: bsParts.formatted,
+        referenceNo: billRefNo,
+        batchNo: input.batchNo,
+        expiryDateAd: input.expiryDateAd,
+        godownId: billGodownId,
+        movementSeq: nextMovementSeq,
+        batchSeq: nextBatchSeq,
+      });
+      nextMovementSeq += stockRes.movements.length - nextMovements.length;
+      nextBatchSeq += 1;
+      nextInventory = stockRes.inventory;
+      nextMovements = stockRes.movements;
+      storedBaseQty = stockRes.baseQty;
+      addAccountDebit('1300', totalInventoryPaisa);
+    } else {
+      addAccountDebit(input.expenseAccountCode, basePaisa);
+    }
+
+    if (input.inventoryItemId || storedBaseQty !== undefined) {
+      normalizedLines.push({
+        itemId: input.inventoryItemId,
+        qty: input.inventoryQty,
+        baseQty: storedBaseQty,
+        unit: input.purchaseUnit,
+        baseAmount: breakdown.baseAmount,
+        expenseAccountCode: input.inventoryItemId ? '1300' : input.expenseAccountCode,
+        ...(totalLandedCostPaisa > 0 ? { landedCostAmount: fromPaisa(totalLandedCostPaisa) } : {}),
+        ...(input.batchNo ? { batchNo: input.batchNo } : {}),
+        ...(input.expiryDateAd ? { expiryDateAd: input.expiryDateAd } : {}),
+        ...(billGodownId ? { godownId: billGodownId } : {}),
+      });
+    }
   }
+
+  const landedCost = fromPaisa(totalLandedCostPaisa);
+  const invLinesOnly = normalizedLines.filter((l) => Boolean(l.itemId && (l.baseQty ?? 0) > 0));
+  const singleInvLine = invLinesOnly.length === 1 ? invLinesOnly[0] : undefined;
+  const primaryExpenseAccount = singleInvLine
+    ? '1300'
+    : debitTotalsByAccountPaisa.has('1300') && debitTotalsByAccountPaisa.size === 1
+      ? '1300'
+      : input.expenseAccountCode;
 
   const purchase: PurchaseBill = {
     id: `pur_${fiscalYear.replace('/', '_')}_${purSeqResult.seq}`,
@@ -133,10 +277,13 @@ export function recordPurchaseWithTds(
     partyId: party.id,
     supplierName: party.name,
     supplierPan: party.panVatNo,
-    expenseAccountCode: debitAccountCode,
-    inventoryItemId: input.inventoryItemId,
-    inventoryQty: storedBaseQty,
+    expenseAccountCode: primaryExpenseAccount,
+    inventoryItemId: singleInvLine?.itemId ?? input.inventoryItemId,
+    inventoryQty: singleInvLine?.baseQty ?? (invLinesOnly.length === 0 ? input.inventoryQty : undefined),
     landedCostAmount: landedCost > 0 ? landedCost : undefined,
+    landedCostAccountCode: landedCost > 0 ? landedCostAccount : undefined,
+    godownId: billGodownId,
+    ...(hasMultiLines ? { lines: normalizedLines } : {}),
     baseAmount: breakdown.baseAmount,
     vatAmount: breakdown.vatAmount,
     grossAmount: breakdown.grossAmount,
@@ -145,32 +292,40 @@ export function recordPurchaseWithTds(
     tdsAmount: breakdown.tdsAmount,
     netPayable: breakdown.netPayable,
     tdsDueDateBs,
-    paymentStatus: input.paymentStatus,
+    paymentStatus: effectivePaymentStatus,
+    paymentMethod: effectivePaymentMethod,
     tdsDeposited: breakdown.tdsAmount === 0,
     enteredBy: state.company.operatorName,
     createdAtIso: nowIso,
   };
 
-  const creditAcc = input.paymentStatus === 'PAID' ? '1020' : '2010';
-  const jLines: JournalLine[] = [
-    {
-      accountCode: debitAccountCode,
-      debit: input.inventoryItemId ? totalInventoryCapitalized : breakdown.baseAmount,
+  const creditAcc =
+    effectivePaymentMethod === 'CASH'
+      ? '1010'
+      : effectivePaymentMethod === 'BANK'
+        ? '1020'
+        : '2010';
+  const jLines: JournalLine[] = [];
+  for (const [acctCode, debitPaisa] of debitTotalsByAccountPaisa.entries()) {
+    jLines.push({
+      accountCode: acctCode,
+      debit: fromPaisa(debitPaisa),
       credit: 0,
-      narration: input.inventoryItemId
-        ? landedCost > 0
-          ? `Inventory Restock ${billRefNo} + Landed Cost`
-          : `Inventory Restock ${billRefNo}`
-        : `Expense / Purchase ${billRefNo}`,
-    },
-    {
-      accountCode: creditAcc,
-      debit: 0,
-      credit: breakdown.netPayable,
-      partyId: party.id,
-      narration: `Net payable to ${party.name}`,
-    },
-  ];
+      narration:
+        acctCode === '1300'
+          ? landedCost > 0
+            ? `Inventory Restock ${billRefNo} + Landed Cost`
+            : `Inventory Restock ${billRefNo}`
+          : `Expense / Purchase ${billRefNo}`,
+    });
+  }
+  jLines.push({
+    accountCode: creditAcc,
+    debit: 0,
+    credit: breakdown.netPayable,
+    partyId: party.id,
+    narration: `Net payable to ${party.name}`,
+  });
   if (breakdown.vatAmount > 0) {
     jLines.push({
       accountCode: '1200',
@@ -189,7 +344,7 @@ export function recordPurchaseWithTds(
   }
   if (landedCost > 0) {
     jLines.push({
-      accountCode: '1020',
+      accountCode: landedCostAccount,
       debit: 0,
       credit: landedCost,
       narration: `Freight / Customs landed cost paid on ${billRefNo}`,
@@ -226,6 +381,8 @@ export function recordPurchaseWithTds(
       landedCost,
       tds: breakdown.tdsAmount,
       netPayable: breakdown.netPayable,
+      paymentMethod: effectivePaymentMethod,
+      lineCount: normalizedLines.length || 1,
     }),
   });
 
@@ -240,6 +397,8 @@ export function recordPurchaseWithTds(
       auditLogs,
       nextPurchaseSeqByFy: purSeqResult.updated,
       nextVoucherSeqByFy: vchSeqResult.updated,
+      nextMovementSeq,
+      nextBatchSeq,
     },
   };
 }
@@ -250,7 +409,9 @@ export function issuePurchaseDebitNote(
     originalPurchaseId: string;
     dateAd: string;
     returnBaseAmount: number;
+    inventoryItemId?: string;
     inventoryQtyReturned?: number;
+    godownId?: string;
     reasonDetail: string;
     timestampIso?: string;
   }
@@ -260,16 +421,22 @@ export function issuePurchaseDebitNote(
   if (!input.reasonDetail.trim()) {
     throw new Error('Mandatory reason description is required for Purchase Debit Note.');
   }
+  if (input.dateAd < purchase.dateAd) {
+    throw new Error(
+      `Debit Note date (${input.dateAd}) cannot be earlier than original purchase bill date (${purchase.dateAd}).`
+    );
+  }
 
-  const returnBase = roundPaisa(input.returnBaseAmount);
-  if (returnBase <= 0) {
+  const returnBasePaisa = toPaisa(assertFiniteAmount(input.returnBaseAmount, 'Debit Note return amount'));
+  const returnBase = fromPaisa(returnBasePaisa);
+  if (returnBasePaisa <= 0) {
     throw new Error('Debit Note return amount must be greater than NPR 0.00.');
   }
-  const alreadyReturned = purchase.returnedAmount ?? 0;
-  const maxRemainingBase = roundPaisa(purchase.baseAmount - alreadyReturned);
-  if (returnBase > maxRemainingBase + 0.01) {
+  const alreadyReturnedPaisa = toPaisa(purchase.returnedAmount ?? 0);
+  const maxRemainingBasePaisa = toPaisa(purchase.baseAmount) - alreadyReturnedPaisa;
+  if (returnBasePaisa > maxRemainingBasePaisa + 1) {
     throw new Error(
-      `Return base NPR ${returnBase.toFixed(2)} exceeds remaining returnable amount NPR ${maxRemainingBase.toFixed(2)}.`
+      `Return base NPR ${returnBase.toFixed(2)} exceeds remaining returnable amount NPR ${fromPaisa(maxRemainingBasePaisa).toFixed(2)}.`
     );
   }
 
@@ -282,30 +449,44 @@ export function issuePurchaseDebitNote(
   const voucherNo = `JV-${fiscalYear}-${String(vchSeqResult.seq).padStart(4, '0')}`;
   const nowIso = input.timestampIso ?? new Date().toISOString();
 
-  const returnVat = purchase.vatAmount > 0 ? roundPaisa(returnBase * 0.13) : 0;
-  const totalAmount = roundPaisa(returnBase + returnVat);
+  const returnVatPaisa = purchase.vatAmount > 0 ? mulRatePaisa(returnBasePaisa, 13) : 0;
+  const returnVat = fromPaisa(returnVatPaisa);
+  const totalAmountPaisa = returnBasePaisa + returnVatPaisa;
+  const totalAmount = fromPaisa(totalAmountPaisa);
 
-  const remainingTdsOnBill = roundPaisa(Math.max(0, purchase.tdsAmount - (purchase.tdsReversedAmount ?? 0)));
-  const isReturningFullRemainingBase = Math.abs(returnBase - maxRemainingBase) < 0.01;
-  let reversedTdsAmount = 0;
+  const remainingTdsPaisa = Math.max(0, toPaisa(purchase.tdsAmount) - toPaisa(purchase.tdsReversedAmount ?? 0));
+  const isReturningFullRemainingBase = Math.abs(returnBasePaisa - maxRemainingBasePaisa) <= 1;
+  let reversedTdsPaisa = 0;
   let tdsCreditAdjustmentNote: string | undefined;
 
-  if (!purchase.tdsDeposited && remainingTdsOnBill > 0 && purchase.tdsRatePercent > 0) {
-    reversedTdsAmount = isReturningFullRemainingBase
-      ? remainingTdsOnBill
-      : Math.min(remainingTdsOnBill, roundPaisa(returnBase * (purchase.tdsRatePercent / 100)));
+  if (!purchase.tdsDeposited && remainingTdsPaisa > 0 && purchase.tdsRatePercent > 0) {
+    reversedTdsPaisa = isReturningFullRemainingBase
+      ? remainingTdsPaisa
+      : Math.min(remainingTdsPaisa, mulRatePaisa(returnBasePaisa, purchase.tdsRatePercent));
   } else if (purchase.tdsDeposited && purchase.tdsAmount > 0) {
     tdsCreditAdjustmentNote =
       'Original TDS already deposited to IRD; claim withheld tax credit adjustment in annual return.';
   }
+  const reversedTdsAmount = fromPaisa(reversedTdsPaisa);
+  const netPayableReversed = fromPaisa(totalAmountPaisa - reversedTdsPaisa);
 
-  const netPayableReversed = roundPaisa(totalAmount - reversedTdsAmount);
+  const targetItemId = input.inventoryItemId ?? purchase.inventoryItemId;
+  const targetGodownId = input.godownId?.trim() || purchase.godownId;
+  const refundAcct =
+    purchase.paymentMethod === 'CASH'
+      ? '1010'
+      : purchase.paymentStatus === 'PAID'
+        ? '1020'
+        : '2010';
 
   let nextInventory = state.inventory;
   let nextMovements = state.stockMovements;
+  let nextMovementSeq = state.nextMovementSeq ?? state.stockMovements.length + 1;
+  const qtyReturned = input.inventoryQtyReturned ?? 0;
+
   const jLines: JournalLine[] = [
     {
-      accountCode: purchase.paymentStatus === 'PAID' ? '1020' : '2010',
+      accountCode: refundAcct,
       debit: netPayableReversed,
       credit: 0,
       partyId: purchase.partyId,
@@ -331,14 +512,35 @@ export function issuePurchaseDebitNote(
     });
   }
 
-  if (purchase.inventoryItemId && input.inventoryQtyReturned && input.inventoryQtyReturned > 0) {
+  if (targetItemId && qtyReturned > 0) {
+    assertFiniteAmount(qtyReturned, 'Return inventory quantity');
+    // Cap return quantity against unreturned qty recorded on this purchase bill
+    const priorQtyReturned =
+      purchase.inventoryQtyReturned ??
+      (state.debitNotes ?? [])
+        .filter((d) => d.originalPurchaseId === purchase.id && d.inventoryItemId === targetItemId)
+        .reduce((sum, d) => roundPaisa(sum + (d.inventoryQtyReturned ?? 0)), 0);
+    const matchingLine = purchase.lines?.find((l) => l.itemId === targetItemId);
+    const originalPurchasedQty = matchingLine?.baseQty ?? purchase.inventoryQty;
+    if (originalPurchasedQty !== undefined) {
+      const remainingQty = roundPaisa(Math.max(0, originalPurchasedQty - priorQtyReturned));
+      if (qtyReturned > remainingQty + 0.0001) {
+        throw new Error(
+          `Return quantity (${qtyReturned}) exceeds remaining returnable quantity (${remainingQty}) on ${purchase.billRefNo}.`
+        );
+      }
+    }
+
     const stockRes = applyStockDebitNoteOut(state.inventory, state.stockMovements, {
-      itemId: purchase.inventoryItemId,
-      qty: input.inventoryQtyReturned,
+      itemId: targetItemId,
+      qty: qtyReturned,
       dateAd: input.dateAd,
       dateBs: bsParts.formatted,
       debitNoteNo,
+      godownId: matchingLine?.godownId ?? targetGodownId,
+      movementSeq: nextMovementSeq,
     });
+    nextMovementSeq += stockRes.movements.length - state.stockMovements.length;
     nextInventory = stockRes.inventory;
     nextMovements = stockRes.movements;
 
@@ -392,8 +594,9 @@ export function issuePurchaseDebitNote(
     totalAmount,
     reversedTdsAmount: reversedTdsAmount > 0 ? reversedTdsAmount : undefined,
     tdsCreditAdjustmentNote,
-    inventoryItemId: purchase.inventoryItemId,
-    inventoryQtyReturned: input.inventoryQtyReturned,
+    inventoryItemId: targetItemId,
+    inventoryQtyReturned: qtyReturned > 0 ? qtyReturned : undefined,
+    ...(targetGodownId ? { godownId: targetGodownId } : {}),
     enteredBy: state.company.operatorName,
     createdAtIso: nowIso,
   };
@@ -414,11 +617,14 @@ export function issuePurchaseDebitNote(
 
   const updatedPurchases = state.purchases.map((p) => {
     if (p.id !== purchase.id) return p;
-    const nextReversedTds = roundPaisa((p.tdsReversedAmount ?? 0) + reversedTdsAmount);
-    const remainingPendingTds = roundPaisa(p.tdsAmount - nextReversedTds);
+    const nextReversedTds = fromPaisa(toPaisa(p.tdsReversedAmount ?? 0) + reversedTdsPaisa);
+    const remainingPendingTds = fromPaisa(Math.max(0, toPaisa(p.tdsAmount) - toPaisa(nextReversedTds)));
     return {
       ...p,
-      returnedAmount: roundPaisa((p.returnedAmount ?? 0) + returnBase),
+      returnedAmount: fromPaisa(toPaisa(p.returnedAmount ?? 0) + returnBasePaisa),
+      ...(qtyReturned > 0 && targetItemId === p.inventoryItemId
+        ? { inventoryQtyReturned: roundPaisa((p.inventoryQtyReturned ?? 0) + qtyReturned) }
+        : {}),
       tdsReversedAmount: nextReversedTds > 0 ? nextReversedTds : p.tdsReversedAmount,
       tdsDeposited: p.tdsDeposited || remainingPendingTds <= 0.005,
       debitNoteIds: [...(p.debitNoteIds ?? []), debitNote.id],
@@ -455,6 +661,7 @@ export function issuePurchaseDebitNote(
       auditLogs,
       nextDebitNoteSeqByFy: dnSeqResult.updated,
       nextVoucherSeqByFy: vchSeqResult.updated,
+      nextMovementSeq,
     },
   };
 }
@@ -676,9 +883,10 @@ export function addParty(
   if (cleanPan && !/^\d{9}$/.test(cleanPan)) {
     throw new Error('Nepal PAN/VAT number must be exactly 9 digits.');
   }
+  const partySeq = state.nextPartySeq ?? state.parties.length + 1;
   const party: Party = {
     ...input,
-    id: `party_${state.parties.length + 1}_${cleanPan || 'retail'}`,
+    id: `party_${partySeq}_${cleanPan || 'retail'}`,
     name: input.name.trim(),
     panVatNo: cleanPan,
     phone: input.phone.trim(),
@@ -690,6 +898,7 @@ export function addParty(
     state: {
       ...state,
       parties: [party, ...state.parties],
+      nextPartySeq: partySeq + 1,
     },
   };
 }

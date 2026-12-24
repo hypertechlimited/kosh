@@ -6,11 +6,19 @@ import {
   assertBalancedJournal,
   assertFiniteAmount,
   assertFiscalYearOpen,
+  computeCreditNoteSplitReversalPaisa,
   computePartyBalances,
   roundPaisa,
 } from '../doubleEntry';
-import { fromPaisa, mulQtyPricePaisa, mulRatePaisa, toPaisa } from '../money';
+import {
+  allocatePaisaByWeights,
+  fromPaisa,
+  mulQtyPricePaisa,
+  mulRatePaisa,
+  toPaisa,
+} from '../money';
 import { applyStockCreditNoteRestoration, applyStockSaleDeduction } from '../inventoryEngine';
+import { isDigitalWalletQrChannel } from '../payments/channelsAndQr';
 import {
   CreditNote,
   CreditNoteLine,
@@ -168,8 +176,26 @@ export function calculateInvoiceLines(
     };
   });
 
-  // IRD calculates 13% VAT on aggregated taxable amount (net + excise)
+  // IRD calculates 13% VAT on aggregated taxable amount (net + excise).
+  // Allocate aggregate VAT across taxable lines via Hamilton largest-remainder so
+  // sum(line.vatAmount) === vatAmount and sum(line.lineTotal) === totalAmount exactly in paisa.
   const totalVatCents = mulRatePaisa(taxableCents, 13);
+  const taxableWeights = lines.map((l) => (l.isVatExempt ? 0 : toPaisa(l.taxableAmount)));
+  const allocatedVatCents = allocatePaisaByWeights(totalVatCents, taxableWeights);
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].isVatExempt) continue;
+    const oldVatCents = toPaisa(lines[i].vatAmount);
+    const newVatCents = allocatedVatCents[i] ?? 0;
+    if (newVatCents !== oldVatCents) {
+      const oldTotalCents = toPaisa(lines[i].lineTotal);
+      lines[i] = {
+        ...lines[i],
+        vatAmount: fromPaisa(newVatCents),
+        lineTotal: fromPaisa(oldTotalCents - oldVatCents + newVatCents),
+      };
+    }
+  }
+
   const grandTotalCents =
     taxableCents +
     totalVatCents +
@@ -297,12 +323,17 @@ export function issueTaxInvoice(
     : `INV-${fiscalYear}-${String(invSeqResult.seq).padStart(4, '0')}`;
   const voucherNo = `JV-${fiscalYear}-${String(vchSeqResult.seq).padStart(4, '0')}`;
   const nowIso = input.timestampIso ?? new Date().toISOString();
+  const dispatchGodownId = input.dispatchGodownId?.trim() || undefined;
+  const nextMovementSeq = (state.nextMovementSeq ?? state.stockMovements.length + 1);
   const stockResult = applyStockSaleDeduction(state.inventory, state.stockMovements, {
     lines: calc.lines,
     dateAd: input.dateAd,
     dateBs: bsParts.formatted,
     billNo,
+    godownId: dispatchGodownId,
+    movementSeq: nextMovementSeq,
   });
+  const addedMovCount = stockResult.movements.length - state.stockMovements.length;
 
   const enrichedLines = stockResult.lines.map((l) => {
     const invItem = l.itemId ? state.inventory.find((it) => it.id === l.itemId) : undefined;
@@ -330,6 +361,11 @@ export function issueTaxInvoice(
     ...(input.paymentReferenceId?.trim() ? { paymentReferenceId: input.paymentReferenceId.trim() } : {}),
     ...(input.paymentMode === 'BANK_QR' || (input.paymentMode === 'SPLIT' && (splitParts?.bankQr ?? 0) > 0)
       ? { paymentVerificationStatus: 'CAPTURED_LOCAL' as const }
+      : {}),
+    ...(state.company.useWalletClearingAccount &&
+    isDigitalWalletQrChannel(input.paymentChannel) &&
+    (input.paymentMode === 'BANK_QR' || (input.paymentMode === 'SPLIT' && (splitParts?.bankQr ?? 0) > 0))
+      ? { qrClearingUsed: true }
       : {}),
     ...(isPanOnly ? { isPanOnlyBill: true } : {}),
     ...(input.isAbbreviatedTaxInvoice ? { isAbbreviatedTaxInvoice: true } : {}),
@@ -359,6 +395,7 @@ export function issueTaxInvoice(
     createdAtIso: nowIso,
   };
 
+  const digitalDebitAccount = invoice.qrClearingUsed ? '1025' : '1020';
   const debitLines: JournalLine[] = [];
   if (input.paymentMode === 'SPLIT' && splitParts) {
     if (splitParts.cash > 0) {
@@ -372,7 +409,7 @@ export function issueTaxInvoice(
     }
     if (splitParts.bankQr > 0) {
       debitLines.push({
-        accountCode: '1020',
+        accountCode: digitalDebitAccount,
         debit: splitParts.bankQr,
         credit: 0,
         partyId: party.id,
@@ -393,7 +430,7 @@ export function issueTaxInvoice(
       input.paymentMode === 'CASH'
         ? '1010'
         : input.paymentMode === 'BANK_QR'
-          ? '1020'
+          ? digitalDebitAccount
           : '1100';
     debitLines.push({
       accountCode: debitAccount,
@@ -460,6 +497,7 @@ export function issueTaxInvoice(
   assertBalancedJournal(jLines);
 
   const accounts = ensureSystemAccountsPresent(state.accounts, [
+    ...(invoice.qrClearingUsed ? ['1025'] : []),
     ...(calc.exciseAmount > 0 ? ['2110'] : []),
     ...(hstEsfTotal > 0 ? ['2120'] : []),
   ]);
@@ -514,6 +552,7 @@ export function issueTaxInvoice(
       auditLogs,
       nextInvoiceSeqByFy: invSeqResult.updated,
       nextVoucherSeqByFy: vchSeqResult.updated,
+      nextMovementSeq: nextMovementSeq + addedMovCount,
     },
   };
 }
@@ -621,21 +660,25 @@ export function issueCreditNote(
 
     if (isReturningAllRemaining && priorCns.length === 0) {
       discAmount = origLine.discountAmount;
-      lineExciseCents = Math.round((origLine.exciseAmount ?? 0) * 100);
-      lineHstCents = Math.round((origLine.hstAmount ?? 0) * 100);
-      lineEsfCents = Math.round((origLine.esfAmount ?? 0) * 100);
-      netSalesCents = Math.round((origLine.quantity * origLine.unitPrice - discAmount) * 100);
+      lineExciseCents = toPaisa(origLine.exciseAmount ?? 0);
+      lineHstCents = toPaisa(origLine.hstAmount ?? 0);
+      lineEsfCents = toPaisa(origLine.esfAmount ?? 0);
+      netSalesCents = mulQtyPricePaisa(origLine.quantity, origLine.unitPrice) - toPaisa(discAmount);
     } else {
       discAmount = roundPaisa(origLine.discountAmount * ratio);
-      const gross = roundPaisa(requestedQty * origLine.unitPrice);
-      netSalesCents = Math.round((gross - discAmount) * 100);
-      lineExciseCents = Math.round((origLine.exciseAmount ?? 0) * ratio * 100);
-      lineHstCents = Math.round((origLine.hstAmount ?? 0) * ratio * 100);
-      lineEsfCents = Math.round((origLine.esfAmount ?? 0) * ratio * 100);
+      const grossCents = mulQtyPricePaisa(requestedQty, origLine.unitPrice);
+      netSalesCents = grossCents - toPaisa(discAmount);
+      lineExciseCents = toPaisa((origLine.exciseAmount ?? 0) * ratio);
+      lineHstCents = toPaisa((origLine.hstAmount ?? 0) * ratio);
+      lineEsfCents = toPaisa((origLine.esfAmount ?? 0) * ratio);
     }
 
     const vatBaseCents = origLine.isVatExempt ? 0 : netSalesCents + lineExciseCents;
-    const vatAmount = origLine.isVatExempt ? 0 : roundPaisa((vatBaseCents / 100) * 0.13);
+    const lineVatCents = origLine.isVatExempt
+      ? 0
+      : isReturningAllRemaining && priorCns.length === 0
+        ? toPaisa(origLine.vatAmount)
+        : mulRatePaisa(vatBaseCents, 13);
     const baseQty =
       origLine.baseQuantity !== undefined
         ? roundPaisa(origLine.baseQuantity * ratio)
@@ -665,7 +708,7 @@ export function issueCreditNote(
       }
       taxableCents += vatBaseCents;
     }
-    cogsReversedCents += Math.round(lineCogsRestored * 100);
+    cogsReversedCents += toPaisa(lineCogsRestored);
 
     cnLines.push({
       originalLineId: origLine.id,
@@ -678,17 +721,17 @@ export function issueCreditNote(
       unitPrice: origLine.unitPrice,
       discountAmount: discAmount,
       isVatExempt: origLine.isVatExempt,
-      ...(lineExciseCents > 0 ? { exciseAmount: lineExciseCents / 100 } : {}),
+      ...(lineExciseCents > 0 ? { exciseAmount: fromPaisa(lineExciseCents) } : {}),
       ...(origLine.isHstApplicable
-        ? { hstTaxableAmount: netSalesCents / 100, hstAmount: lineHstCents / 100 }
+        ? { hstTaxableAmount: fromPaisa(netSalesCents), hstAmount: fromPaisa(lineHstCents) }
         : {}),
       ...((origLine.esfRatePercent ?? 0) > 0 || lineEsfCents > 0
-        ? { esfBaseAmount: netSalesCents / 100, esfAmount: lineEsfCents / 100 }
+        ? { esfBaseAmount: fromPaisa(netSalesCents), esfAmount: fromPaisa(lineEsfCents) }
         : {}),
       ...(origLine.isExportSale ? { isExportSale: true } : {}),
-      taxableAmount: vatBaseCents / 100,
-      vatAmount,
-      lineTotal: roundPaisa((netSalesCents + lineExciseCents + lineHstCents + lineEsfCents) / 100 + vatAmount),
+      taxableAmount: fromPaisa(vatBaseCents),
+      vatAmount: fromPaisa(lineVatCents),
+      lineTotal: fromPaisa(netSalesCents + lineExciseCents + lineHstCents + lineEsfCents + lineVatCents),
       cogsRestored: lineCogsRestored,
     });
   }
@@ -707,27 +750,47 @@ export function issueCreditNote(
   );
 
   const exactFull = allLinesReturnedNow && priorCns.length === 0;
-  const taxableAmount = exactFull ? original.taxableAmount : taxableCents / 100;
-  const nonTaxableAmount = exactFull ? original.nonTaxableAmount : nonTaxableCents / 100;
-  const excisableAmount = exactFull ? (original.excisableAmount ?? 0) : excisableCents / 100;
-  const exciseAmount = exactFull ? (original.exciseAmount ?? 0) : exciseCents / 100;
-  const hstTaxableAmount = exactFull ? (original.hstTaxableAmount ?? 0) : hstTaxableCents / 100;
-  const hstAmount = exactFull ? (original.hstAmount ?? 0) : hstCents / 100;
-  const esfBaseAmount = exactFull ? (original.esfBaseAmount ?? 0) : esfBaseCents / 100;
-  const esfAmount = exactFull ? (original.esfAmount ?? 0) : esfCents / 100;
-  const exportSalesAmount = exactFull ? (original.exportSalesAmount ?? 0) : exportSalesCents / 100;
-  const vatAmount = exactFull ? original.vatAmount : roundPaisa(taxableAmount * 0.13);
+  const taxableAmount = exactFull ? original.taxableAmount : fromPaisa(taxableCents);
+  const nonTaxableAmount = exactFull ? original.nonTaxableAmount : fromPaisa(nonTaxableCents);
+  const excisableAmount = exactFull ? (original.excisableAmount ?? 0) : fromPaisa(excisableCents);
+  const exciseAmount = exactFull ? (original.exciseAmount ?? 0) : fromPaisa(exciseCents);
+  const hstTaxableAmount = exactFull ? (original.hstTaxableAmount ?? 0) : fromPaisa(hstTaxableCents);
+  const hstAmount = exactFull ? (original.hstAmount ?? 0) : fromPaisa(hstCents);
+  const esfBaseAmount = exactFull ? (original.esfBaseAmount ?? 0) : fromPaisa(esfBaseCents);
+  const esfAmount = exactFull ? (original.esfAmount ?? 0) : fromPaisa(esfCents);
+  const exportSalesAmount = exactFull ? (original.exportSalesAmount ?? 0) : fromPaisa(exportSalesCents);
+  const vatAmount = exactFull ? original.vatAmount : fromPaisa(mulRatePaisa(taxableCents, 13));
+
+  if (!exactFull) {
+    const targetVatCents = toPaisa(vatAmount);
+    const cnWeights = cnLines.map((l) => (l.isVatExempt ? 0 : toPaisa(l.taxableAmount)));
+    const allocCnVat = allocatePaisaByWeights(targetVatCents, cnWeights);
+    for (let i = 0; i < cnLines.length; i++) {
+      if (cnLines[i].isVatExempt) continue;
+      const prevVatCents = toPaisa(cnLines[i].vatAmount);
+      const nextVatCents = allocCnVat[i] ?? 0;
+      if (nextVatCents !== prevVatCents) {
+        const prevTotCents = toPaisa(cnLines[i].lineTotal);
+        cnLines[i] = {
+          ...cnLines[i],
+          vatAmount: fromPaisa(nextVatCents),
+          lineTotal: fromPaisa(prevTotCents - prevVatCents + nextVatCents),
+        };
+      }
+    }
+  }
+
   const totalAmount = exactFull
     ? original.totalAmount
-    : roundPaisa(
-        taxableAmount +
-          vatAmount +
-          nonTaxableAmount +
-          hstTaxableAmount +
-          hstAmount +
-          esfBaseAmount +
-          esfAmount +
-          exportSalesAmount
+    : fromPaisa(
+        taxableCents +
+          toPaisa(vatAmount) +
+          nonTaxableCents +
+          hstTaxableCents +
+          hstCents +
+          esfBaseCents +
+          esfCents +
+          exportSalesCents
       );
 
   const cnSeqResult = nextSeq(state.nextCreditNoteSeqByFy, fiscalYear);
@@ -735,6 +798,8 @@ export function issueCreditNote(
   const creditNoteNo = `CN-${fiscalYear}-${String(cnSeqResult.seq).padStart(4, '0')}`;
   const voucherNo = `JV-${fiscalYear}-${String(vchSeqResult.seq).padStart(4, '0')}`;
   const nowIso = input.timestampIso ?? new Date().toISOString();
+  const nextMovementSeq = state.nextMovementSeq ?? state.stockMovements.length + 1;
+  const nextBatchSeq = state.nextBatchSeq ?? 1;
   const restoreResult = applyStockCreditNoteRestoration(state.inventory, state.stockMovements, {
     lines: cnLines.map((l) => {
       const origLine = original.lines.find((ol) => ol.id === l.originalLineId);
@@ -751,10 +816,14 @@ export function issueCreditNote(
     dateAd: input.dateAd,
     dateBs: bsParts.formatted,
     creditNoteNo,
+    godownId: original.dispatchGodownId,
+    movementSeq: nextMovementSeq,
+    batchSeq: nextBatchSeq,
   });
+  const addedRestoreMovCount = restoreResult.movements.length - state.stockMovements.length;
 
   const cogsToReverse =
-    cogsReversedCents > 0 ? cogsReversedCents / 100 : restoreResult.reversedCogs;
+    cogsReversedCents > 0 ? fromPaisa(cogsReversedCents) : restoreResult.reversedCogs;
 
   const creditNote: CreditNote = {
     id: `cn_${fiscalYear.replace('/', '_')}_${cnSeqResult.seq}`,
@@ -785,12 +854,37 @@ export function issueCreditNote(
     createdAtIso: nowIso,
   };
 
-  const refundAccount =
-    original.paymentMode === 'CASH'
-      ? '1010'
-      : original.paymentMode === 'BANK_QR'
-        ? '1020'
-        : '1100';
+  // Unwind settlement accounts in exact lockstep with computePartyBalances
+  const splitReversal = computeCreditNoteSplitReversalPaisa(original, totalAmount, priorCns);
+  const digitalCreditAccount = original.qrClearingUsed ? '1025' : '1020';
+  const refundCreditLines: JournalLine[] = [];
+  if (splitReversal.arPaisa > 0) {
+    refundCreditLines.push({
+      accountCode: '1100',
+      debit: 0,
+      credit: fromPaisa(splitReversal.arPaisa),
+      partyId: original.partyId,
+      narration: `Credit Note ${creditNoteNo} AR reversal`,
+    });
+  }
+  if (splitReversal.cashPaisa > 0) {
+    refundCreditLines.push({
+      accountCode: '1010',
+      debit: 0,
+      credit: fromPaisa(splitReversal.cashPaisa),
+      partyId: original.partyId,
+      narration: `Credit Note ${creditNoteNo} cash refund`,
+    });
+  }
+  if (splitReversal.bankQrPaisa > 0) {
+    refundCreditLines.push({
+      accountCode: digitalCreditAccount,
+      debit: 0,
+      credit: fromPaisa(splitReversal.bankQrPaisa),
+      partyId: original.partyId,
+      narration: `Credit Note ${creditNoteNo} bank/QR refund`,
+    });
+  }
 
   const netReturnAmount = roundPaisa(totalAmount - vatAmount - exciseAmount - hstAmount - esfAmount);
   const hstEsfReversal = roundPaisa(hstAmount + esfAmount);
@@ -801,13 +895,7 @@ export function issueCreditNote(
       credit: 0,
       narration: `Sales return reversing ${original.billNo}`,
     },
-    {
-      accountCode: refundAccount,
-      debit: 0,
-      credit: totalAmount,
-      partyId: original.partyId,
-      narration: `Credit Note ${creditNoteNo} settlement`,
-    },
+    ...refundCreditLines,
   ];
   if (vatAmount > 0) {
     jLines.push({
@@ -852,6 +940,7 @@ export function issueCreditNote(
   assertBalancedJournal(jLines);
 
   const accounts = ensureSystemAccountsPresent(state.accounts, [
+    ...(original.qrClearingUsed && splitReversal.bankQrPaisa > 0 ? ['1025'] : []),
     ...(exciseAmount > 0 ? ['2110'] : []),
     ...(hstEsfReversal > 0 ? ['2120'] : []),
   ]);
@@ -913,6 +1002,8 @@ export function issueCreditNote(
       auditLogs,
       nextCreditNoteSeqByFy: cnSeqResult.updated,
       nextVoucherSeqByFy: vchSeqResult.updated,
+      nextMovementSeq: nextMovementSeq + addedRestoreMovCount,
+      nextBatchSeq: nextBatchSeq + 1,
     },
   };
 }
@@ -937,7 +1028,7 @@ export function recordInvoicePrint(
   }
   const nowIso = timestampIso ?? new Date().toISOString();
   const nextCount = existing.printCount + 1;
-  const printLabel = getInvoicePrintLabel(nextCount);
+  const printLabel = getInvoicePrintLabel(nextCount, Boolean(existing.isPanOnlyBill));
 
   const updatedInvoice: TaxInvoice = {
     ...existing,

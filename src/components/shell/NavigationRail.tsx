@@ -3,11 +3,11 @@ import {
   Building2,
   ChevronLeft,
   ChevronRight,
-  Keyboard,
+  HelpCircle,
   Monitor,
   Moon,
+  Settings,
   Sun,
-  UserCheck,
 } from 'lucide-react';
 import { formatCount, formatFiscalYear } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
@@ -30,17 +30,13 @@ export interface NavigationRailProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
   onSelectNav: (section: NavSection) => void;
+  onOpenSettings: () => void;
+  onOpenHelp: () => void;
+  settingsLabel: string;
+  helpLabel: string;
   onSetLanguage: (lang: Language) => void;
   themeMode: ThemeMode;
   onCycleTheme: () => void;
-  onOpenShortcuts: () => void;
-  editingOperator: boolean;
-  operatorDraft: string;
-  operatorName: string;
-  onStartEditOperator: () => void;
-  onChangeOperatorDraft: (val: string) => void;
-  onCancelEditOperator: () => void;
-  onSaveOperator: () => void;
   companyLegalName: string;
   companyBranchName?: string;
   panVatNo: string;
@@ -58,17 +54,13 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
   collapsed,
   onToggleCollapse,
   onSelectNav,
+  onOpenSettings,
+  onOpenHelp,
+  settingsLabel,
+  helpLabel,
   onSetLanguage,
   themeMode,
   onCycleTheme,
-  onOpenShortcuts,
-  editingOperator,
-  operatorDraft,
-  operatorName,
-  onStartEditOperator,
-  onChangeOperatorDraft,
-  onCancelEditOperator,
-  onSaveOperator,
   companyLegalName,
   companyBranchName,
   panVatNo,
@@ -83,6 +75,8 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
       : themeMode === 'light'
         ? tx(language, 'Light', 'उज्यालो')
         : tx(language, 'System', 'प्रणाली');
+  const settingsActive = activeNav === 'settings';
+  const helpActive = activeNav === 'architecture';
 
   return (
     <aside
@@ -92,19 +86,24 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
     >
       {/* Brand + Collapse Toggle */}
       <div className="h-14 lg:h-16 px-3 lg:px-4 flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 shrink-0">
-        <div className={`flex items-center gap-2.5 min-w-0 ${collapsed ? 'mx-auto' : 'mx-auto lg:mx-0'}`}>
+        <button
+          type="button"
+          onClick={() => onSelectNav('overview')}
+          className={`flex items-center gap-2.5 min-w-0 rounded-md focus-visible:outline-none ${collapsed ? 'mx-auto' : 'mx-auto lg:mx-0'}`}
+          aria-label={brand}
+        >
           <img
             src={`${import.meta.env.BASE_URL}icon.svg`}
-            alt={brand}
+            alt=""
             className="w-7 h-7 rounded shrink-0"
             referrerPolicy="no-referrer"
           />
           {!collapsed && (
-            <span className="hidden lg:inline text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+            <span className="hidden lg:inline text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate whitespace-nowrap">
               {brand}
             </span>
           )}
-        </div>
+        </button>
         <button
           type="button"
           onClick={onToggleCollapse}
@@ -128,9 +127,9 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
         </button>
       </div>
 
-      {/* Independent Nav Scroll */}
+      {/* Primary Accounting Navigation */}
       <nav
-        aria-label="Primary navigation"
+        aria-label={tx(language, 'Primary navigation', 'मुख्य नेभिगेसन')}
         className="flex-1 overflow-y-auto overscroll-y-contain px-2.5 lg:px-3 py-3 space-y-1"
       >
         {navItems.map((item) => {
@@ -168,8 +167,55 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
         })}
       </nav>
 
+      {/* Utility Navigation: Settings + Help */}
+      <div className="px-2.5 lg:px-3 py-2 border-t border-slate-200 dark:border-slate-800 space-y-1 shrink-0">
+        <button
+          type="button"
+          aria-current={settingsActive ? 'page' : undefined}
+          title={settingsLabel}
+          onClick={onOpenSettings}
+          className={`w-full min-h-10 flex items-center gap-3 px-2.5 py-2 text-xs font-medium rounded-md whitespace-nowrap transition-colors duration-(--duration-fast) ${
+            collapsed ? 'justify-center' : 'justify-center lg:justify-start'
+          } ${
+            settingsActive
+              ? 'bg-teal-50 dark:bg-teal-950/70 text-teal-800 dark:text-teal-300'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800/80'
+          }`}
+        >
+          <Settings
+            className={`w-4 h-4 shrink-0 ${
+              settingsActive ? 'text-teal-700 dark:text-teal-400' : 'text-slate-400 dark:text-slate-500'
+            }`}
+            aria-hidden={true}
+          />
+          {!collapsed && <span className="hidden lg:inline flex-1 text-left truncate">{settingsLabel}</span>}
+        </button>
+
+        <button
+          type="button"
+          aria-current={helpActive ? 'page' : undefined}
+          title={helpLabel}
+          onClick={onOpenHelp}
+          className={`w-full min-h-10 flex items-center gap-3 px-2.5 py-2 text-xs font-medium rounded-md whitespace-nowrap transition-colors duration-(--duration-fast) ${
+            collapsed ? 'justify-center' : 'justify-center lg:justify-start'
+          } ${
+            helpActive
+              ? 'bg-teal-50 dark:bg-teal-950/70 text-teal-800 dark:text-teal-300'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800/80'
+          }`}
+        >
+          <HelpCircle
+            className={`w-4 h-4 shrink-0 ${
+              helpActive ? 'text-teal-700 dark:text-teal-400' : 'text-slate-400 dark:text-slate-500'
+            }`}
+            aria-hidden={true}
+          />
+          {!collapsed && <span className="hidden lg:inline flex-1 text-left truncate">{helpLabel}</span>}
+        </button>
+      </div>
+
       {/* Footer Utilities */}
-      <div className="p-2.5 lg:p-4 border-t border-slate-200 dark:border-slate-800 text-xs space-y-2.5 shrink-0">
+      <div className="p-2.5 lg:p-3.5 border-t border-slate-200 dark:border-slate-800 text-xs space-y-2.5 shrink-0">
         {collapsed ? (
           <div className="flex flex-col items-center gap-2">
             <button
@@ -234,18 +280,18 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
             </div>
 
             {/* Desktop expanded footer (lg+) */}
-            <div className="hidden lg:block space-y-3">
+            <div className="hidden lg:block space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div
                   className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
                   role="group"
-                  aria-label="Language switcher"
+                  aria-label={tx(language, 'Language switcher', 'भाषा छनोट')}
                 >
                   <button
                     type="button"
                     aria-pressed={language === 'en'}
                     onClick={() => onSetLanguage('en')}
-                    className={`px-2 py-1 text-xs font-medium rounded-xs ${
+                    className={`px-2 py-1 text-xs font-medium rounded-xs whitespace-nowrap ${
                       language === 'en'
                         ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -257,7 +303,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
                     type="button"
                     aria-pressed={language === 'ne'}
                     onClick={() => onSetLanguage('ne')}
-                    className={`px-2 py-1 text-xs font-medium rounded-xs ${
+                    className={`px-2 py-1 text-xs font-medium rounded-xs whitespace-nowrap ${
                       language === 'ne'
                         ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -267,83 +313,22 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
                   </button>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={onCycleTheme}
-                    className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-900"
-                    aria-label={tx(language, `Theme mode: ${themeLabel}`, `थिम: ${themeLabel}`)}
-                    title={tx(language, `Theme: ${themeLabel} (click to switch)`, `थिम: ${themeLabel}`)}
-                  >
-                    <ThemeIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{themeLabel}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onOpenShortcuts}
-                    className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-900"
-                    aria-label="Open keyboard shortcuts"
-                  >
-                    <Keyboard className="w-3 h-3" aria-hidden="true" />
-                    <span>?</span>
-                  </button>
-                </div>
-              </div>
-
-              {editingOperator ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    onSaveOperator();
-                  }}
-                  className="flex items-center gap-1.5"
-                >
-                  <input
-                    type="text"
-                    value={operatorDraft}
-                    onChange={(e) => onChangeOperatorDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') onCancelEditOperator();
-                    }}
-                    placeholder={tx(language, 'Operator / cashier name', 'अपरेटर नाम')}
-                    aria-label={tx(language, 'Operator or cashier name', 'अपरेटर नाम')}
-                    className="flex-1 min-w-0 px-2 py-1 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-teal-400 dark:border-teal-600 rounded outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="px-2 py-1 text-xs font-medium text-white bg-teal-700 rounded hover:bg-teal-800 shrink-0"
-                  >
-                    {tx(language, 'Save', 'सेभ')}
-                  </button>
-                </form>
-              ) : (
                 <button
                   type="button"
-                  onClick={onStartEditOperator}
-                  className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs text-slate-700 dark:text-slate-200"
-                  title={tx(
-                    language,
-                    'Switch active cashier / operator stamped on new entries',
-                    'नयाँ प्रविष्टिमा रहने अपरेटर नाम बदल्नुहोस्'
-                  )}
+                  onClick={onCycleTheme}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-900 whitespace-nowrap"
+                  aria-label={tx(language, `Theme mode: ${themeLabel}`, `थिम: ${themeLabel}`)}
+                  title={tx(language, `Theme: ${themeLabel} (click to switch)`, `थिम: ${themeLabel}`)}
                 >
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <UserCheck className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
-                    <span className="truncate font-medium">
-                      {operatorName || tx(language, 'Set operator', 'अपरेटर राख्नुहोस्')}
-                    </span>
-                  </span>
-                  <span className="text-xs text-teal-700 dark:text-teal-400 shrink-0">
-                    {tx(language, 'Switch', 'बदल')}
-                  </span>
+                  <ThemeIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{themeLabel}</span>
                 </button>
-              )}
+              </div>
 
               <button
                 type="button"
                 onClick={onOpenWorkspaceModal}
-                className="w-full text-left p-2 -mx-2 rounded-md hover:bg-slate-100/90 dark:hover:bg-slate-800/80 transition-colors space-y-0.5 border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
+                className="w-full text-left p-2 rounded-md hover:bg-slate-100/90 dark:hover:bg-slate-800/80 transition-colors space-y-0.5 border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
                 aria-label={tx(language, 'Switch company or branch workspace', 'कम्पनी वा शाखा परिवर्तन गर्नुहोस्')}
               >
                 <p className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100 truncate">
@@ -353,7 +338,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
                     {companyBranchName ? ` · ${companyBranchName}` : ''}
                   </span>
                 </p>
-                <p className="text-slate-500 dark:text-slate-400 font-mono tabular-nums pl-5">
+                <p className="text-slate-500 dark:text-slate-400 font-mono tabular-nums pl-5 truncate">
                   {tx(language, 'PAN', 'प्यान')} {formatCount(panVatNo, language)} ·{' '}
                   {tx(language, 'FY', 'आ.व.')} {formatFiscalYear(fiscalYear, language)}
                 </p>

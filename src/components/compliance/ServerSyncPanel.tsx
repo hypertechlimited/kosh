@@ -73,6 +73,8 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
     setConfig(loaded);
     setEndpointDraft(loaded.endpointUrl);
     setAllowLanHttp(loaded.allowLocalLanHttp);
+    setPassphrase('');
+    setBearerToken('');
     setConflictInfo(null);
     setPendingPull(null);
     setHealthResult(null);

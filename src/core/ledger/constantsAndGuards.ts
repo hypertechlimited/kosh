@@ -1,9 +1,10 @@
-import { assertFiniteNumber, fromPaisa, roundNpr, toPaisa } from '../money';
+import { assertFiniteNumber, fromPaisa, mulRatePaisa, roundNpr, toPaisa } from '../money';
 import type { Account, JournalLine, TdsCategoryCode, TdsRule } from '../types';
 
 export const DEFAULT_NEPAL_ACCOUNTS: Account[] = [
   { code: '1010', name: 'Cash in Hand', nameNe: 'नगद मौज्दात', type: 'ASSET', normalBalance: 'DEBIT', isSystem: true },
   { code: '1020', name: 'Bank & QR Settlement', nameNe: 'बैंक तथा क्यूआर', type: 'ASSET', normalBalance: 'DEBIT', isSystem: true },
+  { code: '1025', name: 'Digital Wallet / QR Clearing', nameNe: 'डिजिटल वालेट / क्यूआर क्लियरिङ', type: 'ASSET', normalBalance: 'DEBIT', isSystem: true },
   { code: '1100', name: 'Accounts Receivable (Udharo)', nameNe: 'असामी उधारो लिनुपर्ने', type: 'ASSET', normalBalance: 'DEBIT', isSystem: true },
   { code: '1200', name: 'Input VAT Receivable', nameNe: 'खरिद भ्याट समायोजन', type: 'ASSET', normalBalance: 'DEBIT', isSystem: true },
   { code: '1300', name: 'Merchandise Inventory', nameNe: 'मौज्दात सामान', type: 'ASSET', normalBalance: 'DEBIT', isSystem: true },
@@ -153,24 +154,24 @@ export function calculateTdsBreakdown(params: {
   tdsAmount: number;
   netPayable: number;
 } {
-  const base = roundPaisa(params.baseAmount);
-  if (base <= 0) {
+  const basePaisa = toPaisa(params.baseAmount, 'Base purchase/expense amount');
+  if (basePaisa <= 0) {
     throw new Error('Base purchase/expense amount must be greater than 0.');
   }
-  const vatAmount = params.hasVatInvoice ? roundPaisa(base * 0.13) : 0;
-  const grossAmount = roundPaisa(base + vatAmount);
+  const vatPaisa = params.hasVatInvoice ? mulRatePaisa(basePaisa, 13) : 0;
+  const grossPaisa = basePaisa + vatPaisa;
   const rule = params.tdsCategory === 'NONE' ? null : NEPAL_TDS_RULES[params.tdsCategory];
   const tdsRatePercent = rule ? rule.ratePercent : 0;
   // In Nepal, TDS is always calculated on the base (excluding 13% VAT)
-  const tdsAmount = roundPaisa(base * (tdsRatePercent / 100));
-  const netPayable = roundPaisa(grossAmount - tdsAmount);
+  const tdsPaisa = tdsRatePercent > 0 ? mulRatePaisa(basePaisa, tdsRatePercent) : 0;
+  const netPayablePaisa = grossPaisa - tdsPaisa;
 
   return {
-    baseAmount: base,
-    vatAmount,
-    grossAmount,
+    baseAmount: fromPaisa(basePaisa),
+    vatAmount: fromPaisa(vatPaisa),
+    grossAmount: fromPaisa(grossPaisa),
     tdsRatePercent,
-    tdsAmount,
-    netPayable,
+    tdsAmount: fromPaisa(tdsPaisa),
+    netPayable: fromPaisa(netPayablePaisa),
   };
 }

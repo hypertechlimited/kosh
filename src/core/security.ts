@@ -344,6 +344,7 @@ const ROLE_ALLOWED_NAV: Record<StaffRole, ReadonlySet<string>> = {
     'reports',
     'compliance',
     'advisor',
+    'settings',
     'architecture',
   ]),
   ACCOUNTANT: new Set([
@@ -355,9 +356,10 @@ const ROLE_ALLOWED_NAV: Record<StaffRole, ReadonlySet<string>> = {
     'reports',
     'compliance',
     'advisor',
+    'settings',
     'architecture',
   ]),
-  CASHIER: new Set(['pos', 'invoices', 'architecture']),
+  CASHIER: new Set(['pos', 'invoices', 'settings', 'architecture']),
   AUDITOR: new Set([
     'overview',
     'invoices',
@@ -365,6 +367,7 @@ const ROLE_ALLOWED_NAV: Record<StaffRole, ReadonlySet<string>> = {
     'purchases',
     'reports',
     'compliance',
+    'settings',
     'architecture',
   ]),
 };
@@ -372,6 +375,29 @@ const ROLE_ALLOWED_NAV: Record<StaffRole, ReadonlySet<string>> = {
 export function canAccessNav(role: StaffRole | null | undefined, section: string): boolean {
   if (!role) return true;
   return ROLE_ALLOWED_NAV[role].has(section);
+}
+
+export type SecureSettingsTab = 'profile' | 'business' | 'print' | 'security' | 'sync' | 'system';
+
+const ROLE_ALLOWED_SETTINGS_TABS: Record<StaffRole, readonly SecureSettingsTab[]> = {
+  OWNER: ['profile', 'business', 'print', 'security', 'sync', 'system'],
+  ACCOUNTANT: ['profile', 'business', 'print', 'sync'],
+  CASHIER: ['profile'],
+  AUDITOR: ['profile', 'sync'],
+};
+
+export function getAllowedSettingsTabs(
+  role: StaffRole | null | undefined
+): readonly SecureSettingsTab[] {
+  if (!role) return ROLE_ALLOWED_SETTINGS_TABS.OWNER;
+  return ROLE_ALLOWED_SETTINGS_TABS[role];
+}
+
+export function canAccessSettingsTab(
+  role: StaffRole | null | undefined,
+  tab: SecureSettingsTab
+): boolean {
+  return getAllowedSettingsTabs(role).includes(tab);
 }
 
 export function getStaffRoleLabel(role: StaffRole, lang: 'en' | 'ne'): string {
@@ -387,9 +413,15 @@ export interface PinLockConfig {
   hash: string;
   iterations: number;
   autoLockMinutes: number;
+  lockOnHide?: boolean;
   failedAttempts: number;
   lockedUntilMs: number;
   staffUsers?: StaffPinUser[];
+}
+
+export function normalizeAutoLockMinutes(raw: number): number {
+  if (!Number.isFinite(raw)) return 10;
+  return Math.min(120, Math.max(1, Math.floor(raw)));
 }
 
 export async function hashPinWithSalt(
@@ -421,7 +453,8 @@ export async function hashPinWithSalt(
 export async function createPinLockConfig(
   pin: string,
   autoLockMinutes = 10,
-  ownerName = 'Owner'
+  ownerName = 'Owner',
+  lockOnHide = false
 ): Promise<PinLockConfig> {
   if (!/^\d{4,6}$/.test(pin)) {
     throw new Error('PIN must be 4 to 6 digits.');
@@ -433,7 +466,8 @@ export async function createPinLockConfig(
     salt,
     hash,
     iterations: PBKDF2_PIN_ITERATIONS,
-    autoLockMinutes: Math.min(120, Math.max(1, Math.floor(autoLockMinutes))),
+    autoLockMinutes: normalizeAutoLockMinutes(autoLockMinutes),
+    lockOnHide: Boolean(lockOnHide),
     failedAttempts: 0,
     lockedUntilMs: 0,
     staffUsers: [

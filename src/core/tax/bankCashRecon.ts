@@ -7,6 +7,7 @@ import {
   roundPaisa,
 } from '../doubleEntry';
 import { appendAuditLog, nextSeq } from '../irdEngine';
+import { ensurePaymentAccounts } from '../payments/channelsAndQr';
 import type {
   BankReconEntry,
   JournalEntry,
@@ -23,6 +24,7 @@ export function recordBankRecon(
     grossSettlement: number;
     mdrFee: number;
     linkedDocNo?: string;
+    settleFromClearingAccount?: boolean;
     timestampIso?: string;
   }
 ): { state: KoshLedgerState; reconEntry: BankReconEntry } {
@@ -39,8 +41,14 @@ export function recordBankRecon(
   const bsParts = adToBs(input.dateAd);
   const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
+
+  const reconSeq = nextSeq(
+    state.nextBankReconSeqByFy,
+    fiscalYear,
+    (state.bankReconEntries?.length ?? 0) + 1
+  );
   const cleanRef =
-    input.referenceId.trim() || `QR-${(state.bankReconEntries?.length ?? 0) + 1}`;
+    input.referenceId.trim() || `QR-${fiscalYear.replace('/', '_')}-${reconSeq.seq}`;
   if (
     (state.bankReconEntries ?? []).some(
       (e) =>
@@ -54,11 +62,64 @@ export function recordBankRecon(
   }
   const nowIso = input.timestampIso ?? new Date().toISOString();
 
+  const useClearing =
+    input.settleFromClearingAccount ??
+    Boolean(state.company.useWalletClearingAccount && input.channel !== 'BANK_DEPOSIT');
+
+  let nextAccounts = state.accounts;
   let nextJournalEntries = state.journalEntries;
   let nextVoucherMap = state.nextVoucherSeqByFy;
   let voucherNo: string | undefined;
 
-  if (mdr > 0) {
+  if (useClearing) {
+    const vchSeqResult = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
+    voucherNo = `JV-${fiscalYear}-${String(vchSeqResult.seq).padStart(4, '0')}`;
+    nextVoucherMap = vchSeqResult.updated;
+    nextAccounts = ensurePaymentAccounts(state.accounts);
+
+    const jLines: JournalLine[] = [
+      {
+        accountCode: '1020',
+        debit: netCredited,
+        credit: 0,
+        narration: `Net settlement from ${input.channel} clearing (${cleanRef})`,
+      },
+      ...(mdr > 0
+        ? [
+            {
+              accountCode: '5080',
+              debit: mdr,
+              credit: 0,
+              narration: `${input.channel} MDR / gateway settlement fee (${cleanRef})`,
+            },
+          ]
+        : []),
+      {
+        accountCode: '1025',
+        debit: 0,
+        credit: gross,
+        narration: `Clear ${input.channel} wallet transit (${cleanRef})`,
+      },
+    ];
+    assertBalancedJournal(jLines);
+
+    nextJournalEntries = [
+      {
+        id: `je_${voucherNo}`,
+        voucherNo,
+        dateAd: input.dateAd,
+        dateBs: bsParts.formatted,
+        fiscalYear,
+        sourceType: 'BANK_RECON',
+        sourceId: cleanRef,
+        narration: `Wallet/QR Clearing Settlement (${input.channel} Ref ${cleanRef})`,
+        lines: jLines,
+        createdAtIso: nowIso,
+        createdBy: state.company.operatorName,
+      },
+      ...state.journalEntries,
+    ];
+  } else if (mdr > 0) {
     const vchSeqResult = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
     voucherNo = `JV-${fiscalYear}-${String(vchSeqResult.seq).padStart(4, '0')}`;
     nextVoucherMap = vchSeqResult.updated;
@@ -98,7 +159,7 @@ export function recordBankRecon(
   }
 
   const reconEntry: BankReconEntry = {
-    id: `recon_${(state.bankReconEntries?.length ?? 0) + 1}_${cleanRef}`,
+    id: `recon_${fiscalYear.replace('/', '_')}_${reconSeq.seq}_${cleanRef}`,
     dateAd: input.dateAd,
     dateBs: bsParts.formatted,
     channel: input.channel,
@@ -117,7 +178,7 @@ export function recordBankRecon(
     entityType: 'BANK',
     entityRef: reconEntry.referenceId,
     actor: state.company.operatorName,
-    summary: `Reconciled ${input.channel} ${reconEntry.referenceId}: Net NPR ${netCredited.toFixed(2)} (MDR fee NPR ${mdr.toFixed(2)})`,
+    summary: `Reconciled ${input.channel} ${reconEntry.referenceId}: Net NPR ${netCredited.toFixed(2)} (MDR fee NPR ${mdr.toFixed(2)})${useClearing ? ' via GL 1025 clearing' : ''}`,
     payloadSnapshot: JSON.stringify(reconEntry),
   });
 
@@ -125,10 +186,12 @@ export function recordBankRecon(
     reconEntry,
     state: {
       ...state,
+      accounts: nextAccounts,
       bankReconEntries: [reconEntry, ...(state.bankReconEntries ?? [])],
       journalEntries: nextJournalEntries,
       auditLogs,
       nextVoucherSeqByFy: nextVoucherMap,
+      nextBankReconSeqByFy: reconSeq.updated,
     },
   };
 }

@@ -8,7 +8,6 @@ import {
   BarChart3,
   ShieldCheck,
   Workflow,
-  BookOpen,
   CalendarCheck2,
   Lock,
   Search,
@@ -81,6 +80,8 @@ import {
 } from './storage/koshStore';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useTheme } from './hooks/useTheme';
+import { useAutoLock } from './hooks/useAutoLock';
+import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 const OverviewView = lazy(() =>
   import('./components/OverviewView').then((m) => ({ default: m.OverviewView }))
 );
@@ -105,6 +106,9 @@ const IrdComplianceView = lazy(() =>
 const TaxAdvisorView = lazy(() =>
   import('./components/TaxAdvisorView').then((m) => ({ default: m.TaxAdvisorView }))
 );
+const AccountSettingsView = lazy(() =>
+  import('./components/settings/AccountSettingsView').then((m) => ({ default: m.AccountSettingsView }))
+);
 const ArchitectureView = lazy(() =>
   import('./components/ArchitectureView').then((m) => ({ default: m.ArchitectureView }))
 );
@@ -126,6 +130,9 @@ const CommandPalette = lazy(() =>
 const ManualQuickDrawer = lazy(() =>
   import('./components/guide/ManualQuickDrawer').then((m) => ({ default: m.ManualQuickDrawer }))
 );
+const HelpDrawer = lazy(() =>
+  import('./components/shell/HelpDrawer').then((m) => ({ default: m.HelpDrawer }))
+);
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { FabSpeedDial } from './components/FabSpeedDial';
 import { ErrorBoundary, Skeleton, SkeletonText } from './components/ui';
@@ -145,6 +152,7 @@ export default function App() {
   const [navIntent, setNavIntent] = useState<NavigationIntent | null>(null);
   const [guideTopic, setGuideTopic] = useState<GuideTopicId>('start');
   const [showManualDrawer, setShowManualDrawer] = useState(false);
+  const [showHelpDrawer, setShowHelpDrawer] = useState(false);
   const [activeWorkspaceId, setActiveWorkspaceIdState] = useState<string>(() =>
     getActiveWorkspaceId()
   );
@@ -162,8 +170,6 @@ export default function App() {
     estimatedUnitCost?: number;
     nonce: number;
   } | null>(null);
-  const [editingOperator, setEditingOperator] = useState(false);
-  const [operatorDraft, setOperatorDraft] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -218,7 +224,6 @@ export default function App() {
         { id: 'reports', label: strings.nav.reports, icon: BarChart3 },
         { id: 'compliance', label: strings.nav.compliance, icon: ShieldCheck },
         { id: 'advisor', label: strings.nav.advisor, icon: Workflow },
-        { id: 'architecture', label: strings.nav.architecture, icon: BookOpen },
       ];
       return all.filter((item) => canAccessNav(activeStaff?.role, item.id));
     },
@@ -232,7 +237,19 @@ export default function App() {
 
   const applyNavigationIntent = useCallback(
     (intent: NavigationIntent) => {
-      if (!canAccessNav(activeStaff?.role, intent.section)) {
+      // Gracefully redirect legacy compliance sub-tabs into Account & Settings
+      const legacyMap: Record<string, string> = {
+        company: 'business',
+        studio: 'print',
+        plugs: 'system',
+        backup: 'sync',
+      };
+      const resolvedIntent: NavigationIntent =
+        intent.section === 'compliance' && intent.subTab && legacyMap[intent.subTab]
+          ? { ...intent, section: 'settings', subTab: legacyMap[intent.subTab] }
+          : intent;
+
+      if (!canAccessNav(activeStaff?.role, resolvedIntent.section)) {
         setActiveNav('pos');
         setNavIntent(null);
         mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
@@ -245,15 +262,15 @@ export default function App() {
         );
         return;
       }
-      setActiveNav(intent.section);
-      setNavIntent(intent);
-      if (!intent.focusId) {
+      setActiveNav(resolvedIntent.section);
+      setNavIntent(resolvedIntent);
+      if (!resolvedIntent.focusId) {
         mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
       }
-      if (intent.guideTopic) {
-        setGuideTopic(intent.guideTopic);
+      if (resolvedIntent.guideTopic) {
+        setGuideTopic(resolvedIntent.guideTopic);
       }
-      if (intent.openNewInvoice) {
+      if (resolvedIntent.openNewInvoice) {
         setShowNewInvoiceModal(true);
       }
     },
@@ -458,83 +475,56 @@ export default function App() {
     [applyNavigationIntent]
   );
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setShowCommandPalette((curr) => !curr);
-        return;
-      }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-
-      if (e.key === 'Escape') {
-        if (showCommandPalette) {
-          setShowCommandPalette(false);
-          return;
-        }
-        if (showShortcutsModal) {
-          setShowShortcutsModal(false);
-          return;
-        }
-        if (showNewInvoiceModal) {
-          setShowNewInvoiceModal(false);
-          return;
-        }
-        if (mobileMenuOpen) {
-          setMobileMenuOpen(false);
-          return;
-        }
-        return;
-      }
-
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (
-        tag === 'INPUT' ||
-        tag === 'TEXTAREA' ||
-        tag === 'SELECT' ||
-        target?.isContentEditable
-      ) {
-        return;
-      }
-
-      if (e.key === '?') {
-        e.preventDefault();
-        setShowShortcutsModal((curr) => !curr);
-      } else if (e.key === 'n' || e.key === 'N') {
-        e.preventDefault();
-        handleOpenNewInvoice();
-      } else if (e.key === 'p' || e.key === 'P') {
-        e.preventDefault();
-        handleSelectNav('pos');
-      } else if (e.key === '/') {
-        e.preventDefault();
-        const existingSearch = document.querySelector<HTMLInputElement>(
-          'input[data-kosh-search="true"], input[type="search"]'
-        );
-        if (existingSearch) {
-          existingSearch.focus();
-          existingSearch.select();
-        } else {
-          handleSelectNav('invoices');
-          window.requestAnimationFrame(() => {
-            const invoiceSearch = document.getElementById('invoice-search') as HTMLInputElement | null;
-            invoiceSearch?.focus();
-          });
-        }
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+  const handleEscapeTopLayer = useCallback(() => {
+    if (showCommandPalette) {
+      setShowCommandPalette(false);
+      return true;
+    }
+    if (showHelpDrawer) {
+      setShowHelpDrawer(false);
+      return true;
+    }
+    if (showManualDrawer) {
+      setShowManualDrawer(false);
+      return true;
+    }
+    if (showShortcutsModal) {
+      setShowShortcutsModal(false);
+      return true;
+    }
+    if (showNewInvoiceModal) {
+      setShowNewInvoiceModal(false);
+      return true;
+    }
+    if (mobileMenuOpen) {
+      setMobileMenuOpen(false);
+      return true;
+    }
+    return false;
   }, [
-    handleOpenNewInvoice,
-    handleSelectNav,
     mobileMenuOpen,
     showCommandPalette,
+    showHelpDrawer,
+    showManualDrawer,
     showNewInvoiceModal,
     showShortcutsModal,
   ]);
+
+  const handleToggleCommandPalette = useCallback(() => {
+    setShowCommandPalette((curr) => !curr);
+  }, []);
+
+  const handleToggleShortcuts = useCallback(() => {
+    setShowShortcutsModal((curr) => !curr);
+  }, []);
+
+  useGlobalShortcuts({
+    onToggleCommandPalette: handleToggleCommandPalette,
+    onToggleShortcuts: handleToggleShortcuts,
+    onOpenNewInvoice: handleOpenNewInvoice,
+    onSelectNav: handleSelectNav,
+    onEscapeTopLayer: handleEscapeTopLayer,
+  });
 
   const showToast = useCallback((msg: string, ms = 3500) => {
     setNotice(msg);
@@ -671,22 +661,17 @@ export default function App() {
     [state, activeDateAd]
   );
 
-  // Idle auto-lock timer when Session PIN lock is enabled
-  useEffect(() => {
-    if (!pinConfig?.enabled || isLocked) return;
-    const timeoutMs = Math.max(1, pinConfig.autoLockMinutes || 10) * 60_000;
-    let timerId = window.setTimeout(() => setIsLocked(true), timeoutMs);
-    const resetTimer = () => {
-      window.clearTimeout(timerId);
-      timerId = window.setTimeout(() => setIsLocked(true), timeoutMs);
-    };
-    const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart'];
-    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
-    return () => {
-      window.clearTimeout(timerId);
-      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
-    };
-  }, [pinConfig, isLocked]);
+  const lockWorkspace = useCallback(() => {
+    setActiveStaff(null);
+    setIsLocked(true);
+  }, []);
+
+  // Idle timeout & optional tab-hide auto-lock when Session PIN lock is enabled
+  useAutoLock({
+    pinConfig,
+    isLocked,
+    onLock: lockWorkspace,
+  });
 
   const requirePermission = (action: RestrictedAction, labelEn?: string, labelNe?: string): boolean => {
     if (canPerformAction(activeStaff?.role, action)) return true;
@@ -893,8 +878,6 @@ export default function App() {
     setNotice,
     handleSelectNav,
     refreshVault,
-    operatorDraft,
-    setEditingOperator,
   });
 
   const handlePrefillPurchase = (itemId: string, qty: number, supplierId?: string) => {
@@ -922,7 +905,12 @@ export default function App() {
     setPrefillPurchase(null);
   }, []);
 
-  const activeTitle = navItems.find((n) => n.id === activeNav)?.label ?? strings.nav.overview;
+  const activeTitle =
+    activeNav === 'settings'
+      ? strings.nav.settings
+      : activeNav === 'architecture'
+        ? strings.nav.architecture
+        : (navItems.find((n) => n.id === activeNav)?.label ?? strings.nav.overview);
   const subTabProp = navIntent && navIntent.section === activeNav ? navIntent.subTab : undefined;
   const focusProp = navIntent && navIntent.section === activeNav ? navIntent.focusId : undefined;
 
@@ -948,20 +936,13 @@ export default function App() {
         collapsed={sidebarCollapsed}
         onToggleCollapse={handleToggleSidebar}
         onSelectNav={handleSelectNav}
+        onOpenSettings={() => handleSelectNav('settings')}
+        onOpenHelp={() => setShowHelpDrawer(true)}
+        settingsLabel={strings.nav.settings}
+        helpLabel={strings.nav.help}
         onSetLanguage={handleSetLanguage}
         themeMode={themeMode}
         onCycleTheme={cycleThemeMode}
-        onOpenShortcuts={() => setShowShortcutsModal(true)}
-        editingOperator={editingOperator}
-        operatorDraft={operatorDraft}
-        operatorName={state.company.operatorName || ''}
-        onStartEditOperator={() => {
-          setOperatorDraft(state.company.operatorName || '');
-          setEditingOperator(true);
-        }}
-        onChangeOperatorDraft={setOperatorDraft}
-        onCancelEditOperator={() => setEditingOperator(false)}
-        onSaveOperator={handleSaveOperatorName}
         companyLegalName={state.company.legalName}
         companyBranchName={state.company.branchName}
         panVatNo={state.company.panVatNo}
@@ -979,14 +960,19 @@ export default function App() {
         dueRecurringCount={dueRecurringCount}
         themeMode={themeMode}
         canCloseDaybook={!activeStaff || canPerformAction(activeStaff.role, 'CLOSE_DAYBOOK')}
+        settingsLabel={strings.nav.settings}
+        helpLabel={strings.nav.help}
         onClose={() => setMobileMenuOpen(false)}
         onSelectNav={handleSelectNav}
+        onOpenSettings={() => handleSelectNav('settings')}
+        onOpenHelp={() => {
+          setMobileMenuOpen(false);
+          setShowHelpDrawer(true);
+        }}
         onOpenWorkspaces={() => setShowWorkspaceModal(true)}
         onOpenDaybook={() => setShowDaybookModal(true)}
         onSetLanguage={handleSetLanguage}
         onSetThemeMode={setThemeMode}
-        onOpenShortcuts={() => setShowShortcutsModal(true)}
-        shortcutsLabel={strings.actions.shortcuts}
       />
 
       {/* Main Content Shell */}
@@ -1042,23 +1028,22 @@ export default function App() {
               </button>
             )}
             <div className="inline-flex items-center gap-1.5">
-              <span
-                className="hidden md:inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-teal-900 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md whitespace-nowrap"
-                title={`${activeStaff?.name || state.company.operatorName || 'Owner'} (${getStaffRoleLabel(activeStaff?.role ?? 'OWNER', language)})`}
+              <button
+                type="button"
+                onClick={() => applyNavigationIntent({ section: 'settings', subTab: 'profile', nonce: Date.now() })}
+                className="hidden md:inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-teal-900 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md whitespace-nowrap hover:bg-teal-100/80 dark:hover:bg-teal-900/60 transition-colors"
+                title={tx(language, 'Open Account & Settings', 'खाता र सेटिङ खोल्नुहोस्')}
               >
                 <UserCheck className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
                 <span>{activeStaff?.name || state.company.operatorName || tx(language, 'Owner', 'मालिक')}</span>
                 <span className="text-teal-700 dark:text-teal-400">
                   · {getStaffRoleLabel(activeStaff?.role ?? 'OWNER', language)}
                 </span>
-              </span>
+              </button>
               {pinConfig?.enabled && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveStaff(null);
-                    setIsLocked(true);
-                  }}
+                  onClick={lockWorkspace}
                   aria-label={tx(language, 'Lock workspace with PIN', 'PIN द्वारा लक गर्नुहोस्')}
                   title={tx(language, 'Lock workspace', 'लक गर्नुहोस्')}
                   className="inline-flex items-center justify-center w-9 h-9 text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100"
@@ -1294,27 +1279,52 @@ export default function App() {
               pendingCbmsCount={pendingCbmsCount}
               language={language}
               requestedSubTab={subTabProp}
+              activeStaffRole={activeStaff?.role ?? null}
+              onOpenGuide={handleOpenGuide}
+              onOpenSettingsTab={(tab) =>
+                applyNavigationIntent({ section: 'settings', subTab: tab, nonce: Date.now() })
+              }
+              onSyncCbms={handleSyncCbms}
+            />
+            </ErrorBoundary>
+          )}
+
+          {activeNav === 'settings' && (
+            <ErrorBoundary sectionLabel="Account & Settings">
+            <AccountSettingsView
+              state={state}
+              workspaceId={activeWorkspaceId}
+              workspaceCount={workspaces.length}
+              language={language}
+              themeMode={themeMode}
+              requestedSubTab={subTabProp}
               focusTarget={focusProp}
               lastBackupIso={lastBackupIso ?? state.company.lastBackupExportIso ?? null}
+              snapshotCount={snapshots.length}
+              pinConfig={pinConfig}
+              activeStaffName={activeStaff?.name ?? null}
+              activeStaffRole={activeStaff?.role ?? null}
+              onSetLanguage={handleSetLanguage}
+              onSetThemeMode={setThemeMode}
+              onSaveOperatorName={handleSaveOperatorName}
+              onOpenWorkspaceModal={() => setShowWorkspaceModal(true)}
+              onUpdateCompany={handleUpdateCompany}
+              onUpdateTerminalId={handleUpdateTerminalId}
+              onStartFreshLedger={handleStartFreshLedger}
+              onSavePinConfig={handleSavePinConfig}
+              onClearPinConfig={handleClearPinConfig}
+              onLockNow={lockWorkspace}
               onBackupExported={handleBackupExported}
-              onOpenGuide={handleOpenGuide}
+              onApplyRestoredState={handleApplyRestoredState}
+              onSaveSnapshotNow={() => {
+                void handleSaveSnapshotNow();
+              }}
+              onTogglePlugin={handleTogglePlugin}
               onOpenAuditReport={() =>
                 applyNavigationIntent({ section: 'reports', subTab: 'audit', nonce: Date.now() })
               }
-              onSyncCbms={handleSyncCbms}
-              onResetDemo={handleResetDemo}
-              onUpdateTerminalId={handleUpdateTerminalId}
-              onUpdateCompany={handleUpdateCompany}
-              onStartFreshLedger={handleStartFreshLedger}
-              onApplyRestoredState={handleApplyRestoredState}
-              onTogglePlugin={handleTogglePlugin}
-              pinConfig={pinConfig}
-              activeStaffRole={activeStaff?.role ?? null}
-              onSavePinConfig={handleSavePinConfig}
-              onClearPinConfig={handleClearPinConfig}
-              onLockNow={() => {
-                setActiveStaff(null);
-                setIsLocked(true);
+              onResetDemo={() => {
+                void handleResetDemo();
               }}
             />
             </ErrorBoundary>
@@ -1344,7 +1354,7 @@ export default function App() {
           )}
 
           {activeNav === 'architecture' && (
-            <ErrorBoundary sectionLabel="Encyclopedia">
+            <ErrorBoundary sectionLabel="Architecture & Guide">
             <ArchitectureView
               state={state}
               summary={summary}
@@ -1366,6 +1376,7 @@ export default function App() {
             onQuickAction={handleQuickAction}
             onOpenNewInvoice={handleOpenNewInvoice}
             onOpenDaybookClose={() => setShowDaybookModal(true)}
+            onOpenHelp={() => setShowHelpDrawer(true)}
           />
         )}
           </Suspense>
@@ -1385,6 +1396,7 @@ export default function App() {
         !isLocked &&
         !showCommandPalette &&
         !showManualDrawer &&
+        !showHelpDrawer &&
         !showShortcutsModal &&
         !showWorkspaceModal &&
         !showDaybookModal &&
@@ -1469,6 +1481,26 @@ export default function App() {
             onClose={() => setShowManualDrawer(false)}
             onOpenFullManual={handleOpenFullManual}
             onFollowShortLink={handleFollowShortLink}
+          />
+        )}
+        {showHelpDrawer && (
+          <HelpDrawer
+            open={showHelpDrawer}
+            language={language}
+            shortcuts={KEYBOARD_SHORTCUTS}
+            onClose={() => setShowHelpDrawer(false)}
+            onOpenChapter={(topic) => {
+              setShowHelpDrawer(false);
+              handleOpenGuide(topic);
+            }}
+            onOpenFullArchitecture={(topic = 'start') => {
+              setShowHelpDrawer(false);
+              handleOpenFullManual(topic);
+            }}
+            onFollowShortLink={(slug) => {
+              setShowHelpDrawer(false);
+              handleFollowShortLink(slug);
+            }}
           />
         )}
       </Suspense>

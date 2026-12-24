@@ -50,9 +50,14 @@ export function recordPdcCheque(
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
 
   const vchSeq = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
+  const pdcSeq = nextSeq(
+    state.nextPdcSeqByFy,
+    fiscalYear,
+    (state.pdcCheques?.filter((c) => c.fiscalYear === fiscalYear).length ?? 0) + 1
+  );
   const voucherNo = `JV-${fiscalYear}-${String(vchSeq.seq).padStart(4, '0')}`;
   const nowIso = input.timestampIso ?? new Date().toISOString();
-  const id = `pdc_${Date.now()}_${(state.pdcCheques?.length ?? 0) + 1}`;
+  const id = `pdc_${fiscalYear.replace('/', '_')}_${pdcSeq.seq}`;
 
   const pdc: ChequePdcRecord = {
     id,
@@ -109,6 +114,7 @@ export function recordPdcCheque(
     pdcCheques: [pdc, ...(state.pdcCheques ?? [])],
     journalEntries: [...state.journalEntries, journalEntry],
     nextVoucherSeqByFy: vchSeq.updated,
+    nextPdcSeqByFy: pdcSeq.updated,
   };
   const auditLogs = appendAuditLog(nextState.auditLogs, {
     timestampIso: nowIso,
@@ -137,6 +143,8 @@ export function depositPdcCheque(
     throw new Error(`Only IN_HAND cheques can be deposited (current status: ${target.status}).`);
   }
   const bs = adToBs(dateAd);
+  const fiscalYear = getNepalFiscalYearFromBs(bs.formatted);
+  assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const nowIso = timestampIso ?? new Date().toISOString();
   const updated: ChequePdcRecord = { ...target, status: 'DEPOSITED', updatedAtIso: nowIso };
   const nextState: KoshLedgerState = {

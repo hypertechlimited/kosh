@@ -75,6 +75,7 @@ export interface StockBatch {
   expiryDateAd?: string; // YYYY-MM-DD
   qty: number; // in SKU base unit
   unitCost: number; // cost per base unit
+  godownId?: string; // optional godown affinity for per-godown FEFO
 }
 
 export interface InventoryItem {
@@ -416,6 +417,7 @@ export interface TaxInvoice {
   paymentChannel?: PaymentChannel;
   paymentReferenceId?: string; // PRN / Txn ID / UTR / Card last-4
   paymentVerificationStatus?: PaymentVerificationStatus;
+  qrClearingUsed?: boolean; // true when routed through GL 1025 Digital Wallet/QR Clearing
   isPanOnlyBill?: boolean;
   isAbbreviatedTaxInvoice?: boolean;
   splitBreakdown?: SplitPaymentBreakdown; // required when paymentMode === 'SPLIT'
@@ -556,6 +558,22 @@ export interface TdsRule {
   description: string;
 }
 
+export interface PurchaseBillLine {
+  itemId?: string;
+  sku?: string;
+  description?: string;
+  unit?: string;
+  qty?: number;
+  baseQty?: number;
+  baseAmount: number;
+  expenseAccountCode?: string;
+  landedCostAmount?: number;
+  batchNo?: string;
+  expiryDateAd?: string;
+  godownId?: string;
+  isVatApplicable?: boolean;
+}
+
 export interface PurchaseBill {
   id: string;
   billRefNo: string;
@@ -569,7 +587,11 @@ export interface PurchaseBill {
   expenseAccountCode: string;
   inventoryItemId?: string;
   inventoryQty?: number;
+  inventoryQtyReturned?: number;
   landedCostAmount?: number;
+  landedCostAccountCode?: '1010' | '1020';
+  godownId?: string;
+  lines?: PurchaseBillLine[];
   baseAmount: number;
   vatAmount: number; // 13% if VAT bill, 0 otherwise
   grossAmount: number;
@@ -582,6 +604,7 @@ export interface PurchaseBill {
   debitNoteIds?: string[];
   tdsDueDateBs: string;
   paymentStatus: 'PAID' | 'PAYABLE';
+  paymentMethod?: 'CASH' | 'BANK' | 'PAYABLE';
   tdsDeposited: boolean;
   enteredBy: string;
   createdAtIso: string;
@@ -606,6 +629,7 @@ export interface PurchaseDebitNote {
   tdsCreditAdjustmentNote?: string;
   inventoryItemId?: string;
   inventoryQtyReturned?: number;
+  godownId?: string;
   enteredBy: string;
   createdAtIso: string;
 }
@@ -863,6 +887,7 @@ export interface CompanyProfile {
   taxSlabScheme?: TaxSlabScheme;
   blockOverCreditLimit?: boolean;
   isVatRegistered?: boolean; // undefined/true = 13% VAT business; false = PAN-only (non-VAT)
+  useWalletClearingAccount?: boolean; // optional GL 1025 transit clearing for QR/wallet settlements
   merchantQrImages?: Partial<Record<MerchantQrChannel, string>>;
   merchantEmvCoPayloads?: Partial<Record<MerchantQrChannel, string>>;
   defaultPrintFormat?: PrintFormatPreset;
@@ -1082,5 +1107,12 @@ export interface KoshLedgerState {
   nextAdvanceSeqByFy?: Record<string, number>;
   nextPayrollSeqByFy?: Record<string, number>;
   nextStockAdjSeqByFy?: Record<string, number>;
+  nextTransferSeqByFy?: Record<string, number>;
+  nextPdcSeqByFy?: Record<string, number>;
+  nextBankReconSeqByFy?: Record<string, number>;
+  nextSkuSeq?: number;
+  nextMovementSeq?: number;
+  nextBatchSeq?: number;
+  nextPartySeq?: number;
   nextAssetSeq?: number;
 }

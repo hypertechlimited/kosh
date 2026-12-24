@@ -11,6 +11,8 @@ export interface KoshStrings {
     reports: string;
     compliance: string;
     advisor: string;
+    settings: string;
+    help: string;
     architecture: string;
   };
   actions: {
@@ -77,7 +79,9 @@ export const KOSH_I18N: Record<Language, KoshStrings> = {
       reports: 'Reports & Annex 13',
       compliance: 'IRD Compliance',
       advisor: 'Automation Hub',
-      architecture: 'Encyclopedia',
+      settings: 'Account & Settings',
+      help: 'Help & Guide',
+      architecture: 'Architecture & Guide',
     },
     actions: {
       newInvoice: 'New Tax Invoice',
@@ -141,7 +145,9 @@ export const KOSH_I18N: Record<Language, KoshStrings> = {
       reports: 'रिपोर्ट र अनुसूची १३',
       compliance: 'IRD अनुपालन',
       advisor: 'स्वचालन केन्द्र',
-      architecture: 'विश्वकोश र गाइड',
+      settings: 'खाता र सेटिङ',
+      help: 'सहायता र गाइड',
+      architecture: 'संरचना र गाइड',
     },
     actions: {
       newInvoice: 'नयाँ कर बीजक',

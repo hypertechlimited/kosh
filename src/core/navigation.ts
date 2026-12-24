@@ -9,7 +9,16 @@ export type NavSection =
   | 'reports'
   | 'compliance'
   | 'advisor'
+  | 'settings'
   | 'architecture';
+
+export type SettingsTabId =
+  | 'profile'
+  | 'business'
+  | 'print'
+  | 'security'
+  | 'sync'
+  | 'system';
 
 export type GuideTopicId =
   | 'start'
@@ -24,6 +33,9 @@ export type GuideTopicId =
 export type ShortLinkSlug =
   | 'overview'
   | 'setup-company'
+  | 'profile'
+  | 'print-settings'
+  | 'security-pin'
   | 'pos-sale'
   | 'stock-adjust'
   | 'tax-invoice'
@@ -69,14 +81,50 @@ export const SHORT_LINK_REGISTRY: Record<ShortLinkSlug, ShortLinkTarget> = {
   'setup-company': {
     slug: 'setup-company',
     code: '#go/setup-company',
-    section: 'compliance',
-    subTab: 'company',
+    section: 'settings',
+    subTab: 'business',
     focusId: 'company-profile-card',
     guideTopic: 'start',
-    labelEn: 'Business Profile & Fresh Books',
-    labelNe: 'व्यवसाय विवरण र नयाँ खाता सुरु',
+    labelEn: 'Business & Tax Defaults',
+    labelNe: 'व्यवसाय र कर सेटिङ',
     summaryEn: 'Edit business PAN/VAT, active Nepali date, tax slab year, or start clean books.',
     summaryNe: 'कम्पनीको PAN/VAT, नेपाली मिति र नयाँ सफा खाता सेटअप गर्नुहोस्।',
+  },
+  profile: {
+    slug: 'profile',
+    code: '#go/profile',
+    section: 'settings',
+    subTab: 'profile',
+    focusId: 'account-profile-card',
+    guideTopic: 'start',
+    labelEn: 'Profile & Preferences',
+    labelNe: 'प्रोफाइल र प्राथमिकता',
+    summaryEn: 'Update operator display name, theme, language, and active workspace.',
+    summaryNe: 'अपरेटर नाम, थिम, भाषा र सक्रिय कार्यक्षेत्र व्यवस्थापन गर्नुहोस्।',
+  },
+  'print-settings': {
+    slug: 'print-settings',
+    code: '#go/print-settings',
+    section: 'settings',
+    subTab: 'print',
+    focusId: 'print-settings-card',
+    guideTopic: 'sales',
+    labelEn: 'Print, QR & Receipts',
+    labelNe: 'प्रिन्ट, QR र रसिद',
+    summaryEn: 'Configure default A4/A5/thermal layout, branding logo, stamp, and QR details.',
+    summaryNe: 'A4/A5/थर्मल साइज, लोगो, छाप र QR रसिद विवरण सेट गर्नुहोस्।',
+  },
+  'security-pin': {
+    slug: 'security-pin',
+    code: '#go/security-pin',
+    section: 'settings',
+    subTab: 'security',
+    focusId: 'security-pin-card',
+    guideTopic: 'safety',
+    labelEn: 'Security, PIN & Staff Roles',
+    labelNe: 'सुरक्षा, PIN र भूमिका',
+    summaryEn: 'Manage PIN lock, idle auto-lock timeout, and Owner/Accountant/Cashier/Auditor roles.',
+    summaryNe: 'PIN लक, स्वतः लक समय र कर्मचारी भूमिकाहरू व्यवस्थापन गर्नुहोस्।',
   },
   'pos-sale': {
     slug: 'pos-sale',
@@ -248,14 +296,14 @@ export const SHORT_LINK_REGISTRY: Record<ShortLinkSlug, ShortLinkTarget> = {
   'backup-restore': {
     slug: 'backup-restore',
     code: '#go/backup-restore',
-    section: 'compliance',
-    subTab: 'backup',
+    section: 'settings',
+    subTab: 'sync',
     focusId: 'backup-restore-card',
     guideTopic: 'safety',
-    labelEn: 'Backup Export & Verified Restore',
-    labelNe: 'ब्याकअप र प्रमाणित रिस्टोर',
-    summaryEn: 'Download full offline JSON backup or restore books with SHA-256 & Trial Balance checks.',
-    summaryNe: 'अफलाइन ब्याकअप डाउनलोड वा SHA-256 जाँच सहित सुरक्षित रिस्टोर गर्नुहोस्।',
+    labelEn: 'Sync, Backup & Restore',
+    labelNe: 'सिङ्क, ब्याकअप र रिस्टोर',
+    summaryEn: 'Export encrypted backups, restore verified books, or sync with your own server.',
+    summaryNe: 'इन्क्रिप्टेड ब्याकअप डाउनलोड, प्रमाणित रिस्टोर वा आफ्नै सर्भर सिङ्क गर्नुहोस्।',
   },
   'ask-advisor': {
     slug: 'ask-advisor',

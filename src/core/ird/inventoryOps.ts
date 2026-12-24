@@ -26,6 +26,7 @@ export function postStockAdjustment(
     reasonDetail: string;
     batchNo?: string;
     unitCostOverride?: number;
+    godownId?: string;
     timestampIso?: string;
   }
 ): { state: KoshLedgerState; adjustmentValue: number } {
@@ -40,6 +41,8 @@ export function postStockAdjustment(
   const voucherNo = `JV-${fiscalYear}-${String(vchSeqResult.seq).padStart(4, '0')}`;
   const adjRef = `ADJ-${fiscalYear}-${String(adjSeqResult.seq).padStart(4, '0')}`;
   const nowIso = input.timestampIso ?? new Date().toISOString();
+  const nextMovementSeq = state.nextMovementSeq ?? state.stockMovements.length + 1;
+  const nextBatchSeq = state.nextBatchSeq ?? 1;
 
   const adjResult = applyStockAdjustment(state.inventory, state.stockMovements, {
     itemId: input.itemId,
@@ -50,6 +53,9 @@ export function postStockAdjustment(
     dateBs: bsParts.formatted,
     referenceNo: adjRef,
     batchNo: input.batchNo,
+    godownId: input.godownId,
+    movementSeq: nextMovementSeq,
+    batchSeq: nextBatchSeq,
   });
 
   const item = state.inventory.find((i) => i.id === input.itemId);
@@ -136,6 +142,8 @@ export function postStockAdjustment(
       auditLogs,
       nextStockAdjSeqByFy: adjSeqResult.updated,
       nextVoucherSeqByFy: vchSeqResult.updated,
+      nextMovementSeq: nextMovementSeq + (adjResult.movements.length - state.stockMovements.length),
+      nextBatchSeq: input.direction === 'ADJUSTMENT_IN' ? nextBatchSeq + 1 : nextBatchSeq,
     },
   };
 }
@@ -159,6 +167,7 @@ export function addInventorySku(
     isVatExempt: boolean;
     initialCost?: number;
     initialQty?: number;
+    godownId?: string;
     timestampIso?: string;
   }
 ): { state: KoshLedgerState; item: InventoryItem } {
@@ -195,7 +204,10 @@ export function addInventorySku(
   }
 
   const openingValue = roundPaisa(openingQty * openingCost);
-  const itemId = `sku_${cleanSku.toLowerCase()}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const skuSeq = state.nextSkuSeq ?? state.inventory.length + 1;
+  const itemId = `sku_${cleanSku.toLowerCase()}_${skuSeq}`;
+  const openingGodownId = input.godownId?.trim() || undefined;
+  const nextMovementSeq = state.nextMovementSeq ?? state.stockMovements.length + 1;
   const item: InventoryItem = {
     id: itemId,
     sku: cleanSku,
@@ -213,6 +225,7 @@ export function addInventorySku(
     ...(input.genericName?.trim() ? { genericName: input.genericName.trim() } : {}),
     ...(input.customFields && Object.keys(input.customFields).length > 0 ? { customFields: input.customFields } : {}),
     isVatExempt: input.isVatExempt,
+    ...(openingQty > 0 && openingGodownId ? { stockByGodown: { [openingGodownId]: openingQty } } : {}),
     ...(openingQty > 0
       ? {
           batches: [
@@ -221,6 +234,7 @@ export function addInventorySku(
               batchNo: 'OPENING',
               qty: openingQty,
               unitCost: openingCost,
+              ...(openingGodownId ? { godownId: openingGodownId } : {}),
             },
           ],
         }
@@ -230,16 +244,18 @@ export function addInventorySku(
   let nextMovements = state.stockMovements;
   let nextJournals = state.journalEntries;
   let nextVoucherMap = state.nextVoucherSeqByFy;
+  let updatedMovementSeq = nextMovementSeq;
 
   if (openingQty > 0 && openingValue > 0) {
     assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
     const vchSeqResult = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
     const voucherNo = `JV-${fiscalYear}-${String(vchSeqResult.seq).padStart(4, '0')}`;
     nextVoucherMap = vchSeqResult.updated;
+    updatedMovementSeq = nextMovementSeq + 1;
 
     nextMovements = [
       {
-        id: `mov_open_${itemId}`,
+        id: `mov_open_${nextMovementSeq}_${itemId}`,
         dateAd: activeDateAd,
         dateBs: activeBsParts.formatted,
         itemId,
@@ -251,6 +267,7 @@ export function addInventorySku(
         totalCost: openingValue,
         referenceNo: voucherNo,
         batchNo: 'OPENING',
+        ...(openingGodownId ? { godownId: openingGodownId } : {}),
       },
       ...state.stockMovements,
     ];
@@ -316,6 +333,8 @@ export function addInventorySku(
       journalEntries: nextJournals,
       auditLogs,
       nextVoucherSeqByFy: nextVoucherMap,
+      nextSkuSeq: skuSeq + 1,
+      nextMovementSeq: updatedMovementSeq,
     },
   };
 }
@@ -444,15 +463,22 @@ export function transferStockBetweenGodowns(
 
   const bsParts = adToBs(input.dateAd);
   const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const nowIso = input.timestampIso ?? new Date().toISOString();
-  const transferRef = `TR-${fiscalYear}-${String((state.stockMovements ?? []).length + 1).padStart(4, '0')}`;
+  const trSeqResult = nextSeq(
+    state.nextTransferSeqByFy,
+    fiscalYear,
+    state.stockMovements.filter((m) => m.movementType === 'GODOWN_TRANSFER').length + 1
+  );
+  const nextMovementSeq = state.nextMovementSeq ?? state.stockMovements.length + 1;
+  const transferRef = `TR-${fiscalYear}-${String(trSeqResult.seq).padStart(4, '0')}`;
   const moveValue = roundPaisa(qty * item.weightedAvgCost);
 
   const nextInventory = state.inventory.map((i) =>
     i.id === item.id ? { ...i, stockByGodown: byGodown } : i
   );
   const movement = {
-    id: `mov_tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    id: `mov_tr_${nextMovementSeq}_${transferRef}`,
     dateAd: input.dateAd,
     dateBs: bsParts.formatted,
     itemId: item.id,
@@ -492,6 +518,8 @@ export function transferStockBetweenGodowns(
       inventory: nextInventory,
       stockMovements: [movement, ...state.stockMovements],
       auditLogs,
+      nextTransferSeqByFy: trSeqResult.updated,
+      nextMovementSeq: nextMovementSeq + 1,
     },
   };
 }

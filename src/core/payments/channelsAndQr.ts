@@ -114,6 +114,17 @@ export function getPaymentChannelMeta(code: PaymentChannel): PaymentChannelMeta 
   return PAYMENT_CHANNELS.find((c) => c.code === code) ?? PAYMENT_CHANNELS[0];
 }
 
+export function isDigitalWalletQrChannel(code?: PaymentChannel): boolean {
+  return (
+    code === 'FONEPAY_QR' ||
+    code === 'ESEWA' ||
+    code === 'KHALTI' ||
+    code === 'IME_PAY' ||
+    code === 'CONNECTIPS' ||
+    code === 'CARD_POS'
+  );
+}
+
 export function getVerificationStatusLabel(
   status: PaymentVerificationStatus | undefined,
   lang: 'en' | 'ne'
@@ -314,6 +325,14 @@ export function buildDynamicEmvCoQr(
 // ---------------------------------------------------------------------------
 
 const PAYMENT_SYSTEM_ACCOUNTS: readonly Account[] = [
+  {
+    code: '1025',
+    name: 'Digital Wallet / QR Clearing',
+    nameNe: 'डिजिटल वालेट / क्यूआर क्लियरिङ',
+    type: 'ASSET',
+    normalBalance: 'DEBIT',
+    isSystem: true,
+  },
   {
     code: '1150',
     name: 'Cheques in Hand / PDC Receivable',

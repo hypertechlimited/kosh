@@ -1,17 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  canAccessNav,
+  canAccessSettingsTab,
   createPinLockConfig,
   decryptBackupPayload,
   encryptBackupPayload,
+  getAllowedSettingsTabs,
   IMPORT_LIMITS,
   isEncryptedBackupEnvelope,
   neutralizeFormulaCell,
+  normalizeAutoLockMinutes,
   redactSensitiveLedgerFields,
   safeJsonParse,
   validateCbmsEndpointUrl,
   verifyPinAttempt,
 } from './security';
+import { resolveShortLink } from './navigation';
 import { buildExcelWorkbookXml, escapeCsvCell } from './excelExport';
 import { parseBankStatementCsv } from './bankCsvImport';
 import { parseTallyVouchers } from './tallyImport';
@@ -225,3 +230,74 @@ test('bank CSV and Tally XML parsers reject oversized payloads', () => {
   const hugeXml = `<ENVELOPE>${'x'.repeat(IMPORT_LIMITS.MAX_XML_BYTES + 10)}</ENVELOPE>`;
   assert.throws(() => parseTallyVouchers(hugeXml), /exceeds|too large|limit/i);
 });
+
+test('normalizeAutoLockMinutes clamps bounds and createPinLockConfig persists lockOnHide', async () => {
+  assert.equal(normalizeAutoLockMinutes(-5), 1);
+  assert.equal(normalizeAutoLockMinutes(0), 1);
+  assert.equal(normalizeAutoLockMinutes(Number.NaN), 10);
+  assert.equal(normalizeAutoLockMinutes(Infinity), 10);
+  assert.equal(normalizeAutoLockMinutes(15.9), 15);
+  assert.equal(normalizeAutoLockMinutes(500), 120);
+
+  const cfgDefault = await createPinLockConfig('4321', 500, 'Owner');
+  assert.equal(cfgDefault.autoLockMinutes, 120);
+  assert.equal(cfgDefault.lockOnHide, false);
+
+  const cfgStrict = await createPinLockConfig('4321', 5, 'Owner', true);
+  assert.equal(cfgStrict.autoLockMinutes, 5);
+  assert.equal(cfgStrict.lockOnHide, true);
+});
+
+test('settings navigation and tab RBAC matrix match all four roles', () => {
+  for (const role of ['OWNER', 'ACCOUNTANT', 'CASHIER', 'AUDITOR'] as const) {
+    assert.equal(canAccessNav(role, 'settings'), true);
+  }
+
+  assert.deepEqual(getAllowedSettingsTabs('OWNER'), [
+    'profile',
+    'business',
+    'print',
+    'security',
+    'sync',
+    'system',
+  ]);
+  assert.deepEqual(getAllowedSettingsTabs('ACCOUNTANT'), [
+    'profile',
+    'business',
+    'print',
+    'sync',
+  ]);
+  assert.deepEqual(getAllowedSettingsTabs('CASHIER'), ['profile']);
+  assert.deepEqual(getAllowedSettingsTabs('AUDITOR'), ['profile', 'sync']);
+
+  assert.equal(canAccessSettingsTab('CASHIER', 'security'), false);
+  assert.equal(canAccessSettingsTab('CASHIER', 'sync'), false);
+  assert.equal(canAccessSettingsTab('ACCOUNTANT', 'security'), false);
+  assert.equal(canAccessSettingsTab('AUDITOR', 'business'), false);
+  assert.equal(canAccessSettingsTab('AUDITOR', 'sync'), true);
+  assert.equal(canAccessSettingsTab('OWNER', 'system'), true);
+  assert.equal(canAccessSettingsTab(null, 'security'), true);
+});
+
+test('resolveShortLink routes Account & Settings deep links cleanly', () => {
+  const company = resolveShortLink('setup-company');
+  assert.equal(company.section, 'settings');
+  assert.equal(company.subTab, 'business');
+
+  const backup = resolveShortLink('backup-restore');
+  assert.equal(backup.section, 'settings');
+  assert.equal(backup.subTab, 'sync');
+
+  const profile = resolveShortLink('profile');
+  assert.equal(profile.section, 'settings');
+  assert.equal(profile.subTab, 'profile');
+
+  const print = resolveShortLink('print-settings');
+  assert.equal(print.section, 'settings');
+  assert.equal(print.subTab, 'print');
+
+  const security = resolveShortLink('security-pin');
+  assert.equal(security.section, 'settings');
+  assert.equal(security.subTab, 'security');
+});
+

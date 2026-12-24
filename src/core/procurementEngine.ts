@@ -1,6 +1,7 @@
 import { adToBs, getNepalFiscalYearFromBs } from './bikramSambat';
 import { assertFiniteAmount, assertFiscalYearOpen, roundPaisa } from './doubleEntry';
 import { appendAuditLog, nextSeq, recordPurchaseWithTds } from './irdEngine';
+import { fromPaisa, mulQtyPricePaisa, mulRatePaisa } from './money';
 import type {
   GrnLine,
   GrnRecord,
@@ -46,18 +47,18 @@ export function createPurchaseOrder(
   const nowIso = input.timestampIso ?? new Date().toISOString();
   const actor = input.actor?.trim() || state.company.operatorName;
 
-  let estimatedSubtotal = 0;
-  let estimatedVat = 0;
+  let estimatedSubtotalPaisa = 0;
+  let estimatedVatPaisa = 0;
 
   const lines: PurchaseOrderLine[] = input.lines.map((l, idx) => {
     const qty = roundPaisa(assertFiniteAmount(l.orderedQty, 'PO quantity'));
     const unitCost = roundPaisa(assertFiniteAmount(l.unitCost, 'PO unit cost'));
     if (qty <= 0) throw new Error(`PO line ${idx + 1}: quantity must be greater than zero.`);
     if (unitCost < 0) throw new Error(`PO line ${idx + 1}: unit cost cannot be negative.`);
-    const lineSub = roundPaisa(qty * unitCost);
-    const lineVat = l.isVatApplicable ? roundPaisa(lineSub * 0.13) : 0;
-    estimatedSubtotal = roundPaisa(estimatedSubtotal + lineSub);
-    estimatedVat = roundPaisa(estimatedVat + lineVat);
+    const lineSubPaisa = mulQtyPricePaisa(qty, unitCost);
+    const lineVatPaisa = l.isVatApplicable ? mulRatePaisa(lineSubPaisa, 13) : 0;
+    estimatedSubtotalPaisa += lineSubPaisa;
+    estimatedVatPaisa += lineVatPaisa;
     return {
       id: `pol_${poSeq.seq}_${idx + 1}`,
       itemId: l.itemId,
@@ -70,6 +71,8 @@ export function createPurchaseOrder(
       isVatApplicable: Boolean(l.isVatApplicable),
     };
   });
+  const estimatedSubtotal = fromPaisa(estimatedSubtotalPaisa);
+  const estimatedVat = fromPaisa(estimatedVatPaisa);
 
   const po: PurchaseOrder = {
     id: `po_${fiscalYear.replace('/', '_')}_${poSeq.seq}`,
@@ -133,7 +136,7 @@ export function receiveGrnForPo(
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
 
   const grnLines: GrnLine[] = [];
-  let totalValue = 0;
+  let totalValuePaisa = 0;
 
   const updatedPoLines = po.lines.map((line) => {
     const reqQty = roundPaisa(Number(input.quantitiesByLineId[line.id] ?? 0));
@@ -144,8 +147,8 @@ export function receiveGrnForPo(
         `Cannot receive ${reqQty} ${line.unit} for ${line.description}; only ${remaining} remaining.`
       );
     }
-    const lineValue = roundPaisa(reqQty * line.unitCost);
-    totalValue = roundPaisa(totalValue + lineValue);
+    const lineValuePaisa = mulQtyPricePaisa(reqQty, line.unitCost);
+    totalValuePaisa += lineValuePaisa;
     grnLines.push({
       poLineId: line.id,
       itemId: line.itemId,
@@ -161,6 +164,7 @@ export function receiveGrnForPo(
       receivedQty: roundPaisa(line.receivedQty + reqQty),
     };
   });
+  const totalValue = fromPaisa(totalValuePaisa);
 
   if (grnLines.length === 0) {
     throw new Error('Enter a positive received quantity for at least one line.');
@@ -224,6 +228,8 @@ export function convertGrnToPurchaseBill(
     hasVatInvoice: boolean;
     tdsCategory: TdsCategoryCode | 'NONE';
     paymentStatus: 'PAID_CASH' | 'PAID_BANK' | 'PAYABLE';
+    godownId?: string;
+    landedCostAmount?: number;
     actor?: string;
     timestampIso?: string;
   }
@@ -233,24 +239,43 @@ export function convertGrnToPurchaseBill(
   if (!grn) throw new Error('GRN record not found.');
   if (grn.billedPurchaseId) throw new Error(`${grn.grnNo} has already been converted to a purchase bill.`);
 
-  const firstInventoryLine = grn.lines.find((l) => Boolean(l.itemId));
-  const baseAmount = roundPaisa(
-    grn.lines.reduce((sum, l) => sum + l.receivedQty * l.unitCost, 0)
+  const billLines = grn.lines.map((l) => ({
+    itemId: l.itemId,
+    sku: l.sku,
+    description: l.description,
+    unit: l.unit,
+    qty: l.receivedQty,
+    baseAmount: fromPaisa(mulQtyPricePaisa(l.receivedQty, l.unitCost)),
+    expenseAccountCode: l.itemId ? '1300' : '5010',
+    isVatApplicable: l.isVatApplicable,
+    godownId: input.godownId,
+  }));
+  const baseAmount = fromPaisa(
+    grn.lines.reduce((sum, l) => sum + mulQtyPricePaisa(l.receivedQty, l.unitCost), 0)
   );
   const effectiveVat =
     input.hasVatInvoice && grn.lines.some((l) => l.isVatApplicable);
+  const hasAnyInventoryLine = grn.lines.some((l) => Boolean(l.itemId));
+  const paymentMethod: 'CASH' | 'BANK' | 'PAYABLE' =
+    input.paymentStatus === 'PAID_CASH'
+      ? 'CASH'
+      : input.paymentStatus === 'PAID_BANK'
+        ? 'BANK'
+        : 'PAYABLE';
 
   const posted = recordPurchaseWithTds(state, {
     dateAd: input.dateAd,
     partyId: grn.partyId,
     supplierInvoiceNo: input.supplierInvoiceNo.trim() || grn.grnNo,
-    expenseAccountCode: firstInventoryLine ? '1200' : '5010',
+    expenseAccountCode: hasAnyInventoryLine ? '1300' : '5010',
     baseAmount,
     hasVatInvoice: effectiveVat,
     tdsCategory: input.tdsCategory,
-    paymentStatus: input.paymentStatus === 'PAYABLE' ? 'PAYABLE' : 'PAID',
-    inventoryItemId: firstInventoryLine?.itemId,
-    inventoryQty: firstInventoryLine?.receivedQty,
+    paymentStatus: paymentMethod === 'PAYABLE' ? 'PAYABLE' : 'PAID',
+    paymentMethod,
+    godownId: input.godownId,
+    landedCostAmount: input.landedCostAmount,
+    lines: billLines,
     timestampIso: input.timestampIso,
   });
 

@@ -60,8 +60,6 @@ export interface WorkspaceActionDeps {
   setNotice: React.Dispatch<React.SetStateAction<string | null>>;
   handleSelectNav: (nav: NavSection) => void;
   refreshVault: (workspaceId: string) => Promise<void>;
-  operatorDraft: string;
-  setEditingOperator: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 export function useWorkspaceActions(deps: WorkspaceActionDeps) {
@@ -85,8 +83,6 @@ export function useWorkspaceActions(deps: WorkspaceActionDeps) {
     setNotice,
     handleSelectNav,
     refreshVault,
-    operatorDraft,
-    setEditingOperator,
   } = deps;
 
   const ensureMutable = (): boolean => {
@@ -502,19 +498,12 @@ export function useWorkspaceActions(deps: WorkspaceActionDeps) {
     }
   };
 
-  const handleSaveOperatorName = () => {
-    if (!requirePermission('EDIT_COMPANY')) {
-      setEditingOperator(false);
-      return;
-    }
-    const clean = operatorDraft.trim();
-    if (!clean) {
-      setEditingOperator(false);
-      return;
-    }
+  const handleSaveOperatorName = (name: string) => {
+    if (!requirePermission('EDIT_COMPANY')) return;
+    const clean = name.trim();
+    if (!clean) return;
     const next = updateCompanyProfile(state, { operatorName: clean });
     commitState(next, tx(language, `Active operator set to ${clean}.`, `सक्रिय अपरेटर: ${clean}`));
-    setEditingOperator(false);
   };
 
   return {

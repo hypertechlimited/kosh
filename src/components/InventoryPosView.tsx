@@ -207,6 +207,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   const [adjDirection, setAdjDirection] = useState<'ADJUSTMENT_OUT' | 'ADJUSTMENT_IN'>('ADJUSTMENT_OUT');
   const [adjQty, setAdjQty] = useState('1');
   const [adjBatchNo, setAdjBatchNo] = useState('');
+  const [adjUnitCost, setAdjUnitCost] = useState('');
   const [adjReason, setAdjReason] = useState('');
   const [adjError, setAdjError] = useState('');
 
@@ -506,6 +507,15 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
         setAdjError(tx(language, `Adjustment qty: ${parsedAdjQty.error}`, `मिलान परिमाण: ${parsedAdjQty.error}`));
         return;
       }
+      let unitCostOverride: number | undefined;
+      if (adjDirection === 'ADJUSTMENT_IN' && adjUnitCost.trim() !== '') {
+        const parsedCost = parseStrictAmount(adjUnitCost, { allowZero: false, maxDecimals: 2 });
+        if (!parsedCost.ok) {
+          setAdjError(tx(language, `Unit cost: ${parsedCost.error}`, `एकाइ लागत: ${parsedCost.error}`));
+          return;
+        }
+        unitCostOverride = parsedCost.value;
+      }
       onPostStockAdjustment({
         itemId: adjItemId,
         direction: adjDirection,
@@ -513,9 +523,11 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
         dateAd: state.company.activeDateAd ?? '2026-12-17',
         reasonDetail: adjReason,
         batchNo: adjBatchNo.trim() || undefined,
+        unitCostOverride,
       });
       setAdjReason('');
       setAdjBatchNo('');
+      setAdjUnitCost('');
       setShowAdjModal(false);
     } catch (err) {
       setAdjError(err instanceof Error ? err.message : tx(language, 'Failed to post adjustment.', 'स्टक मिलान गर्न सकिएन।'));
@@ -980,6 +992,8 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
             onSetAdjQty={setAdjQty}
             adjBatchNo={adjBatchNo}
             onSetAdjBatchNo={setAdjBatchNo}
+            adjUnitCost={adjUnitCost}
+            onSetAdjUnitCost={setAdjUnitCost}
             adjReason={adjReason}
             onSetAdjReason={setAdjReason}
             adjError={adjError}

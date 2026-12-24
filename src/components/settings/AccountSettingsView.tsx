@@ -1,0 +1,245 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { tx } from '../../core/i18n';
+import type { SettingsTabId } from '../../core/navigation';
+import { getAllowedSettingsTabs, type PinLockConfig, type StaffRole } from '../../core/security';
+import type { CompanyProfile, KoshLedgerState, Language, TaxSlabScheme } from '../../core/types';
+import type { ThemeMode } from '../../hooks/useTheme';
+import { SegmentedTabs } from '../ui';
+import { BusinessTaxTab } from './BusinessTaxTab';
+import { PrintReceiptsTab } from './PrintReceiptsTab';
+import { ProfileTab } from './ProfileTab';
+import { SecurityRolesTab } from './SecurityRolesTab';
+import { SyncVaultTab } from './SyncVaultTab';
+import { SystemExtensionsTab } from './SystemExtensionsTab';
+
+export interface AccountSettingsViewProps {
+  state: KoshLedgerState;
+  workspaceId: string;
+  workspaceCount: number;
+  language: Language;
+  themeMode: ThemeMode;
+  requestedSubTab?: string;
+  focusTarget?: string;
+  lastBackupIso?: string | null;
+  snapshotCount: number;
+  pinConfig: PinLockConfig | null;
+  activeStaffName?: string | null;
+  activeStaffRole?: StaffRole | null;
+  onSetLanguage: (lang: Language) => void;
+  onSetThemeMode: (mode: ThemeMode) => void;
+  onSaveOperatorName: (name: string) => void;
+  onOpenWorkspaceModal: () => void;
+  onUpdateCompany: (updates: Partial<CompanyProfile>) => void;
+  onUpdateTerminalId: (terminalId: string) => void;
+  onStartFreshLedger?: (input: {
+    legalName: string;
+    tradeName?: string;
+    panVatNo: string;
+    address: string;
+    phone: string;
+    operatorName: string;
+    activeDateAd: string;
+    openingCash?: number;
+    openingBank?: number;
+    taxSlabScheme?: TaxSlabScheme;
+  }) => void;
+  onSavePinConfig: (config: PinLockConfig) => void;
+  onClearPinConfig: () => void;
+  onLockNow: () => void;
+  onBackupExported: () => void;
+  onApplyRestoredState: (restoredState: KoshLedgerState) => void;
+  onSaveSnapshotNow?: () => void;
+  onTogglePlugin?: (pluginId: string, enabled: boolean) => void;
+  onOpenAuditReport?: () => void;
+  onResetDemo: () => void;
+}
+
+const ALL_TABS: { id: SettingsTabId; en: string; ne: string }[] = [
+  { id: 'profile', en: 'Profile', ne: 'प्रोफाइल' },
+  { id: 'business', en: 'Business & Tax', ne: 'व्यवसाय र कर' },
+  { id: 'print', en: 'Print & Receipts', ne: 'प्रिन्ट र रसिद' },
+  { id: 'security', en: 'Security & Roles', ne: 'सुरक्षा र भूमिका' },
+  { id: 'sync', en: 'Sync & Vault', ne: 'सिङ्क र भल्ट' },
+  { id: 'system', en: 'System & Plugins', ne: 'प्रणाली र प्लगइन' },
+];
+
+function isValidSettingsTab(val?: string): val is SettingsTabId {
+  return (
+    val === 'profile' ||
+    val === 'business' ||
+    val === 'print' ||
+    val === 'security' ||
+    val === 'sync' ||
+    val === 'system'
+  );
+}
+
+export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
+  state,
+  workspaceId,
+  workspaceCount,
+  language,
+  themeMode,
+  requestedSubTab,
+  focusTarget,
+  lastBackupIso,
+  snapshotCount,
+  pinConfig,
+  activeStaffName,
+  activeStaffRole,
+  onSetLanguage,
+  onSetThemeMode,
+  onSaveOperatorName,
+  onOpenWorkspaceModal,
+  onUpdateCompany,
+  onUpdateTerminalId,
+  onStartFreshLedger,
+  onSavePinConfig,
+  onClearPinConfig,
+  onLockNow,
+  onBackupExported,
+  onApplyRestoredState,
+  onSaveSnapshotNow,
+  onTogglePlugin,
+  onOpenAuditReport,
+  onResetDemo,
+}) => {
+  const allowedTabs = useMemo(
+    () => getAllowedSettingsTabs(activeStaffRole),
+    [activeStaffRole]
+  );
+
+  const tabItems = useMemo(
+    () =>
+      ALL_TABS.filter((t) => allowedTabs.includes(t.id)).map((t) => ({
+        id: t.id,
+        label: tx(language, t.en, t.ne),
+      })),
+    [allowedTabs, language]
+  );
+
+  const resolveTab = (candidate?: string): SettingsTabId => {
+    if (isValidSettingsTab(candidate) && allowedTabs.includes(candidate)) {
+      return candidate;
+    }
+    return allowedTabs[0] ?? 'profile';
+  };
+
+  const [activeTab, setActiveTab] = useState<SettingsTabId>(() => resolveTab(requestedSubTab));
+
+  useEffect(() => {
+    if (requestedSubTab) {
+      setActiveTab(resolveTab(requestedSubTab));
+    } else if (!allowedTabs.includes(activeTab)) {
+      setActiveTab(allowedTabs[0] ?? 'profile');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedSubTab, activeStaffRole]);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            {tx(language, 'Account & Settings', 'खाता र सेटिङ')}
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            {tx(
+              language,
+              'Manage your profile, business tax defaults, print layouts, PIN security, backups, and encrypted server sync.',
+              'प्रोफाइल, व्यवसाय कर सेटिङ, प्रिन्ट साइज, पिन सुरक्षा, ब्याकअप र सर्भर सिङ्क एकै स्थानबाट व्यवस्थापन गर्नुहोस्।'
+            )}
+          </p>
+        </div>
+
+        <div className="overflow-x-auto pb-1">
+          <SegmentedTabs
+            value={activeTab}
+            onChange={setActiveTab}
+            ariaLabel={tx(language, 'Account and settings sections', 'खाता र सेटिङ खण्डहरू')}
+            items={tabItems}
+          />
+        </div>
+      </div>
+
+      {activeTab === 'profile' && (
+        <ProfileTab
+          company={state.company}
+          language={language}
+          themeMode={themeMode}
+          activeStaffName={activeStaffName}
+          activeStaffRole={activeStaffRole}
+          pinLockEnabled={Boolean(pinConfig?.enabled)}
+          workspaceCount={workspaceCount}
+          focusTarget={focusTarget}
+          onSaveOperatorName={onSaveOperatorName}
+          onSetLanguage={onSetLanguage}
+          onSetThemeMode={onSetThemeMode}
+          onOpenWorkspaceModal={onOpenWorkspaceModal}
+          onLockNow={onLockNow}
+        />
+      )}
+
+      {activeTab === 'business' && allowedTabs.includes('business') && (
+        <BusinessTaxTab
+          company={state.company}
+          language={language}
+          activeStaffRole={activeStaffRole}
+          focusTarget={focusTarget}
+          onUpdateCompany={onUpdateCompany}
+          onUpdateTerminalId={onUpdateTerminalId}
+          onStartFreshLedger={onStartFreshLedger}
+        />
+      )}
+
+      {activeTab === 'print' && allowedTabs.includes('print') && (
+        <PrintReceiptsTab
+          state={state}
+          language={language}
+          activeStaffRole={activeStaffRole}
+          focusTarget={focusTarget}
+          onUpdateCompany={onUpdateCompany}
+        />
+      )}
+
+      {activeTab === 'security' && allowedTabs.includes('security') && (
+        <SecurityRolesTab
+          language={language}
+          operatorName={state.company.operatorName || 'Owner'}
+          pinConfig={pinConfig}
+          activeStaffRole={activeStaffRole}
+          focusTarget={focusTarget}
+          onSavePinConfig={onSavePinConfig}
+          onClearPinConfig={onClearPinConfig}
+          onLockNow={onLockNow}
+        />
+      )}
+
+      {activeTab === 'sync' && allowedTabs.includes('sync') && (
+        <SyncVaultTab
+          state={state}
+          workspaceId={workspaceId}
+          language={language}
+          lastBackupIso={lastBackupIso}
+          snapshotCount={snapshotCount}
+          activeStaffRole={activeStaffRole}
+          focusTarget={focusTarget}
+          onBackupExported={onBackupExported}
+          onApplyRestoredState={onApplyRestoredState}
+          onSaveSnapshotNow={onSaveSnapshotNow}
+        />
+      )}
+
+      {activeTab === 'system' && allowedTabs.includes('system') && (
+        <SystemExtensionsTab
+          state={state}
+          language={language}
+          activeStaffRole={activeStaffRole}
+          onTogglePlugin={onTogglePlugin}
+          onOpenAuditReport={onOpenAuditReport}
+          onResetDemo={onResetDemo}
+        />
+      )}
+    </div>
+  );
+};
