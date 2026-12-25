@@ -47,16 +47,17 @@ or show a white screen. Every architectural decision is judged against these fou
 
 | Layer | Metric | Value | Assessment |
 |---|---|---|---|
-| Correctness | Engine properties tested (DR=CR, TB balance, GL-1300 parity, FEFO, TDS, net VAT, Annex 13) | 88 tests, all green | Strong |
+| Correctness | Engine properties tested (DR=CR, TB balance, GL-1300 parity, FEFO, TDS, net VAT, Annex 13) | 178 tests, all green | Strong |
 | Hygiene | `console.log` / empty `catch {}` / `any` / `parseFloat` money | 0 / 0 / 0 / 0 | Exceptional |
 | i18n | `tx()` call sites · string keys | 906 · 173 | Bilingual by construction |
-| Tests | Test suites (engine, hardening, storage, Tally, CBMS, automation, security, features) | 88 tests, all green | Expanding with Phase 0 regressions |
-| Bundle | Largest JS chunk (`NODE_ENV=production`, lazy-loaded views) | 213 KB (budget 420 KB) | Passes `npm run budget` (note: dev-env builds skip minify) |
-| Weight | JS total · Fonts · Images · CSS (`NODE_ENV=production`) | 972 KB · 155 KB · 153 KB · 53 KB | All under budget |
+| Tests | Test suites (engine, hardening, storage, Tally, CBMS, automation, security, features) | 178 tests, all green | Expanding with Phase 0 regressions |
+| Bundle | Largest JS chunk (`NODE_ENV=production`, lazy-loaded views) | 354 KB (budget 420 KB) | Passes `npm run budget` (note: dev-env builds skip minify) |
+| Weight | JS total · Fonts · Images · CSS (`NODE_ENV=production`) | 1686 KB · 219 KB · 0 KB · 84 KB | All under budget |
 | Dependencies | runtime / devDeps | 9 / 19 | Lean |
 | CI | PR gate + Pages deploy | green | Enforced |
 | Structure | Largest views/core | `irdEngine.ts` 2,548 · `ReportsView` 1,850 · `IrdComplianceView` 1,635 · `InvoicesView` 1,628 · `UdharoView` 1,625 | Phase 1 decomposition target |
 | Storage | Checksummed envelope + atomic last-known-good snapshot + migration chain + workspace locks | dual-snapshot | Durable; localStorage mirror retirement planned in Phase 2 |
+last-generated: 2026-12-25
 
 ## 4. Risk register
 
