@@ -148,7 +148,7 @@ export const WorkspaceBanners: React.FC<WorkspaceBannersProps> = ({
             type="button"
             onClick={onDismissGuideReturn}
             className="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100"
-            aria-label="Dismiss guide return strip"
+            aria-label={tx(language, 'Dismiss guide return strip', 'गाइड पट्टी बन्द गर्नुहोस्')}
           >
             ×
           </button>

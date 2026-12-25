@@ -160,6 +160,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
     rackLocation?: string;
     genericName?: string;
     customFields?: Record<string, string>;
+    godownId?: string;
   }) => {
     assertMutable();
     const res = addInventorySku(state, input);
@@ -189,6 +190,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
     reasonDetail: string;
     batchNo?: string;
     unitCostOverride?: number;
+    godownId?: string;
   }) => {
     assertMutable();
     runWithDaybookGuard(input.dateAd, 'Stock Adjustment', (base) => {

@@ -19,6 +19,8 @@ import {
 } from '../../core/customization';
 import { tx } from '../../core/i18n';
 import { buildKoshQrPayload } from '../../core/koshQr';
+import { BUILT_IN_KOSH_PLUGINS } from '../../core/plugins/builtInPlugs';
+import { getEnabledPluginIds } from '../../core/plugins/harness';
 import {
   BusinessModePreset,
   CompanyProfile,
@@ -180,15 +182,25 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
       setDefaultPrintFormat(nextFormat);
       setPreviewFormat(nextFormat);
     }
+    const recommendedSet = new Set(preset.recommendedPluginIds);
+    const nextPluginSet = new Set(getEnabledPluginIds(company));
+    for (const plug of BUILT_IN_KOSH_PLUGINS) {
+      if (!plug.manifest.businessModes || plug.manifest.businessModes.length === 0) continue;
+      if (recommendedSet.has(plug.manifest.id)) nextPluginSet.add(plug.manifest.id);
+      else nextPluginSet.delete(plug.manifest.id);
+    }
+    preset.recommendedPluginIds.forEach((id) => nextPluginSet.add(id));
+
     onUpdateCompany({
       businessMode: mode,
+      enabledPluginIds: Array.from(nextPluginSet).sort(),
       ...(alsoUpdatePrintSize ? { defaultPrintFormat: nextFormat } : {}),
     });
     notifySaved(
       tx(
         language,
-        `Applied "${preset.labelEn}" workspace layout.`,
-        `"${preset.labelNe}" कार्यक्षेत्र मोड लागू गरियो।`
+        `Applied "${preset.labelEn}" workspace layout & synced ${preset.recommendedPluginIds.length} recommended plug(s).`,
+        `"${preset.labelNe}" कार्यक्षेत्र मोड र ${preset.recommendedPluginIds.length} सिफारिस प्लग लागू गरियो।`
       )
     );
   };
@@ -354,6 +366,13 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
                     </div>
                     <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                       {language === 'ne' ? p.summaryNe : p.summaryEn}
+                    </p>
+                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                      {tx(
+                        language,
+                        `Syncs ${p.recommendedPluginIds.length} built-in plug(s)`,
+                        `${p.recommendedPluginIds.length} आन्तरिक प्लग सक्रिय`
+                      )}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">

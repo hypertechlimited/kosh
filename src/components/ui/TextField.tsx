@@ -30,7 +30,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         {...rest}
       />
       {error ? (
-        <p id={`${id}-error`} className="text-xs text-rose-700 dark:text-rose-400">
+        <p id={`${id}-error`} role="alert" className="text-xs text-rose-700 dark:text-rose-400">
           {error}
         </p>
       ) : hint ? (

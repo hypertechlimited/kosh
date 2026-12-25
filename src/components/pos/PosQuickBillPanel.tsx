@@ -4,8 +4,9 @@ import { formatNpr } from '../../core/bikramSambat';
 import { getBusinessModeProfile, resolveItemPriceForParty } from '../../core/customization';
 import { tx } from '../../core/i18n';
 import type { CreateInvoiceLineInput } from '../../core/irdEngine';
-import { getPaymentChannelMeta, PAYMENT_CHANNELS } from '../../core/paymentsEngine';
+import { getPaymentChannelMeta, isDigitalWalletQrChannel, PAYMENT_CHANNELS } from '../../core/paymentsEngine';
 import type {
+  GodownDefinition,
   InventoryItem,
   KoshLedgerState,
   Language,
@@ -47,6 +48,9 @@ export interface PosQuickBillPanelProps {
   onSetPaymentChannel: (ch: PaymentChannel) => void;
   paymentReferenceId: string;
   onSetPaymentReferenceId: (ref: string) => void;
+  godowns?: GodownDefinition[];
+  dispatchGodownId?: string;
+  onSetDispatchGodownId?: (id: string) => void;
   showPosQrModal: boolean;
   onSetShowPosQrModal: (open: boolean) => void;
   lastPostedInvoice: TaxInvoice | null;
@@ -84,6 +88,9 @@ export function PosQuickBillPanel({
   onSetPaymentChannel,
   paymentReferenceId,
   onSetPaymentReferenceId,
+  godowns = [],
+  dispatchGodownId = '',
+  onSetDispatchGodownId,
   showPosQrModal,
   onSetShowPosQrModal,
   lastPostedInvoice,
@@ -308,6 +315,26 @@ export function PosQuickBillPanel({
             </div>
           </div>
 
+          {godowns.length > 1 && onSetDispatchGodownId && (
+            <div>
+              <label htmlFor="pos-godown" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                {tx(language, 'Dispatch Godown / Store', 'सामान निकासा गोदाम / पसल')}
+              </label>
+              <select
+                id="pos-godown"
+                value={dispatchGodownId}
+                onChange={(e) => onSetDispatchGodownId(e.target.value)}
+                className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
+              >
+                {godowns.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {isPanOnlyCompany && (
             <div className="px-3 py-1.5 text-xs bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded text-amber-900 dark:text-amber-200">
               {tx(language, 'PAN-Only Mode: 0% VAT · prints as ORIGINAL PAN INVOICE', 'पान-मात्र मोड: ०% भ्याट लाग्नेछ')}
@@ -360,6 +387,15 @@ export function PosQuickBillPanel({
                   {tx(language, 'Show Merchant QR to Customer', 'ग्राहकलाई मर्चेन्ट QR देखाउनुहोस्')}
                 </Button>
               )}
+              {state.company.useWalletClearingAccount && isDigitalWalletQrChannel(paymentChannel) && (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {tx(
+                    language,
+                    'Posts to Wallet Clearing (GL 1025) until settled in Bank & QR Recon.',
+                    'बैंक तथा QR मिलान नहुँदासम्म वालेट क्लियरिङ (GL 1025) मा राखिन्छ।'
+                  )}
+                </p>
+              )}
             </div>
           )}
 
@@ -375,12 +411,22 @@ export function PosQuickBillPanel({
             <div className="space-y-2 max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
               {cart.map((line, idx) => {
                 const invItem = state.inventory.find((i) => i.id === line.itemId);
+                const factor =
+                  invItem?.altUnit && invItem.conversionFactor && line.unit === invItem.altUnit
+                    ? invItem.conversionFactor
+                    : 1;
+                const overStock = invItem ? line.quantity * factor > invItem.stockQty : false;
                 return (
                   <div key={line.itemCode} className="pt-2 flex items-center justify-between gap-2 text-xs">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium text-slate-900 dark:text-slate-100 truncate">{line.description}</p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                         {formatNpr(line.unitPrice, false, language)} / {line.unit}
+                        {overStock && invItem ? (
+                          <span className="ml-1.5 text-rose-700 dark:text-rose-400 font-sans font-medium">
+                            · {tx(language, `Max ${invItem.stockQty} ${invItem.unit}`, `अधिकतम ${invItem.stockQty} ${invItem.unit}`)}
+                          </span>
+                        ) : null}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">

@@ -14,7 +14,8 @@ import {
   buildMaterializedView,
   verifyAuditChain,
 } from '../core/irdEngine';
-import type { GuideTopicId, SettingsTabId } from '../core/navigation';
+import { runPreFilingChecks } from '../core/ird/preFilingChecks';
+import type { GuideTopicId, NavSection, SettingsTabId } from '../core/navigation';
 import { buildAnnex3ReadinessPack, type Annex3ReadinessPack } from '../core/paymentsEngine';
 import { isReadOnlyRole, type StaffRole } from '../core/security';
 import type {
@@ -24,6 +25,7 @@ import type {
   Language,
 } from '../core/types';
 import { CbmsModals } from './compliance/CbmsModals';
+import { PreFilingValidationPanel } from './compliance/PreFilingValidationPanel';
 import { HowItWorksLink } from './HowItWorksLink';
 import { Button, DataTable, SegmentedTabs, StatusLabel, type DataTableColumn } from './ui';
 
@@ -36,13 +38,16 @@ export interface IrdComplianceViewProps {
   activeStaffRole?: StaffRole | null;
   onOpenGuide?: (topic: GuideTopicId) => void;
   onOpenSettingsTab?: (tab: SettingsTabId) => void;
+  onNavigate?: (section: NavSection, subTab?: string) => void;
   onSyncCbms: () => void;
 }
 
-type ComplianceSubTab = 'materialized' | 'audit';
+type ComplianceSubTab = 'materialized' | 'prefiling' | 'audit';
 
 function mapComplianceSubTab(req?: string): ComplianceSubTab {
-  return req === 'audit' ? 'audit' : 'materialized';
+  if (req === 'audit') return 'audit';
+  if (req === 'prefiling') return 'prefiling';
+  return 'materialized';
 }
 
 export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
@@ -54,6 +59,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   activeStaffRole,
   onOpenGuide,
   onOpenSettingsTab,
+  onNavigate,
   onSyncCbms,
 }) => {
   const [subTab, setSubTab] = useState<ComplianceSubTab>(mapComplianceSubTab(requestedSubTab));
@@ -67,7 +73,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   const [annex3Pack, setAnnex3Pack] = useState<Annex3ReadinessPack | null>(null);
 
   useEffect(() => {
-    if (requestedSubTab === 'audit' || requestedSubTab === 'materialized') {
+    if (requestedSubTab === 'audit' || requestedSubTab === 'materialized' || requestedSubTab === 'prefiling') {
       setSubTab(requestedSubTab);
     }
   }, [requestedSubTab]);
@@ -80,6 +86,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   );
 
   const auditCheck = useMemo(() => verifyAuditChain(state.auditLogs), [state.auditLogs]);
+  const preFilingReport = useMemo(() => runPreFilingChecks(state), [state]);
 
   const handleVerifyChain = () => {
     const check = verifyAuditChain(state.auditLogs);
@@ -248,6 +255,10 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               label: `${tx(language, 'IRD Materialized View', 'IRD मटेरियलाइज्ड भ्यू')} (${materializedRows.length})`,
             },
             {
+              id: 'prefiling',
+              label: `${tx(language, 'Pre-Filing Checks', 'पूर्व जाँच')} (${preFilingReport.totalCount})`,
+            },
+            {
               id: 'audit',
               label: `${tx(language, 'SHA-256 Audit Trail', 'SHA-256 अडिट लग')} (${state.auditLogs.length})`,
             },
@@ -258,6 +269,14 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
           <HowItWorksLink topic="safety" language={language} onOpenGuide={onOpenGuide} />
         )}
       </div>
+
+      {subTab === 'prefiling' && (
+        <PreFilingValidationPanel
+          state={state}
+          language={language}
+          onNavigate={onNavigate}
+        />
+      )}
 
       {subTab === 'materialized' && (
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
@@ -347,7 +366,11 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   key: 'synced',
                   header: tx(language, 'Synced', 'सिंक'),
                   cell: (row) => (
-                    <StatusLabel tone={row.syncedWithIrd ? 'positive' : 'caution'}>
+                    <StatusLabel
+                      tone={row.syncedWithIrd ? 'positive' : 'caution'}
+                      pulse={!row.syncedWithIrd}
+                      transitionKey={row.syncedWithIrd ? 'SYNCED' : 'PENDING'}
+                    >
                       {row.syncedWithIrd ? tx(language, 'Yes', 'छ') : tx(language, 'Queued', 'लाममा')}
                     </StatusLabel>
                   ),

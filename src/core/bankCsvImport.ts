@@ -1,7 +1,9 @@
 import { adToBs } from './bikramSambat';
 import { roundPaisa } from './doubleEntry';
 import { appendAuditLog, settleUdharo } from './irdEngine';
+import { fromPaisa, parseStrictAmount, toPaisa } from './money';
 import { recordBankRecon } from './nepalTaxSuite';
+import type { ParsedBankLineCandidate } from './plugins/types';
 import { IMPORT_LIMITS } from './security';
 import { BankReconEntry, KoshLedgerState, PaymentChannel } from './types';
 
@@ -112,9 +114,52 @@ export function parseCsvMatrix(text: string): string[][] {
 
 function parseMoneyCell(raw: string | undefined): number {
   if (!raw) return 0;
-  const cleaned = raw.replace(/[NPRnprRs.,\s]+/g, (m) => (m === '.' ? '.' : '')).replace(/,/g, '');
-  const numeric = Number(cleaned.replace(/[^0-9.-]/g, ''));
-  return Number.isFinite(numeric) ? roundPaisa(numeric) : 0;
+  const trimmed = raw
+    .trim()
+    .replace(/^(?:NPR|Rs\.?)\s*/i, '')
+    .trim();
+  if (!trimmed) return 0;
+  const parsed = parseStrictAmount(trimmed, { label: 'Statement cell', allowEmpty: false });
+  return parsed.ok ? parsed.value : 0;
+}
+
+export function mapCustomParserCandidatesToStatementRows(
+  candidates: ParsedBankLineCandidate[],
+  fallbackDateAd: string,
+  fallbackChannel: BankReconEntry['channel'] = 'BANK_TRANSFER'
+): ParsedStatementRow[] {
+  const rows: ParsedStatementRow[] = [];
+  candidates.forEach((cand, idx) => {
+    if (!Number.isFinite(cand.creditAmount) || cand.creditAmount <= 0) return;
+    const grossPaisa = toPaisa(cand.creditAmount);
+    const feePaisa =
+      cand.mdrFee !== undefined && Number.isFinite(cand.mdrFee) && cand.mdrFee > 0
+        ? toPaisa(cand.mdrFee)
+        : cand.netAmount !== undefined &&
+            Number.isFinite(cand.netAmount) &&
+            cand.netAmount > 0 &&
+            cand.netAmount < cand.creditAmount
+          ? grossPaisa - toPaisa(cand.netAmount)
+          : 0;
+    const safeFeePaisa = feePaisa >= grossPaisa ? 0 : Math.max(0, feePaisa);
+    const netPaisa = grossPaisa - safeFeePaisa;
+    const channel: BankReconEntry['channel'] =
+      cand.channelHint && cand.channelHint !== 'CASH' && cand.channelHint !== 'CARD_POS' && cand.channelHint !== 'CHEQUE'
+        ? cand.channelHint
+        : fallbackChannel;
+
+    rows.push({
+      rowIndex: idx + 1,
+      dateAd: normalizeDateAd(cand.dateAd, fallbackDateAd),
+      referenceId: cand.referenceId.trim() || `PLUG-${idx + 1}`,
+      description: cand.description.trim(),
+      grossAmount: fromPaisa(grossPaisa),
+      mdrFee: fromPaisa(safeFeePaisa),
+      netAmount: fromPaisa(netPaisa),
+      channel,
+    });
+  });
+  return rows;
 }
 
 function normalizeDateAd(raw: string | undefined, fallbackDateAd: string): string {

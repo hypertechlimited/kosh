@@ -792,6 +792,10 @@ export type AuditAction =
   | 'UPDATE_GATEPASS_STATUS'
   | 'UPDATE_TAX_RULE_PACK'
   | 'PLUGIN_TOGGLED'
+  | 'PLUGIN_SAVED'
+  | 'PLUGIN_UPDATED'
+  | 'PLUGIN_REMOVED'
+  | 'BUSINESS_MODE_PLUGIN_SYNC'
   | 'CA_AUDIT_VERIFIED'
   | 'SEED_LEDGER';
 
@@ -868,6 +872,11 @@ export interface ClosedFiscalYearRecord {
   totalEquity: number;
   closedBy: string;
   closedAtIso: string;
+  appliedTaxRulePack?: {
+    packId: string;
+    effectiveFy: string;
+    trustLevel: TaxRulePackTrustLevel;
+  };
 }
 
 export interface CompanyProfile {
@@ -897,6 +906,7 @@ export interface CompanyProfile {
   shareTemplates?: ShareTemplateConfig;
   staffGuardrails?: StaffGuardrailsConfig;
   enabledPluginIds?: string[];
+  customBankParsers?: SavedCustomBankParserSpec[];
   bankDetailsText?: string; // free-text bank account line used on share messages and printouts
   logoDataUrl?: string; // validated PNG/JPEG/WebP data URL (<= 250 KB)
   stampSignatureDataUrl?: string; // validated PNG/JPEG/WebP data URL (<= 250 KB)
@@ -1049,12 +1059,44 @@ export interface TaxSlabRuleEntry {
   rate: number; // e.g. 0.01, 0.1, 0.2, 0.27, 0.29
 }
 
+export type TaxRulePackTrustLevel = 'VERIFIED_BUILTIN' | 'CUSTOM_UNVERIFIED';
+
+export interface TaxRuleVerificationVector {
+  label: string;
+  annualGrossSalary: number;
+  isMarriedCouple?: boolean;
+  isSsfEnrolled?: boolean;
+  isFemaleResident?: boolean;
+  annualRetirementContribution?: number;
+  taxSlabScheme?: TaxSlabScheme;
+  expectedNetAnnualTax: number;
+}
+
+export interface SavedCustomBankParserSpec {
+  id: string;
+  name: string;
+  version: string;
+  slot: 'BANK_PARSER';
+  capabilities: ['parse:bank-statement'];
+  delimiter?: ',' | ';';
+  dateColumn: string;
+  referenceColumn: string;
+  descriptionColumn?: string;
+  creditColumn: string;
+  debitColumn?: string;
+  mdrColumn?: string;
+  netColumn?: string;
+  defaultChannel?: PaymentChannel;
+}
+
 export interface TaxRulePack {
   version: 1;
   packId: string;
   title: string;
   effectiveFy: string;
   updatedAtIso: string;
+  trustLevel?: TaxRulePackTrustLevel;
+  verificationVectors?: TaxRuleVerificationVector[];
   unifiedSalarySlabs: TaxSlabRuleEntry[];
   classicSingleSlabs: TaxSlabRuleEntry[];
   classicMarriedSlabs: TaxSlabRuleEntry[];

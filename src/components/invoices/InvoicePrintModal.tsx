@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileCheck2, ShieldCheck, Truck, X } from 'lucide-react';
-import { useScrollLock } from '../../hooks/useScrollLock';
+import { useDialogA11y } from '../ui';
 import { amountToWordsNpr } from '../../core/amountInWords';
 import { adToBs, formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import {
@@ -801,22 +801,9 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
     setAbbreviated(Boolean(invoice?.isAbbreviatedTaxInvoice));
   }, [defaultFormat, invoice?.id, invoice?.isAbbreviatedTaxInvoice]);
 
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const panelRef = useRef<HTMLDivElement>(null);
   const isOpen = Boolean(invoice);
-  useScrollLock(isOpen);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen]);
+  useDialogA11y({ open: isOpen, onClose, panelRef });
 
   const qrMeta = useMemo(() => {
     if (!invoice) return { payload: null, digest: '', svg: null };
@@ -931,7 +918,11 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
       aria-modal="true"
       aria-labelledby="print-invoice-title"
     >
-      <div className={`bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-h-[92dvh] overflow-y-auto overscroll-y-contain p-4 sm:p-5 space-y-4 ${containerClass}`}>
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className={`bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-h-[92dvh] overflow-y-auto overscroll-y-contain p-4 sm:p-5 space-y-4 focus:outline-none ${containerClass}`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200 no-print">
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex flex-wrap items-center gap-1 p-0.5 bg-slate-100 rounded text-xs">

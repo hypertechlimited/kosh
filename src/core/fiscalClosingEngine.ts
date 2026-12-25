@@ -15,6 +15,8 @@ import {
   roundPaisa,
 } from './doubleEntry';
 import { appendAuditLog, nextSeq, verifyAuditChain } from './irdEngine';
+import { fromPaisa, toPaisa } from './money';
+import { getDefaultTaxRulePack } from './tax/taxRulePack';
 import {
   ClosedFiscalYearRecord,
   JournalEntry,
@@ -230,7 +232,7 @@ export function closeFiscalYearAndRollover(
 
   for (const row of tb.rows) {
     if (row.accountType !== 'INCOME' && row.accountType !== 'EXPENSE') continue;
-    const diffCents = Math.round((row.totalDebit - row.totalCredit) * 100);
+    const diffCents = toPaisa(row.totalDebit) - toPaisa(row.totalCredit);
     if (diffCents === 0) continue;
 
     if (diffCents > 0) {
@@ -238,7 +240,7 @@ export function closeFiscalYearAndRollover(
       closingLines.push({
         accountCode: row.accountCode,
         debit: 0,
-        credit: diffCents / 100,
+        credit: fromPaisa(diffCents),
         narration: `FY ${preview.closingFiscalYear} closing transfer`,
       });
       sumCreditsCents += diffCents;
@@ -301,18 +303,24 @@ export function closeFiscalYearAndRollover(
 
   const bsAfterClose = computeBalanceSheet(state.accounts, nextJournalEntries, state.purchases);
 
+  const activePack = state.taxRulePack ?? getDefaultTaxRulePack(preview.closingFiscalYear);
   const closedRecord: ClosedFiscalYearRecord = {
     fiscalYear: preview.closingFiscalYear,
     nextFiscalYear: preview.nextFiscalYear,
     closedDateBs: preview.closingDateBs,
     closedDateAd: preview.closingDateAd,
     closingVoucherNo,
-    netProfitTransferred: netProfitCents / 100,
+    netProfitTransferred: fromPaisa(netProfitCents),
     totalAssets: bsAfterClose.totalAssets,
     totalLiabilities: bsAfterClose.totalLiabilities,
     totalEquity: bsAfterClose.totalEquity,
     closedBy: state.company.operatorName,
     closedAtIso: nowIso,
+    appliedTaxRulePack: {
+      packId: activePack.packId,
+      effectiveFy: activePack.effectiveFy,
+      trustLevel: activePack.trustLevel ?? (state.taxRulePack ? 'CUSTOM_UNVERIFIED' : 'VERIFIED_BUILTIN'),
+    },
   };
 
   const auditLogs = appendAuditLog(state.auditLogs, {

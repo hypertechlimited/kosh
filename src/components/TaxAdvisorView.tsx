@@ -40,7 +40,7 @@ import {
 import { LocalBackupSnapshot } from '../storage/koshStore';
 import { MonthEndClosePanel } from './compliance/MonthEndClosePanel';
 import { HowItWorksLink } from './HowItWorksLink';
-import { Button, DataTable, Modal, SegmentedTabs, type DataTableColumn } from './ui';
+import { Button, DataTable, DualDateField, Modal, SegmentedTabs, type DataTableColumn } from './ui';
 
 interface TaxAdvisorViewProps {
   state: KoshLedgerState;
@@ -849,15 +849,12 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
               </select>
             </div>
             <div>
-              <label htmlFor="tpl-next-date" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'First / Next Due Date (AD)', 'अर्को मिति (AD)')}
-              </label>
-              <input
+              <DualDateField
                 id="tpl-next-date"
-                type="date"
+                label={tx(language, 'First / Next Due Date', 'अर्को मिति')}
                 value={tplNextDateAd}
-                onChange={(e) => setTplNextDateAd(e.target.value)}
-                className="w-full h-11 px-3 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+                onChange={setTplNextDateAd}
+                language={language}
               />
             </div>
             <div>

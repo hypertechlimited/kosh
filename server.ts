@@ -26,9 +26,9 @@ function timingSafeBearerMatch(headerValue: string | undefined, expectedSecret: 
   const prefix = 'Bearer ';
   if (!headerValue.startsWith(prefix)) return false;
   const provided = headerValue.slice(prefix.length).trim();
-  const a = Buffer.from(provided, 'utf8');
-  const b = Buffer.from(expectedSecret, 'utf8');
-  if (a.length !== b.length) return false;
+  // Hash both sides to fixed 32-byte digests so secret length cannot leak via timing
+  const a = crypto.createHash('sha256').update(provided, 'utf8').digest();
+  const b = crypto.createHash('sha256').update(expectedSecret, 'utf8').digest();
   return crypto.timingSafeEqual(a, b);
 }
 
@@ -88,8 +88,13 @@ function isValidEncryptedEnvelope(value: unknown): boolean {
     env.version === 1 &&
     env.cipher === 'AES-256-GCM' &&
     typeof env.salt === 'string' &&
+    env.salt.length > 0 &&
+    env.salt.length <= 512 &&
     typeof env.iv === 'string' &&
-    typeof env.ciphertext === 'string'
+    env.iv.length > 0 &&
+    env.iv.length <= 256 &&
+    typeof env.ciphertext === 'string' &&
+    env.ciphertext.length > 0
   );
 }
 
@@ -347,8 +352,19 @@ async function startServer() {
         envelope: body.envelope,
       };
       const tmpPath = `${filePath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
-      fs.writeFileSync(tmpPath, JSON.stringify(record), 'utf8');
-      fs.renameSync(tmpPath, filePath);
+      try {
+        fs.writeFileSync(tmpPath, JSON.stringify(record), 'utf8');
+        fs.renameSync(tmpPath, filePath);
+      } catch (err) {
+        try {
+          if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+        } catch {
+          // ignore cleanup failure
+        }
+        console.error('Failed to persist encrypted sync snapshot:', err);
+        res.status(500).json({error: 'Unable to persist encrypted snapshot.'});
+        return;
+      }
 
       res.setHeader('ETag', `"${nextRevision}"`);
       res.status(200).json({

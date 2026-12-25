@@ -5,7 +5,7 @@ import { ManualJournalLineInput, PostManualJournalInput } from '../core/fiscalCl
 import { tx } from '../core/i18n';
 import { fromPaisa, parseStrictAmount, toPaisa } from '../core/money';
 import { JournalEntry, KoshLedgerState, Language } from '../core/types';
-import { Button, DataTable, Modal } from './ui';
+import { Button, DataTable, DualDateField, Modal } from './ui';
 
 interface JournalBookSectionProps {
   state: KoshLedgerState;
@@ -521,15 +521,12 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label htmlFor="jv-date" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Voucher Date (AD)', 'भौचर मिति (AD)')}
-              </label>
-              <input
+              <DualDateField
                 id="jv-date"
-                type="date"
+                label={tx(language, 'Voucher Date', 'भौचर मिति')}
                 value={dateAd}
-                onChange={(e) => setDateAd(e.target.value)}
-                className="w-full h-10 px-3 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
+                onChange={setDateAd}
+                language={language}
               />
             </div>
             <div className="sm:col-span-2">

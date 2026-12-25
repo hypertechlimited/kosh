@@ -1,6 +1,7 @@
 // Fresh Bikram Sambat (BS) Calendar & Nepal Fiscal Engine
 // Anchored precisely to 2083-01-01 BS === 2026-04-14 AD
 
+import { fromPaisa, toPaisa } from './money';
 import type { Language } from './types';
 
 export const BS_MONTH_NAMES = [
@@ -345,7 +346,7 @@ export function getTdsDueDateBs(transactionBsDate: string): string {
  */
 export function formatNpr(amount: number, includePrefix = true, language: Language = 'en'): string {
   const safeAmount = Number.isFinite(amount) ? amount : 0;
-  const rounded = Math.round((safeAmount + Number.EPSILON) * 100) / 100;
+  const rounded = fromPaisa(toPaisa(safeAmount, 'NPR amount'));
   const isNegative = rounded < 0;
   const abs = Math.abs(rounded);
   const [intPart, decPart] = abs.toFixed(2).split('.');

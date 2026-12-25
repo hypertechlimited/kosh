@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, FileSpreadsheet, Upload } from 'lucide-react';
 import {
+  mapCustomParserCandidatesToStatementRows,
   matchStatementRowsToLedger,
   MatchedStatementRow,
   parseBankStatementCsv,
@@ -10,6 +11,8 @@ import {
 import { formatNpr } from '../core/bikramSambat';
 import { tx } from '../core/i18n';
 import { fromPaisa, parseStrictAmount, toPaisa } from '../core/money';
+import { getSavedCustomBankParsers } from '../core/plugins/harness';
+import { runSandboxedBankParserSpec } from '../core/plugins/workerSandbox';
 import { IMPORT_LIMITS } from '../core/security';
 import { BankReconEntry, KoshLedgerState, Language } from '../core/types';
 import { Button, DataTable, SegmentedTabs, type DataTableColumn } from './ui';
@@ -40,7 +43,11 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
   language,
   onPostBatch,
 }) => {
-  const [preset, setPreset] = useState<StatementPreset>('FONEPAY');
+  const savedCustomParsers = useMemo(
+    () => getSavedCustomBankParsers(state.company),
+    [state.company]
+  );
+  const [preset, setPreset] = useState<string>('FONEPAY');
   const [filter, setFilter] = useState<ReconFilter>('all');
   const [error, setError] = useState<string | null>(null);
   const [matches, setMatches] = useState<MatchedStatementRow[]>([]);
@@ -49,18 +56,12 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
 
   const fallbackDateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
 
-  const runParse = (csvText: string, nextPreset: StatementPreset) => {
-    setError(null);
-    const parsed = parseBankStatementCsv(csvText, nextPreset, fallbackDateAd);
-    if (parsed.error) {
-      setMatches([]);
-      setSelected(new Set());
-      setError(parsed.error);
-      return;
-    }
-    const result = matchStatementRowsToLedger(parsed.rows, state);
+  const applyMatchResult = (rows: ReturnType<typeof parseBankStatementCsv>['rows']) => {
+    const result = matchStatementRowsToLedger(rows, state);
     setMatches(result);
-    const hasExceptions = result.some((m) => m.status === 'REVIEW' || m.status === 'SUGGESTED' || m.status === 'UNMATCHED');
+    const hasExceptions = result.some(
+      (m) => m.status === 'REVIEW' || m.status === 'SUGGESTED' || m.status === 'UNMATCHED'
+    );
     setFilter(hasExceptions ? 'exceptions' : 'all');
     const autoPick = new Set<number>();
     result.forEach((m) => {
@@ -68,6 +69,62 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
     });
     setSelected(autoPick);
     setFeeOverrides({});
+  };
+
+  const runParse = async (csvText: string, nextPreset: string) => {
+    setError(null);
+    if (nextPreset.startsWith('custom:')) {
+      const parserId = nextPreset.slice('custom:'.length);
+      const spec = savedCustomParsers.find((p) => p.id === parserId);
+      if (!spec) {
+        setMatches([]);
+        setSelected(new Set());
+        setError(tx(language, 'Selected custom bank parser was not found.', 'छानिएको कस्टम पार्सर भेटिएन।'));
+        return;
+      }
+      const res = await runSandboxedBankParserSpec(spec, csvText);
+      if (res.error) {
+        setMatches([]);
+        setSelected(new Set());
+        setError(res.error);
+        return;
+      }
+      const mapped = mapCustomParserCandidatesToStatementRows(res.rows, fallbackDateAd);
+      if (mapped.length === 0) {
+        setMatches([]);
+        setSelected(new Set());
+        setError(
+          tx(
+            language,
+            res.rejectedCount > 0
+              ? `No valid credit rows found (${res.rejectedCount} malformed row(s) rejected).`
+              : 'No positive credit/settlement rows found for this custom parser.',
+            'यस कस्टम पार्सरका लागि मान्य जम्मा विवरण भेटिएन।'
+          )
+        );
+        return;
+      }
+      if (res.rejectedCount > 0) {
+        setError(
+          tx(
+            language,
+            `Skipped ${res.rejectedCount} malformed row(s) safely during sandboxed parsing.`,
+            `${res.rejectedCount} अमान्य हरफ सुरक्षित रूपमा छोडियो।`
+          )
+        );
+      }
+      applyMatchResult(mapped);
+      return;
+    }
+
+    const parsed = parseBankStatementCsv(csvText, nextPreset as StatementPreset, fallbackDateAd);
+    if (parsed.error) {
+      setMatches([]);
+      setSelected(new Set());
+      setError(parsed.error);
+      return;
+    }
+    applyMatchResult(parsed.rows);
   };
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -88,7 +145,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
     }
     try {
       const text = await file.text();
-      runParse(text, preset);
+      await runParse(text, preset);
     } catch {
       setError(tx(language, 'Could not read CSV file.', 'CSV फाइल पढ्न सकिएन।'));
     }
@@ -338,12 +395,17 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
           <select
             id="csv-preset"
             value={preset}
-            onChange={(e) => setPreset(e.target.value as StatementPreset)}
+            onChange={(e) => setPreset(e.target.value)}
             className="h-11 px-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
           >
             {STATEMENT_PRESET_META.map((meta) => (
               <option key={meta.code} value={meta.code}>
                 {meta.label}
+              </option>
+            ))}
+            {savedCustomParsers.map((cp) => (
+              <option key={`custom:${cp.id}`} value={`custom:${cp.id}`}>
+                {cp.name} ({tx(language, 'Custom Plug', 'कस्टम प्लग')})
               </option>
             ))}
           </select>

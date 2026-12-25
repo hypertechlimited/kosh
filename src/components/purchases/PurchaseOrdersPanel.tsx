@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { PackageCheck, Plus, Receipt, Trash2, XCircle } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
+import { getGodownList } from '../../core/irdEngine';
+import { parseStrictAmount } from '../../core/money';
 import type { CreatePoLineInput } from '../../core/procurementEngine';
 import type {
   GrnRecord,
@@ -10,7 +12,7 @@ import type {
   PurchaseOrder,
   TdsCategoryCode,
 } from '../../core/types';
-import { DataTable, Modal } from '../ui';
+import { DataTable, DualDateField, Modal } from '../ui';
 
 interface PurchaseOrdersPanelProps {
   state: KoshLedgerState;
@@ -35,6 +37,8 @@ interface PurchaseOrdersPanelProps {
     hasVatInvoice: boolean;
     tdsCategory: TdsCategoryCode | 'NONE';
     paymentStatus: 'PAID_CASH' | 'PAID_BANK' | 'PAYABLE';
+    godownId?: string;
+    landedCostAmount?: number;
   }) => void;
   onCancelPo: (poId: string) => void;
 }
@@ -75,11 +79,14 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
   const [grnQtys, setGrnQtys] = useState<Record<string, number>>({});
   const [grnDateAd, setGrnDateAd] = useState(activeDateAd);
 
+  const godowns = useMemo(() => getGodownList(state), [state]);
   const [billTarget, setBillTarget] = useState<GrnRecord | null>(null);
   const [billNo, setBillNo] = useState('');
   const [billVat, setBillVat] = useState(true);
   const [billTds, setBillTds] = useState<TdsCategoryCode | 'NONE'>('NONE');
   const [billPay, setBillPay] = useState<'PAID_CASH' | 'PAID_BANK' | 'PAYABLE'>('PAYABLE');
+  const [billGodownId, setBillGodownId] = useState('');
+  const [billLandedCost, setBillLandedCost] = useState('0');
 
   const handleSubmitPo = (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,6 +130,17 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
     if (!billTarget) return;
     setFormError('');
     try {
+      const parsedLanded = parseStrictAmount(billLandedCost, {
+        allowEmpty: true,
+        emptyValue: 0,
+        allowZero: true,
+      });
+      if (!parsedLanded.ok) {
+        setFormError(
+          tx(language, `Landed freight: ${parsedLanded.error}`, `ढुवानी खर्च: ${parsedLanded.error}`)
+        );
+        return;
+      }
       onConvertGrn({
         grnId: billTarget.id,
         dateAd: activeDateAd,
@@ -130,11 +148,15 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
         hasVatInvoice: billVat,
         tdsCategory: billTds,
         paymentStatus: billPay,
+        ...(billGodownId ? { godownId: billGodownId } : {}),
+        ...(parsedLanded.value > 0 ? { landedCostAmount: parsedLanded.value } : {}),
       });
       setBillTarget(null);
       setBillNo('');
+      setBillLandedCost('0');
+      setBillGodownId('');
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not convert GRN.');
+      setFormError(err instanceof Error ? err.message : tx(language, 'Could not convert GRN.', 'GRN लाई बिलमा बदल्न सकिएन।'));
     }
   };
 
@@ -307,6 +329,8 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                       type="button"
                       onClick={() => {
                         setBillNo('');
+                        setBillGodownId(godowns[0]?.id ?? '');
+                        setBillLandedCost('0');
                         setBillTarget(g);
                         setFormError('');
                       }}
@@ -348,15 +372,13 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
               </select>
             </div>
             <div>
-              <label htmlFor="po-date" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Order Date (AD)', 'आदेश मिति (AD)')}
-              </label>
-              <input
+              <DualDateField
                 id="po-date"
-                type="date"
+                label={tx(language, 'Order Date', 'आदेश मिति')}
                 value={dateAd}
-                onChange={(e) => setDateAd(e.target.value)}
-                className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+                onChange={setDateAd}
+                language={language}
+                compact
               />
             </div>
           </div>
@@ -389,14 +411,14 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                   }}
                   className="col-span-3 px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                 >
-                  <option value="">Custom Item</option>
+                  <option value="">{tx(language, 'Custom Item', 'अन्य सामान')}</option>
                   {state.inventory.map((i) => (
                     <option key={i.id} value={i.id}>{i.sku}</option>
                   ))}
                 </select>
                 <input
                   type="text"
-                  placeholder="Description"
+                  placeholder={tx(language, 'Description', 'विवरण')}
                   value={line.description}
                   onChange={(e) =>
                     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, description: e.target.value } : l)))
@@ -470,11 +492,12 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
       >
         <form onSubmit={handleSubmitGrn} className="space-y-3 text-xs">
           {formError && <p className="text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded p-2">{formError}</p>}
-          <input
-            type="date"
+          <DualDateField
+            label={tx(language, 'GRN Date', 'GRN मिति')}
             value={grnDateAd}
-            onChange={(e) => setGrnDateAd(e.target.value)}
-            className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+            onChange={setGrnDateAd}
+            language={language}
+            compact
           />
           <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded">
             {(grnTarget?.lines ?? []).map((l) => {
@@ -484,7 +507,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                   <div>
                     <p className="font-medium text-slate-900 dark:text-slate-100">{l.description}</p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Remaining: {rem} {l.unit}
+                      {tx(language, 'Remaining:', 'बाँकी:')} {rem} {l.unit}
                     </p>
                   </div>
                   <input
@@ -538,25 +561,74 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
             <input type="checkbox" checked={billVat} onChange={(e) => setBillVat(e.target.checked)} />
             <span>{tx(language, 'Has 13% VAT Tax Invoice', '१३% भ्याट कर बीजक हो')}</span>
           </label>
-          <select
-            value={billTds}
-            onChange={(e) => setBillTds(e.target.value as TdsCategoryCode | 'NONE')}
-            className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-          >
-            <option value="NONE">No TDS</option>
-            <option value="GOODS_1_5">Goods / Contract 1.5% TDS</option>
-            <option value="SERVICE_15">Service 15% TDS</option>
-            <option value="RENT_10">Rent 10% TDS</option>
-          </select>
-          <select
-            value={billPay}
-            onChange={(e) => setBillPay(e.target.value as 'PAID_CASH' | 'PAID_BANK' | 'PAYABLE')}
-            className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-          >
-            <option value="PAYABLE">Accounts Payable (Credit)</option>
-            <option value="PAID_CASH">Paid Cash</option>
-            <option value="PAID_BANK">Paid Bank / QR</option>
-          </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="grn-tds" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+                {tx(language, 'TDS Category', 'TDS वर्ग')}
+              </label>
+              <select
+                id="grn-tds"
+                value={billTds}
+                onChange={(e) => setBillTds(e.target.value as TdsCategoryCode | 'NONE')}
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+              >
+                <option value="NONE">{tx(language, 'No TDS', 'TDS छैन')}</option>
+                <option value="GOODS_1_5">{tx(language, 'Goods / Contract 1.5% TDS', 'सामान / ठेक्का १.५% TDS')}</option>
+                <option value="SERVICE_15">{tx(language, 'Service 15% TDS', 'सेवा १५% TDS')}</option>
+                <option value="RENT_10">{tx(language, 'Rent 10% TDS', 'घरभाडा १०% TDS')}</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="grn-pay" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+                {tx(language, 'Payment Status', 'भुक्तानी अवस्था')}
+              </label>
+              <select
+                id="grn-pay"
+                value={billPay}
+                onChange={(e) => setBillPay(e.target.value as 'PAID_CASH' | 'PAID_BANK' | 'PAYABLE')}
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+              >
+                <option value="PAYABLE">{tx(language, 'Accounts Payable (Credit)', 'उधारो (तिर्न बाँकी)')}</option>
+                <option value="PAID_CASH">{tx(language, 'Paid Cash (GL 1010)', 'नगद भुक्तान (GL 1010)')}</option>
+                <option value="PAID_BANK">{tx(language, 'Paid Bank / QR (GL 1020)', 'बैंक / QR भुक्तान (GL 1020)')}</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {godowns.length > 1 && (
+              <div>
+                <label htmlFor="grn-godown" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  {tx(language, 'Receive into Godown', 'प्राप्त हुने गोदाम')}
+                </label>
+                <select
+                  id="grn-godown"
+                  value={billGodownId}
+                  onChange={(e) => setBillGodownId(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                >
+                  {godowns.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className={godowns.length > 1 ? '' : 'sm:col-span-2'}>
+              <label htmlFor="grn-landed" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+                {tx(language, 'Landed Freight (NPR, Optional)', 'ढुवानी खर्च (रु., ऐच्छिक)')}
+              </label>
+              <input
+                id="grn-landed"
+                type="number"
+                min="0"
+                step="0.01"
+                value={billLandedCost}
+                onChange={(e) => setBillLandedCost(e.target.value)}
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
+              />
+            </div>
+          </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setBillTarget(null)} className="px-3.5 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-md">
               {tx(language, 'Cancel', 'रद्द')}

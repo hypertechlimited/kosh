@@ -1,14 +1,20 @@
 import { adToBs } from '../bikramSambat';
-import { computeTrialBalance } from '../doubleEntry';
+import { computePartyBalances, computeTrialBalance } from '../doubleEntry';
 import { appendAuditLog } from '../ird/auditAndSeq';
 import { getGodownList } from '../ird/inventoryOps';
-import type { CompanyProfile, KoshLedgerState } from '../types';
+import { getDefaultTaxRulePack } from '../tax/taxRulePack';
+import type { BusinessModePreset, CompanyProfile, KoshLedgerState } from '../types';
 import { BUILT_IN_KOSH_PLUGINS } from './builtInPlugs';
 import {
   ALLOWED_PLUGIN_CAPABILITIES,
+  MAX_CUSTOM_BANK_PARSERS,
+  MAX_PRINT_FOOTER_LINE_CHARS,
+  MAX_PRINT_FOOTER_LINES,
+  type CustomBankParserSpec,
   type KoshPluginDefinition,
   type ParsedBankLineCandidate,
   type PluginAuditFinding,
+  type PluginAuditProjection,
   type PluginReadSnapshot,
 } from './types';
 
@@ -18,10 +24,14 @@ export const DEFAULT_ENABLED_PLUGIN_IDS: readonly string[] = [
   'plug-fy2083-salary-guard',
 ];
 
+function sortByManifestId(plugins: readonly KoshPluginDefinition[]): KoshPluginDefinition[] {
+  return [...plugins].sort((a, b) => a.manifest.id.localeCompare(b.manifest.id));
+}
+
 export function getRegisteredPlugins(
   extraPlugins: readonly KoshPluginDefinition[] = []
 ): KoshPluginDefinition[] {
-  return [...BUILT_IN_KOSH_PLUGINS, ...extraPlugins];
+  return sortByManifestId([...BUILT_IN_KOSH_PLUGINS, ...extraPlugins]);
 }
 
 export function getEnabledPluginIds(company: CompanyProfile): string[] {
@@ -29,6 +39,10 @@ export function getEnabledPluginIds(company: CompanyProfile): string[] {
     return company.enabledPluginIds;
   }
   return [...DEFAULT_ENABLED_PLUGIN_IDS];
+}
+
+export function getSavedCustomBankParsers(company: CompanyProfile): CustomBankParserSpec[] {
+  return Array.isArray(company.customBankParsers) ? company.customBankParsers : [];
 }
 
 export function buildPluginReadSnapshot(state: Readonly<KoshLedgerState>): PluginReadSnapshot {
@@ -45,6 +59,94 @@ export function buildPluginReadSnapshot(state: Readonly<KoshLedgerState>): Plugi
     inventoryCount: state.inventory.length,
     godownCount: getGodownList(state).length,
   });
+}
+
+/**
+ * Builds a minimal, frozen, secret-free audit projection for AUDIT_CHECK & RULE_PACK plugins.
+ * Secrets (cbmsToken, cbmsApiUrl, PIN hashes) and raw mutable ledger arrays are never exposed.
+ */
+export function buildPluginAuditProjection(state: Readonly<KoshLedgerState>): PluginAuditProjection {
+  const balances = computePartyBalances(
+    state.parties,
+    state.invoices,
+    state.creditNotes,
+    state.purchases,
+    state.udharoSettlements,
+    state.debitNotes,
+    state.pdcCheques ?? [],
+    state.advances ?? []
+  );
+
+  const activePack = state.taxRulePack ?? getDefaultTaxRulePack(state.company.fiscalYear);
+
+  const inventory = Object.freeze(
+    state.inventory.map((item) =>
+      Object.freeze({
+        id: item.id,
+        sku: item.sku,
+        name: item.name,
+        unit: item.unit,
+        stockQty: item.stockQty,
+        reorderLevel: item.reorderLevel,
+        weightedAvgCost: item.weightedAvgCost,
+        sellingPrice: item.sellingPrice,
+        isVatExempt: item.isVatExempt,
+        stockByGodown: item.stockByGodown ? Object.freeze({ ...item.stockByGodown }) : undefined,
+        batches: item.batches
+          ? Object.freeze(item.batches.map((b) => Object.freeze({ ...b })))
+          : undefined,
+      })
+    )
+  );
+
+  const godowns = Object.freeze(
+    getGodownList(state).map((g) =>
+      Object.freeze({
+        id: g.id,
+        name: g.name,
+        code: g.code,
+        kind: g.kind,
+      })
+    )
+  );
+
+  const creditExposure = Object.freeze(
+    balances.map((b) =>
+      Object.freeze({
+        partyId: b.party.id,
+        partyName: b.party.name,
+        creditLimitNpr: b.party.creditLimitNpr,
+        receivableBalance: b.receivableBalance,
+      })
+    )
+  );
+
+  const taxRulePackMeta = Object.freeze({
+    packId: activePack.packId,
+    title: activePack.title,
+    effectiveFy: activePack.effectiveFy,
+    trustLevel: activePack.trustLevel ?? (state.taxRulePack ? 'CUSTOM_UNVERIFIED' : 'VERIFIED_BUILTIN'),
+  });
+
+  return Object.freeze({
+    inventory,
+    godowns,
+    creditExposure,
+    taxRulePackMeta,
+  });
+}
+
+export function sanitizePrintFooterLine(raw: string): string {
+  const src = String(raw ?? '');
+  let cleaned = '';
+  for (let i = 0; i < src.length; i += 1) {
+    const code = src.charCodeAt(i);
+    cleaned += code <= 0x1f || code === 0x7f ? ' ' : src[i];
+  }
+  return cleaned
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_PRINT_FOOTER_LINE_CHARS);
 }
 
 export function togglePluginInLedger(
@@ -67,7 +169,7 @@ export function togglePluginInLedger(
   if (enabled) current.add(pluginId);
   else current.delete(pluginId);
 
-  const nextIds = Array.from(current);
+  const nextIds = Array.from(current).sort();
   const dateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
   const auditLogs = appendAuditLog(state.auditLogs, {
     timestampIso: new Date().toISOString(),
@@ -96,8 +198,150 @@ export function togglePluginInLedger(
 }
 
 /**
- * Fault-isolated execution of all enabled audit plugs.
- * A failing plugin produces a WARN finding instead of crashing Kosh.
+ * Syncs enabled plugins to the recommended plugin list for a business mode preset,
+ * preserving unrelated plugins (like print footers or bank parsers) and logging the change.
+ */
+export function syncPluginsForBusinessMode(
+  state: KoshLedgerState,
+  mode: BusinessModePreset,
+  recommendedPluginIds: readonly string[],
+  actor = state.company.operatorName
+): { state: KoshLedgerState; enabledAdded: string[]; disabledRemoved: string[] } {
+  const validRec = new Set(
+    recommendedPluginIds.filter((id) => BUILT_IN_KOSH_PLUGINS.some((p) => p.manifest.id === id))
+  );
+  const current = new Set(getEnabledPluginIds(state.company));
+  const enabledAdded: string[] = [];
+  const disabledRemoved: string[] = [];
+
+  for (const plug of BUILT_IN_KOSH_PLUGINS) {
+    if (!plug.manifest.businessModes || plug.manifest.businessModes.length === 0) continue;
+    const id = plug.manifest.id;
+    const shouldBeOn = validRec.has(id);
+    if (shouldBeOn && !current.has(id)) {
+      current.add(id);
+      enabledAdded.push(id);
+    } else if (!shouldBeOn && current.has(id)) {
+      current.delete(id);
+      disabledRemoved.push(id);
+    }
+  }
+  for (const id of validRec) {
+    if (!current.has(id)) {
+      current.add(id);
+      enabledAdded.push(id);
+    }
+  }
+
+  const nextIds = Array.from(current).sort();
+  const dateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const auditLogs = appendAuditLog(state.auditLogs, {
+    timestampIso: new Date().toISOString(),
+    dateBs: adToBs(dateAd).formatted,
+    action: 'BUSINESS_MODE_PLUGIN_SYNC',
+    entityType: 'PLUGIN',
+    entityRef: mode,
+    actor,
+    summary: `Synced plugins for mode ${mode} (+${enabledAdded.length} / -${disabledRemoved.length})`,
+    payloadSnapshot: JSON.stringify({
+      mode,
+      enabledAdded,
+      disabledRemoved,
+      enabledIds: nextIds,
+    }),
+  });
+
+  return {
+    enabledAdded,
+    disabledRemoved,
+    state: {
+      ...state,
+      company: {
+        ...state.company,
+        businessMode: mode,
+        enabledPluginIds: nextIds,
+      },
+      auditLogs,
+    },
+  };
+}
+
+export function saveCustomBankParserInLedger(
+  state: KoshLedgerState,
+  spec: CustomBankParserSpec,
+  actor = state.company.operatorName
+): KoshLedgerState {
+  const existing = getSavedCustomBankParsers(state.company);
+  const idx = existing.findIndex((s) => s.id === spec.id);
+  if (idx === -1 && existing.length >= MAX_CUSTOM_BANK_PARSERS) {
+    throw new Error(`Maximum of ${MAX_CUSTOM_BANK_PARSERS} custom bank parsers reached.`);
+  }
+  const nextList =
+    idx === -1 ? [...existing, spec] : existing.map((item, i) => (i === idx ? spec : item));
+
+  const dateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const auditLogs = appendAuditLog(state.auditLogs, {
+    timestampIso: new Date().toISOString(),
+    dateBs: adToBs(dateAd).formatted,
+    action: idx === -1 ? 'PLUGIN_SAVED' : 'PLUGIN_UPDATED',
+    entityType: 'PLUGIN',
+    entityRef: spec.id,
+    actor,
+    summary: `${idx === -1 ? 'Saved' : 'Updated'} sandboxed bank parser "${spec.name}" (${spec.id})`,
+    payloadSnapshot: JSON.stringify({
+      id: spec.id,
+      version: spec.version,
+      capabilities: spec.capabilities,
+      defaultChannel: spec.defaultChannel,
+    }),
+  });
+
+  return {
+    ...state,
+    company: {
+      ...state.company,
+      customBankParsers: nextList,
+    },
+    auditLogs,
+  };
+}
+
+export function removeCustomBankParserInLedger(
+  state: KoshLedgerState,
+  parserId: string,
+  actor = state.company.operatorName
+): KoshLedgerState {
+  const existing = getSavedCustomBankParsers(state.company);
+  const target = existing.find((s) => s.id === parserId);
+  if (!target) {
+    return state;
+  }
+  const nextList = existing.filter((s) => s.id !== parserId);
+  const dateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const auditLogs = appendAuditLog(state.auditLogs, {
+    timestampIso: new Date().toISOString(),
+    dateBs: adToBs(dateAd).formatted,
+    action: 'PLUGIN_REMOVED',
+    entityType: 'PLUGIN',
+    entityRef: parserId,
+    actor,
+    summary: `Removed sandboxed bank parser "${target.name}" (${parserId})`,
+    payloadSnapshot: JSON.stringify({ id: parserId }),
+  });
+
+  return {
+    ...state,
+    company: {
+      ...state.company,
+      customBankParsers: nextList,
+    },
+    auditLogs,
+  };
+}
+
+/**
+ * Fault-isolated execution of all enabled audit plugs in deterministic manifest-id order.
+ * Plugins receive only redacted, frozen projections — never raw state or secrets.
  */
 export function executeEnabledAuditPlugs(
   state: Readonly<KoshLedgerState>,
@@ -105,6 +349,7 @@ export function executeEnabledAuditPlugs(
 ): PluginAuditFinding[] {
   const enabledSet = new Set(getEnabledPluginIds(state.company));
   const snapshot = buildPluginReadSnapshot(state);
+  const projection = buildPluginAuditProjection(state);
   const registry = getRegisteredPlugins(extraPlugins);
   const findings: PluginAuditFinding[] = [];
 
@@ -112,7 +357,7 @@ export function executeEnabledAuditPlugs(
     if (!enabledSet.has(plug.manifest.id)) continue;
     if (!plug.manifest.capabilities.includes('verify:audit') || !plug.runAuditCheck) continue;
     try {
-      const items = plug.runAuditCheck(snapshot, state);
+      const items = plug.runAuditCheck(snapshot, projection);
       for (const item of items) {
         findings.push({
           pluginId: plug.manifest.id,
@@ -149,15 +394,25 @@ export function executeEnabledBankParserPlug(
   return plug.parseBankCsv(csvText);
 }
 
-export function getEnabledPrintFooterLines(state: Readonly<KoshLedgerState>): string[] {
+export function getEnabledPrintFooterLines(
+  state: Readonly<KoshLedgerState>,
+  extraPlugins: readonly KoshPluginDefinition[] = []
+): string[] {
   const enabledSet = new Set(getEnabledPluginIds(state.company));
   const snapshot = buildPluginReadSnapshot(state);
+  const registry = getRegisteredPlugins(extraPlugins);
   const lines: string[] = [];
-  for (const plug of BUILT_IN_KOSH_PLUGINS) {
+  for (const plug of registry) {
     if (!enabledSet.has(plug.manifest.id)) continue;
     if (!plug.manifest.capabilities.includes('render:print-footer') || !plug.getPrintFooterLines) continue;
     try {
-      lines.push(...plug.getPrintFooterLines(snapshot));
+      const rawLines = plug.getPrintFooterLines(snapshot);
+      for (const raw of rawLines) {
+        const clean = sanitizePrintFooterLine(raw);
+        if (clean && lines.length < MAX_PRINT_FOOTER_LINES) {
+          lines.push(clean);
+        }
+      }
     } catch {
       // Fault-isolated print footer
     }
@@ -176,6 +431,7 @@ export function runPluginConformanceSuite(
 } {
   const tbBefore = computeTrialBalance(state.accounts, state.journalEntries);
   const snapshot = buildPluginReadSnapshot(state);
+  const projection = buildPluginAuditProjection(state);
   const registry = getRegisteredPlugins(extraPlugins);
   const findings: PluginAuditFinding[] = [];
 
@@ -193,7 +449,7 @@ export function runPluginConformanceSuite(
     }
     if (plug.runAuditCheck) {
       try {
-        const res = plug.runAuditCheck(snapshot, state);
+        const res = plug.runAuditCheck(snapshot, projection);
         res.forEach((f) => findings.push({ pluginId: plug.manifest.id, ...f }));
       } catch (err) {
         findings.push({
@@ -212,7 +468,10 @@ export function runPluginConformanceSuite(
     tbBefore.isBalanced &&
     tbAfter.isBalanced &&
     tbBefore.totalDebit === tbAfter.totalDebit &&
-    !('cbmsToken' in snapshot);
+    !('cbmsToken' in snapshot) &&
+    !('cbmsToken' in projection) &&
+    Object.isFrozen(snapshot) &&
+    Object.isFrozen(projection);
 
   const hasFail = findings.some((f) => f.severity === 'FAIL');
   return {

@@ -61,12 +61,6 @@ export function useTheme() {
     setResolvedTheme(applyThemeToDocument(next));
   }, []);
 
-  const cycleThemeMode = useCallback(() => {
-    const next: ThemeMode =
-      themeMode === 'light' ? 'dark' : themeMode === 'dark' ? 'system' : 'light';
-    setThemeMode(next);
-  }, [setThemeMode, themeMode]);
-
   useEffect(() => {
     setResolvedTheme(applyThemeToDocument(themeMode));
     if (themeMode !== 'system' || typeof window === 'undefined' || !window.matchMedia) {
@@ -84,6 +78,5 @@ export function useTheme() {
     themeMode,
     resolvedTheme,
     setThemeMode,
-    cycleThemeMode,
   };
 }

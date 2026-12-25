@@ -182,6 +182,51 @@
   border-color: var(--color-accent-ring) !important;
 }
 
+@keyframes koshStatusPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes koshBadgeSettle {
+  0% {
+    opacity: 0.6;
+    transform: translateY(-1px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes koshScanline {
+  0%,
+  100% {
+    transform: translateY(-2.4rem);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translateY(2.4rem);
+    opacity: 1;
+  }
+}
+
+.kosh-status-pulse {
+  animation: koshStatusPulse 2.4s ease-in-out infinite;
+}
+
+.kosh-badge-settle {
+  animation: koshBadgeSettle 200ms var(--ease-kosh) 1;
+}
+
+.kosh-scanline {
+  animation: koshScanline 1.9s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -195,6 +240,12 @@
   .kosh-focus-highlight {
     animation: none;
     border-color: var(--color-accent-ring) !important;
+  }
+
+  .kosh-status-pulse,
+  .kosh-badge-settle,
+  .kosh-scanline {
+    animation: none;
   }
 }
 

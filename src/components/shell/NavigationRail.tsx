@@ -4,16 +4,12 @@ import {
   ChevronLeft,
   ChevronRight,
   HelpCircle,
-  Monitor,
-  Moon,
   Settings,
-  Sun,
 } from 'lucide-react';
 import { formatCount, formatFiscalYear } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import type { NavSection } from '../../core/navigation';
 import type { Language } from '../../core/types';
-import type { ThemeMode } from '../../hooks/useTheme';
 
 export interface NavItemDescriptor {
   id: NavSection;
@@ -35,8 +31,6 @@ export interface NavigationRailProps {
   settingsLabel: string;
   helpLabel: string;
   onSetLanguage: (lang: Language) => void;
-  themeMode: ThemeMode;
-  onCycleTheme: () => void;
   companyLegalName: string;
   companyBranchName?: string;
   panVatNo: string;
@@ -59,8 +53,6 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
   settingsLabel,
   helpLabel,
   onSetLanguage,
-  themeMode,
-  onCycleTheme,
   companyLegalName,
   companyBranchName,
   panVatNo,
@@ -68,13 +60,6 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
   workspaceCount,
   onOpenWorkspaceModal,
 }) => {
-  const ThemeIcon = themeMode === 'dark' ? Moon : themeMode === 'light' ? Sun : Monitor;
-  const themeLabel =
-    themeMode === 'dark'
-      ? tx(language, 'Dark', 'गाढा')
-      : themeMode === 'light'
-        ? tx(language, 'Light', 'उज्यालो')
-        : tx(language, 'System', 'प्रणाली');
   const settingsActive = activeNav === 'settings';
   const helpActive = activeNav === 'architecture';
 
@@ -220,15 +205,6 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
           <div className="flex flex-col items-center gap-2">
             <button
               type="button"
-              onClick={onCycleTheme}
-              aria-label={tx(language, `Theme: ${themeLabel}`, `थिम: ${themeLabel}`)}
-              title={tx(language, `Theme: ${themeLabel}`, `थिम: ${themeLabel}`)}
-              className="w-10 h-10 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-            >
-              <ThemeIcon className="w-4 h-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
               onClick={() => onSetLanguage(language === 'en' ? 'ne' : 'en')}
               aria-label={tx(language, 'Switch language', 'भाषा बदल्नुहोस्')}
               title={tx(language, 'Switch language', 'भाषा बदल्नुहोस्')}
@@ -250,15 +226,6 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
           <>
             {/* Tablet compact footer (<lg) */}
             <div className="flex lg:hidden flex-col items-center gap-2">
-              <button
-                type="button"
-                onClick={onCycleTheme}
-                aria-label={tx(language, `Theme: ${themeLabel}`, `थिम: ${themeLabel}`)}
-                title={tx(language, `Theme: ${themeLabel}`, `थिम: ${themeLabel}`)}
-                className="w-10 h-10 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                <ThemeIcon className="w-4 h-4" aria-hidden="true" />
-              </button>
               <button
                 type="button"
                 onClick={() => onSetLanguage(language === 'en' ? 'ne' : 'en')}
@@ -312,17 +279,6 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
                     ने
                   </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={onCycleTheme}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-900 whitespace-nowrap"
-                  aria-label={tx(language, `Theme mode: ${themeLabel}`, `थिम: ${themeLabel}`)}
-                  title={tx(language, `Theme: ${themeLabel} (click to switch)`, `थिम: ${themeLabel}`)}
-                >
-                  <ThemeIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{themeLabel}</span>
-                </button>
               </div>
 
               <button

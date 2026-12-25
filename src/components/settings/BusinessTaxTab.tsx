@@ -1,11 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Building2, RefreshCw } from 'lucide-react';
-import { adToBs, formatBsDisplay, formatFiscalYear } from '../../core/bikramSambat';
+import { adToBs, formatFiscalYear } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { parseStrictAmount } from '../../core/money';
 import { canPerformAction, type StaffRole } from '../../core/security';
 import type { CompanyProfile, Language, TaxSlabScheme } from '../../core/types';
-import { Button } from '../ui';
+import { Button, DualDateField } from '../ui';
 
 export interface BusinessTaxTabProps {
   company: CompanyProfile;
@@ -48,6 +48,7 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
   );
   const [isVatRegistered, setIsVatRegistered] = useState(company.isVatRegistered !== false);
   const [blockOverLimit, setBlockOverLimit] = useState(Boolean(company.blockOverCreditLimit));
+  const [useWalletClearing, setUseWalletClearing] = useState(Boolean(company.useWalletClearingAccount));
   const [terminalDraft, setTerminalDraft] = useState(company.terminalId ?? '');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -73,16 +74,9 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
     setTaxSlabScheme(company.taxSlabScheme ?? 'FY_2083_84_UNIFIED');
     setIsVatRegistered(company.isVatRegistered !== false);
     setBlockOverLimit(Boolean(company.blockOverCreditLimit));
+    setUseWalletClearing(Boolean(company.useWalletClearingAccount));
     setTerminalDraft(company.terminalId ?? '');
   }, [company]);
-
-  const activeBsPreview = useMemo(() => {
-    try {
-      return adToBs(activeDateAd).formatted;
-    } catch {
-      return '';
-    }
-  }, [activeDateAd]);
 
   const canEdit = canPerformAction(activeStaffRole, 'EDIT_COMPANY');
   const canStartFresh = canPerformAction(activeStaffRole, 'START_FRESH');
@@ -110,6 +104,7 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
         terminalId: terminalDraft.trim().toUpperCase(),
         taxSlabScheme,
         blockOverCreditLimit: blockOverLimit,
+        useWalletClearingAccount: useWalletClearing,
         isVatRegistered,
       });
       setMsg({
@@ -339,17 +334,13 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
             <div>
-              <label htmlFor="bt-date" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Active Business Date (AD)', 'सक्रिय कारोबार मिति (AD)')}{' '}
-                {activeBsPreview ? `→ ${formatBsDisplay(activeBsPreview, language)}` : ''}
-              </label>
-              <input
+              <DualDateField
                 id="bt-date"
-                type="date"
-                disabled={!canEdit}
+                label={tx(language, 'Active Business Date', 'सक्रिय कारोबार मिति')}
                 value={activeDateAd}
-                onChange={(e) => setActiveDateAd(e.target.value)}
-                className="w-full h-10 px-3 font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800"
+                onChange={setActiveDateAd}
+                disabled={!canEdit}
+                language={language}
               />
             </div>
             <div className="flex items-center gap-2">
@@ -379,6 +370,23 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
                 language,
                 'Strictly block Udharo credit invoices when a customer exceeds their NPR credit limit.',
                 'ग्राहकको उधारो सीमा नाघेमा उधारो बिल स्वतः रोक्नुहोस्।'
+              )}
+            </span>
+          </label>
+
+          <label className="flex items-start gap-2.5 text-slate-700 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              disabled={!canEdit}
+              checked={useWalletClearing}
+              onChange={(e) => setUseWalletClearing(e.target.checked)}
+              className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-teal-700"
+            />
+            <span>
+              {tx(
+                language,
+                'Hold Digital Wallet / QR sales (Fonepay, eSewa, Khalti, IME Pay, connectIPS, Card) in GL 1025 clearing until settled to Bank (GL 1020) net of MDR fees.',
+                'डिजिटल वालेट / QR बिक्री (फोनपे, इसेवा, खल्ती, आइएमई पे, कनेक्टIPS, कार्ड) बैंक (GL 1020) मा राफसाफ नभएसम्म GL 1025 क्लियरिङ खातामा राख्नुहोस्।'
               )}
             </span>
           </label>
@@ -473,15 +481,12 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
                 />
               </div>
               <div>
-                <label htmlFor="fresh-date" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Opening Date (AD)', 'सुरुवाती मिति (AD)')}
-                </label>
-                <input
+                <DualDateField
                   id="fresh-date"
-                  type="date"
+                  label={tx(language, 'Opening Date', 'सुरुवाती मिति')}
                   value={freshDateAd}
-                  onChange={(e) => setFreshDateAd(e.target.value)}
-                  className="w-full h-10 px-3 font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md"
+                  onChange={setFreshDateAd}
+                  language={language}
                 />
               </div>
             </div>

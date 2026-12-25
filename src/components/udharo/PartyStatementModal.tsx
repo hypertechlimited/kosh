@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { MessageCircle, Printer, X } from 'lucide-react';
 import { adToBs, diffBsDays, formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
@@ -10,8 +10,7 @@ import {
   normalizeNepalPhoneForShare,
 } from '../../core/shareTemplates';
 import type { KoshLedgerState, Language, Party } from '../../core/types';
-import { useScrollLock } from '../../hooks/useScrollLock';
-import { DataTable } from '../ui';
+import { DataTable, useDialogA11y } from '../ui';
 
 interface PartyStatementModalProps {
   party: Party | null;
@@ -26,22 +25,9 @@ export const PartyStatementModal: React.FC<PartyStatementModalProps> = ({
   language,
   onClose,
 }) => {
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const panelRef = useRef<HTMLDivElement>(null);
   const isOpen = Boolean(party);
-  useScrollLock(isOpen);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen]);
+  useDialogA11y({ open: isOpen, onClose, panelRef });
 
   const confirmation = useMemo(
     () => (party ? buildBalanceConfirmation(state, party) : null),
@@ -87,7 +73,11 @@ export const PartyStatementModal: React.FC<PartyStatementModalProps> = ({
       aria-modal="true"
       aria-labelledby="party-stmt-title"
     >
-      <div className="bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-y-contain p-6 space-y-5 print-a4-invoice">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-y-contain p-6 space-y-5 print-a4-invoice focus:outline-none"
+      >
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
           <div className="flex items-start gap-3">
             {state.company.logoDataUrl && (

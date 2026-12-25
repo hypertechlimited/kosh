@@ -1,9 +1,9 @@
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './Button';
-export { Card, type CardProps, type CardPadding } from './Card';
 export { DataTable, type DataTableColumn, type DataTableProps } from './DataTable';
+export { DualDateField, type DualDateFieldProps } from './DualDateField';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { ErrorBoundary } from './ErrorBoundary';
-export { Modal, type ModalProps } from './Modal';
+export { Modal, useDialogA11y, type ModalProps, type UseDialogA11yOptions } from './Modal';
 export { SegmentedTabs, type SegmentedTabItem, type SegmentedTabsProps } from './SegmentedTabs';
 export { Skeleton, SkeletonText } from './Skeleton';
 export { StatusLabel, type StatusLabelProps, type StatusTone } from './StatusLabel';

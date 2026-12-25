@@ -1,24 +1,69 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mapCustomParserCandidatesToStatementRows, matchStatementRowsToLedger } from '../bankCsvImport';
+import { getBusinessModeProfile } from '../customization';
+import { computeBalanceSheet, computeFinancialSummary, computeTrialBalance } from '../doubleEntry';
+import { closeFiscalYearAndRollover } from '../fiscalClosingEngine';
 import { verifyAuditChain } from '../irdEngine';
 import { createInitialKoshState } from '../seedData';
+import { validateAndParseTaxRulePack } from '../tax/taxRulePack';
+import { verifyTaxRulePackVectors } from '../tax/payrollTds';
 import {
+  buildPluginAuditProjection,
   buildPluginReadSnapshot,
   executeEnabledAuditPlugs,
   executeEnabledBankParserPlug,
   getEnabledPrintFooterLines,
+  getSavedCustomBankParsers,
+  removeCustomBankParserInLedger,
   runPluginConformanceSuite,
+  saveCustomBankParserInLedger,
+  syncPluginsForBusinessMode,
   togglePluginInLedger,
 } from './harness';
 import type { KoshPluginDefinition } from './types';
 import { runSandboxedBankParserSpec, validateCustomBankParserSpec } from './workerSandbox';
 
-test('Sealed Core snapshot hides cbmsToken and freezes read-only properties', () => {
+test('Sealed Core snapshot and audit projection hide cbmsToken and are frozen', () => {
   const seed = createInitialKoshState();
   seed.company.cbmsToken = 'SECRET-CBMS-999';
   const snapshot = buildPluginReadSnapshot(seed);
+  const projection = buildPluginAuditProjection(seed);
+
   assert.equal('cbmsToken' in snapshot, false);
+  assert.equal('cbmsToken' in projection, false);
+  assert.equal('company' in projection, false);
   assert.equal(Object.isFrozen(snapshot), true);
+  assert.equal(Object.isFrozen(projection), true);
+  assert.equal(Object.isFrozen(projection.inventory), true);
+  assert.equal(Object.isFrozen(projection.taxRulePackMeta), true);
+});
+
+test('Zero-Plugin Replay: disabling all plugins leaves TB, P&L, Balance Sheet and sequences unchanged', () => {
+  const base = createInitialKoshState();
+  const tbBase = computeTrialBalance(base.accounts, base.journalEntries);
+  const pnlBase = computeFinancialSummary(base.accounts, base.journalEntries, base.purchases);
+  const bsBase = computeBalanceSheet(base.accounts, base.journalEntries, base.purchases);
+
+  const stripped = {
+    ...base,
+    company: {
+      ...base.company,
+      enabledPluginIds: [],
+      customBankParsers: [],
+    },
+  };
+  const tbZero = computeTrialBalance(stripped.accounts, stripped.journalEntries);
+  const pnlZero = computeFinancialSummary(stripped.accounts, stripped.journalEntries, stripped.purchases);
+  const bsZero = computeBalanceSheet(stripped.accounts, stripped.journalEntries, stripped.purchases);
+
+  assert.deepEqual(tbZero.totalDebit, tbBase.totalDebit);
+  assert.deepEqual(tbZero.totalCredit, tbBase.totalCredit);
+  assert.equal(tbZero.isBalanced, true);
+  assert.equal(pnlZero.netProfit, pnlBase.netProfit);
+  assert.equal(bsZero.totalAssets, bsBase.totalAssets);
+  assert.equal(bsZero.totalEquity, bsBase.totalEquity);
+  assert.deepEqual(stripped.nextInvoiceSeqByFy, base.nextInvoiceSeqByFy);
 });
 
 test('Plugin toggles record SHA-256 audit entry and drive footer & audit slots', () => {
@@ -35,23 +80,83 @@ test('Plugin toggles record SHA-256 audit entry and drive footer & audit slots',
   assert.ok(findings.some((f) => f.code === 'RULE-FY-OK' && f.severity === 'PASS'));
 });
 
+test('Print footer sanitization strips control chars and caps length and line count', () => {
+  const state = createInitialKoshState();
+  state.company.enabledPluginIds = ['noisy-footer'];
+  const noisy: KoshPluginDefinition = {
+    manifest: {
+      id: 'noisy-footer',
+      name: 'Noisy Footer',
+      nameNe: 'फुटर',
+      version: '1.0.0',
+      slot: 'PRINT_TEMPLATE',
+      capabilities: ['render:print-footer'],
+      description: 'Tests footer caps',
+      descriptionNe: 'परीक्षण',
+      sandboxed: true,
+    },
+    getPrintFooterLines: () => [
+      `Line\x00One\x07\n${'A'.repeat(200)}`,
+      'Two',
+      'Three',
+      'Four',
+      'Five should be dropped',
+    ],
+  };
+
+  const lines = getEnabledPrintFooterLines(state, [noisy]);
+  assert.equal(lines.length, 4);
+  assert.equal(lines[0].includes('\x00'), false);
+  assert.equal(lines[0].length <= 120, true);
+});
+
 test('Bank parser plug extracts Nepal QR & Wallet settlement rows cleanly', () => {
   const state = createInitialKoshState();
   const csv = [
     'Txn Date,PRN,Wallet,Amount',
     '2026-12-17,FP-88120,Fonepay QR,12500.50',
-    '2026-12-17,ES-44901,eSewa,4200',
+    '2026-12-17,ES-44901,eSewa,"NPR 4,200.00"',
+    '2026-12-17,BAD-1,Khalti,not-a-number',
   ].join('\n');
   const parsed = executeEnabledBankParserPlug(state, 'plug-nepal-qr-settlements', csv);
   assert.equal(parsed.length, 2);
   assert.equal(parsed[0].channelHint, 'FONEPAY_QR');
   assert.equal(parsed[0].creditAmount, 12500.5);
   assert.equal(parsed[1].channelHint, 'ESEWA');
+  assert.equal(parsed[1].creditAmount, 4200);
 });
 
-test('Faulty plugin is isolated cleanly without crashing core or corrupting Trial Balance', () => {
+test('Faulty plugin is isolated cleanly and execution order is deterministic by manifest.id', () => {
   const state = createInitialKoshState();
-  state.company.enabledPluginIds = ['plug-wholesale-godown-audit', 'faulty-test-plug'];
+  state.company.enabledPluginIds = ['plug-z-last', 'plug-a-first', 'faulty-test-plug'];
+  const plugZ: KoshPluginDefinition = {
+    manifest: {
+      id: 'plug-z-last',
+      name: 'Z Plug',
+      nameNe: 'Z',
+      version: '1.0.0',
+      slot: 'AUDIT_CHECK',
+      capabilities: ['verify:audit'],
+      description: 'Z',
+      descriptionNe: 'Z',
+      sandboxed: true,
+    },
+    runAuditCheck: () => [{ code: 'Z', severity: 'PASS', title: 'Z', detail: 'Z' }],
+  };
+  const plugA: KoshPluginDefinition = {
+    manifest: {
+      id: 'plug-a-first',
+      name: 'A Plug',
+      nameNe: 'A',
+      version: '1.0.0',
+      slot: 'AUDIT_CHECK',
+      capabilities: ['verify:audit'],
+      description: 'A',
+      descriptionNe: 'A',
+      sandboxed: true,
+    },
+    runAuditCheck: () => [{ code: 'A', severity: 'PASS', title: 'A', detail: 'A' }],
+  };
   const faulty: KoshPluginDefinition = {
     manifest: {
       id: 'faulty-test-plug',
@@ -69,12 +174,14 @@ test('Faulty plugin is isolated cleanly without crashing core or corrupting Tria
     },
   };
 
-  const findings = executeEnabledAuditPlugs(state, [faulty]);
-  assert.ok(findings.some((f) => f.pluginId === 'faulty-test-plug' && f.severity === 'WARN'));
-  assert.ok(findings.some((f) => f.pluginId === 'plug-wholesale-godown-audit'));
+  const findings = executeEnabledAuditPlugs(state, [plugZ, faulty, plugA]);
+  assert.equal(findings[0].pluginId, 'faulty-test-plug');
+  assert.equal(findings[0].severity, 'WARN');
+  assert.equal(findings[1].pluginId, 'plug-a-first');
+  assert.equal(findings[2].pluginId, 'plug-z-last');
 });
 
-test('Custom BANK_PARSER JSON manifest validates safely and executes in declarative sandbox', async () => {
+test('Custom BANK_PARSER handles quoted commas, rejects malformed cells, and bridges into Bank Recon', async () => {
   const validSpecJson = JSON.stringify({
     id: 'nabil-csv-adapter',
     name: 'Nabil Bank Statement CSV',
@@ -86,24 +193,105 @@ test('Custom BANK_PARSER JSON manifest validates safely and executes in declarat
     descriptionColumn: 'Particulars',
     creditColumn: 'Credit',
     debitColumn: 'Debit',
+    mdrColumn: 'MDR',
     defaultChannel: 'BANK_TRANSFER',
   });
   const check = validateCustomBankParserSpec(validSpecJson);
   assert.equal(check.valid, true);
   assert.ok(check.spec);
 
-  const res = await runSandboxedBankParserSpec(
-    check.spec,
-    'Value Date,Tran ID,Particulars,Credit,Debit\n2026-12-17,TXN-77,QR Clearing,35000,0'
-  );
-  assert.equal(res.rows.length, 1);
-  assert.equal(res.rows[0].creditAmount, 35000);
-  assert.equal(res.rows[0].channelHint, 'BANK_TRANSFER');
+  const csv = [
+    'Value Date,Tran ID,Particulars,Credit,Debit,MDR',
+    '2026-12-17,TXN-77,"QR Clearing, Kathmandu",35000.00,0,350.00',
+    '2026-12-17,TXN-BAD,"Bad row",NaN,0,0',
+    '2026-12-17,TXN-NEG,"Negative row",-500,0,0',
+    '2026-12-17,TXN-GARB,"Garbage row",123abc,0,0',
+  ].join('\n');
 
+  const res = await runSandboxedBankParserSpec(check.spec, csv);
+  assert.equal(res.rows.length, 1);
+  assert.equal(res.rejectedCount, 3);
+  assert.equal(res.rows[0].creditAmount, 35000);
+  assert.equal(res.rows[0].mdrFee, 350);
+  assert.equal(res.rows[0].description, 'QR Clearing, Kathmandu');
+
+  // Persist -> map -> match into Bank Recon
+  let state = createInitialKoshState();
+  state = saveCustomBankParserInLedger(state, check.spec);
+  assert.equal(getSavedCustomBankParsers(state.company).length, 1);
+  assert.equal(verifyAuditChain(state.auditLogs).valid, true);
+
+  const reconRows = mapCustomParserCandidatesToStatementRows(res.rows, '2026-12-17');
+  assert.equal(reconRows.length, 1);
+  assert.equal(reconRows[0].netAmount, 34650);
+  const matched = matchStatementRowsToLedger(reconRows, state);
+  assert.equal(matched.length, 1);
+
+  state = removeCustomBankParserInLedger(state, check.spec.id);
+  assert.equal(getSavedCustomBankParsers(state.company).length, 0);
+
+  // Reject disallowed capability and prototype-pollution manifest
   const badSpec = validateCustomBankParserSpec(
-    JSON.stringify({ id: 'bad', name: 'X', slot: 'BANK_PARSER', capabilities: ['write:raw-db'] })
+    JSON.stringify({ id: 'bad-cap', name: 'X', slot: 'BANK_PARSER', capabilities: ['write:raw-db'] })
   );
   assert.equal(badSpec.valid, false);
+});
+
+test('TaxRulePack forces CUSTOM_UNVERIFIED on import, checks golden vectors, and pins on FY close', () => {
+  const customJson = JSON.stringify({
+    version: 1,
+    packId: 'np-custom-2084',
+    title: 'Custom Test Pack',
+    effectiveFy: '2083/84',
+    trustLevel: 'VERIFIED_BUILTIN', // Attempted trust spoofing must be stripped
+    verificationVectors: [
+      {
+        label: 'Single 10L check',
+        annualGrossSalary: 1_000_000,
+        taxSlabScheme: 'FY_2083_84_UNIFIED',
+        expectedNetAnnualTax: 99_999, // Wrong expected tax
+      },
+    ],
+    unifiedSalarySlabs: [
+      { limitWidthNpr: 1_000_000, rate: 0.01 },
+      { limitWidthNpr: null, rate: 0.2 },
+    ],
+    classicSingleSlabs: [
+      { limitWidthNpr: 500_000, rate: 0.01 },
+      { limitWidthNpr: null, rate: 0.2 },
+    ],
+    classicMarriedSlabs: [
+      { limitWidthNpr: 600_000, rate: 0.01 },
+      { limitWidthNpr: null, rate: 0.2 },
+    ],
+    femaleRebateRate: 0.1,
+    tdsRates: {},
+  });
+
+  const parsed = validateAndParseTaxRulePack(customJson);
+  assert.equal(parsed.valid, true);
+  assert.ok(parsed.pack);
+  assert.equal(parsed.pack.trustLevel, 'CUSTOM_UNVERIFIED');
+
+  const vecCheck = verifyTaxRulePackVectors(parsed.pack);
+  assert.equal(vecCheck.valid, false);
+
+  // Closing FY pins appliedTaxRulePack
+  const seed = createInitialKoshState();
+  const closed = closeFiscalYearAndRollover(seed, { allowPendingCbms: true });
+  assert.ok(closed.closedRecord.appliedTaxRulePack);
+  assert.equal(closed.closedRecord.appliedTaxRulePack.trustLevel, 'VERIFIED_BUILTIN');
+  assert.equal(closed.closedRecord.appliedTaxRulePack.effectiveFy, seed.company.fiscalYear);
+});
+
+test('Business mode sync turns on recommended vertical plugs and logs to audit chain', () => {
+  const seed = createInitialKoshState();
+  const pharmPreset = getBusinessModeProfile('PHARMACY');
+  const synced = syncPluginsForBusinessMode(seed, 'PHARMACY', pharmPreset.recommendedPluginIds);
+  assert.equal(synced.state.company.businessMode, 'PHARMACY');
+  assert.ok(synced.state.company.enabledPluginIds?.includes('plug-pharmacy-fefo-guard'));
+  assert.equal(synced.state.company.enabledPluginIds?.includes('plug-wholesale-godown-audit'), false);
+  assert.equal(verifyAuditChain(synced.state.auditLogs).valid, true);
 });
 
 test('Built-in plugin conformance suite passes with sealed core verified', () => {

@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Delete, Lock, ShieldCheck } from 'lucide-react';
 import { tx } from '../core/i18n';
 import { PinLockConfig, StaffRole, verifyPinAttempt } from '../core/security';
 import { Language } from '../core/types';
-import { useScrollLock } from '../hooks/useScrollLock';
+import { useDialogA11y } from './ui';
 
 export interface UnlockedStaffSession {
   id: string;
@@ -28,7 +28,8 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
   onUnlock,
   onUpdateConfig,
 }) => {
-  useScrollLock(true);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogA11y({ open: true, onClose: () => {}, panelRef, closeOnEscape: false });
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
@@ -116,7 +117,11 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
       aria-label={tx(language, 'Workspace PIN Lock', 'कार्यक्षेत्र पिन लक')}
       className="fixed inset-0 z-[100] bg-slate-900/75 dark:bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overscroll-contain"
     >
-      <div className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5 focus:outline-none"
+      >
         <div className="text-center space-y-1.5">
           <div className="w-11 h-11 mx-auto rounded-full bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 flex items-center justify-center">
             <Lock className="w-5 h-5 text-teal-700 dark:text-teal-400" aria-hidden="true" />

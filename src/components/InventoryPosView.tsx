@@ -60,6 +60,7 @@ interface InventoryPosViewProps {
     paymentChannel?: PaymentChannel;
     paymentReferenceId?: string;
     lines: CreateInvoiceLineInput[];
+    dispatchGodownId?: string;
     allowCreditLimitOverride?: boolean;
   }) => TaxInvoice | void;
   onAddSku: (input: {
@@ -89,6 +90,7 @@ interface InventoryPosViewProps {
     reasonDetail: string;
     batchNo?: string;
     unitCostOverride?: number;
+    godownId?: string;
   }) => void;
   onWriteOffBatch?: (input: {
     itemId: string;
@@ -174,6 +176,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   const [paymentMode, setPaymentMode] = useState<TaxInvoice['paymentMode']>('CASH');
   const [paymentChannel, setPaymentChannel] = useState<PaymentChannel>('FONEPAY_QR');
   const [paymentReferenceId, setPaymentReferenceId] = useState('');
+  const [posGodownId, setPosGodownId] = useState(godowns[0]?.id ?? '');
   const [showPosQrModal, setShowPosQrModal] = useState(false);
   const [receiptInvoice, setReceiptInvoice] = useState<TaxInvoice | null>(null);
   const [lastPostedInvoice, setLastPostedInvoice] = useState<TaxInvoice | null>(null);
@@ -208,6 +211,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   const [adjQty, setAdjQty] = useState('1');
   const [adjBatchNo, setAdjBatchNo] = useState('');
   const [adjUnitCost, setAdjUnitCost] = useState('');
+  const [adjGodownId, setAdjGodownId] = useState('');
   const [adjReason, setAdjReason] = useState('');
   const [adjError, setAdjError] = useState('');
 
@@ -393,6 +397,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           ? { paymentChannel, paymentReferenceId: paymentReferenceId.trim() || undefined }
           : { paymentChannel: paymentMode === 'CASH' ? 'CASH' : undefined }),
         lines: cart,
+        ...(godowns.length > 1 && posGodownId ? { dispatchGodownId: posGodownId } : {}),
         allowCreditLimitOverride: allowOverride,
       });
       if (posted) {
@@ -414,6 +419,9 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
     }
   };
 
+  const submitPosCheckoutRef = useRef(submitPosCheckout);
+  submitPosCheckoutRef.current = submitPosCheckout;
+
   useEffect(() => {
     if (activeTab !== 'pos') return;
     const onPosKey = (e: KeyboardEvent) => {
@@ -426,7 +434,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
         scanInputRef.current?.select();
       } else if ((e.key === 'F8' || ((e.ctrlKey || e.metaKey) && e.key === 'Enter')) && cart.length > 0 && !receiptInvoice) {
         e.preventDefault();
-        submitPosCheckout(false);
+        submitPosCheckoutRef.current(false);
       } else if (e.key === 'Escape') {
         if (showPosQrModal) setShowPosQrModal(false);
         else if (receiptInvoice) setReceiptInvoice(null);
@@ -435,8 +443,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
     };
     window.addEventListener('keydown', onPosKey);
     return () => window.removeEventListener('keydown', onPosKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, cart, receiptInvoice, showPosQrModal, skuSearch, paymentMode, paymentChannel, paymentReferenceId, partyId]);
+  }, [activeTab, cart.length, receiptInvoice, showPosQrModal, skuSearch]);
 
   const handleCreateSku = (e: React.FormEvent) => {
     e.preventDefault();
@@ -524,6 +531,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
         reasonDetail: adjReason,
         batchNo: adjBatchNo.trim() || undefined,
         unitCostOverride,
+        ...(adjGodownId ? { godownId: adjGodownId } : {}),
       });
       setAdjReason('');
       setAdjBatchNo('');
@@ -640,6 +648,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
             onClick={() => {
               setAdjError('');
               if (!adjItemId && state.inventory[0]) setAdjItemId(state.inventory[0].id);
+              if (!adjGodownId && godowns[0]) setAdjGodownId(godowns[0].id);
               setShowAdjModal(true);
             }}
           >
@@ -702,6 +711,9 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           onSetPaymentChannel={setPaymentChannel}
           paymentReferenceId={paymentReferenceId}
           onSetPaymentReferenceId={setPaymentReferenceId}
+          godowns={godowns}
+          dispatchGodownId={posGodownId || godowns[0]?.id || ''}
+          onSetDispatchGodownId={setPosGodownId}
           showPosQrModal={showPosQrModal}
           onSetShowPosQrModal={setShowPosQrModal}
           lastPostedInvoice={lastPostedInvoice}
@@ -994,6 +1006,9 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
             onSetAdjBatchNo={setAdjBatchNo}
             adjUnitCost={adjUnitCost}
             onSetAdjUnitCost={setAdjUnitCost}
+            godowns={godowns}
+            adjGodownId={adjGodownId || godowns[0]?.id || ''}
+            onSetAdjGodownId={setAdjGodownId}
             adjReason={adjReason}
             onSetAdjReason={setAdjReason}
             adjError={adjError}
@@ -1043,12 +1058,13 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
         open={cameraScanOpen}
         onClose={() => setCameraScanOpen(false)}
         onDetected={addScannedCode}
+        allowContinuous
         language={language}
         title={tx(language, 'Scan Barcode', 'बारकोड स्क्यान गर्नुहोस्')}
         hint={tx(
           language,
-          'Point the camera at the product barcode. A matching SKU is added to the cart directly.',
-          'उत्पादनको बारकोडमा क्यामेरा तेर्साउनुहोस्। मिल्ने SKU सिधै कार्टमा थपिन्छ।'
+          'Point the camera at the product barcode (EAN, UPC, Code 128/39, or QR). Turn on Multi-scan to add several items in a row.',
+          'उत्पादनको बारकोड (EAN, UPC, Code 128/39 वा QR) मा क्यामेरा तेर्साउनुहोस्। लगातार धेरै सामान थप्न Multi-scan खोल्नुहोस्।'
         )}
       />
       {transferChallan && (

@@ -1,6 +1,7 @@
 import { adToBs, getNepalFiscalYearFromBs } from '../bikramSambat';
 import { assertBalancedJournal, assertFiniteAmount, assertFiscalYearOpen, roundPaisa } from '../doubleEntry';
 import { appendAuditLog, nextSeq } from '../irdEngine';
+import { fromPaisa, toPaisa } from '../money';
 import type {
   FixedAsset,
   JournalEntry,
@@ -81,7 +82,7 @@ export function calculateSchedule2Depreciation(
     const poolClosing = poolClosingTotals.get(row.asset.pool) ?? 0;
     if (row.asset.pool !== 'E' && poolClosing > 0 && poolClosing < 2000 && row.closingWdv > 0) {
       const fullWriteOffDep = row.wdvOpening;
-      totalDepCents += Math.round(fullWriteOffDep * 100);
+      totalDepCents += toPaisa(fullWriteOffDep, 'Schedule 2 write-off');
       return {
         ...row,
         annualDepreciation: fullWriteOffDep,
@@ -89,13 +90,13 @@ export function calculateSchedule2Depreciation(
         lowPoolWriteOffApplied: true,
       };
     }
-    totalDepCents += Math.round(row.annualDepreciation * 100);
+    totalDepCents += toPaisa(row.annualDepreciation, 'Schedule 2 depreciation');
     return row;
   });
 
   return {
     rows,
-    totalDepreciation: totalDepCents / 100,
+    totalDepreciation: fromPaisa(totalDepCents),
   };
 }
 

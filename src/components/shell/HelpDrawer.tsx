@@ -17,8 +17,7 @@ import {
 } from '../../core/navigation';
 import type { Language } from '../../core/types';
 import { MANUAL_CHAPTERS } from '../../data/manualChapters';
-import { useScrollLock } from '../../hooks/useScrollLock';
-import { Button, SegmentedTabs } from '../ui';
+import { Button, SegmentedTabs, useDialogA11y } from '../ui';
 
 export type HelpDrawerTab = 'guides' | 'links' | 'shortcuts';
 
@@ -44,26 +43,12 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({
   const [tab, setTab] = useState<HelpDrawerTab>('guides');
   const [query, setQuery] = useState('');
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const panelRef = useRef<HTMLDivElement>(null);
 
-  useScrollLock(open);
+  useDialogA11y({ open, onClose, panelRef, initialFocusRef: closeBtnRef });
 
   useEffect(() => {
-    if (!open) return;
-    setQuery('');
-    const focusTimer = window.setTimeout(() => closeBtnRef.current?.focus(), 20);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.clearTimeout(focusTimer);
-      window.removeEventListener('keydown', onKeyDown);
-    };
+    if (open) setQuery('');
   }, [open]);
 
   const q = query.trim().toLowerCase();
@@ -107,7 +92,11 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({
         onClick={onClose}
         className="absolute inset-0 bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-[1px]"
       />
-      <aside className="relative z-10 w-full sm:max-w-lg max-h-[88dvh] sm:max-h-full bg-white dark:bg-slate-900 border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-slate-800 flex flex-col rounded-t-xl sm:rounded-none shadow-xl">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="relative z-10 w-full sm:max-w-lg max-h-[88dvh] sm:max-h-full bg-white dark:bg-slate-900 border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-slate-800 flex flex-col rounded-t-xl sm:rounded-none shadow-xl focus:outline-none"
+      >
         {/* Header */}
         <header className="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -291,7 +280,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({
             {tx(language, 'Close', 'बन्द गर्नुहोस्')}
           </Button>
         </footer>
-      </aside>
+      </div>
     </div>,
     document.body
   );

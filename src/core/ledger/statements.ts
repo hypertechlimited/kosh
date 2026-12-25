@@ -1,3 +1,4 @@
+import { fromPaisa, toPaisa } from '../money';
 import type { Account, JournalEntry, KoshLedgerState, PurchaseBill } from '../types';
 import { roundPaisa } from './constantsAndGuards';
 
@@ -37,8 +38,8 @@ export function computeTrialBalance(
     if (options?.excludeClosingEntries && entry.sourceType === 'FISCAL_CLOSING') continue;
     for (const line of entry.lines) {
       const curr = totals.get(line.accountCode) ?? { debitCents: 0, creditCents: 0 };
-      curr.debitCents += Math.round(line.debit * 100);
-      curr.creditCents += Math.round(line.credit * 100);
+      curr.debitCents += toPaisa(line.debit, 'Journal debit');
+      curr.creditCents += toPaisa(line.credit, 'Journal credit');
       totals.set(line.accountCode, curr);
     }
   }
@@ -250,7 +251,7 @@ export function computeBalanceSheet(
     totalLiabilities,
     totalEquity,
     totalLiabilitiesAndEquity,
-    isBalanced: Math.round(totalAssets * 100) === Math.round(totalLiabilitiesAndEquity * 100),
+    isBalanced: toPaisa(totalAssets, 'Total assets') === toPaisa(totalLiabilitiesAndEquity, 'Total L+E'),
   };
 }
 
@@ -292,8 +293,8 @@ export function computeAccountLedger(
   for (const je of filtered) {
     for (const line of je.lines) {
       if (line.accountCode !== accountCode) continue;
-      const dCents = Math.round(line.debit * 100);
-      const cCents = Math.round(line.credit * 100);
+      const dCents = toPaisa(line.debit, 'Ledger debit');
+      const cCents = toPaisa(line.credit, 'Ledger credit');
       totalDebitCents += dCents;
       totalCreditCents += cCents;
       runningCents += dCents - cCents;
@@ -304,9 +305,9 @@ export function computeAccountLedger(
         dateAd: je.dateAd,
         sourceType: je.sourceType,
         narration: line.narration || je.narration,
-        debit: dCents / 100,
-        credit: cCents / 100,
-        runningBalance: runningCents / 100,
+        debit: fromPaisa(dCents),
+        credit: fromPaisa(cCents),
+        runningBalance: fromPaisa(runningCents),
       });
     }
   }

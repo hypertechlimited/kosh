@@ -228,6 +228,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
     grossSettlement: number;
     mdrFee: number;
     linkedDocNo?: string;
+    settleFromClearingAccount?: boolean;
   }) => {
     assertMutable();
     const res = recordBankRecon(state, input);

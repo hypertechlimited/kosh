@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { ArrowRightLeft, Plus, Printer, X } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
@@ -8,8 +8,7 @@ import type {
   ProformaQuotation,
   TaxInvoice,
 } from '../../core/types';
-import { useScrollLock } from '../../hooks/useScrollLock';
-import { Button, DataTable, EmptyState, Modal, StatusLabel } from '../ui';
+import { Button, DataTable, EmptyState, Modal, StatusLabel, useDialogA11y } from '../ui';
 
 export interface QuotationsRegisterProps {
   quotations: ProformaQuotation[];
@@ -52,22 +51,9 @@ export function QuotationsRegister({
   convertCreditWarn,
   onConfirmConvert,
 }: QuotationsRegisterProps) {
-  const onSetPrintingRef = useRef(onSetPrintingQuotation);
-  onSetPrintingRef.current = onSetPrintingQuotation;
-  const isPreviewOpen = Boolean(printingQuotation);
-  useScrollLock(isPreviewOpen);
-
-  useEffect(() => {
-    if (!isPreviewOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onSetPrintingRef.current(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isPreviewOpen]);
+  const previewPanelRef = useRef<HTMLDivElement>(null);
+  const closePreview = useCallback(() => onSetPrintingQuotation(null), [onSetPrintingQuotation]);
+  useDialogA11y({ open: Boolean(printingQuotation), onClose: closePreview, panelRef: previewPanelRef });
 
   const renderQuoteStatus = (qt: ProformaQuotation) => {
     if (qt.status === 'CONVERTED') {
@@ -277,7 +263,7 @@ export function QuotationsRegister({
           aria-modal="true"
           aria-labelledby="print-qt-title"
         >
-          <div className="bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-y-contain p-6 space-y-5 print-a4-invoice">
+          <div ref={previewPanelRef} tabIndex={-1} className="bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-y-contain p-6 space-y-5 print-a4-invoice focus:outline-none">
             <div className="flex items-start justify-between border-b border-slate-200 pb-4">
               <div>
                 <p id="print-qt-title" className="text-xs font-mono font-semibold text-amber-800">

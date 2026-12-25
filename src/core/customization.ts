@@ -28,6 +28,7 @@ export interface BusinessModeProfile {
   summaryEn: string;
   summaryNe: string;
   recommendedPrintFormat: PrintFormatPreset;
+  recommendedPluginIds: readonly string[];
   features: {
     showPosCounter: boolean;
     showBatchExpiry: boolean;
@@ -50,6 +51,12 @@ export const BUSINESS_MODE_PRESETS: Record<BusinessModePreset, BusinessModeProfi
     summaryEn: 'Shows every module: POS, batches, wholesale tiers, PO/GRN, godowns & full IRD compliance.',
     summaryNe: 'सबै मोड्युल देखिने: POS, ब्याच, थोक दर, PO/GRN, गोदाम र पूर्ण IRD अनुपालन।',
     recommendedPrintFormat: 'a4',
+    recommendedPluginIds: [
+      'plug-nepal-qr-settlements',
+      'plug-pharmacy-fefo-guard',
+      'plug-wholesale-godown-audit',
+      'plug-fy2083-salary-guard',
+    ],
     features: {
       showPosCounter: true,
       showBatchExpiry: true,
@@ -70,6 +77,7 @@ export const BUSINESS_MODE_PRESETS: Record<BusinessModePreset, BusinessModeProfi
     summaryEn: 'Streamlined for barcode counter billing, 80mm/58mm thermal receipts, daily Udharo & QR recon.',
     summaryNe: 'बारकोड POS, ८० मिमी रसिद, दैनिक उधारो र QR मिलानका लागि सरल बनाइएको।',
     recommendedPrintFormat: '80mm',
+    recommendedPluginIds: ['plug-nepal-qr-settlements', 'plug-fy2083-salary-guard'],
     features: {
       showPosCounter: true,
       showBatchExpiry: false,
@@ -90,6 +98,11 @@ export const BUSINESS_MODE_PRESETS: Record<BusinessModePreset, BusinessModeProfi
     summaryEn: 'Highlights FEFO batch & expiry tracking, generic salt names, rack locations, and MRP pricing.',
     summaryNe: 'FEFO ब्याच र म्याद, जेनेरिक नाम, र‍्याक स्थान र MRP बिलिङमा केन्द्रित।',
     recommendedPrintFormat: '80mm',
+    recommendedPluginIds: [
+      'plug-nepal-qr-settlements',
+      'plug-pharmacy-fefo-guard',
+      'plug-fy2083-salary-guard',
+    ],
     features: {
       showPosCounter: true,
       showBatchExpiry: true,
@@ -110,6 +123,11 @@ export const BUSINESS_MODE_PRESETS: Record<BusinessModePreset, BusinessModeProfi
     summaryEn: 'Focuses on A4/A5 invoices, multi-tier Dealer/Wholesale pricing, bulk packs, PO/GRN, and godowns.',
     summaryNe: 'A4/A5 बिल, डिलर/थोक दर सूची, कार्टुन एकाइ, PO/GRN र बहु-गोदाम स्टकमा केन्द्रित।',
     recommendedPrintFormat: 'a4',
+    recommendedPluginIds: [
+      'plug-nepal-qr-settlements',
+      'plug-wholesale-godown-audit',
+      'plug-fy2083-salary-guard',
+    ],
     features: {
       showPosCounter: true,
       showBatchExpiry: false,
@@ -130,6 +148,7 @@ export const BUSINESS_MODE_PRESETS: Record<BusinessModePreset, BusinessModeProfi
     summaryEn: 'Optimized for A4 service invoices, proforma quotations, project tags, TDS compliance, and payroll.',
     summaryNe: 'A4 सेवा बीजक, कोटेसन, प्रोजेक्ट ट्याग, TDS कटौती र तलब व्यवस्थापनका लागि उपयुक्त।',
     recommendedPrintFormat: 'a4',
+    recommendedPluginIds: ['plug-nepal-qr-settlements', 'plug-fy2083-salary-guard'],
     features: {
       showPosCounter: false,
       showBatchExpiry: false,

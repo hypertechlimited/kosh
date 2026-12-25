@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { useScrollLock } from '../../hooks/useScrollLock';
+import { useDialogA11y } from '../ui';
 import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import {
@@ -42,22 +42,9 @@ export const DispatchPrintModal: React.FC<DispatchPrintModalProps> = ({
   const printRef = useRef<HTMLDivElement>(null);
 
   const active = challan || gatePass;
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const panelRef = useRef<HTMLDivElement>(null);
   const isOpen = Boolean(active);
-  useScrollLock(isOpen);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen]);
+  useDialogA11y({ open: isOpen, onClose, panelRef });
 
   const qrData = useMemo(() => {
     if (!active) return { payload: '', digest: '', svg: null };
@@ -183,7 +170,11 @@ export const DispatchPrintModal: React.FC<DispatchPrintModalProps> = ({
       aria-modal="true"
       aria-labelledby="dispatch-print-title"
     >
-      <div className={`bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-h-[92dvh] overflow-y-auto overscroll-y-contain p-4 sm:p-5 space-y-4 ${containerClass}`}>
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className={`bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-h-[92dvh] overflow-y-auto overscroll-y-contain p-4 sm:p-5 space-y-4 focus:outline-none ${containerClass}`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 no-print">
           <div className="inline-flex items-center gap-1 p-0.5 bg-slate-100 rounded text-xs">
             {(['a4', 'a5', '80mm'] as ExtendedPrintFormat[]).map((f) => (

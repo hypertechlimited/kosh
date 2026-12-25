@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowRight,
@@ -13,8 +13,7 @@ import { tx } from '../../core/i18n';
 import type { GuideTopicId, ShortLinkSlug } from '../../core/navigation';
 import type { Language } from '../../core/types';
 import { getManualChapter } from '../../data/manualChapters';
-import { useScrollLock } from '../../hooks/useScrollLock';
-import { Button } from '../ui';
+import { Button, useDialogA11y } from '../ui';
 import { ChapterIllustration } from './chapterIllustrations';
 
 export interface ManualQuickDrawerProps {
@@ -39,28 +38,11 @@ export const ManualQuickDrawer: React.FC<ManualQuickDrawerProps> = ({
   onFollowShortLink,
 }) => {
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const panelRef = useRef<HTMLDivElement>(null);
   const chapter = getManualChapter(topic);
   const Icon = chapter.icon;
 
-  useScrollLock(open);
-
-  useEffect(() => {
-    if (!open) return;
-    const focusTimer = window.setTimeout(() => closeBtnRef.current?.focus(), 20);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.clearTimeout(focusTimer);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
+  useDialogA11y({ open, onClose, panelRef, initialFocusRef: closeBtnRef });
 
   if (!open || typeof document === 'undefined') return null;
 
@@ -79,7 +61,11 @@ export const ManualQuickDrawer: React.FC<ManualQuickDrawerProps> = ({
         onClick={onClose}
         className="absolute inset-0 bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-[1px]"
       />
-      <div className="relative z-10 w-full sm:max-w-xl max-h-[88dvh] sm:max-h-full bg-white dark:bg-slate-900 border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-slate-800 flex flex-col rounded-t-xl sm:rounded-none shadow-xl">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="relative z-10 w-full sm:max-w-xl max-h-[88dvh] sm:max-h-full bg-white dark:bg-slate-900 border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-slate-800 flex flex-col rounded-t-xl sm:rounded-none shadow-xl focus:outline-none"
+      >
         {/* Header */}
         <header className="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
           <div className="flex items-start gap-2.5 min-w-0">

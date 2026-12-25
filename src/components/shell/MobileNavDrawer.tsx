@@ -1,24 +1,17 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Building2,
   CalendarCheck2,
   HelpCircle,
-  Monitor,
-  Moon,
   Settings,
-  Sun,
   X,
 } from 'lucide-react';
 import { tx } from '../../core/i18n';
 import type { NavSection } from '../../core/navigation';
 import type { Language } from '../../core/types';
-import { useScrollLock } from '../../hooks/useScrollLock';
-import type { ThemeMode } from '../../hooks/useTheme';
+import { useDialogA11y } from '../ui';
 import type { NavItemDescriptor } from './NavigationRail';
-
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export interface MobileNavDrawerProps {
   open: boolean;
@@ -27,7 +20,6 @@ export interface MobileNavDrawerProps {
   navItems: NavItemDescriptor[];
   activeNav: NavSection;
   dueRecurringCount: number;
-  themeMode: ThemeMode;
   canCloseDaybook: boolean;
   settingsLabel: string;
   helpLabel: string;
@@ -38,7 +30,6 @@ export interface MobileNavDrawerProps {
   onOpenWorkspaces: () => void;
   onOpenDaybook: () => void;
   onSetLanguage: (lang: Language) => void;
-  onSetThemeMode: (mode: ThemeMode) => void;
 }
 
 export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
@@ -48,7 +39,6 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
   navItems,
   activeNav,
   dueRecurringCount,
-  themeMode,
   canCloseDaybook,
   settingsLabel,
   helpLabel,
@@ -59,51 +49,11 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
   onOpenWorkspaces,
   onOpenDaybook,
   onSetLanguage,
-  onSetThemeMode,
 }) => {
-  const drawerRef = useRef<HTMLElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
 
-  useScrollLock(open);
-
-  useEffect(() => {
-    if (!open) return;
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    const focusTimer = window.setTimeout(() => closeBtnRef.current?.focus(), 20);
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== 'Tab' || !drawerRef.current) return;
-      const focusable = Array.from(
-        drawerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-      );
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.clearTimeout(focusTimer);
-      document.removeEventListener('keydown', onKeyDown);
-      if (previouslyFocused && previouslyFocused.isConnected) {
-        previouslyFocused.focus();
-      }
-    };
-  }, [open]);
+  useDialogA11y({ open, onClose, panelRef: drawerRef, initialFocusRef: closeBtnRef });
 
   if (!open || typeof document === 'undefined') return null;
 
@@ -120,9 +70,10 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
         className="fixed inset-0 bg-slate-900/45 dark:bg-slate-950/70 backdrop-blur-[1px] cursor-default"
         onClick={onClose}
       />
-      <aside
+      <div
         ref={drawerRef}
-        className="relative w-72 max-w-[85vw] bg-white dark:bg-slate-900 h-full border-r border-slate-200 dark:border-slate-800 flex flex-col z-10 overscroll-contain"
+        tabIndex={-1}
+        className="relative w-72 max-w-[85vw] bg-white dark:bg-slate-900 h-full border-r border-slate-200 dark:border-slate-800 flex flex-col z-10 overscroll-contain focus:outline-none"
       >
         <div className="h-14 pt-safe px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -240,35 +191,6 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
             )}
           </div>
 
-          <div
-            className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
-            role="group"
-            aria-label={tx(language, 'Theme preference', 'थिम छनोट')}
-          >
-            {(
-              [
-                { id: 'light', label: tx(language, 'Light', 'उज्यालो'), Icon: Sun },
-                { id: 'dark', label: tx(language, 'Dark', 'गाढा'), Icon: Moon },
-                { id: 'system', label: tx(language, 'Auto', 'स्वतः'), Icon: Monitor },
-              ] as const
-            ).map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={themeMode === id}
-                onClick={() => onSetThemeMode(id)}
-                className={`min-h-9 inline-flex items-center justify-center gap-1 px-2 py-1 text-xs font-medium rounded whitespace-nowrap ${
-                  themeMode === id
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
-
           <div className="flex items-center justify-center">
             <div
               className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
@@ -302,7 +224,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
             </div>
           </div>
         </div>
-      </aside>
+      </div>
     </div>,
     document.body
   );

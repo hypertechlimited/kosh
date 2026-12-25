@@ -5,6 +5,7 @@ import { safeJsonParse } from '../security';
 import type {
   KoshLedgerState,
   TaxRulePack,
+  TaxRuleVerificationVector,
   TaxSlabRuleEntry,
   TdsCategoryCode,
 } from '../types';
@@ -40,12 +41,36 @@ export function getDefaultTaxRulePack(effectiveFy = '2083/84'): TaxRulePack {
   for (const [k, rule] of Object.entries(NEPAL_TDS_RULES)) {
     tdsRates[k as TdsCategoryCode] = rule.ratePercent;
   }
+  const verificationVectors: TaxRuleVerificationVector[] = [
+    {
+      label: 'Unified single 1,000,000 gross (no SSF)',
+      annualGrossSalary: 1_000_000,
+      isMarriedCouple: false,
+      isSsfEnrolled: false,
+      isFemaleResident: false,
+      annualRetirementContribution: 0,
+      taxSlabScheme: 'FY_2083_84_UNIFIED',
+      expectedNetAnnualTax: 10_000,
+    },
+    {
+      label: 'Classic single 500,000 gross (no SSF)',
+      annualGrossSalary: 500_000,
+      isMarriedCouple: false,
+      isSsfEnrolled: false,
+      isFemaleResident: false,
+      annualRetirementContribution: 0,
+      taxSlabScheme: 'FY_2082_83_CLASSIC',
+      expectedNetAnnualTax: 5_000,
+    },
+  ];
   return {
     version: 1,
     packId: `np-ird-${effectiveFy.replace('/', '-')}`,
     title: `Nepal Finance Act Statutory Rules (${effectiveFy})`,
     effectiveFy,
     updatedAtIso: '2026-07-17T00:00:00.000Z',
+    trustLevel: 'VERIFIED_BUILTIN',
+    verificationVectors,
     unifiedSalarySlabs: DEFAULT_UNIFIED_SALARY_SLABS.map((s) => ({ ...s })),
     classicSingleSlabs: DEFAULT_CLASSIC_SINGLE_SLABS.map((s) => ({ ...s })),
     classicMarriedSlabs: DEFAULT_CLASSIC_MARRIED_SLABS.map((s) => ({ ...s })),
@@ -127,6 +152,48 @@ export function validateAndParseTaxRulePack(rawJson: string): {
       }
     }
 
+    const cleanVectors: TaxRuleVerificationVector[] = [];
+    if (parsed.verificationVectors !== undefined) {
+      if (!Array.isArray(parsed.verificationVectors) || parsed.verificationVectors.length > 20) {
+        return { valid: false, error: 'verificationVectors must be an array of at most 20 items.' };
+      }
+      for (let i = 0; i < parsed.verificationVectors.length; i += 1) {
+        const v = parsed.verificationVectors[i] as TaxRuleVerificationVector;
+        if (
+          !v ||
+          typeof v !== 'object' ||
+          typeof v.label !== 'string' ||
+          !v.label.trim() ||
+          typeof v.annualGrossSalary !== 'number' ||
+          !Number.isFinite(v.annualGrossSalary) ||
+          v.annualGrossSalary < 0 ||
+          typeof v.expectedNetAnnualTax !== 'number' ||
+          !Number.isFinite(v.expectedNetAnnualTax) ||
+          v.expectedNetAnnualTax < 0
+        ) {
+          return {
+            valid: false,
+            error: `verificationVectors[${i}] requires non-empty label, finite annualGrossSalary, and expectedNetAnnualTax.`,
+          };
+        }
+        cleanVectors.push({
+          label: v.label.trim().slice(0, 120),
+          annualGrossSalary: v.annualGrossSalary,
+          ...(v.isMarriedCouple !== undefined ? { isMarriedCouple: Boolean(v.isMarriedCouple) } : {}),
+          ...(v.isSsfEnrolled !== undefined ? { isSsfEnrolled: Boolean(v.isSsfEnrolled) } : {}),
+          ...(v.isFemaleResident !== undefined ? { isFemaleResident: Boolean(v.isFemaleResident) } : {}),
+          ...(typeof v.annualRetirementContribution === 'number' && Number.isFinite(v.annualRetirementContribution)
+            ? { annualRetirementContribution: Math.max(0, v.annualRetirementContribution) }
+            : {}),
+          ...(v.taxSlabScheme === 'FY_2083_84_UNIFIED' || v.taxSlabScheme === 'FY_2082_83_CLASSIC'
+            ? { taxSlabScheme: v.taxSlabScheme }
+            : {}),
+          expectedNetAnnualTax: v.expectedNetAnnualTax,
+        });
+      }
+    }
+
+    // Imported JSON packs can never self-claim VERIFIED_BUILTIN trust.
     const pack: TaxRulePack = {
       version: 1,
       packId: parsed.packId.trim(),
@@ -136,6 +203,8 @@ export function validateAndParseTaxRulePack(rawJson: string): {
         typeof parsed.updatedAtIso === 'string' && parsed.updatedAtIso.trim()
           ? parsed.updatedAtIso.trim()
           : new Date().toISOString(),
+      trustLevel: 'CUSTOM_UNVERIFIED',
+      ...(cleanVectors.length > 0 ? { verificationVectors: cleanVectors } : {}),
       unifiedSalarySlabs: parsed.unifiedSalarySlabs.map((s) => ({
         limitWidthNpr: s.limitWidthNpr,
         rate: s.rate,

@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   Landmark,
   FileText,
-  Pencil,
   Clock,
   Copy,
   Check,
@@ -30,7 +29,7 @@ import {
   normalizeNepalPhoneForShare,
 } from '../core/shareTemplates';
 import { tx } from '../core/i18n';
-import { parseStrictAmount } from '../core/money';
+import { fromPaisa, parseStrictAmount, toPaisa } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
 import {
   BankReconEntry,
@@ -42,8 +41,10 @@ import {
   PriceTier,
   UdharoSettlement,
 } from '../core/types';
-import { PAYMENT_CHANNELS } from '../core/paymentsEngine';
+import { runPreFilingChecks } from '../core/ird/preFilingChecks';
 import { HowItWorksLink } from './HowItWorksLink';
+import { PartyDirectoryPanel } from './udharo/PartyDirectoryPanel';
+import { UdharoSettleModal } from './udharo/UdharoSettleModal';
 import { Button, DataTable, Modal, SegmentedTabs, Skeleton } from './ui';
 
 const CsvImportModal = lazy(() =>
@@ -86,6 +87,7 @@ interface UdharoViewProps {
     grossSettlement: number;
     mdrFee: number;
     linkedDocNo?: string;
+    settleFromClearingAccount?: boolean;
   }) => void;
   onBatchBankRecon?: (
     items: Array<{
@@ -169,6 +171,10 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
   onSaveMerchantEmvCo,
 }) => {
   const [subTab, setSubTab] = useState<UdharoSubTab>(mapUdharoSubTab(requestedSubTab));
+  const preFilingIssuesByParty = useMemo(
+    () => runPreFilingChecks(state).issuesByPartyId,
+    [state]
+  );
   useEffect(() => {
     if (requestedSubTab) {
       setSubTab(mapUdharoSubTab(requestedSubTab));
@@ -235,6 +241,12 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
   const [reconGross, setReconGross] = useState('25000');
   const [reconMdr, setReconMdr] = useState('200');
   const [reconLinkedDoc, setReconLinkedDoc] = useState('');
+  const [reconSettleClearing, setReconSettleClearing] = useState(
+    Boolean(state.company.useWalletClearingAccount)
+  );
+  useEffect(() => {
+    setReconSettleClearing(Boolean(state.company.useWalletClearingAccount));
+  }, [state.company.useWalletClearingAccount]);
   const [reconError, setReconError] = useState('');
 
   const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
@@ -321,16 +333,16 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
   );
 
   const physicalCashCount = useMemo(() => {
-    const notesSum = [1000, 500, 100, 50, 20, 10, 5].reduce((sum, denom) => {
+    const notesPaisa = [1000, 500, 100, 50, 20, 10, 5].reduce((sum, denom) => {
       const parsed = parseStrictAmount(noteCounts[denom] ?? '', { allowEmpty: true, emptyValue: 0, allowZero: true, maxDecimals: 0 });
-      return sum + denom * (parsed.ok ? parsed.value : 0);
+      return sum + (parsed.ok ? toPaisa(denom * parsed.value, 'Note total') : 0);
     }, 0);
     const coinsParsed = parseStrictAmount(coinsAmount, { allowEmpty: true, emptyValue: 0, allowZero: true });
-    const coins = coinsParsed.ok ? coinsParsed.value : 0;
-    return Math.round((notesSum + coins) * 100) / 100;
+    const coinsPaisa = coinsParsed.ok ? toPaisa(coinsParsed.value, 'Coins total') : 0;
+    return fromPaisa(notesPaisa + coinsPaisa);
   }, [noteCounts, coinsAmount]);
 
-  const cashVariance = Math.round((physicalCashCount - glCashInHand) * 100) / 100;
+  const cashVariance = fromPaisa(toPaisa(physicalCashCount, 'Physical cash') - toPaisa(glCashInHand, 'GL cash'));
 
   const handleCopyReminder = async (row: PartyUdharoBalance) => {
     const formattedAmt = formatNpr(row.receivableBalance, true, language);
@@ -530,6 +542,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
         grossSettlement: parsedGross.value,
         mdrFee: parsedMdr.value,
         linkedDocNo: reconLinkedDoc || undefined,
+        settleFromClearingAccount: reconChannel !== 'BANK_DEPOSIT' && reconSettleClearing,
       });
       setReconRef('');
       setReconLinkedDoc('');
@@ -542,8 +555,8 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div className="space-y-4">
+      <div className="space-y-3">
         <SegmentedTabs
           value={subTab}
           onChange={setSubTab}
@@ -569,61 +582,65 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
           ]}
         />
 
-        <div className="flex flex-wrap items-center gap-3">
-          {onOpenGuide && (
-            <HowItWorksLink topic="udharo" language={language} onOpenGuide={onOpenGuide} />
-          )}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-3">
+            {subTab === 'settlement' && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setShowAging((v) => !v)}
+                className="whitespace-nowrap"
+              >
+                <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                {showAging
+                  ? tx(language, 'Hide 30/60/90 Aging', '३०/६०/९० म्याद लुकाउनुहोस्')
+                  : tx(language, 'Show 30/60/90 Aging', '३०/६०/९० म्याद हेर्नुहोस्')}
+              </Button>
+            )}
+            {onOpenGuide && (
+              <HowItWorksLink topic="udharo" language={language} onOpenGuide={onOpenGuide} />
+            )}
+          </div>
 
-          {subTab === 'settlement' && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setShowAging((v) => !v)}
-            >
-              <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-              {showAging
-                ? tx(language, 'Hide 30/60/90 Aging', '३०/६०/९० म्याद लुकाउनुहोस्')
-                : tx(language, 'Show 30/60/90 Aging', '३०/६०/९० म्याद हेर्नुहोस्')}
-            </Button>
-          )}
-
-          {subTab === 'bank' ? (
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => {
-                setReconError('');
-                setShowReconModal(true);
-              }}
-              className="whitespace-nowrap w-fit"
-            >
-              <Landmark className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx(language, 'Log QR / Bank Settlement', 'QR / बैंक मिलान दर्ता')}
-            </Button>
-          ) : (
-            <>
-              {onBulkImportParties && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setShowImportPartyCsv(true)}
-                  className="whitespace-nowrap w-fit"
-                >
-                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                  {tx(language, 'Import CSV', 'CSV आयात')}
-                </Button>
-              )}
+          <div className="flex items-center gap-2 shrink-0">
+            {subTab === 'bank' ? (
               <Button
                 size="sm"
                 variant="primary"
-                onClick={openAddParty}
-                className="whitespace-nowrap w-fit"
+                onClick={() => {
+                  setReconError('');
+                  setShowReconModal(true);
+                }}
+                className="whitespace-nowrap"
               >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'Add Party', 'नयाँ असामी')}
+                <Landmark className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'Log QR / Bank Settlement', 'QR / बैंक मिलान दर्ता')}
               </Button>
-            </>
-          )}
+            ) : (
+              <>
+                {onBulkImportParties && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setShowImportPartyCsv(true)}
+                    className="whitespace-nowrap"
+                  >
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                    {tx(language, 'Import CSV', 'CSV आयात')}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={openAddParty}
+                  className="whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  {tx(language, 'Add Party', 'नयाँ असामी')}
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -874,11 +891,12 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                     header: tx(language, 'Actions', 'कार्यहरू'),
                     align: 'right',
                     cell: (row) => (
-                      <div className="inline-flex items-center gap-2 whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1 whitespace-nowrap">
                         <Button
                           size="xs"
-                          variant="secondary"
+                          variant="ghost"
                           onClick={() => setStatementParty(row.party)}
+                          className="px-2"
                         >
                           <FileText className="w-3.5 h-3.5" aria-hidden="true" />
                           {tx(language, 'Khata', 'खाता')}
@@ -887,18 +905,16 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                           <>
                             <Button
                               size="xs"
-                              variant="secondary"
+                              variant="ghost"
                               onClick={() => handleCopyReminder(row)}
                               title={tx(language, 'Copy SMS/WhatsApp payment reminder', 'उधारो रिमाइन्डर कपी गर्नुहोस्')}
+                              className="px-2"
                             >
                               {copiedPartyId === row.party.id ? (
                                 <Check className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
                               ) : (
                                 <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                               )}
-                              {copiedPartyId === row.party.id
-                                ? tx(language, 'Copied', 'कपी भयो')
-                                : tx(language, 'Remind', 'सन्देश')}
                             </Button>
                             {normalizeNepalPhoneForShare(row.party.phone) ? (
                               <a
@@ -1003,105 +1019,16 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
 
       {/* Tab 2: Party Directory, Credit Limits & Statements */}
       {subTab === 'parties' && (
-        <section
-          id="party-directory-card"
-          className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden ${focusTarget === 'party-directory-card' ? 'kosh-focus-highlight' : ''}`}
-        >
-          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {tx(language, 'Party Master Directory (PAN/VAT, Credit Limits & Statements)', 'असामी निर्देशिका (PAN/VAT, उधारो सीमा र खाता विवरण)')}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {tx(
-                language,
-                'Edit customer/supplier details, set Udharo credit limits, or generate a full running Party Statement.',
-                'ग्राहक वा आपूर्तिकर्ताको विवरण अद्यावधिक गर्नुहोस्, उधारो सीमा तोक्नुहोस्, वा पूरा खाता निकाल्नुहोस्।'
-              )}
-            </p>
-          </div>
-          <div className="p-3 md:p-0">
-            <DataTable
-              caption={tx(language, 'Party master directory', 'असामी निर्देशिका')}
-              rows={state.parties}
-              rowKey={(p) => p.id}
-              columns={[
-                {
-                  key: 'name',
-                  header: tx(language, 'Party Name', 'असामीको नाम'),
-                  primary: true,
-                  cell: (p) => <span className="font-medium text-slate-900 dark:text-slate-100">{p.name}</span>,
-                },
-                {
-                  key: 'pan',
-                  header: 'PAN/VAT',
-                  cell: (p) => (
-                    <span className="font-mono text-slate-700 dark:text-slate-300">
-                      {p.panVatNo || tx(language, 'Unregistered', 'दर्ता नभएको')}
-                    </span>
-                  ),
-                },
-                {
-                  key: 'role',
-                  header: tx(language, 'Role / Tier', 'भूमिका / दर'),
-                  muted: true,
-                  cell: (p) => (
-                    <span>
-                      {p.role}
-                      {p.priceTier && p.priceTier !== 'RETAIL' ? ` · ${p.priceTier}` : ''}
-                    </span>
-                  ),
-                },
-                {
-                  key: 'contact',
-                  header: tx(language, 'Contact', 'सम्पर्क'),
-                  muted: true,
-                  cell: (p) => `${p.address} · ${p.phone}`,
-                },
-                {
-                  key: 'limit',
-                  header: tx(language, 'Credit Limit', 'उधारो सीमा'),
-                  align: 'right',
-                  numeric: true,
-                  cell: (p) => (
-                    <span className="text-slate-900 dark:text-slate-100">
-                      {p.creditLimitNpr > 0 ? formatNpr(p.creditLimitNpr, false, language) : tx(language, 'Unlimited', 'असीमित')}
-                    </span>
-                  ),
-                },
-                {
-                  key: 'actions',
-                  header: tx(language, 'Actions', 'कार्यहरू'),
-                  align: 'right',
-                  cell: (p) => (
-                    <div className="inline-flex items-center gap-2 whitespace-nowrap">
-                      {onUpdateParty ? (
-                        <Button
-                          size="xs"
-                          variant="secondary"
-                          onClick={() => openEditParty(p)}
-                        >
-                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                          {tx(language, 'Edit', 'सम्पादन')}
-                        </Button>
-                      ) : null}
-                      <Button
-                        size="xs"
-                        variant="subtle"
-                        onClick={() => setStatementParty(p)}
-                      >
-                        <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                        {tx(language, 'Statement', 'खाता')}
-                      </Button>
-                    </div>
-                  ),
-                },
-              ]}
-            />
-          </div>
-        </section>
+        <PartyDirectoryPanel
+          parties={state.parties}
+          language={language}
+          focusTarget={focusTarget}
+          preFilingIssuesByParty={preFilingIssuesByParty}
+          onEditParty={onUpdateParty ? openEditParty : undefined}
+          onOpenStatement={setStatementParty}
+        />
       )}
 
-      {/* Tab 4: Payments, PDC Cheques, Advances & Merchant QR Vault */}
       {/* Tab 4: Payments, PDC Cheques, Advances & Merchant QR Vault */}
       {subTab === 'payments' &&
         onRecordPdc &&
@@ -1158,119 +1085,24 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
       )}
 
       {/* Settle Modal */}
-      <Modal
-        open={!!settleTarget}
+      <UdharoSettleModal
+        settleTarget={settleTarget}
+        settleDirection={settleDirection}
+        language={language}
+        settleAmount={settleAmount}
+        onChangeAmount={setSettleAmount}
+        settleMethod={settleMethod}
+        onChangeMethod={setSettleMethod}
+        settleChannel={settleChannel}
+        onChangeChannel={setSettleChannel}
+        settleRefId={settleRefId}
+        onChangeRefId={setSettleRefId}
+        settleNote={settleNote}
+        onChangeNote={setSettleNote}
+        settleError={settleError}
         onClose={() => setSettleTarget(null)}
-        labelledBy="settle-modal-title"
-        title={
-          settleDirection === 'RECEIPT_FROM_CUSTOMER'
-            ? tx(language, 'Collect Udharo Payment', 'उधारो रकम असुली')
-            : tx(language, 'Pay Supplier Balance', 'आपूर्तिकर्तालाई भुक्तानी')
-        }
-      >
-        <p className="text-xs text-slate-600 dark:text-slate-400">
-          {tx(language, 'Party:', 'असामी:')} {settleTarget?.party.name}
-        </p>
-        {settleError && (
-          <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded">
-            {settleError}
-          </div>
-        )}
-        <form onSubmit={handleConfirmSettle} className="space-y-4">
-              <div>
-                <label htmlFor="settle-amt" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Amount (NPR)', 'रकम (रू)')}
-                </label>
-                <input
-                  id="settle-amt"
-                  type="number"
-                  step="0.01"
-                  value={settleAmount}
-                  onChange={(e) => setSettleAmount(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-                />
-              </div>
-              <div>
-                <label htmlFor="settle-method" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Payment Method', 'भुक्तानी माध्यम')}
-                </label>
-                <select
-                  id="settle-method"
-                  value={settleMethod}
-                  onChange={(e) =>
-                    setSettleMethod(e.target.value as UdharoSettlement['method'])
-                  }
-                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                >
-                  <option value="BANK_QR">{tx(language, 'QR / Wallet / Bank Transfer', 'QR / वालेट / बैंक ट्रान्सफर')}</option>
-                  <option value="CASH">{tx(language, 'Cash', 'नगद')}</option>
-                  <option value="CHEQUE">{tx(language, 'Cheque', 'चेक')}</option>
-                </select>
-              </div>
-              {settleMethod === 'BANK_QR' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="settle-channel" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'Nepal Payment Channel', 'भुक्तानी च्यानल')}
-                    </label>
-                    <select
-                      id="settle-channel"
-                      value={settleChannel}
-                      onChange={(e) => setSettleChannel(e.target.value as PaymentChannel)}
-                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                    >
-                      {PAYMENT_CHANNELS.filter((c) => c.settlementAccountCode === '1020').map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {language === 'ne' ? c.labelNe : c.labelEn}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="settle-ref-id" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'PRN / Txn ID (Optional)', 'PRN / कारोबार नं. (ऐच्छिक)')}
-                    </label>
-                    <input
-                      id="settle-ref-id"
-                      type="text"
-                      value={settleRefId}
-                      onChange={(e) => setSettleRefId(e.target.value)}
-                      placeholder="e.g. FP-830912-04"
-                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-                    />
-                  </div>
-                </div>
-              )}
-              <div>
-                <label htmlFor="settle-note" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Reference Note', 'कैफियत / सन्दर्भ')}
-                </label>
-                <input
-                  id="settle-note"
-                  type="text"
-                  value={settleNote}
-                  onChange={(e) => setSettleNote(e.target.value)}
-                  placeholder={tx(language, 'e.g. Partial settlement via eSewa/QR', 'उदा. इसेवा/QR मार्फत आंशिक भुक्तानी')}
-                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSettleTarget(null)}
-                  className="px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700"
-                >
-                  {tx(language, 'Cancel', 'रद्द')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
-                >
-                  {tx(language, 'Post Settlement', 'भुक्तानी प्रविष्ट गर्नुहोस्')}
-                </button>
-              </div>
-            </form>
-      </Modal>
+        onSubmit={handleConfirmSettle}
+      />
 
       {/* Add / Edit Party Modal */}
       <Modal
@@ -1597,6 +1429,23 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                   />
                 </div>
               </div>
+              {reconChannel !== 'BANK_DEPOSIT' && (
+                <label className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={reconSettleClearing}
+                    onChange={(e) => setReconSettleClearing(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-teal-700"
+                  />
+                  <span>
+                    {tx(
+                      language,
+                      'Settle from Digital Wallet / QR Clearing (GL 1025 → Dr 1020 net + Dr 5080 MDR / Cr 1025 gross)',
+                      'डिजिटल वालेट क्लियरिङबाट राफसाफ गर्नुहोस् (GL 1025 → Dr 1020 खुद + Dr 5080 शुल्क / Cr 1025 कुल)'
+                    )}
+                  </span>
+                </label>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"

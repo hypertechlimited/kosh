@@ -1,19 +1,25 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Plus, RotateCcw, X, Landmark, Printer, Download, Upload } from 'lucide-react';
+import { Plus, RotateCcw, Trash2, X, Landmark, Printer, Download, Upload } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { calculateTdsBreakdown, NEPAL_TDS_RULES, roundPaisa } from '../core/doubleEntry';
 import { downloadTextFile } from '../core/excelExport';
+import { getGodownList } from '../core/irdEngine';
+import type { PurchaseBillLineInput } from '../core/ird/purchasesAndParties';
 import { calculateNepalSalaryTds2083, getDefaultTaxRulePack, SalaryTdsInput } from '../core/nepalTaxSuite';
 import { tx } from '../core/i18n';
-import { parseStrictAmount } from '../core/money';
+import { fromPaisa, parseStrictAmount, toPaisa } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
 import type { CreatePoLineInput } from '../core/procurementEngine';
 import { isReadOnlyRole, StaffRole } from '../core/security';
 import { KoshLedgerState, Language, PayrollRecord, PurchaseBill, TaxSlabScheme, TdsCategoryCode } from '../core/types';
+import { runPreFilingChecks } from '../core/ird/preFilingChecks';
 import { parseKoshQrPayload, type KoshQrPayload } from '../core/koshQr';
 import { HowItWorksLink } from './HowItWorksLink';
-import { Button, DataTable, Modal, SegmentedTabs, Skeleton, StatusLabel } from './ui';
+import { PreFilingBadge } from './compliance/PreFilingBadge';
+import { Button, DataTable, DualDateField, Modal, SegmentedTabs, Skeleton, StatusLabel } from './ui';
 import { ScanModal } from './ScanModal';
+import { PurchaseDebitNoteModal } from './purchases/PurchaseDebitNoteModal';
+import { TdsChallanPanel } from './purchases/TdsChallanPanel';
 
 const PayslipModal = lazy(() =>
   import('./purchases/PayslipModal').then((m) => ({ default: m.PayslipModal }))
@@ -47,6 +53,10 @@ interface PurchasesTdsViewProps {
     hasVatInvoice: boolean;
     tdsCategory: TdsCategoryCode | 'NONE';
     paymentStatus: 'PAID' | 'PAYABLE';
+    paymentMethod?: 'CASH' | 'BANK' | 'PAYABLE';
+    landedCostAccountCode?: '1010' | '1020';
+    godownId?: string;
+    lines?: PurchaseBillLineInput[];
     inventoryItemId?: string;
     inventoryQty?: number;
     purchaseUnit?: string;
@@ -59,6 +69,7 @@ interface PurchasesTdsViewProps {
     dateAd: string;
     returnBaseAmount: number;
     inventoryQtyReturned?: number;
+    godownId?: string;
     reasonDetail: string;
   }) => void;
   onDepositTds: (purchaseId: string) => void;
@@ -94,6 +105,8 @@ interface PurchasesTdsViewProps {
     hasVatInvoice: boolean;
     tdsCategory: TdsCategoryCode | 'NONE';
     paymentStatus: 'PAID_CASH' | 'PAID_BANK' | 'PAYABLE';
+    godownId?: string;
+    landedCostAmount?: number;
   }) => void;
   onCancelPo?: (poId: string) => void;
   onApplyTaxRulePack?: (rawJson: string) => void;
@@ -144,6 +157,10 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
     () => state.parties.filter((p) => p.role === 'SUPPLIER' || p.role === 'BOTH'),
     [state.parties]
   );
+  const preFilingIssuesByPurchase = useMemo(
+    () => runPreFilingChecks(state).issuesByPurchaseId,
+    [state]
+  );
   const expenseAccounts = useMemo(
     () => state.accounts.filter((a) => a.type === 'EXPENSE'),
     [state.accounts]
@@ -165,9 +182,32 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
   const [batchNo, setBatchNo] = useState('');
   const [expiryDateAd, setExpiryDateAd] = useState('');
   const [baseAmount, setBaseAmount] = useState('50000');
+  const godowns = useMemo(() => getGodownList(state), [state]);
+  const [purchaseGodownId, setPurchaseGodownId] = useState(godowns[0]?.id ?? '');
+  const [landedCostAccountCode, setLandedCostAccountCode] = useState<'1010' | '1020'>('1020');
   const [hasVatInvoice, setHasVatInvoice] = useState(false);
   const [tdsCategory, setTdsCategory] = useState<TdsCategoryCode | 'NONE'>('RENT_10');
-  const [paymentStatus, setPaymentStatus] = useState<'PAID' | 'PAYABLE'>('PAYABLE');
+  const [paymentMethod, setPaymentMethod] = useState<'PAYABLE' | 'CASH' | 'BANK'>('PAYABLE');
+  const [multiLineMode, setMultiLineMode] = useState(false);
+  const [purchaseLines, setPurchaseLines] = useState<
+    Array<{
+      itemId: string;
+      expenseAccountCode: string;
+      qty: string;
+      baseAmount: string;
+      batchNo: string;
+      isVatApplicable: boolean;
+    }>
+  >([
+    {
+      itemId: '',
+      expenseAccountCode: '5020',
+      qty: '1',
+      baseAmount: '1000',
+      batchNo: '',
+      isVatApplicable: true,
+    },
+  ]);
   const [formError, setFormError] = useState('');
   const [scanOpen, setScanOpen] = useState(false);
   const [scannedBill, setScannedBill] = useState<KoshQrPayload | null>(null);
@@ -246,6 +286,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
   const [dnTarget, setDnTarget] = useState<PurchaseBill | null>(null);
   const [dnBaseAmount, setDnBaseAmount] = useState('');
   const [dnQtyReturned, setDnQtyReturned] = useState('');
+  const [dnGodownId, setDnGodownId] = useState('');
   const [dnReason, setDnReason] = useState('');
   const [dnError, setDnError] = useState('');
 
@@ -271,15 +312,26 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
 
   const selectedRestockSku = state.inventory.find((i) => i.id === inventoryItemId);
 
+  const effectiveBaseAmount = useMemo(() => {
+    if (!multiLineMode) {
+      const parsed = parseStrictAmount(baseAmount, { allowEmpty: true, emptyValue: 0, allowZero: true });
+      return parsed.ok ? parsed.value : 0;
+    }
+    const totalPaisa = purchaseLines.reduce((sum, l) => {
+      const parsed = parseStrictAmount(l.baseAmount, { allowEmpty: true, emptyValue: 0, allowZero: true });
+      return sum + (parsed.ok ? toPaisa(parsed.value, 'Purchase line base') : 0);
+    }, 0);
+    return fromPaisa(totalPaisa);
+  }, [multiLineMode, baseAmount, purchaseLines]);
+
   const liveBreakdown = useMemo(() => {
-    const val = Number(baseAmount);
-    if (!val || val <= 0) return null;
+    if (!effectiveBaseAmount || effectiveBaseAmount <= 0) return null;
     try {
-      return calculateTdsBreakdown({ baseAmount: val, hasVatInvoice, tdsCategory });
+      return calculateTdsBreakdown({ baseAmount: effectiveBaseAmount, hasVatInvoice, tdsCategory });
     } catch {
       return null;
     }
-  }, [baseAmount, hasVatInvoice, tdsCategory]);
+  }, [effectiveBaseAmount, hasVatInvoice, tdsCategory]);
 
   const parseSalaryFields = () => {
     const gross = parseStrictAmount(annualGross, { allowEmpty: true, emptyValue: 0, allowZero: true });
@@ -290,7 +342,10 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
   };
 
   const liveSalary = useMemo(() => {
-    const { gross, ret, life, health } = parseSalaryFields();
+    const gross = parseStrictAmount(annualGross, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    const ret = parseStrictAmount(annualRet, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    const life = parseStrictAmount(annualLifeIns, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    const health = parseStrictAmount(annualHealthIns, { allowEmpty: true, emptyValue: 0, allowZero: true });
     return calculateNepalSalaryTds2083({
       annualGrossSalary: gross.ok ? gross.value : 0,
       isMarriedCouple: isCouple,
@@ -343,6 +398,107 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
   const handleSubmitPurchase = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+    const resolvedPaymentStatus: 'PAID' | 'PAYABLE' =
+      paymentMethod === 'PAYABLE' ? 'PAYABLE' : 'PAID';
+    const parsedLanded = parseStrictAmount(landedCostAmount, {
+      allowEmpty: true,
+      emptyValue: 0,
+      allowZero: true,
+    });
+    if (!parsedLanded.ok) {
+      setFormError(
+        tx(language, `Landed cost: ${parsedLanded.error}`, `ढुवानी/अन्य लागत: ${parsedLanded.error}`)
+      );
+      return;
+    }
+
+    if (multiLineMode) {
+      if (purchaseLines.length === 0) {
+        setFormError(tx(language, 'Add at least one purchase line.', 'कम्तीमा एक खरिद लाइन थप्नुहोस्।'));
+        return;
+      }
+      const normalizedLines: PurchaseBillLineInput[] = [];
+      let sumBase = 0;
+      for (let idx = 0; idx < purchaseLines.length; idx += 1) {
+        const line = purchaseLines[idx];
+        const parsedAmt = parseStrictAmount(line.baseAmount, { allowZero: false });
+        if (!parsedAmt.ok) {
+          setFormError(
+            tx(
+              language,
+              `Line ${idx + 1} base amount: ${parsedAmt.error}`,
+              `लाइन ${idx + 1} रकम: ${parsedAmt.error}`
+            )
+          );
+          return;
+        }
+        const inv = line.itemId ? state.inventory.find((i) => i.id === line.itemId) : undefined;
+        let lineQty: number | undefined;
+        if (inv) {
+          const parsedQty = parseStrictAmount(line.qty, { allowZero: false, maxDecimals: 4 });
+          if (!parsedQty.ok) {
+            setFormError(
+              tx(
+                language,
+                `Line ${idx + 1} quantity: ${parsedQty.error}`,
+                `लाइन ${idx + 1} परिमाण: ${parsedQty.error}`
+              )
+            );
+            return;
+          }
+          lineQty = parsedQty.value;
+        }
+        sumBase += parsedAmt.value;
+        normalizedLines.push({
+          itemId: inv?.id,
+          sku: inv?.sku,
+          description: inv?.name,
+          unit: inv?.unit,
+          qty: lineQty,
+          baseAmount: parsedAmt.value,
+          expenseAccountCode: inv ? '1300' : line.expenseAccountCode || '5020',
+          batchNo: inv && line.batchNo.trim() ? line.batchNo.trim() : undefined,
+          godownId: inv && purchaseGodownId ? purchaseGodownId : undefined,
+          isVatApplicable: hasVatInvoice ? line.isVatApplicable : false,
+        });
+      }
+      const hasInvLine = normalizedLines.some((l) => Boolean(l.itemId));
+      try {
+        onRecordPurchase({
+          dateAd,
+          partyId,
+          supplierInvoiceNo,
+          expenseAccountCode: hasInvLine ? '1300' : normalizedLines[0]?.expenseAccountCode ?? '5020',
+          baseAmount: roundPaisa(sumBase),
+          hasVatInvoice,
+          tdsCategory,
+          paymentStatus: resolvedPaymentStatus,
+          paymentMethod,
+          godownId: hasInvLine && purchaseGodownId ? purchaseGodownId : undefined,
+          landedCostAmount: hasInvLine && parsedLanded.value > 0 ? parsedLanded.value : undefined,
+          landedCostAccountCode: hasInvLine && parsedLanded.value > 0 ? landedCostAccountCode : undefined,
+          lines: normalizedLines,
+        });
+        setSupplierInvoiceNo('');
+        setLandedCostAmount('0');
+        setPurchaseLines([
+          {
+            itemId: '',
+            expenseAccountCode: '5020',
+            qty: '1',
+            baseAmount: '1000',
+            batchNo: '',
+            isVatApplicable: true,
+          },
+        ]);
+        setMultiLineMode(false);
+        setShowModal(false);
+      } catch (err) {
+        setFormError(err instanceof Error ? err.message : tx(language, 'Unable to record bill.', 'बिल दर्ता गर्न सकिएन।'));
+      }
+      return;
+    }
+
     const qtyNum = Number(inventoryQty);
     if (inventoryItemId && (!qtyNum || qtyNum <= 0)) {
       setFormError(
@@ -354,13 +510,6 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
       );
       return;
     }
-    const parsedLanded = inventoryItemId
-      ? parseStrictAmount(landedCostAmount, { allowEmpty: true, emptyValue: 0, allowZero: true })
-      : null;
-    if (parsedLanded && !parsedLanded.ok) {
-      setFormError(tx(language, `Landed cost: ${parsedLanded.error}`, `ढुवानी/अन्य लागत: ${parsedLanded.error}`));
-      return;
-    }
     try {
       onRecordPurchase({
         dateAd,
@@ -370,11 +519,14 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
         baseAmount: Number(baseAmount),
         hasVatInvoice,
         tdsCategory,
-        paymentStatus,
+        paymentStatus: resolvedPaymentStatus,
+        paymentMethod,
+        godownId: inventoryItemId && purchaseGodownId ? purchaseGodownId : undefined,
         inventoryItemId: inventoryItemId || undefined,
         inventoryQty: inventoryItemId ? qtyNum : undefined,
         purchaseUnit: inventoryItemId ? purchaseUnit || selectedRestockSku?.unit : undefined,
-        landedCostAmount: parsedLanded ? parsedLanded.value : undefined,
+        landedCostAmount: inventoryItemId ? parsedLanded.value : undefined,
+        landedCostAccountCode: inventoryItemId && parsedLanded.value > 0 ? landedCostAccountCode : undefined,
         batchNo: inventoryItemId && batchNo.trim() ? batchNo.trim() : undefined,
         expiryDateAd: inventoryItemId && expiryDateAd ? expiryDateAd : undefined,
       });
@@ -385,18 +537,26 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
       setExpiryDateAd('');
       setShowModal(false);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Unable to record bill.');
+      setFormError(err instanceof Error ? err.message : tx(language, 'Unable to record bill.', 'बिल दर्ता गर्न सकिएन।'));
     }
   };
 
   const openDebitNoteModal = (p: PurchaseBill) => {
-    const remaining = Math.max(0, p.baseAmount - (p.returnedAmount ?? 0));
+    const remaining = Math.max(0, roundPaisa(p.baseAmount - (p.returnedAmount ?? 0)));
+    const remainingQty = p.inventoryQty
+      ? Math.max(0, roundPaisa(p.inventoryQty - (p.inventoryQtyReturned ?? 0)))
+      : 0;
     setDnTarget(p);
     setDnBaseAmount(String(remaining));
-    setDnQtyReturned(p.inventoryQty ? String(p.inventoryQty) : '');
+    setDnQtyReturned(p.inventoryQty ? String(remainingQty) : '');
+    setDnGodownId(p.godownId ?? godowns[0]?.id ?? '');
     setDnReason('');
     setDnError('');
   };
+
+  const dnMaxReturnQty = dnTarget?.inventoryQty
+    ? Math.max(0, roundPaisa(dnTarget.inventoryQty - (dnTarget.inventoryQtyReturned ?? 0)))
+    : 0;
 
   const handleSubmitDebitNote = (e: React.FormEvent) => {
     e.preventDefault();
@@ -414,17 +574,28 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
       setDnError(tx(language, `Return quantity: ${parsedDnQty.error}`, `फिर्ता परिमाण: ${parsedDnQty.error}`));
       return;
     }
+    if (parsedDnQty && parsedDnQty.value > dnMaxReturnQty + 0.0001) {
+      setDnError(
+        tx(
+          language,
+          `Return quantity exceeds remaining returnable qty (${dnMaxReturnQty}).`,
+          `फिर्ता परिमाण बाँकी फिर्ता योग्य परिमाण (${dnMaxReturnQty}) भन्दा बढी हुन सक्दैन।`
+        )
+      );
+      return;
+    }
     try {
       onIssueDebitNote({
         originalPurchaseId: dnTarget.id,
         dateAd: activeDateAd,
         returnBaseAmount: parsedDnBase.value,
         inventoryQtyReturned: parsedDnQty ? parsedDnQty.value : undefined,
+        godownId: dnTarget.inventoryItemId && dnGodownId ? dnGodownId : undefined,
         reasonDetail: dnReason,
       });
       setDnTarget(null);
     } catch (err) {
-      setDnError(err instanceof Error ? err.message : 'Unable to issue Debit Note.');
+      setDnError(err instanceof Error ? err.message : tx(language, 'Unable to issue Debit Note.', 'डेबिट नोट जारी गर्न सकिएन।'));
     }
   };
 
@@ -483,9 +654,9 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
     pendingVendorTdsBills.length + pendingPayrollStatutory.length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Sub-navigation + Action */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div className="space-y-3">
         <SegmentedTabs
           value={subTab}
           onChange={setSubTab}
@@ -508,14 +679,16 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
           ]}
         />
 
-        <div className="flex flex-wrap items-center gap-3">
-          {onOpenGuide && (
-            <HowItWorksLink
-              topic={subTab === 'payroll' ? 'payroll_assets' : 'purchases'}
-              language={language}
-              onOpenGuide={onOpenGuide}
-            />
-          )}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div>
+            {onOpenGuide && (
+              <HowItWorksLink
+                topic={subTab === 'payroll' ? 'payroll_assets' : 'purchases'}
+                language={language}
+                onOpenGuide={onOpenGuide}
+              />
+            )}
+          </div>
           {subTab === 'purchases' && (
             <Button
               size="sm"
@@ -524,7 +697,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                 setFormError('');
                 setShowModal(true);
               }}
-              className="whitespace-nowrap w-fit"
+              className="whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               {tx(language, 'Record Purchase / TDS', 'खरिद / TDS दर्ता गर्नुहोस्')}
@@ -565,7 +738,10 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                     header: tx(language, 'Ref / Supplier Bill', 'सन्दर्भ / साहुको बिल'),
                     cell: (p) => (
                       <div>
-                        <div className="font-mono font-medium text-slate-900 dark:text-slate-100">{p.billRefNo}</div>
+                        <div className="flex items-center gap-1.5 whitespace-nowrap">
+                          <span className="font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">{p.billRefNo}</span>
+                          <PreFilingBadge issues={preFilingIssuesByPurchase[p.id]} language={language} />
+                        </div>
                         <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                           {tx(language, 'Inv:', 'बिल:')} {p.supplierInvoiceNo}
                         </div>
@@ -586,6 +762,12 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                         <div className="font-medium text-slate-900 dark:text-slate-100">{p.supplierName}</div>
                         <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                           {tx(language, 'PAN', 'प्यान')} {p.supplierPan || 'N/A'}
+                          {p.paymentMethod && p.paymentMethod !== 'PAYABLE'
+                            ? ` · ${p.paymentMethod === 'CASH' ? tx(language, 'Cash', 'नगद') : tx(language, 'Bank', 'बैंक')}`
+                            : ''}
+                          {p.godownId && godowns.length > 1
+                            ? ` · ${godowns.find((g) => g.id === p.godownId)?.name ?? p.godownId}`
+                            : ''}
                           {p.landedCostAmount ? ` · ${tx(language, 'Landed', 'ढुवानी')} +${formatNpr(p.landedCostAmount, false, language)}` : ''}
                         </div>
                       </div>
@@ -634,40 +816,39 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                   {
                     key: 'actions',
                     header: tx(language, 'TDS & Return Actions', 'TDS र फिर्ता कार्य'),
+                    align: 'right',
                     cell: (p) => {
                       const remainingBase = p.baseAmount - (p.returnedAmount ?? 0);
                       return (
-                        <div className="flex flex-wrap items-center gap-2 whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
                           {p.tdsAmount === 0 ? (
-                            <StatusLabel tone="neutral" showIcon={false}>
+                            <span className="text-xs text-slate-400 dark:text-slate-500 px-1">
                               {tx(language, 'No TDS', 'TDS छैन')}
-                            </StatusLabel>
+                            </span>
                           ) : p.tdsDeposited ? (
-                            <StatusLabel tone="positive">
-                              {tx(language, 'Deposited', 'दाखिला भयो')}
+                            <StatusLabel tone="positive" showIcon={false} transitionKey="DEPOSITED">
+                              {tx(language, 'Deposited', 'दाखिला')}
                             </StatusLabel>
                           ) : (
-                            <>
-                              <StatusLabel tone="caution">
-                                {tx(language, 'Due', 'म्याद')} {formatBsDisplay(p.tdsDueDateBs, language)}
-                              </StatusLabel>
-                              <Button
-                                size="xs"
-                                variant="subtle"
-                                onClick={() => onDepositTds(p.id)}
-                              >
-                                {tx(language, 'Deposit', 'दाखिला')}
-                              </Button>
-                            </>
+                            <Button
+                              size="xs"
+                              variant="subtle"
+                              onClick={() => onDepositTds(p.id)}
+                              title={`${tx(language, 'Due', 'म्याद')} ${formatBsDisplay(p.tdsDueDateBs, language)}`}
+                            >
+                              {tx(language, 'Deposit TDS', 'TDS दाखिला')}
+                            </Button>
                           )}
                           {remainingBase > 0 && (
                             <Button
                               size="xs"
-                              variant="secondary"
+                              variant="ghost"
                               onClick={() => openDebitNoteModal(p)}
+                              title={tx(language, 'Purchase Return / Debit Note', 'डेबिट नोट जारी गर्नुहोस्')}
+                              className="px-2"
                             >
-                              <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                              {tx(language, 'Debit Note', 'डेबिट नोट')}
+                              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span className="hidden xl:inline">{tx(language, 'Return', 'फिर्ता')}</span>
                             </Button>
                           )}
                         </div>
@@ -745,242 +926,18 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
 
       {/* TDS & SSF Deposit Challan Tab */}
       {subTab === 'challan' && (
-        <div
-          id="tds-deposit-card"
-          className={`space-y-6 ${focusTarget === 'tds-deposit-card' ? 'kosh-focus-highlight rounded-lg' : ''}`}
-        >
-          <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {tx(language, 'Pending Vendor/Rent TDS (GL 2200)', 'बाँकी आपूर्तिकर्ता/भाडा TDS (GL 2200)')}
-              </p>
-              <p className="mt-1.5 text-xl font-semibold text-amber-700 dark:text-amber-400 font-mono tabular-nums">
-                {formatNpr(statutorySummary.vendorTds, true, language)}
-              </p>
-            </div>
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {tx(language, 'Pending Salary TDS (Heading 11112)', 'बाँकी पारिश्रमिक TDS (शीर्षक ११११२)')}
-              </p>
-              <p className="mt-1.5 text-xl font-semibold text-amber-700 dark:text-amber-400 font-mono tabular-nums">
-                {formatNpr(statutorySummary.salaryTds, true, language)}
-              </p>
-            </div>
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {tx(language, 'Pending SSF / EPF Payable (GL 2300)', 'बाँकी SSF / सञ्चय कोष (GL 2300)')}
-              </p>
-              <p className="mt-1.5 text-xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
-                {formatNpr(statutorySummary.ssfPayable, true, language)}
-              </p>
-            </div>
-          </section>
-
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <Landmark className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
-                  {tx(language, 'IRD e-TDS & SSF Challan Remittance Desk', 'IRD e-TDS र SSF दाखिला डेस्क')}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {tx(
-                    language,
-                    'Deposit withheld taxes by the 25th of next BS month to clear GL 2200 / GL 2300 against Bank (GL 1020).',
-                    'बैंक (GL 1020) बाट अर्को महिनाको २५ गते भित्र कट्टा कर दाखिला गरी GL 2200 / 2300 फर्स्योट गर्नुहोस्।'
-                  )}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 text-xs">
-                <label htmlFor="challan-ref-input" className="text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                  {tx(language, 'Bank / e-TDS Voucher Ref:', 'बैंक / e-TDS भौचर नं:')}
-                </label>
-                <input
-                  id="challan-ref-input"
-                  type="text"
-                  value={challanRef}
-                  onChange={(e) => setChallanRef(e.target.value)}
-                  placeholder={tx(language, 'Optional Challan No', 'ऐच्छिक भौचर नं')}
-                  className="px-2.5 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono w-44"
-                />
-              </div>
-            </div>
-
-            {challanError && (
-              <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded">{challanError}</div>
-            )}
-
-            <div className="space-y-4">
-              <div>
-                <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200 mb-2">
-                  {tx(language, '1. Pending Vendor / Service / Rent TDS', '१. बाँकी सेवा / आपूर्तिकर्ता / घरभाडा TDS')} ({pendingVendorTdsBills.length})
-                </h3>
-                {pendingVendorTdsBills.length === 0 ? (
-                  <p className="text-xs text-slate-500 dark:text-slate-400 p-3 bg-slate-50 dark:bg-slate-950 rounded border border-slate-200 dark:border-slate-800">
-                    {tx(language, 'All vendor & rent TDS withholdings are deposited.', 'सबै सेवा तथा घरभाडा TDS दाखिला भइसकेको छ।')}
-                  </p>
-                ) : (
-                  <div className="md:border md:border-slate-200 dark:md:border-slate-800 md:rounded-md md:overflow-hidden">
-                    <DataTable
-                      size="xs"
-                      rows={pendingVendorTdsBills}
-                      rowKey={(p) => p.id}
-                      caption={tx(language, 'Pending vendor TDS bills', 'बाँकी सेवा तथा आपूर्तिकर्ता TDS बिल')}
-                      columns={[
-                        {
-                          key: 'ref',
-                          primary: true,
-                          header: tx(language, 'Ref No', 'सन्दर्भ नं'),
-                          cell: (p) => <span className="font-mono font-medium text-slate-900 dark:text-slate-100">{p.billRefNo}</span>,
-                        },
-                        {
-                          key: 'supplier',
-                          header: tx(language, 'Supplier & PAN', 'आपूर्तिकर्ता र प्यान'),
-                          cell: (p) => `${p.supplierName} (${p.supplierPan || 'N/A'})`,
-                        },
-                        {
-                          key: 'due',
-                          header: tx(language, 'Due By (BS)', 'अन्तिम म्याद (वि.सं.)'),
-                          cell: (p) => (
-                            <span className="text-amber-800 dark:text-amber-400 font-mono">{formatBsDisplay(p.tdsDueDateBs, language)}</span>
-                          ),
-                        },
-                        {
-                          key: 'remaining',
-                          header: tx(language, 'Remaining TDS', 'बाँकी TDS'),
-                          align: 'right',
-                          numeric: true,
-                          cell: (p) => (
-                            <span className="font-semibold">
-                              {formatNpr(roundPaisa(p.tdsAmount - (p.tdsReversedAmount ?? 0)), false, language)}
-                            </span>
-                          ),
-                        },
-                        {
-                          key: 'action',
-                          header: tx(language, 'Action', 'कार्य'),
-                          align: 'right',
-                          cell: (p) => (
-                            <Button
-                              size="xs"
-                              variant="primary"
-                              onClick={() => onDepositTds(p.id)}
-                            >
-                              {tx(language, 'Deposit Vendor TDS', 'TDS दाखिला गर्नुहोस्')}
-                            </Button>
-                          ),
-                        },
-                      ]}
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200 mb-2">
-                  {tx(language, '2. Pending Salary TDS (11112) & SSF/PF Remittances', '२. बाँकी पारिश्रमिक TDS (११११२) र SSF/PF दाखिला')} ({pendingPayrollStatutory.length})
-                </h3>
-                {pendingPayrollStatutory.length === 0 ? (
-                  <p className="text-xs text-slate-500 dark:text-slate-400 p-3 bg-slate-50 dark:bg-slate-950 rounded border border-slate-200 dark:border-slate-800">
-                    {tx(language, 'All posted payroll Salary TDS and SSF/PF liabilities are remitted.', 'सबै पारिश्रमिक TDS र SSF/PF दायित्व दाखिला भइसकेको छ।')}
-                  </p>
-                ) : (
-                  <div className="md:border md:border-slate-200 dark:md:border-slate-800 md:rounded-md md:overflow-hidden">
-                    <DataTable
-                      size="xs"
-                      rows={pendingPayrollStatutory}
-                      rowKey={(pr) => pr.id}
-                      caption={tx(language, 'Pending salary TDS and SSF remittances', 'बाँकी पारिश्रमिक TDS र SSF/PF दाखिला')}
-                      columns={[
-                        {
-                          key: 'payrollNo',
-                          primary: true,
-                          header: tx(language, 'Payroll No', 'तलब नं'),
-                          cell: (pr) => <span className="font-mono font-medium text-slate-900 dark:text-slate-100">{pr.payrollNo}</span>,
-                        },
-                        {
-                          key: 'employee',
-                          header: tx(language, 'Employee', 'कर्मचारी'),
-                          cell: (pr) => `${pr.employeeName} · ${formatBsDisplay(pr.dateBs, language)}`,
-                        },
-                        {
-                          key: 'tds',
-                          header: tx(language, 'Salary TDS', 'तलब कर'),
-                          align: 'right',
-                          numeric: true,
-                          cell: (pr) => {
-                            const hasTds = !pr.tdsDeposited && pr.monthlySalaryTds > 0;
-                            return hasTds ? (
-                              formatNpr(pr.monthlySalaryTds, false, language)
-                            ) : (
-                              <span className="text-emerald-700 dark:text-emerald-400">{tx(language, 'Paid', 'भुक्तान')}</span>
-                            );
-                          },
-                        },
-                        {
-                          key: 'ssf',
-                          header: tx(language, 'SSF / PF (31%)', 'SSF / PF (३१%)'),
-                          align: 'right',
-                          numeric: true,
-                          cell: (pr) => {
-                            const ssfTotal = roundPaisa(pr.monthlyRetirementEmployee + pr.monthlyRetirementEmployer);
-                            const hasSsf = !pr.ssfDeposited && ssfTotal > 0;
-                            return hasSsf ? (
-                              formatNpr(ssfTotal, false, language)
-                            ) : (
-                              <span className="text-emerald-700 dark:text-emerald-400">{tx(language, 'Paid', 'भुक्तान')}</span>
-                            );
-                          },
-                        },
-                        {
-                          key: 'action',
-                          header: tx(language, 'Remit Action', 'दाखिला कार्य'),
-                          align: 'right',
-                          cell: (pr) => {
-                            const ssfTotal = roundPaisa(pr.monthlyRetirementEmployee + pr.monthlyRetirementEmployer);
-                            const hasTds = !pr.tdsDeposited && pr.monthlySalaryTds > 0;
-                            const hasSsf = !pr.ssfDeposited && ssfTotal > 0;
-                            return (
-                              <div className="inline-flex flex-wrap justify-end items-center gap-1.5 whitespace-nowrap">
-                                {hasTds && (
-                                  <Button
-                                    size="xs"
-                                    variant="subtle"
-                                    onClick={() => handleDepositPayroll(pr.id, 'SALARY_TDS')}
-                                  >
-                                    {tx(language, 'Deposit TDS', 'TDS दाखिला')}
-                                  </Button>
-                                )}
-                                {hasSsf && (
-                                  <Button
-                                    size="xs"
-                                    variant="secondary"
-                                    onClick={() => handleDepositPayroll(pr.id, 'SSF_PF')}
-                                  >
-                                    {tx(language, 'Remit SSF', 'SSF दाखिला')}
-                                  </Button>
-                                )}
-                                {hasTds && hasSsf && (
-                                  <Button
-                                    size="xs"
-                                    variant="primary"
-                                    onClick={() => handleDepositPayroll(pr.id, 'BOTH')}
-                                  >
-                                    {tx(language, 'Deposit Both', 'दुवै दाखिला')}
-                                  </Button>
-                                )}
-                              </div>
-                            );
-                          },
-                        },
-                      ]}
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
-        </div>
+        <TdsChallanPanel
+          language={language}
+          focusTarget={focusTarget}
+          statutorySummary={statutorySummary}
+          challanRef={challanRef}
+          onChangeChallanRef={setChallanRef}
+          challanError={challanError}
+          pendingVendorTdsBills={pendingVendorTdsBills}
+          pendingPayrollStatutory={pendingPayrollStatutory}
+          onDepositTds={onDepositTds}
+          onDepositPayroll={handleDepositPayroll}
+        />
       )}
 
       {/* Payroll & Salary TDS Tab */}
@@ -1136,8 +1093,21 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                         )}
                   </p>
                 </div>
-                <StatusLabel tone={state.taxRulePack ? 'positive' : 'neutral'} showIcon={false}>
-                  {state.taxRulePack ? state.taxRulePack.packId : 'BUILT-IN'}
+                <StatusLabel
+                  tone={
+                    state.taxRulePack
+                      ? state.taxRulePack.trustLevel === 'VERIFIED_BUILTIN'
+                        ? 'positive'
+                        : 'caution'
+                      : 'neutral'
+                  }
+                  showIcon={false}
+                >
+                  {state.taxRulePack
+                    ? state.taxRulePack.trustLevel === 'VERIFIED_BUILTIN'
+                      ? state.taxRulePack.packId
+                      : `${state.taxRulePack.packId} · ${tx(language, 'CUSTOM', 'कस्टम')}`
+                    : 'BUILT-IN'}
                 </StatusLabel>
               </div>
 
@@ -1321,9 +1291,37 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
         onClose={() => setShowModal(false)}
         labelledBy="new-purchase-title"
         title={tx(language, 'Record Purchase / Expense & TDS', 'खरिद / खर्च र TDS दर्ता गर्नुहोस्')}
-        maxWidthClass="max-w-lg"
+        maxWidthClass={multiLineMode ? 'max-w-3xl' : 'max-w-lg'}
       >
-        <div className="flex justify-end -mt-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 -mt-2">
+          <Button
+            type="button"
+            size="xs"
+            variant={multiLineMode ? 'primary' : 'secondary'}
+            onClick={() => {
+              setFormError('');
+              setMultiLineMode((prev) => {
+                const next = !prev;
+                if (next && purchaseLines.length === 1 && (inventoryItemId || Number(baseAmount) > 0)) {
+                  setPurchaseLines([
+                    {
+                      itemId: inventoryItemId,
+                      expenseAccountCode,
+                      qty: inventoryQty || '1',
+                      baseAmount: baseAmount || '0',
+                      batchNo,
+                      isVatApplicable: true,
+                    },
+                  ]);
+                }
+                return next;
+              });
+            }}
+          >
+            {multiLineMode
+              ? tx(language, 'Switch to Single-line', 'एकल-लाइन मोडमा जानुहोस्')
+              : tx(language, 'Expand Multi-line Bill', 'बहु-लाइन बिल खोल्नुहोस्')}
+          </Button>
           <Button
             size="sm"
             variant="subtle"
@@ -1388,98 +1386,308 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="pur-sku" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Inventory Stock Restock (Optional)', 'स्टक सामान थप (ऐच्छिक)')}
-                  </label>
-                  <select
-                    id="pur-sku"
-                    value={inventoryItemId}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
-                      setInventoryItemId(nextId);
-                      const skuObj = state.inventory.find((i) => i.id === nextId);
-                      setPurchaseUnit(skuObj?.unit ?? '');
-                    }}
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                  >
-                    <option value="">{tx(language, 'Expense / Non-Inventory Bill', 'सामान्य खर्च / गैर-स्टक बिल')}</option>
-                    {state.inventory.map((item) => (
-                      <option key={item.id} value={item.id}>{item.sku} · {item.name}</option>
-                    ))}
-                  </select>
-                </div>
-                {inventoryItemId ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label htmlFor="pur-qty" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        {tx(language, 'Restock Qty', 'थप परिमाण')}
+              {multiLineMode ? (
+                <div className="space-y-2.5 border border-slate-200 dark:border-slate-700 rounded-md p-3 bg-slate-50/70 dark:bg-slate-800/40">
+                  <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    <span>{tx(language, 'Bill Line Items (SKU or Expense)', 'बिल लाइन विवरण (सामान वा खर्च)')}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPurchaseLines((prev) => [
+                          ...prev,
+                          {
+                            itemId: '',
+                            expenseAccountCode: '5020',
+                            qty: '1',
+                            baseAmount: '0',
+                            batchNo: '',
+                            isVatApplicable: true,
+                          },
+                        ])
+                      }
+                      className="text-teal-700 dark:text-teal-400 hover:underline font-medium"
+                    >
+                      + {tx(language, 'Add line', 'लाइन थप्नुहोस्')}
+                    </button>
+                  </div>
+                  {purchaseLines.map((line, idx) => (
+                    <div key={idx} className="grid grid-cols-12 gap-2 items-center text-xs">
+                      <select
+                        aria-label={tx(language, `Line ${idx + 1} SKU`, `लाइन ${idx + 1} SKU`)}
+                        value={line.itemId}
+                        onChange={(e) =>
+                          setPurchaseLines((prev) =>
+                            prev.map((l, i) => (i === idx ? { ...l, itemId: e.target.value } : l))
+                          )
+                        }
+                        className="col-span-4 px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
+                      >
+                        <option value="">{tx(language, 'Expense Head', 'खर्च शीर्षक')}</option>
+                        {state.inventory.map((it) => (
+                          <option key={it.id} value={it.id}>
+                            {it.sku} · {it.name}
+                          </option>
+                        ))}
+                      </select>
+                      {line.itemId ? (
+                        <input
+                          type="number"
+                          min="0.01"
+                          step="any"
+                          aria-label={tx(language, `Line ${idx + 1} quantity`, `लाइन ${idx + 1} परिमाण`)}
+                          value={line.qty}
+                          onChange={(e) =>
+                            setPurchaseLines((prev) =>
+                              prev.map((l, i) => (i === idx ? { ...l, qty: e.target.value } : l))
+                            )
+                          }
+                          placeholder={tx(language, 'Qty', 'परिमाण')}
+                          className="col-span-2 px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
+                        />
+                      ) : (
+                        <select
+                          aria-label={tx(language, `Line ${idx + 1} expense account`, `लाइन ${idx + 1} खर्च खाता`)}
+                          value={line.expenseAccountCode}
+                          onChange={(e) =>
+                            setPurchaseLines((prev) =>
+                              prev.map((l, i) =>
+                                i === idx ? { ...l, expenseAccountCode: e.target.value } : l
+                              )
+                            )
+                          }
+                          className="col-span-2 px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
+                        >
+                          {expenseAccounts.map((acc) => (
+                            <option key={acc.code} value={acc.code}>
+                              {acc.code}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        aria-label={tx(language, `Line ${idx + 1} amount`, `लाइन ${idx + 1} रकम`)}
+                        value={line.baseAmount}
+                        onChange={(e) =>
+                          setPurchaseLines((prev) =>
+                            prev.map((l, i) => (i === idx ? { ...l, baseAmount: e.target.value } : l))
+                          )
+                        }
+                        placeholder={tx(language, 'Amount', 'रकम')}
+                        className="col-span-3 px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
+                      />
+                      <label className="col-span-2 inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        <input
+                          type="checkbox"
+                          disabled={!hasVatInvoice}
+                          checked={hasVatInvoice && line.isVatApplicable}
+                          onChange={(e) =>
+                            setPurchaseLines((prev) =>
+                              prev.map((l, i) =>
+                                i === idx ? { ...l, isVatApplicable: e.target.checked } : l
+                              )
+                            )
+                          }
+                        />
+                        {tx(language, 'VAT', 'भ्याट')}
                       </label>
-                      <input id="pur-qty" type="number" min="1" step="1" value={inventoryQty} onChange={(e) => setInventoryQty(e.target.value)} className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono" />
+                      <button
+                        type="button"
+                        disabled={purchaseLines.length === 1}
+                        onClick={() => setPurchaseLines((prev) => prev.filter((_, i) => i !== idx))}
+                        aria-label={tx(language, 'Remove line', 'लाइन हटाउनुहोस्')}
+                        className="col-span-1 flex justify-center text-rose-600 dark:text-rose-400 disabled:opacity-30"
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
                     </div>
+                  ))}
+                  {purchaseLines.some((l) => Boolean(l.itemId)) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-200 dark:border-slate-700">
+                      {godowns.length > 1 && (
+                        <div>
+                          <label htmlFor="pur-ml-godown" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                            {tx(language, 'Destination Godown', 'प्राप्त हुने गोदाम')}
+                          </label>
+                          <select
+                            id="pur-ml-godown"
+                            value={purchaseGodownId}
+                            onChange={(e) => setPurchaseGodownId(e.target.value)}
+                            className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
+                          >
+                            {godowns.map((g) => (
+                              <option key={g.id} value={g.id}>
+                                {g.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      <div>
+                        <label htmlFor="pur-ml-landed" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          {tx(language, 'Landed Freight (NPR)', 'ढुवानी खर्च (रु.)')}
+                        </label>
+                        <input
+                          id="pur-ml-landed"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={landedCostAmount}
+                          onChange={(e) => setLandedCostAmount(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono"
+                        />
+                      </div>
+                      {Number(landedCostAmount) > 0 && (
+                        <div>
+                          <label htmlFor="pur-ml-landed-acc" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                            {tx(language, 'Freight Paid From', 'ढुवानी भुक्तान खाता')}
+                          </label>
+                          <select
+                            id="pur-ml-landed-acc"
+                            value={landedCostAccountCode}
+                            onChange={(e) => setLandedCostAccountCode(e.target.value as '1010' | '1020')}
+                            className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
+                          >
+                            <option value="1020">{tx(language, 'Bank (GL 1020)', 'बैंक (GL 1020)')}</option>
+                            <option value="1010">{tx(language, 'Cash (GL 1010)', 'नगद (GL 1010)')}</option>
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label htmlFor="pur-unit" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        {tx(language, 'Unit', 'इकाइ')}
+                      <label htmlFor="pur-sku" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        {tx(language, 'Inventory Stock Restock (Optional)', 'स्टक सामान थप (ऐच्छिक)')}
                       </label>
-                      <select id="pur-unit" value={purchaseUnit} onChange={(e) => setPurchaseUnit(e.target.value)} className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md">
-                        {selectedRestockSku && <option value={selectedRestockSku.unit}>{selectedRestockSku.unit}</option>}
-                        {selectedRestockSku?.altUnit && (
-                          <option value={selectedRestockSku.altUnit}>{selectedRestockSku.altUnit}</option>
-                        )}
+                      <select
+                        id="pur-sku"
+                        value={inventoryItemId}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          setInventoryItemId(nextId);
+                          const skuObj = state.inventory.find((i) => i.id === nextId);
+                          setPurchaseUnit(skuObj?.unit ?? '');
+                        }}
+                        className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+                      >
+                        <option value="">{tx(language, 'Expense / Non-Inventory Bill', 'सामान्य खर्च / गैर-स्टक बिल')}</option>
+                        {state.inventory.map((item) => (
+                          <option key={item.id} value={item.id}>{item.sku} · {item.name}</option>
+                        ))}
                       </select>
                     </div>
+                    {inventoryItemId ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label htmlFor="pur-qty" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                            {tx(language, 'Restock Qty', 'थप परिमाण')}
+                          </label>
+                          <input id="pur-qty" type="number" min="1" step="1" value={inventoryQty} onChange={(e) => setInventoryQty(e.target.value)} className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono" />
+                        </div>
+                        <div>
+                          <label htmlFor="pur-unit" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                            {tx(language, 'Unit', 'इकाइ')}
+                          </label>
+                          <select id="pur-unit" value={purchaseUnit} onChange={(e) => setPurchaseUnit(e.target.value)} className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md">
+                            {selectedRestockSku && <option value={selectedRestockSku.unit}>{selectedRestockSku.unit}</option>}
+                            {selectedRestockSku?.altUnit && (
+                              <option value={selectedRestockSku.altUnit}>{selectedRestockSku.altUnit}</option>
+                            )}
+                          </select>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <label htmlFor="pur-expense" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          {tx(language, 'Expense / Purchase Head', 'खर्च / खरिद शीर्षक')}
+                        </label>
+                        <select id="pur-expense" value={expenseAccountCode} onChange={(e) => setExpenseAccountCode(e.target.value)} className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md">
+                          {expenseAccounts.map((acc) => (
+                            <option key={acc.code} value={acc.code}>{acc.code} · {acc.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
-                ) : (
-                  <div>
-                    <label htmlFor="pur-expense" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'Expense / Purchase Head', 'खर्च / खरिद शीर्षक')}
-                    </label>
-                    <select id="pur-expense" value={expenseAccountCode} onChange={(e) => setExpenseAccountCode(e.target.value)} className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md">
-                      {expenseAccounts.map((acc) => (
-                        <option key={acc.code} value={acc.code}>{acc.code} · {acc.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
 
-              {inventoryItemId && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md">
-                  <div>
-                    <label htmlFor="pur-landed" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'Landed Freight (NPR)', 'ढुवानी खर्च (रु.)')}
-                    </label>
-                    <input id="pur-landed" type="number" min="0" step="0.01" value={landedCostAmount} onChange={(e) => setLandedCostAmount(e.target.value)} className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono" />
-                  </div>
-                  <div>
-                    <label htmlFor="pur-batch" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'Batch / Lot No', 'ब्याच / लट नं')}
-                    </label>
-                    <input id="pur-batch" type="text" value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="LOT-83" className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono" />
-                  </div>
-                  <div>
-                    <label htmlFor="pur-exp" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'Expiry (AD)', 'म्याद मिति (AD)')}
-                    </label>
-                    <input id="pur-exp" type="date" value={expiryDateAd} onChange={(e) => setExpiryDateAd(e.target.value)} className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono" />
-                  </div>
-                </div>
+                  {inventoryItemId && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md">
+                      <div>
+                        <label htmlFor="pur-landed" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          {tx(language, 'Landed Freight (NPR)', 'ढुवानी खर्च (रु.)')}
+                        </label>
+                        <input id="pur-landed" type="number" min="0" step="0.01" value={landedCostAmount} onChange={(e) => setLandedCostAmount(e.target.value)} className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono" />
+                      </div>
+                      <div>
+                        <label htmlFor="pur-batch" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          {tx(language, 'Batch / Lot No', 'ब्याच / लट नं')}
+                        </label>
+                        <input id="pur-batch" type="text" value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="LOT-83" className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono" />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <DualDateField
+                          id="pur-exp"
+                          label={tx(language, 'Expiry Date (Optional)', 'म्याद मिति (ऐच्छिक)')}
+                          value={expiryDateAd}
+                          onChange={setExpiryDateAd}
+                          language={language}
+                          allowEmpty
+                          compact
+                        />
+                      </div>
+                      {godowns.length > 1 && (
+                        <div>
+                          <label htmlFor="pur-godown" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                            {tx(language, 'Destination Godown', 'प्राप्त हुने गोदाम')}
+                          </label>
+                          <select id="pur-godown" value={purchaseGodownId} onChange={(e) => setPurchaseGodownId(e.target.value)} className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded">
+                            {godowns.map((g) => (
+                              <option key={g.id} value={g.id}>{g.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      {Number(landedCostAmount) > 0 && (
+                        <div>
+                          <label htmlFor="pur-landed-acc" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                            {tx(language, 'Freight Paid From', 'ढुवानी भुक्तान खाता')}
+                          </label>
+                          <select id="pur-landed-acc" value={landedCostAccountCode} onChange={(e) => setLandedCostAccountCode(e.target.value as '1010' | '1020')} className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded">
+                            <option value="1020">{tx(language, 'Bank (GL 1020)', 'बैंक (GL 1020)')}</option>
+                            <option value="1010">{tx(language, 'Cash (GL 1010)', 'नगद (GL 1010)')}</option>
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="pur-date" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Bill Date (AD)', 'बिल मिति (AD)')}
-                  </label>
-                  <input id="pur-date" type="date" value={dateAd} onChange={(e) => setDateAd(e.target.value)} className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono" />
+                  <DualDateField
+                    id="pur-date"
+                    label={tx(language, 'Bill Date', 'बिल मिति')}
+                    value={dateAd}
+                    onChange={setDateAd}
+                    language={language}
+                    compact
+                  />
                 </div>
-                <div>
-                  <label htmlFor="pur-amount" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Base Amount (Excl. VAT)', 'आधार रकम (भ्याट बाहेक)')}
-                  </label>
-                  <input id="pur-amount" type="number" min="1" step="0.01" value={baseAmount} onChange={(e) => setBaseAmount(e.target.value)} className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono" />
-                </div>
+                {!multiLineMode && (
+                  <div>
+                    <label htmlFor="pur-amount" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      {tx(language, 'Base Amount (Excl. VAT)', 'आधार रकम (भ्याट बाहेक)')}
+                    </label>
+                    <input id="pur-amount" type="number" min="1" step="0.01" value={baseAmount} onChange={(e) => setBaseAmount(e.target.value)} className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono" />
+                  </div>
+                )}
               </div>
 
               <div>
@@ -1500,9 +1708,15 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                   {tx(language, 'Supplier issued 13% VAT Tax Invoice', 'आपूर्तिकर्ताले १३% भ्याट बिल दिएको छ')}
                 </label>
 
-                <select aria-label="Payment status" value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value as 'PAID' | 'PAYABLE')} className="px-3 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md">
+                <select
+                  aria-label={tx(language, 'Payment method', 'भुक्तानी विधि')}
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value as 'PAYABLE' | 'CASH' | 'BANK')}
+                  className="px-3 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+                >
                   <option value="PAYABLE">{tx(language, 'Credit (Payable)', 'उधारो (तिर्न बाँकी)')}</option>
-                  <option value="PAID">{tx(language, 'Paid via Bank', 'बैंक मार्फत भुक्तान')}</option>
+                  <option value="CASH">{tx(language, 'Paid via Cash (GL 1010)', 'नगद भुक्तान (GL 1010)')}</option>
+                  <option value="BANK">{tx(language, 'Paid via Bank (GL 1020)', 'बैंक मार्फत भुक्तान (GL 1020)')}</option>
                 </select>
               </div>
 
@@ -1548,53 +1762,23 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
       />
 
       {/* Purchase Debit Note Modal */}
-      <Modal
-        open={!!dnTarget}
+      <PurchaseDebitNoteModal
+        dnTarget={dnTarget}
+        language={language}
+        godowns={godowns}
+        dnBaseAmount={dnBaseAmount}
+        onChangeBaseAmount={setDnBaseAmount}
+        dnQtyReturned={dnQtyReturned}
+        onChangeQtyReturned={setDnQtyReturned}
+        dnMaxReturnQty={dnMaxReturnQty}
+        dnGodownId={dnGodownId}
+        onChangeGodownId={setDnGodownId}
+        dnReason={dnReason}
+        onChangeReason={setDnReason}
+        dnError={dnError}
         onClose={() => setDnTarget(null)}
-        labelledBy="dn-modal-title"
-        title={
-          <>
-            {tx(language, 'Issue Purchase Debit Note', 'खरिद डेबिट नोट जारी')} ({dnTarget?.billRefNo})
-          </>
-        }
-      >
-        <p className="text-xs text-slate-600 dark:text-slate-400">
-          {tx(language, 'Returns goods/expense to', 'सामान वा खर्च फिर्ता:')} <span className="font-medium text-slate-900 dark:text-slate-100">{dnTarget?.supplierName}</span> — {tx(language, 'reverses proportional Input VAT & Annex 13 totals.', 'समानुपातिक खरिद भ्याट र अनुसूची १३ मिलान गर्छ।')}
-        </p>
-        {dnError && (
-          <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded">{dnError}</div>
-        )}
-        <form onSubmit={handleSubmitDebitNote} className="space-y-3 text-xs">
-              <div>
-                <label htmlFor="dn-base" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Return Base Amount', 'फिर्ता आधार रकम')} ({tx(language, 'Max', 'अधिकतम')} {formatNpr((dnTarget?.baseAmount ?? 0) - (dnTarget?.returnedAmount ?? 0), true, language)})
-                </label>
-                <input id="dn-base" type="number" step="0.01" value={dnBaseAmount} onChange={(e) => setDnBaseAmount(e.target.value)} className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono" />
-              </div>
-              {dnTarget?.inventoryItemId && (
-                <div>
-                  <label htmlFor="dn-qty" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Inventory Base Qty Returned', 'फिर्ता हुने स्टक परिमाण')}
-                  </label>
-                  <input id="dn-qty" type="number" step="0.01" value={dnQtyReturned} onChange={(e) => setDnQtyReturned(e.target.value)} className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono" />
-                </div>
-              )}
-              <div>
-                <label htmlFor="dn-reason" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Return Reason', 'फिर्ता कारण')}
-                </label>
-                <input id="dn-reason" type="text" value={dnReason} onChange={(e) => setDnReason(e.target.value)} placeholder={tx(language, 'e.g. Defective batch returned to supplier', 'जस्तै बिग्रिएको सामान साहुलाई फिर्ता')} className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md" />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button size="sm" variant="secondary" onClick={() => setDnTarget(null)}>
-                  {tx(language, 'Cancel', 'रद्द गर्नुहोस्')}
-                </Button>
-                <Button type="submit" size="sm" variant="primary">
-                  {tx(language, 'Issue Debit Note', 'डेबिट नोट जारी गर्नुहोस्')}
-                </Button>
-              </div>
-            </form>
-      </Modal>
+        onSubmit={handleSubmitDebitNote}
+      />
 
       {payslipRecord && (
         <Suspense fallback={null}>

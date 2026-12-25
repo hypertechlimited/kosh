@@ -233,6 +233,44 @@ export function calculateNepalSalaryTds2083(input: SalaryTdsInput): SalaryTdsBre
   };
 }
 
+/**
+ * Verifies every worked-example vector shipped inside a TaxRulePack against
+ * calculateNepalSalaryTds2083 within 1 paisa tolerance. Rejects packs whose
+ * own examples contradict their slabs or rebate rate.
+ */
+export function verifyTaxRulePackVectors(pack: TaxRulePack): {
+  valid: boolean;
+  checkedCount: number;
+  error?: string;
+} {
+  const vectors = pack.verificationVectors;
+  if (!vectors || vectors.length === 0) {
+    return { valid: true, checkedCount: 0 };
+  }
+  for (const vec of vectors) {
+    const calc = calculateNepalSalaryTds2083({
+      annualGrossSalary: vec.annualGrossSalary,
+      isMarriedCouple: Boolean(vec.isMarriedCouple),
+      isSsfEnrolled: Boolean(vec.isSsfEnrolled),
+      isFemaleResident: Boolean(vec.isFemaleResident),
+      annualRetirementContribution: vec.annualRetirementContribution ?? 0,
+      taxSlabScheme:
+        vec.taxSlabScheme ??
+        (pack.effectiveFy >= '2083/84' ? 'FY_2083_84_UNIFIED' : 'FY_2082_83_CLASSIC'),
+      rulePack: pack,
+    });
+    const diff = Math.abs(calc.netAnnualTax - vec.expectedNetAnnualTax);
+    if (diff > 0.01) {
+      return {
+        valid: false,
+        checkedCount: vectors.length,
+        error: `Rule pack vector "${vec.label}" failed: expected annual tax NPR ${vec.expectedNetAnnualTax.toFixed(2)}, calculated NPR ${calc.netAnnualTax.toFixed(2)}.`,
+      };
+    }
+  }
+  return { valid: true, checkedCount: vectors.length };
+}
+
 export function postPayrollRecord(
   state: KoshLedgerState,
   input: SalaryTdsInput & {

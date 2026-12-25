@@ -16,6 +16,8 @@ export interface SystemExtensionsTabProps {
   language: Language;
   activeStaffRole?: StaffRole | null;
   onTogglePlugin?: (pluginId: string, enabled: boolean) => void;
+  onSaveCustomBankParser?: (spec: import('../../core/plugins/types').CustomBankParserSpec) => void;
+  onRemoveCustomBankParser?: (parserId: string) => void;
   onOpenAuditReport?: () => void;
   onResetDemo: () => void;
 }
@@ -25,6 +27,8 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
   language,
   activeStaffRole,
   onTogglePlugin,
+  onSaveCustomBankParser,
+  onRemoveCustomBankParser,
   onOpenAuditReport,
   onResetDemo,
 }) => {
@@ -99,6 +103,8 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
           language={language}
           activeStaffRole={activeStaffRole}
           onTogglePlugin={onTogglePlugin}
+          onSaveCustomBankParser={onSaveCustomBankParser}
+          onRemoveCustomBankParser={onRemoveCustomBankParser}
           onOpenAuditReport={onOpenAuditReport}
         />
       </Suspense>

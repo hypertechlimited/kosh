@@ -1,6 +1,7 @@
 import { getDueRecurringTemplates, getExpiryActionQueue } from './automationEngine';
 import { computeTrialBalance, computeMonthlyVatMaskebari } from './doubleEntry';
 import { verifyAuditChain } from './irdEngine';
+import { runPreFilingChecks } from './ird/preFilingChecks';
 import type { NavSection } from './navigation';
 import type { KoshLedgerState } from './types';
 
@@ -62,6 +63,7 @@ export function buildMonthEndCloseChecklist(
   const netVat = maskebari.netVatPayable;
   const closedToday = (state.daybookClosings ?? []).some((d) => d.dateAd === activeDateAd);
   const unverifiedBank = (state.bankReconEntries ?? []).filter((e) => !e.matchedVoucherNo).length;
+  const prefiling = runPreFilingChecks(state, fy);
 
   const items: CloseChecklistItem[] = [
     {
@@ -232,6 +234,37 @@ export function buildMonthEndCloseChecklist(
       actionLabelNe: 'IRD सिङ्क',
       targetSection: 'compliance',
       targetSubTab: 'materialized',
+    },
+    {
+      id: 'annex-prefiling',
+      titleEn: 'IRD Annex 5, 7 & 13 Pre-Filing Checks',
+      titleNe: 'IRD अनुसूची ५, ७ र १३ पूर्व जाँच',
+      detailEn:
+        prefiling.blockerCount > 0
+          ? `${prefiling.blockerCount} blocker(s) and ${prefiling.warningCount} warning(s) need attention before filing.`
+          : prefiling.warningCount > 0
+            ? `No blockers; ${prefiling.warningCount} warning(s) flagged for review.`
+            : 'Sales, Purchase, and Party disclosures passed all Annex validation rules.',
+      detailNe:
+        prefiling.blockerCount > 0
+          ? `दाखिलाअघि ${prefiling.blockerCount} गम्भीर त्रुटि र ${prefiling.warningCount} चेतावनी मिलाउनुपर्छ।`
+          : prefiling.warningCount > 0
+            ? `गम्भीर त्रुटि छैन; ${prefiling.warningCount} चेतावनी समीक्षा गर्नुहोस्।`
+            : 'बिक्री, खरिद र पार्टी विवरण सबै अनुसूची जाँचमा सफल भए।',
+      status:
+        prefiling.blockerCount > 0
+          ? 'blocker'
+          : prefiling.warningCount > 0
+            ? 'attention'
+            : 'ready',
+      metric:
+        prefiling.totalCount === 0
+          ? '0 issues'
+          : `${prefiling.blockerCount}B / ${prefiling.warningCount}W`,
+      actionLabelEn: 'Open Pre-Filing',
+      actionLabelNe: 'पूर्व जाँच',
+      targetSection: 'compliance',
+      targetSubTab: 'prefiling',
     },
     {
       id: 'daybook-close',

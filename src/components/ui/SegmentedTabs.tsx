@@ -12,12 +12,14 @@ export interface SegmentedTabsProps<T extends string> {
   onChange: (value: T) => void;
   ariaLabel?: string;
   size?: 'xs' | 'sm';
+  /** 'underline' renders a calm single-line scrollable tab bar; 'segmented' keeps compact pill toggle style. */
+  variant?: 'underline' | 'segmented';
   className?: string;
 }
 
 /**
- * Unified neutral-slate segmented control for in-view section switching.
- * Uses subtle white surface elevation and compositor-only color transitions.
+ * Unified single-line navigation tabs for in-view section switching.
+ * Defaults to clean underline tabs so dense views (e.g. 12-tab Reports) never wrap into multi-row boxes.
  */
 export function SegmentedTabs<T extends string>({
   items,
@@ -25,14 +27,46 @@ export function SegmentedTabs<T extends string>({
   onChange,
   ariaLabel,
   size = 'sm',
+  variant = 'underline',
   className = '',
 }: SegmentedTabsProps<T>) {
-  const padClass = size === 'xs' ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-xs';
+  if (variant === 'segmented') {
+    const padClass = size === 'xs' ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-xs';
+    return (
+      <div
+        role="group"
+        aria-label={ariaLabel}
+        className={`flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md w-fit max-w-full overflow-x-auto ${className}`}
+      >
+        {items.map((item) => {
+          const active = item.id === value;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              disabled={item.disabled}
+              aria-pressed={active}
+              onClick={() => onChange(item.id)}
+              className={`${padClass} font-medium rounded whitespace-nowrap shrink-0 transition-colors duration-(--duration-fast) disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 dark:focus-visible:outline-teal-400 ${
+                active
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
+  const padClass = size === 'xs' ? 'px-2.5 py-2 text-xs' : 'px-3 py-2.5 text-xs';
   return (
     <div
-      role="group"
+      role="tablist"
       aria-label={ariaLabel}
-      className={`flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-md w-fit ${className}`}
+      className={`flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 overflow-x-auto max-w-full ${className}`}
     >
       {items.map((item) => {
         const active = item.id === value;
@@ -40,13 +74,14 @@ export function SegmentedTabs<T extends string>({
           <button
             key={item.id}
             type="button"
+            role="tab"
             disabled={item.disabled}
-            aria-pressed={active}
+            aria-selected={active}
             onClick={() => onChange(item.id)}
-            className={`${padClass} font-medium rounded whitespace-nowrap transition-colors duration-(--duration-fast) disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 dark:focus-visible:outline-teal-400 ${
+            className={`${padClass} -mb-px border-b-2 font-medium whitespace-nowrap shrink-0 transition-colors duration-(--duration-fast) disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 dark:focus-visible:outline-teal-400 ${
               active
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                ? 'border-teal-700 dark:border-teal-400 text-teal-800 dark:text-teal-300'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:border-slate-300 dark:hover:border-slate-700'
             }`}
           >
             {item.label}

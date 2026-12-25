@@ -1,10 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Printer, X } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { computeCashierShiftSummary } from '../../core/shiftReport';
 import type { KoshLedgerState, Language } from '../../core/types';
-import { useScrollLock } from '../../hooks/useScrollLock';
+import { DualDateField, useDialogA11y } from '../ui';
 
 interface CashierZReportModalProps {
   open: boolean;
@@ -24,22 +24,8 @@ export const CashierZReportModal: React.FC<CashierZReportModalProps> = ({
   const defaultDate = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
   const [dateAd, setDateAd] = useState(defaultDate);
   const [format, setFormat] = useState<'80mm' | 'a4'>('80mm');
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useScrollLock(open);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogA11y({ open, onClose, panelRef });
 
   const summary = useMemo(
     () => computeCashierShiftSummary(state, dateAd, operatorName),
@@ -56,7 +42,9 @@ export const CashierZReportModal: React.FC<CashierZReportModalProps> = ({
       aria-labelledby="z-report-title"
     >
       <div
-        className={`bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-h-[90dvh] overflow-y-auto overscroll-y-contain ${
+        ref={panelRef}
+        tabIndex={-1}
+        className={`bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-h-[90dvh] overflow-y-auto overscroll-y-contain focus:outline-none ${
           format === '80mm' ? 'max-w-sm p-4 space-y-3 print-thermal-80mm' : 'max-w-xl p-6 space-y-4 print-a4-invoice'
         }`}
       >
@@ -77,13 +65,15 @@ export const CashierZReportModal: React.FC<CashierZReportModalProps> = ({
               A4
             </button>
           </div>
-          <input
-            type="date"
-            value={dateAd}
-            onChange={(e) => setDateAd(e.target.value)}
-            aria-label={tx(language, 'Shift date', 'शिफ्ट मिति')}
-            className="px-2 py-1 text-xs border border-slate-300 rounded"
-          />
+          <div className="w-full sm:w-64">
+            <DualDateField
+              label={tx(language, 'Shift Date', 'शिफ्ट मिति')}
+              value={dateAd}
+              onChange={setDateAd}
+              language={language}
+              compact
+            />
+          </div>
           <button
             type="button"
             onClick={onClose}

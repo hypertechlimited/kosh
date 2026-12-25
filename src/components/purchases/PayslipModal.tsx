@@ -1,10 +1,10 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import { Printer, X } from 'lucide-react';
 import { amountToWordsNpr } from '../../core/amountInWords';
 import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import type { CompanyProfile, Language, PayrollRecord } from '../../core/types';
-import { useScrollLock } from '../../hooks/useScrollLock';
+import { useDialogA11y } from '../ui';
 
 interface PayslipModalProps {
   record: PayrollRecord | null;
@@ -19,22 +19,9 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
   language,
   onClose,
 }) => {
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const panelRef = useRef<HTMLDivElement>(null);
   const isOpen = Boolean(record);
-  useScrollLock(isOpen);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen]);
+  useDialogA11y({ open: isOpen, onClose, panelRef });
 
   if (!record) return null;
 
@@ -45,7 +32,11 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
       aria-modal="true"
       aria-labelledby="payslip-title"
     >
-      <div className="bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-w-xl max-h-[90dvh] overflow-y-auto overscroll-y-contain p-6 space-y-4 print-a4-invoice">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="bg-white text-slate-900 border border-slate-300 rounded-lg w-full max-w-xl max-h-[90dvh] overflow-y-auto overscroll-y-contain p-6 space-y-4 print-a4-invoice focus:outline-none"
+      >
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
           <div className="flex items-start gap-3">
             {company.logoDataUrl && (

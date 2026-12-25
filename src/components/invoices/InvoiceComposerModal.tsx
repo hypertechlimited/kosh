@@ -19,7 +19,7 @@ import type {
   TaxInvoice,
 } from '../../core/types';
 import { DynamicPaymentQr } from '../DynamicPaymentQr';
-import { Button, Modal, SegmentedTabs } from '../ui';
+import { Button, DualDateField, Modal, SegmentedTabs } from '../ui';
 
 export interface InvoiceComposerModalProps {
   open: boolean;
@@ -144,7 +144,7 @@ export function InvoiceComposerModal({
       deliveryInfo?.transporterName ||
       deliveryInfo?.ewayOrRefNo ||
       deliveryInfo?.destinationAddress ||
-      dispatchGodownId
+      (godowns.length > 1 && dispatchGodownId)
   );
 
   return (
@@ -190,7 +190,7 @@ export function InvoiceComposerModal({
 
         <form onSubmit={onSubmit} className="space-y-5">
           {formError && (
-            <div className="p-3 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-md">
+            <div role="alert" className="p-3 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-md">
               {formError}
             </div>
           )}
@@ -234,7 +234,7 @@ export function InvoiceComposerModal({
                     );
                   }
                 }}
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700 dark:focus:ring-teal-500"
+                className="w-full min-h-10 px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700 dark:focus:ring-teal-500"
               >
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -247,29 +247,24 @@ export function InvoiceComposerModal({
             </div>
 
             <div>
-              <label htmlFor="inv-date" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Document Date (AD)', 'मिति (AD)')}
-              </label>
-              <input
+              <DualDateField
                 id="inv-date"
-                type="date"
+                label={tx(language, 'Document Date', 'कागजात मिति')}
                 value={dateAd}
-                onChange={(e) => onSetDateAd(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700 dark:focus:ring-teal-500 font-mono"
+                onChange={onSetDateAd}
+                language={language}
               />
             </div>
 
             {composerMode === 'QUOTATION' ? (
               <div>
-                <label htmlFor="qt-valid-until" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Valid Until (AD, Optional)', 'मान्य मिति (ऐच्छिक)')}
-                </label>
-                <input
+                <DualDateField
                   id="qt-valid-until"
-                  type="date"
+                  label={tx(language, 'Valid Until (Optional)', 'मान्य मिति (ऐच्छिक)')}
                   value={validUntilAd}
-                  onChange={(e) => onSetValidUntilAd(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
+                  onChange={onSetValidUntilAd}
+                  language={language}
+                  allowEmpty
                 />
               </div>
             ) : (
@@ -281,7 +276,7 @@ export function InvoiceComposerModal({
                   id="inv-mode"
                   value={paymentMode}
                   onChange={(e) => onSetPaymentMode(e.target.value as TaxInvoice['paymentMode'])}
-                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700 dark:focus:ring-teal-500"
+                  className="w-full min-h-10 px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700 dark:focus:ring-teal-500"
                 >
                   <option value="UDHARO_CREDIT">{tx(language, 'Udharo (Credit Ledger)', 'उधारो (खातामा)')}</option>
                   <option value="CASH">{tx(language, 'Cash', 'नगद')}</option>

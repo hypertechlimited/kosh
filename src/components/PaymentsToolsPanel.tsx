@@ -30,7 +30,7 @@ import type {
   PaymentChannel,
 } from '../core/types';
 import { DynamicPaymentQr } from './DynamicPaymentQr';
-import { Button, DataTable, Modal, type DataTableColumn } from './ui';
+import { Button, DataTable, DualDateField, Modal, type DataTableColumn } from './ui';
 
 export interface PaymentsToolsPanelProps {
   state: KoshLedgerState;
@@ -807,33 +807,31 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
               />
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="pdc-issue" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Issue Date', 'जारी मिति')}
-              </label>
-              <input
+              <DualDateField
                 id="pdc-issue"
-                type="date"
-                required
+                label={tx(language, 'Issue Date', 'जारी मिति')}
                 value={pdcIssueDate}
-                onChange={(e) => setPdcIssueDate(e.target.value)}
-                className="w-full px-2 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono min-h-11"
+                onChange={setPdcIssueDate}
+                language={language}
+                required
+                compact
               />
             </div>
             <div>
-              <label htmlFor="pdc-maturity" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Maturity Date', 'म्याद मिति')}
-              </label>
-              <input
+              <DualDateField
                 id="pdc-maturity"
-                type="date"
-                required
+                label={tx(language, 'Maturity Date', 'म्याद मिति')}
                 value={pdcMaturityDate}
-                onChange={(e) => setPdcMaturityDate(e.target.value)}
-                className="w-full px-2 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono min-h-11"
+                onChange={setPdcMaturityDate}
+                language={language}
+                required
+                compact
               />
             </div>
+          </div>
+          <div>
             <div>
               <label htmlFor="pdc-amt" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
                 {tx(language, 'Amount (NPR)', 'रकम')}
@@ -964,18 +962,16 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
               </select>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="adv-date" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Date (AD)', 'मिति')}
-              </label>
-              <input
+              <DualDateField
                 id="adv-date"
-                type="date"
-                required
+                label={tx(language, 'Date', 'मिति')}
                 value={advDate}
-                onChange={(e) => setAdvDate(e.target.value)}
-                className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono min-h-11"
+                onChange={setAdvDate}
+                language={language}
+                required
+                compact
               />
             </div>
             <div>

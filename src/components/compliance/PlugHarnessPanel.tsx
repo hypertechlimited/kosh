@@ -14,9 +14,10 @@ import { tx } from '../../core/i18n';
 import {
   getEnabledPluginIds,
   getRegisteredPlugins,
+  getSavedCustomBankParsers,
   runPluginConformanceSuite,
 } from '../../core/plugins/harness';
-import type { ParsedBankLineCandidate, PluginSlot } from '../../core/plugins/types';
+import type { CustomBankParserSpec, ParsedBankLineCandidate, PluginSlot } from '../../core/plugins/types';
 import {
   runSandboxedBankParserSpec,
   validateCustomBankParserSpec,
@@ -30,6 +31,8 @@ interface PlugHarnessPanelProps {
   language: Language;
   activeStaffRole?: StaffRole | null;
   onTogglePlugin?: (pluginId: string, enabled: boolean) => void;
+  onSaveCustomBankParser?: (spec: CustomBankParserSpec) => void;
+  onRemoveCustomBankParser?: (parserId: string) => void;
   onOpenAuditReport?: () => void;
 }
 
@@ -77,11 +80,14 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
   language,
   activeStaffRole,
   onTogglePlugin,
+  onSaveCustomBankParser,
+  onRemoveCustomBankParser,
   onOpenAuditReport,
 }) => {
   const readOnly = isReadOnlyRole(activeStaffRole);
   const plugins = useMemo(() => getRegisteredPlugins(), []);
   const enabledIds = useMemo(() => new Set(getEnabledPluginIds(state.company)), [state.company]);
+  const savedParsers = useMemo(() => getSavedCustomBankParsers(state.company), [state.company]);
 
   const [auditReport, setAuditReport] = useState<CaAuditVerificationReport | null>(null);
   const [conformanceSummary, setConformanceSummary] = useState<{
@@ -95,6 +101,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
   const [sandboxStatus, setSandboxStatus] = useState<string>('');
   const [sandboxError, setSandboxError] = useState<string>('');
   const [sandboxRows, setSandboxRows] = useState<ParsedBankLineCandidate[]>([]);
+  const [validatedSpec, setValidatedSpec] = useState<CustomBankParserSpec | null>(null);
 
   const handleRunCaAudit = () => {
     const report = runCaAuditVerification(state);
@@ -125,17 +132,55 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
     if (!check.valid || !check.spec) {
       setSandboxError(check.error || 'Invalid plug manifest.');
       setSandboxRows([]);
+      setValidatedSpec(null);
       return;
     }
     const res = await runSandboxedBankParserSpec(check.spec, sampleCsvText);
+    setValidatedSpec(check.spec);
+    if (res.error) {
+      setSandboxError(res.error);
+      setSandboxRows([]);
+      return;
+    }
     setSandboxRows(res.rows);
+    const rejectedNote =
+      res.rejectedCount > 0
+        ? tx(
+            language,
+            ` Rejected ${res.rejectedCount} malformed row(s).`,
+            ` ${res.rejectedCount} अमान्य हरफ अस्वीकार गरियो।`
+          )
+        : '';
     setSandboxStatus(
       tx(
         language,
         `Parsed ${res.rows.length} row(s) safely (${res.executedInWorker ? 'isolated Web Worker' : 'deterministic pure sandbox'}).`,
         `${res.rows.length} हरफ सुरक्षित रूपमा पढियो (${res.executedInWorker ? 'Web Worker स्यान्डबक्स' : 'सुरक्षित स्यान्डबक्स'})।`
-      )
+      ) + rejectedNote
     );
+  };
+
+  const handleSaveValidatedSpec = () => {
+    if (!onSaveCustomBankParser) return;
+    const check = validateCustomBankParserSpec(customSpecText);
+    if (!check.valid || !check.spec) {
+      setSandboxError(check.error || 'Invalid plug manifest.');
+      return;
+    }
+    try {
+      onSaveCustomBankParser(check.spec);
+      setValidatedSpec(check.spec);
+      setSandboxError('');
+      setSandboxStatus(
+        tx(
+          language,
+          `Saved "${check.spec.name}" — now selectable inside Bank CSV Reconciliation.`,
+          `"${check.spec.name}" सुरक्षित भयो — अब बैंक CSV मिलानमा छान्न सकिन्छ।`
+        )
+      );
+    } catch (err) {
+      setSandboxError(err instanceof Error ? err.message : 'Failed to save parser.');
+    }
   };
 
   const sandboxColumns: DataTableColumn<ParsedBankLineCandidate>[] = [
@@ -182,8 +227,8 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
               <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 {tx(
                   language,
-                  'Kosh Plug Harness — Capability-Gated Extensions',
-                  'कोश प्लग हार्नेस — क्षमता-नियन्त्रित एक्सटेन्सनहरू'
+                  'Extensions & Bank Parsers',
+                  'एक्सटेन्सन र बैंक पार्सर'
                 )}
               </h3>
             </div>
@@ -404,10 +449,22 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
               </p>
             </div>
           </div>
-          <Button size="sm" variant="secondary" onClick={handleRunSandboxTest}>
-            <Play className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
-            {tx(language, 'Test in Sandbox', 'स्यान्डबक्समा चलाउनुहोस्')}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={handleRunSandboxTest}>
+              <Play className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+              {tx(language, 'Test in Sandbox', 'स्यान्डबक्समा चलाउनुहोस्')}
+            </Button>
+            {onSaveCustomBankParser && (
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={readOnly || !validatedSpec}
+                onClick={handleSaveValidatedSpec}
+              >
+                {tx(language, 'Save to Bank Recon', 'बैंक मिलानमा जोड्नुहोस्')}
+              </Button>
+            )}
+          </div>
         </div>
 
         <div className="p-5 space-y-4">
@@ -457,6 +514,39 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
               rowKey={(r) => `${r.dateAd}-${r.referenceId}`}
               caption={tx(language, 'Sandboxed bank parser output', 'स्यान्डबक्स बैंक पार्सर नतिजा')}
             />
+          )}
+
+          {savedParsers.length > 0 && (
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                {tx(language, 'Saved Custom Bank Parsers', 'सुरक्षित कस्टम बैंक पार्सरहरू')}
+              </p>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {savedParsers.map((parser) => (
+                  <div
+                    key={parser.id}
+                    className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-900 dark:text-slate-100">{parser.name}</p>
+                      <p className="font-mono text-slate-500 dark:text-slate-400">
+                        {parser.id} · v{parser.version} · {parser.defaultChannel ?? 'BANK_TRANSFER'}
+                      </p>
+                    </div>
+                    {onRemoveCustomBankParser && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={readOnly}
+                        onClick={() => onRemoveCustomBankParser(parser.id)}
+                      >
+                        {tx(language, 'Remove', 'हटाउनुहोस्')}
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </div>
       </section>

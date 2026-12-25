@@ -9,6 +9,7 @@ import {
   CreateInvoiceLineInput,
   getInvoiceRemainingLineQuantities,
 } from '../core/irdEngine';
+import { runPreFilingChecks } from '../core/ird/preFilingChecks';
 import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
 import { isReadOnlyRole, StaffRole } from '../core/security';
@@ -24,6 +25,7 @@ import {
   TaxInvoice,
 } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
+import { PreFilingBadge } from './compliance/PreFilingBadge';
 import { CreditNoteModal } from './invoices/CreditNoteModal';
 import { InvoiceComposerModal } from './invoices/InvoiceComposerModal';
 import { InvoicePrintModal } from './invoices/InvoicePrintModal';
@@ -131,6 +133,10 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   onUpdateGatePassStatus,
 }) => {
   const readOnlyAuditor = isReadOnlyRole(activeStaffRole);
+  const preFilingIssuesByInvoice = useMemo(
+    () => runPreFilingChecks(state).issuesByInvoiceId,
+    [state]
+  );
   const modeProfile = getBusinessModeProfile(state.company.businessMode);
   const [filter, setFilter] = useState<
     'all' | 'issued' | 'reversed' | 'pending' | 'quotations' | 'dispatch'
@@ -441,36 +447,33 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   return (
     <div className="space-y-6">
       <div className="space-y-3">
-        <div className="overflow-x-auto">
-          <SegmentedTabs
-            value={filter}
-            onChange={setFilter}
-            ariaLabel={tx(language, 'Invoice filters', 'बीजक फिल्टरहरू')}
-            className="w-fit"
-            items={[
-              { id: 'all', label: tx(language, 'All Bills', 'सबै बिल') },
-              { id: 'issued', label: tx(language, 'Issued', 'सक्रिय जारी') },
-              { id: 'reversed', label: tx(language, 'Reversed / CN', 'रद्द / क्रेडिट नोट') },
-              { id: 'pending', label: tx(language, 'Pending CBMS', 'CBMS बाँकी') },
-              {
-                id: 'quotations',
-                label: tx(
-                  language,
-                  `Quotations (${(state.quotations ?? []).length})`,
-                  `कोटेसन (${(state.quotations ?? []).length})`
-                ),
-              },
-              {
-                id: 'dispatch',
-                label: tx(
-                  language,
-                  `Dispatch (${(state.challans ?? []).length + (state.gatePasses ?? []).length})`,
-                  `चलानी / गेटपास (${(state.challans ?? []).length + (state.gatePasses ?? []).length})`
-                ),
-              },
-            ]}
-          />
-        </div>
+        <SegmentedTabs
+          value={filter}
+          onChange={setFilter}
+          ariaLabel={tx(language, 'Invoice filters', 'बीजक फिल्टरहरू')}
+          items={[
+            { id: 'all', label: tx(language, 'All Bills', 'सबै बिल') },
+            { id: 'issued', label: tx(language, 'Issued', 'सक्रिय जारी') },
+            { id: 'reversed', label: tx(language, 'Reversed / CN', 'रद्द / क्रेडिट नोट') },
+            { id: 'pending', label: tx(language, 'Pending CBMS', 'CBMS बाँकी') },
+            {
+              id: 'quotations',
+              label: tx(
+                language,
+                `Quotations (${(state.quotations ?? []).length})`,
+                `कोटेसन (${(state.quotations ?? []).length})`
+              ),
+            },
+            {
+              id: 'dispatch',
+              label: tx(
+                language,
+                `Dispatch (${(state.challans ?? []).length + (state.gatePasses ?? []).length})`,
+                `चलानी / गेटपास (${(state.challans ?? []).length + (state.gatePasses ?? []).length})`
+              ),
+            },
+          ]}
+        />
 
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="relative flex-1 min-w-[220px] max-w-sm">
@@ -603,6 +606,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
           ) : (
             <div className="p-3 md:p-0">
               <DataTable
+                size="xs"
                 caption={tx(language, 'Tax invoices register', 'कर बीजक रजिष्टर')}
                 rows={filteredInvoices}
                 rowKey={(inv) => inv.id}
@@ -613,9 +617,12 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     primary: true,
                     cell: (inv) => (
                       <div>
-                        <span className="font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                          {inv.billNo}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                            {inv.billNo}
+                          </span>
+                          <PreFilingBadge issues={preFilingIssuesByInvoice[inv.id]} language={language} />
+                        </div>
                         {(inv.challanNo || inv.gatePassNo) && (
                           <div className="text-xs font-mono text-teal-700 dark:text-teal-400 whitespace-nowrap">
                             {[inv.challanNo, inv.gatePassNo].filter(Boolean).join(' · ')}
@@ -639,11 +646,27 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     key: 'customer',
                     header: tx(language, 'Customer & PAN', 'ग्राहक र PAN'),
                     cell: (inv) => (
-                      <div>
-                        <div className="font-medium text-slate-900 dark:text-slate-100">{inv.customerName}</div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                      <div className="min-w-[140px] max-w-[210px]">
+                        <div className="font-medium text-slate-900 dark:text-slate-100 truncate">{inv.customerName}</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 font-mono whitespace-nowrap">
                           PAN {inv.customerPan || tx(language, 'Retail', 'खुद्रा')} ·{' '}
-                          {inv.paymentMode.replace('_', ' ')}
+                          <span
+                            className={`transition-colors duration-200 ${
+                              inv.paymentMode === 'UDHARO_CREDIT'
+                                ? 'text-amber-700 dark:text-amber-400 font-medium'
+                                : inv.paymentMode === 'CASH'
+                                  ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                                  : 'text-teal-700 dark:text-teal-400 font-medium'
+                            }`}
+                          >
+                            {inv.paymentMode === 'CASH'
+                              ? tx(language, 'Cash', 'नगद')
+                              : inv.paymentMode === 'BANK_QR'
+                                ? tx(language, 'Bank / QR', 'बैंक / QR')
+                                : inv.paymentMode === 'SPLIT'
+                                  ? tx(language, 'Split', 'विभाजित')
+                                  : tx(language, 'Udharo', 'उधारो')}
+                          </span>
                         </div>
                       </div>
                     ),
@@ -690,12 +713,18 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                                   : 'neutral'
                             }
                             showIcon={inv.status !== 'ISSUED'}
+                            pulse={inv.status === 'PARTIALLY_REVERSED'}
+                            transitionKey={inv.status}
                           >
                             {renderStatusText(inv)}
                           </StatusLabel>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <StatusLabel tone={inv.cbmsStatus === 'SYNCED' ? 'positive' : 'caution'}>
+                          <StatusLabel
+                            tone={inv.cbmsStatus === 'SYNCED' ? 'positive' : 'caution'}
+                            pulse={inv.cbmsStatus !== 'SYNCED'}
+                            transitionKey={inv.cbmsStatus}
+                          >
                             {inv.cbmsStatus === 'SYNCED'
                               ? tx(language, 'CBMS Synced', 'CBMS सिंक भयो')
                               : tx(language, 'Queued Offline', 'अफलाइन लाममा')}
@@ -714,17 +743,17 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     header: tx(language, 'Actions', 'कार्यहरू'),
                     align: 'right',
                     cell: (inv) => (
-                      <div className="inline-flex flex-wrap justify-end items-center gap-1.5 whitespace-nowrap">
+                      <div className="inline-flex flex-nowrap justify-end items-center gap-1 whitespace-nowrap">
                         {!readOnlyAuditor && (
                           <Button
                             size="xs"
-                            variant="secondary"
+                            variant="ghost"
                             onClick={() => handleRepeatInvoice(inv)}
                             aria-label={`Repeat ${inv.billNo}`}
                             title={tx(language, 'Repeat this invoice', 'यो बिल दोहोर्‍याउनुहोस्')}
+                            className="px-1.5"
                           >
-                            <Copy className="w-3 h-3" aria-hidden="true" />
-                            {tx(language, 'Repeat', 'दोहोर्‍याउनु')}
+                            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                           </Button>
                         )}
                         <Button
@@ -742,10 +771,10 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                             variant="ghost"
                             onClick={() => openCreditNoteModal(inv)}
                             aria-label={`Credit Note for ${inv.billNo}`}
-                            className="text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-800 dark:hover:text-rose-300 border border-rose-200 dark:border-rose-800/60"
+                            title={tx(language, 'Issue Credit Note / Sales Return', 'क्रेडिट नोट जारी गर्नुहोस्')}
+                            className="px-1.5 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                           >
-                            <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                            {tx(language, 'Credit Note', 'क्रेडिट नोट')}
+                            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                           </Button>
                         )}
                       </div>
@@ -823,7 +852,11 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                   key: 'cbms',
                   header: 'CBMS',
                   cell: (cn) => (
-                    <StatusLabel tone={cn.cbmsStatus === 'SYNCED' ? 'positive' : 'caution'}>
+                    <StatusLabel
+                      tone={cn.cbmsStatus === 'SYNCED' ? 'positive' : 'caution'}
+                      pulse={cn.cbmsStatus !== 'SYNCED'}
+                      transitionKey={cn.cbmsStatus}
+                    >
                       {cn.cbmsStatus === 'SYNCED'
                         ? tx(language, 'Synced', 'सिंक भयो')
                         : tx(language, 'Pending Sync', 'सिंक बाँकी')}
@@ -974,6 +1007,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         cnReasonDetail={cnReasonDetail}
         onSetCnReasonDetail={setCnReasonDetail}
         cnError={cnError}
+        priorCreditNotes={state.creditNotes}
         onSubmit={handleSubmitCreditNote}
       />
     </div>

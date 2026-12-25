@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Download, Plus, Eye, Printer } from 'lucide-react';
+import { Plus, Eye, Printer } from 'lucide-react';
 import {
   formatBsDisplay,
   formatFiscalYear,
@@ -30,12 +30,11 @@ import { tx } from '../core/i18n';
 import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
 import { AccountDrillDownDrawer } from './reports/AccountDrillDownDrawer';
+import { AddGlAccountModal } from './reports/AddGlAccountModal';
 import { Annex13Section } from './reports/Annex13Section';
 import { FilingExportsBar } from './reports/FilingExportsBar';
-import {
-  calculateSchedule2Depreciation,
-  SCHEDULE_2_POOL_RATES,
-} from '../core/nepalTaxSuite';
+import { FixedAssetModals } from './reports/FixedAssetModals';
+import { calculateSchedule2Depreciation } from '../core/nepalTaxSuite';
 import {
   Account,
   FixedAsset,
@@ -44,7 +43,7 @@ import {
   TaxAssetPool,
 } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
-import { Button, DataTable, Modal, SegmentedTabs, Skeleton, StatusLabel } from './ui';
+import { Button, DataTable, SegmentedTabs, Skeleton, StatusLabel } from './ui';
 
 const FiscalYearSummaryPrintModal = lazy(() =>
   import('./reports/FiscalYearSummaryPrintModal').then((m) => ({
@@ -506,99 +505,84 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     tab === 'maskebari' || tab === 'sales_vat_book' || tab === 'purchase_vat_book';
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 no-print">
+    <div className="space-y-4">
+      <div className="space-y-3 no-print">
         <SegmentedTabs
+          size="xs"
           value={tab}
           onChange={setTab}
           ariaLabel={tx(language, 'Financial reports', 'वित्तीय प्रतिवेदनहरू')}
           items={[
             { id: 'trial', label: tx(language, 'Trial Balance', 'सन्तुलन परीक्षण') },
-            { id: 'pnl', label: tx(language, 'Profit & Loss', 'नाफा-नोक्सान') },
-            { id: 'profitability', label: tx(language, 'Profitability by Tag', 'ट्याग अनुसार नाफा') },
+            { id: 'pnl', label: tx(language, 'P&L', 'नाफा-नोक्सान') },
+            { id: 'profitability', label: tx(language, 'By Tag', 'ट्याग नाफा') },
             { id: 'balance', label: tx(language, 'Balance Sheet', 'वासलात') },
-            { id: 'journal', label: tx(language, 'Journal Book', 'जर्नल किताब') },
-            { id: 'sales_vat_book', label: tx(language, 'Sales VAT Book', 'बिक्री खाता') },
-            { id: 'purchase_vat_book', label: tx(language, 'Purchase VAT Book', 'खरिद खाता') },
-            { id: 'maskebari', label: tx(language, 'VAT Maskebari', 'भ्याट मास्केबारी') },
+            { id: 'journal', label: tx(language, 'Journal', 'जर्नल') },
+            { id: 'sales_vat_book', label: tx(language, 'Sales VAT', 'बिक्री खाता') },
+            { id: 'purchase_vat_book', label: tx(language, 'Purchase VAT', 'खरिद खाता') },
+            { id: 'maskebari', label: tx(language, 'Maskebari', 'मास्केबारी') },
             { id: 'annex13', label: tx(language, 'Annex 13', 'अनुसूची १३') },
-            { id: 'assets', label: tx(language, 'Fixed Assets (Sch. 2)', 'स्थिर सम्पत्ति') },
-            { id: 'audit', label: tx(language, 'CA Audit Report', 'CA अडिट रिपोर्ट') },
-            { id: 'closing', label: tx(language, 'Year-End Closing', 'वर्ष बन्द') },
+            { id: 'assets', label: tx(language, 'Fixed Assets', 'स्थिर सम्पत्ति') },
+            { id: 'audit', label: tx(language, 'CA Audit', 'CA अडिट') },
+            { id: 'closing', label: tx(language, 'Year-End Close', 'वर्ष बन्द') },
           ]}
         />
 
-        <div className="flex flex-wrap items-center gap-2 w-fit shrink-0">
-          {onOpenGuide && (
-            <HowItWorksLink
-              topic={
-                tab === 'assets'
-                  ? 'payroll_assets'
-                  : tab === 'closing'
-                    ? 'safety'
-                    : 'reports'
-              }
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {(tab === 'trial' || tab === 'pnl' || tab === 'profitability') && (
+              <select
+                aria-label={tx(language, 'Filter report by Fiscal Year', 'आर्थिक वर्ष छान्नुहोस्')}
+                value={fyFilter}
+                onChange={(e) => setFyFilter(e.target.value)}
+                className="px-3 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+              >
+                <option value="ALL">{tx(language, 'All Cumulative', 'सबै एकीकृत')}</option>
+                {availableFys.map((fy) => (
+                  <option key={fy} value={fy}>
+                    {tx(language, `FY ${fy} (Pre-Close)`, `आ.व. ${fy}`)}
+                  </option>
+                ))}
+              </select>
+            )}
+            {onOpenGuide && (
+              <HowItWorksLink
+                topic={
+                  tab === 'assets'
+                    ? 'payroll_assets'
+                    : tab === 'closing'
+                      ? 'safety'
+                      : 'reports'
+                }
+                language={language}
+                onOpenGuide={onOpenGuide}
+              />
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {(tab === 'sales_vat_book' || tab === 'purchase_vat_book') && (
+              <Button size="sm" variant="primary" onClick={() => window.print()} className="whitespace-nowrap">
+                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'Print Register', 'खाता प्रिन्ट')}
+              </Button>
+            )}
+            <FilingExportsBar
+              state={state}
               language={language}
-              onOpenGuide={onOpenGuide}
+              fiscalYear={fyFilter}
+              onExportExcel={exportExcelPack}
+              onExportCsv={exportCsv}
+              onOpenFySummaryPrint={() => setShowFySummaryPrint(true)}
+              onPrintRegister={
+                tab === 'sales_vat_book' || tab === 'purchase_vat_book'
+                  ? undefined
+                  : () => window.print()
+              }
             />
-          )}
-
-          {(tab === 'trial' || tab === 'pnl' || tab === 'profitability') && (
-            <select
-              aria-label={tx(language, 'Filter report by Fiscal Year', 'आर्थिक वर्ष छान्नुहोस्')}
-              value={fyFilter}
-              onChange={(e) => setFyFilter(e.target.value)}
-              className="px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-            >
-              <option value="ALL">{tx(language, 'All Cumulative', 'सबै एकीकृत')}</option>
-              {availableFys.map((fy) => (
-                <option key={fy} value={fy}>
-                  {tx(language, `FY ${fy} (Pre-Close)`, `आ.व. ${fy}`)}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {(tab === 'sales_vat_book' || tab === 'purchase_vat_book') && (
-            <Button size="sm" variant="primary" onClick={() => window.print()} className="w-fit whitespace-nowrap">
-              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx(language, 'Print Register', 'खाता प्रिन्ट')}
-            </Button>
-          )}
-
-          <Button
-            size="sm"
-            variant="subtle"
-            onClick={() => setShowFySummaryPrint(true)}
-            className="w-fit whitespace-nowrap"
-          >
-            <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-            {tx(language, 'FY BS Summary', 'आ.व. सारांश प्रिन्ट')}
-          </Button>
-
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={exportExcelPack}
-            className="w-fit whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            {tx(language, 'Excel Filing Pack (.xls)', 'एक्सेल फाइलिङ प्याक (.xls)')}
-          </Button>
-
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={exportCsv}
-            className="w-fit whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            {tx(language, 'Download CSV', 'CSV डाउनलोड')}
-          </Button>
+          </div>
         </div>
       </div>
-
-      <FilingExportsBar state={state} language={language} fiscalYear={fyFilter} />
 
       {/* Period Filter Bar for VAT Maskebari & IRD VAT Books */}
       {isVatPeriodTab && (
@@ -1419,292 +1403,51 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         language={language}
       />
 
-      {/* Add Custom GL Account Modal */}
-      <Modal
+      <AddGlAccountModal
         open={showAddAccount}
+        language={language}
+        accCode={accCode}
+        onChangeAccCode={setAccCode}
+        accType={accType}
+        onChangeAccType={setAccType}
+        accName={accName}
+        onChangeAccName={setAccName}
+        accNameNe={accNameNe}
+        onChangeAccNameNe={setAccNameNe}
+        accError={accError}
         onClose={() => setShowAddAccount(false)}
-        labelledBy="add-acc-title"
-        title={tx(language, 'Create Custom GL Account', 'नयाँ GL खाता थप्नुहोस्')}
-      >
-        {accError && (
-          <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded">
-            {accError}
-          </div>
-        )}
-        <form onSubmit={handleSaveCustomAccount} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="acc-code" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, '4-Digit GL Code', '४-अङ्के GL कोड')}
-                  </label>
-                  <input
-                    id="acc-code"
-                    type="text"
-                    maxLength={4}
-                    value={accCode}
-                    onChange={(e) => setAccCode(e.target.value)}
-                    placeholder="5120"
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="acc-type" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Account Class', 'खाताको वर्ग')}
-                  </label>
-                  <select
-                    id="acc-type"
-                    value={accType}
-                    onChange={(e) => setAccType(e.target.value as Account['type'])}
-                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                  >
-                    <option value="EXPENSE">{tx(language, 'Expense (Dr)', 'खर्च (Dr)')}</option>
-                    <option value="INCOME">{tx(language, 'Income (Cr)', 'आम्दानी (Cr)')}</option>
-                    <option value="ASSET">{tx(language, 'Asset (Dr)', 'सम्पत्ति (Dr)')}</option>
-                    <option value="LIABILITY">{tx(language, 'Liability (Cr)', 'दायित्व (Cr)')}</option>
-                    <option value="EQUITY">{tx(language, 'Equity (Cr)', 'पूँजी (Cr)')}</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label htmlFor="acc-name" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Account Name (English)', 'खाताको नाम (अंग्रेजी)')}
-                </label>
-                <input
-                  id="acc-name"
-                  type="text"
-                  value={accName}
-                  onChange={(e) => setAccName(e.target.value)}
-                  placeholder="Electricity & Water Expense"
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                />
-              </div>
-              <div>
-                <label htmlFor="acc-name-ne" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Nepali Label (Optional)', 'नेपाली नाम (ऐच्छिक)')}
-                </label>
-                <input
-                  id="acc-name-ne"
-                  type="text"
-                  value={accNameNe}
-                  onChange={(e) => setAccNameNe(e.target.value)}
-                  placeholder="बिजुली र पानी खर्च"
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddAccount(false)}
-                  className="px-4 py-2 font-medium text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800"
-                >
-                  {tx(language, 'Cancel', 'रद्द')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
-                >
-                  {tx(language, 'Create Account', 'खाता बनाउनुहोस्')}
-                </button>
-              </div>
-            </form>
-      </Modal>
+        onSubmit={handleSaveCustomAccount}
+      />
 
-      {/* Add Fixed Asset Modal */}
-      <Modal
-        open={showAddAsset}
-        onClose={() => setShowAddAsset(false)}
-        labelledBy="add-asset-title"
-        title={tx(language, 'Register Fixed Asset (Schedule 2)', 'स्थिर सम्पत्ति दर्ता (अनुसूची २)')}
-      >
-        {assetError && (
-          <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded">
-            {assetError}
-          </div>
-        )}
-        <form onSubmit={handleSaveAsset} className="space-y-3 text-xs">
-              <div>
-                <label htmlFor="fa-name" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Asset Name', 'सम्पत्तिको नाम')}
-                </label>
-                <input
-                  id="fa-name"
-                  type="text"
-                  value={assetName}
-                  onChange={(e) => setAssetName(e.target.value)}
-                  placeholder="Laptop Dell Latitude"
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                />
-              </div>
-              <div>
-                <label htmlFor="fa-pool" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Tax Depreciation Pool', 'कर ह्रासकट्टी समूह')}
-                </label>
-                <select
-                  id="fa-pool"
-                  value={assetPool}
-                  onChange={(e) => setAssetPool(e.target.value as TaxAssetPool)}
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                >
-                  {(Object.keys(SCHEDULE_2_POOL_RATES) as TaxAssetPool[]).map((p) => (
-                    <option key={p} value={p}>
-                      {SCHEDULE_2_POOL_RATES[p].label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="fa-date" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Purchase Date (AD)', 'खरिद मिति (AD)')}
-                  </label>
-                  <input
-                    id="fa-date"
-                    type="date"
-                    value={assetDateAd}
-                    onChange={(e) => setAssetDateAd(e.target.value)}
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="fa-cost" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Cost Basis (NPR)', 'लागत मूल्य (रू)')}
-                  </label>
-                  <input
-                    id="fa-cost"
-                    type="number"
-                    step="0.01"
-                    value={assetCost}
-                    onChange={(e) => setAssetCost(e.target.value)}
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-                  />
-                </div>
-              </div>
-              {assetPool === 'E' && (
-                <div>
-                  <label htmlFor="fa-life" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Useful Life (Years for SLM)', 'उपयोगी आयु (वर्ष)')}
-                  </label>
-                  <input
-                    id="fa-life"
-                    type="number"
-                    min="1"
-                    value={assetLife}
-                    onChange={(e) => setAssetLife(e.target.value)}
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-                  />
-                </div>
-              )}
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddAsset(false)}
-                  className="px-4 py-2 font-medium text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800"
-                >
-                  {tx(language, 'Cancel', 'रद्द')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
-                >
-                  {tx(language, 'Capitalize Asset', 'सम्पत्ति दर्ता गर्नुहोस्')}
-                </button>
-              </div>
-            </form>
-      </Modal>
-
-      {/* Dispose Fixed Asset Modal */}
-      <Modal
-        open={!!disposeTarget}
-        onClose={() => setDisposeTarget(null)}
-        labelledBy="dispose-asset-title"
-        title={
-          <>
-            {tx(language, 'Dispose Fixed Asset', 'स्थिर सम्पत्ति निस्कासन')} — {disposeTarget?.assetCode}
-          </>
-        }
-      >
-        <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded text-xs space-y-1">
-          <p className="font-semibold text-slate-900 dark:text-slate-100">{disposeTarget?.name}</p>
-          <p className="text-slate-600 dark:text-slate-400">
-            {tx(language, 'Remaining Book WDV:', 'बाँकी किताब मूल्य (WDV):')}{' '}
-            <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{formatNpr(disposeWdv, true, language)}</span>
-          </p>
-          {disposeLastInPool && (
-            <p className="text-amber-800 dark:text-amber-300">
-              {tx(
-                language,
-                `Last active asset in Pool ${disposeTarget?.pool}: disposal triggers Schedule 2 Pool Dissolution terminal gain/allowance.`,
-                `समूह ${disposeTarget?.pool} को अन्तिम सम्पत्ति: बिक्री गर्दा समूह समाप्तिको नाफा/ह्रास समायोजन हुन्छ।`
-              )}
-            </p>
-          )}
-        </div>
-        {disposeError && (
-          <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded">
-            {disposeError}
-          </div>
-        )}
-        <form onSubmit={handleConfirmDispose} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="disp-proceeds" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Sale Proceeds (NPR, 0 if Scrap)', 'बिक्री रकम (कबाडी भए ०)')}
-                  </label>
-                  <input
-                    id="disp-proceeds"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={disposeProceeds}
-                    onChange={(e) => setDisposeProceeds(e.target.value)}
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="disp-mode" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Proceeds Received In', 'रकम प्राप्त माध्यम')}
-                  </label>
-                  <select
-                    id="disp-mode"
-                    value={disposeMode}
-                    onChange={(e) => setDisposeMode(e.target.value as 'CASH' | 'BANK_QR')}
-                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                  >
-                    <option value="BANK_QR">{tx(language, 'Bank Account (GL 1020)', 'बैंक खाता (GL १०२०)')}</option>
-                    <option value="CASH">{tx(language, 'Cash in Hand (GL 1010)', 'नगद खाता (GL १०१०)')}</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label htmlFor="disp-reason" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Disposal Reason / Buyer Ref', 'निस्कासन कारण / खरिदकर्ता')}
-                </label>
-                <input
-                  id="disp-reason"
-                  type="text"
-                  value={disposeReason}
-                  onChange={(e) => setDisposeReason(e.target.value)}
-                  placeholder={tx(language, 'e.g. Sold old laptop to staff / scrapped', 'उदा. पुरानो ल्यापटप बिक्री')}
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setDisposeTarget(null)}
-                  className="px-4 py-2 font-medium text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800"
-                >
-                  {tx(language, 'Cancel', 'रद्द')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 font-medium text-white bg-rose-700 rounded-md hover:bg-rose-800"
-                >
-                  {tx(language, 'Confirm Disposal', 'निस्कासन निश्चित गर्नुहोस्')}
-                </button>
-              </div>
-            </form>
-      </Modal>
+      <FixedAssetModals
+        language={language}
+        showAddAsset={showAddAsset}
+        onCloseAddAsset={() => setShowAddAsset(false)}
+        assetName={assetName}
+        onChangeAssetName={setAssetName}
+        assetPool={assetPool}
+        onChangeAssetPool={setAssetPool}
+        assetDateAd={assetDateAd}
+        onChangeAssetDateAd={setAssetDateAd}
+        assetCost={assetCost}
+        onChangeAssetCost={setAssetCost}
+        assetLife={assetLife}
+        onChangeAssetLife={setAssetLife}
+        assetError={assetError}
+        onSubmitAddAsset={handleSaveAsset}
+        disposeTarget={disposeTarget}
+        onCloseDispose={() => setDisposeTarget(null)}
+        disposeWdv={disposeWdv}
+        disposeLastInPool={disposeLastInPool}
+        disposeProceeds={disposeProceeds}
+        onChangeDisposeProceeds={setDisposeProceeds}
+        disposeMode={disposeMode}
+        onChangeDisposeMode={setDisposeMode}
+        disposeReason={disposeReason}
+        onChangeDisposeReason={setDisposeReason}
+        disposeError={disposeError}
+        onSubmitDispose={handleConfirmDispose}
+      />
 
       {showFySummaryPrint && (
         <Suspense fallback={null}>

@@ -1,6 +1,7 @@
 import type React from 'react';
 import { Banknote, ChevronDown, ChevronUp } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
+import { computeAccountLedger } from '../../core/doubleEntry';
 import { tx } from '../../core/i18n';
 import type { BankReconEntry, KoshLedgerState, Language } from '../../core/types';
 import { BankCsvReconPanel } from '../BankCsvReconPanel';
@@ -69,12 +70,22 @@ export function BankQrReconSection({
   setCashReconNote,
   onSubmitCashRecon,
 }: BankQrReconSectionProps) {
+  const walletClearingBalance = computeAccountLedger(
+    '1025',
+    state.accounts,
+    state.journalEntries
+  ).closingBalance;
+  const showClearingCard =
+    Boolean(state.company.useWalletClearingAccount) || Math.abs(walletClearingBalance) > 0.005;
+
   return (
     <div
       id="bank-recon-card"
       className={`space-y-6 ${focusTarget === 'bank-recon-card' ? 'kosh-focus-highlight rounded-lg' : ''}`}
     >
-      <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <section
+        className={`grid grid-cols-1 gap-4 ${showClearingCard ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}
+      >
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             {tx(language, 'Gross QR / Bank Settled', 'कुल QR / बैंक राफसाफ')}
@@ -99,6 +110,16 @@ export function BankQrReconSection({
             {formatNpr(reconTotals.net, true, language)}
           </p>
         </div>
+        {showClearingCard && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {tx(language, 'Pending Wallet Clearing (GL 1025)', 'राफसाफ बाँकी वालेट (GL 1025)')}
+            </p>
+            <p className="mt-1.5 text-xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+              {formatNpr(walletClearingBalance, true, language)}
+            </p>
+          </div>
+        )}
       </section>
 
       {onBatchBankRecon && (

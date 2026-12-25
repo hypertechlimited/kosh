@@ -1,10 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { computeDaybookSummary } from '../core/automationEngine';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { tx } from '../core/i18n';
 import { parseStrictAmount } from '../core/money';
 import { KoshLedgerState, Language } from '../core/types';
-import { Button, Modal } from './ui';
+import { Button, DualDateField, Modal } from './ui';
 
 interface DaybookClosingModalProps {
   open: boolean;
@@ -36,6 +36,16 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
   const [depositAmt, setDepositAmt] = useState('0');
   const [note, setNote] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setDateAd(defaultDate);
+    setDenomCounts({});
+    setManualCount('');
+    setDepositAmt('0');
+    setNote('');
+    setFormError(null);
+  }, [open, defaultDate]);
 
   const summary = useMemo(() => computeDaybookSummary(state, dateAd), [state, dateAd]);
 
@@ -114,21 +124,19 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
       size="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
-          <div className="flex items-center gap-2">
-            <label htmlFor="daybook-date" className="font-medium text-slate-700 dark:text-slate-300">
-              {tx(language, 'Closing Date (AD):', 'मिति (AD):')}
-            </label>
-            <input
+        <div className="flex flex-wrap items-start justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
+          <div className="w-full sm:w-80">
+            <DualDateField
               id="daybook-date"
-              type="date"
+              label={tx(language, 'Closing Date', 'बन्द मिति')}
               value={dateAd}
-              onChange={(e) => setDateAd(e.target.value)}
-              className="h-9 px-2.5 font-mono text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+              onChange={setDateAd}
+              language={language}
+              compact
             />
           </div>
           {summary.alreadyClosed && (
-            <span className="text-amber-700 dark:text-amber-400 font-medium">
+            <span className="text-amber-700 dark:text-amber-400 font-medium sm:pt-6">
               {tx(language, 'Already closed once — saves a new checkpoint', 'पहिले नै बन्द गरिएको — नयाँ चेकपोइन्ट बन्नेछ')}
             </span>
           )}
@@ -156,7 +164,7 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <label htmlFor="daybook-cash" className="text-xs font-medium text-slate-700 dark:text-slate-300">
-              {tx(language, 'Physical Drawer Count (NPR)', 'गल्लामा भएको वास्तविक नगद')}
+              {tx(language, 'Physical Drawer Count (NPR)', 'गल्लामा भएको वास्तविक नगद (रु)')}
             </label>
             <button
               type="button"
@@ -238,7 +246,7 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Handed over safe key..."
+              placeholder={tx(language, 'Handed over safe key...', 'सेफ साँचो बुझाइएको...')}
               className="w-full h-11 px-3 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
             />
           </div>

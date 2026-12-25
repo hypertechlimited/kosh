@@ -1,7 +1,8 @@
 import type React from 'react';
 import { getCustomFieldsForEntity } from '../../core/customization';
 import { tx } from '../../core/i18n';
-import type { CompanyProfile, InventoryItem, Language } from '../../core/types';
+import { getItemGodownStockMap } from '../../core/irdEngine';
+import type { CompanyProfile, GodownDefinition, InventoryItem, Language } from '../../core/types';
 import { Button, Modal } from '../ui';
 
 export interface StockModalsProps {
@@ -56,6 +57,9 @@ export interface StockModalsProps {
   onSetAdjBatchNo: (v: string) => void;
   adjUnitCost?: string;
   onSetAdjUnitCost?: (v: string) => void;
+  godowns?: GodownDefinition[];
+  adjGodownId?: string;
+  onSetAdjGodownId?: (v: string) => void;
   adjReason: string;
   onSetAdjReason: (v: string) => void;
   adjError: string;
@@ -114,12 +118,19 @@ export function StockModals({
   onSetAdjBatchNo,
   adjUnitCost = '',
   onSetAdjUnitCost,
+  godowns = [],
+  adjGodownId = '',
+  onSetAdjGodownId,
   adjReason,
   onSetAdjReason,
   adjError,
   onSubmitAdj,
 }: StockModalsProps) {
   const adjSelectedItem = inventory.find((i) => i.id === adjItemId);
+  const adjGodownStockMap =
+    adjSelectedItem && godowns.length > 1
+      ? getItemGodownStockMap(adjSelectedItem, godowns)
+      : null;
   const invCustomFields = getCustomFieldsForEntity(company, 'INVENTORY');
 
   return (
@@ -439,6 +450,26 @@ export function StockModals({
               />
             </div>
           </div>
+          {godowns.length > 1 && onSetAdjGodownId && (
+            <div>
+              <label htmlFor="adj-godown" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                {tx(language, 'Target Godown / Store', 'लक्षित गोदाम / पसल')}
+              </label>
+              <select
+                id="adj-godown"
+                value={adjGodownId}
+                onChange={(e) => onSetAdjGodownId(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+              >
+                {godowns.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                    {adjGodownStockMap ? ` (${adjGodownStockMap[g.id] ?? 0} ${adjSelectedItem?.unit ?? ''})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {adjDirection === 'ADJUSTMENT_IN' && onSetAdjUnitCost && (
             <div>
               <label htmlFor="adj-unit-cost" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">

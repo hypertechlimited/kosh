@@ -1,7 +1,9 @@
 import type React from 'react';
+import { useMemo } from 'react';
 import { formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
-import { parseStrictAmount } from '../../core/money';
+import { computeCreditNoteSplitReversalPaisa } from '../../core/ledger/subledgers';
+import { fromPaisa, mulQtyPricePaisa, mulRatePaisa, parseStrictAmount, toPaisa } from '../../core/money';
 import type { CreditNote, Language, TaxInvoice } from '../../core/types';
 import { Button, Modal } from '../ui';
 
@@ -17,6 +19,7 @@ export interface CreditNoteModalProps {
   cnReasonDetail: string;
   onSetCnReasonDetail: (detail: string) => void;
   cnError: string;
+  priorCreditNotes?: CreditNote[];
   onSubmit: (e: React.FormEvent) => void;
 }
 
@@ -32,8 +35,43 @@ export function CreditNoteModal({
   cnReasonDetail,
   onSetCnReasonDetail,
   cnError,
+  priorCreditNotes = [],
   onSubmit,
 }: CreditNoteModalProps) {
+  const reversalPreview = useMemo(() => {
+    if (!target) return null;
+    let taxablePaisa = 0;
+    let exemptPaisa = 0;
+    for (const line of target.lines) {
+      const qty = cnQuantities[line.id] ?? 0;
+      if (qty <= 0) continue;
+      const origQty = line.quantity > 0 ? line.quantity : 1;
+      const lineGrossPaisa = mulQtyPricePaisa(qty, line.unitPrice);
+      const discRatio = line.discountAmount > 0 ? qty / origQty : 0;
+      const lineDiscPaisa = line.discountAmount > 0 ? Math.round(toPaisa(line.discountAmount) * discRatio) : 0;
+      const netPaisa = Math.max(0, lineGrossPaisa - lineDiscPaisa);
+      if (line.isVatExempt || target.isPanOnlyBill) {
+        exemptPaisa += netPaisa;
+      } else {
+        taxablePaisa += netPaisa;
+      }
+    }
+    const vatPaisa = target.isPanOnlyBill ? 0 : mulRatePaisa(taxablePaisa, 13);
+    const totalPaisa = taxablePaisa + exemptPaisa + vatPaisa;
+    if (totalPaisa <= 0) return null;
+    const priorForInv = priorCreditNotes.filter((cn) => cn.originalInvoiceId === target.id);
+    const split = computeCreditNoteSplitReversalPaisa(target, fromPaisa(totalPaisa), priorForInv);
+    return {
+      subtotal: fromPaisa(taxablePaisa + exemptPaisa),
+      vat: fromPaisa(vatPaisa),
+      total: fromPaisa(totalPaisa),
+      ar: fromPaisa(split.arPaisa),
+      cash: fromPaisa(split.cashPaisa),
+      bankQr: fromPaisa(split.bankQrPaisa),
+      bankAcct: target.qrClearingUsed ? '1025' : '1020',
+    };
+  }, [target, cnQuantities, priorCreditNotes]);
+
   return (
     <Modal
       open={Boolean(target)}
@@ -108,6 +146,40 @@ export function CreditNoteModal({
             );
           })}
         </div>
+
+        {reversalPreview && (
+          <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md space-y-1.5 text-xs">
+            <div className="flex justify-between text-slate-600 dark:text-slate-400">
+              <span>{tx(language, 'Return Subtotal + VAT', 'फिर्ता उपकुल + भ्याट')}</span>
+              <span className="font-mono tabular-nums">
+                {formatNpr(reversalPreview.subtotal, false, language)} + {formatNpr(reversalPreview.vat, false, language)} ={' '}
+                <strong className="text-slate-900 dark:text-slate-100">
+                  {formatNpr(reversalPreview.total, true, language)}
+                </strong>
+              </span>
+            </div>
+            <div className="pt-1 border-t border-slate-200 dark:border-slate-700 flex flex-wrap gap-x-4 gap-y-1 font-mono tabular-nums text-slate-700 dark:text-slate-300">
+              {reversalPreview.ar > 0 && (
+                <span>
+                  {tx(language, 'AR (GL 1100)', 'उधारो (GL 1100)')}: {formatNpr(reversalPreview.ar, true, language)}
+                </span>
+              )}
+              {reversalPreview.cash > 0 && (
+                <span>
+                  {tx(language, 'Cash (GL 1010)', 'नगद (GL 1010)')}: {formatNpr(reversalPreview.cash, true, language)}
+                </span>
+              )}
+              {reversalPreview.bankQr > 0 && (
+                <span>
+                  {reversalPreview.bankAcct === '1025'
+                    ? tx(language, 'Wallet Clearing (GL 1025)', 'वालेट क्लियरिङ (GL 1025)')
+                    : tx(language, 'Bank / QR (GL 1020)', 'बैंक / QR (GL 1020)')}
+                  : {formatNpr(reversalPreview.bankQr, true, language)}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         <div>
           <label htmlFor="cn-reason-code" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">

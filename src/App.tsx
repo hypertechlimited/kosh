@@ -8,13 +8,9 @@ import {
   BarChart3,
   ShieldCheck,
   Workflow,
-  CalendarCheck2,
   Lock,
   Search,
   UserCheck,
-  Sun,
-  Moon,
-  Monitor,
 } from 'lucide-react';
 import {
   findClosedDaybookConflict,
@@ -134,7 +130,6 @@ const HelpDrawer = lazy(() =>
   import('./components/shell/HelpDrawer').then((m) => ({ default: m.HelpDrawer }))
 );
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { FabSpeedDial } from './components/FabSpeedDial';
 import { ErrorBoundary, Skeleton, SkeletonText } from './components/ui';
 import { WorkspaceBanners } from './components/shell/WorkspaceBanners';
 import { ShortcutsModal } from './components/shell/ShortcutsModal';
@@ -205,7 +200,7 @@ export default function App() {
     }
   });
   const isOnline = useOnlineStatus();
-  const { themeMode, setThemeMode, cycleThemeMode } = useTheme();
+  const { themeMode, setThemeMode } = useTheme();
 
   const strings = KOSH_I18N[language];
   const backupStatus = useMemo(
@@ -832,6 +827,8 @@ export default function App() {
     handleCloseFiscalYear,
     handleApplyTaxRulePack,
     handleTogglePlugin,
+    handleSaveCustomBankParser,
+    handleRemoveCustomBankParser,
   } = usePurchaseComplianceActions(ledgerActionDeps);
 
   const {
@@ -914,14 +911,6 @@ export default function App() {
   const subTabProp = navIntent && navIntent.section === activeNav ? navIntent.subTab : undefined;
   const focusProp = navIntent && navIntent.section === activeNav ? navIntent.focusId : undefined;
 
-  const ThemeIcon = themeMode === 'dark' ? Moon : themeMode === 'light' ? Sun : Monitor;
-  const themeLabel =
-    themeMode === 'dark'
-      ? tx(language, 'Dark', 'गाढा')
-      : themeMode === 'light'
-        ? tx(language, 'Light', 'उज्यालो')
-        : tx(language, 'System', 'प्रणाली');
-
   return (
     <div
       className="h-dvh w-full overflow-hidden flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 print:h-auto print:overflow-visible"
@@ -941,8 +930,6 @@ export default function App() {
         settingsLabel={strings.nav.settings}
         helpLabel={strings.nav.help}
         onSetLanguage={handleSetLanguage}
-        themeMode={themeMode}
-        onCycleTheme={cycleThemeMode}
         companyLegalName={state.company.legalName}
         companyBranchName={state.company.branchName}
         panVatNo={state.company.panVatNo}
@@ -958,7 +945,6 @@ export default function App() {
         navItems={navItems}
         activeNav={activeNav}
         dueRecurringCount={dueRecurringCount}
-        themeMode={themeMode}
         canCloseDaybook={!activeStaff || canPerformAction(activeStaff.role, 'CLOSE_DAYBOOK')}
         settingsLabel={strings.nav.settings}
         helpLabel={strings.nav.help}
@@ -972,7 +958,6 @@ export default function App() {
         onOpenWorkspaces={() => setShowWorkspaceModal(true)}
         onOpenDaybook={() => setShowDaybookModal(true)}
         onSetLanguage={handleSetLanguage}
-        onSetThemeMode={setThemeMode}
       />
 
       {/* Main Content Shell */}
@@ -992,24 +977,15 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <span className="hidden md:inline text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap font-mono tabular-nums">
               {todayBs} · {tx(language, 'FY', 'आ.व.')} {formatFiscalYear(state.company.fiscalYear, language)}
             </span>
             <button
               type="button"
-              onClick={cycleThemeMode}
-              aria-label={tx(language, `Theme: ${themeLabel}`, `थिम: ${themeLabel}`)}
-              title={tx(language, `Theme: ${themeLabel} (click to switch)`, `थिम: ${themeLabel}`)}
-              className="inline-flex items-center justify-center w-9 h-9 sm:w-auto sm:h-auto sm:px-2 sm:py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100 lg:hidden"
-            >
-              <ThemeIcon className="w-4 h-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
               onClick={() => setShowCommandPalette(true)}
               aria-label={tx(language, 'Open quick search (Ctrl+K)', 'छिटो खोज खोल्नुहोस् (Ctrl+K)')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap transition-colors duration-(--duration-fast)"
             >
               <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
               <span className="hidden sm:inline">{tx(language, 'Search', 'खोज')}</span>
@@ -1017,27 +993,20 @@ export default function App() {
                 Ctrl+K
               </kbd>
             </button>
-            {(!activeStaff || canPerformAction(activeStaff.role, 'CLOSE_DAYBOOK')) && (
-              <button
-                type="button"
-                onClick={() => setShowDaybookModal(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
-              >
-                <CalendarCheck2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
-                {tx(language, 'Close Daybook', 'दिन खाता बन्द')}
-              </button>
-            )}
             <div className="inline-flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => applyNavigationIntent({ section: 'settings', subTab: 'profile', nonce: Date.now() })}
-                className="hidden md:inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-teal-900 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md whitespace-nowrap hover:bg-teal-100/80 dark:hover:bg-teal-900/60 transition-colors"
+                className="hidden md:inline-flex items-center gap-1.5 px-2 py-1.5 text-xs text-slate-700 dark:text-slate-300 rounded-md whitespace-nowrap hover:text-teal-800 dark:hover:text-teal-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 transition-colors duration-(--duration-fast)"
                 title={tx(language, 'Open Account & Settings', 'खाता र सेटिङ खोल्नुहोस्')}
               >
                 <UserCheck className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
-                <span>{activeStaff?.name || state.company.operatorName || tx(language, 'Owner', 'मालिक')}</span>
-                <span className="text-teal-700 dark:text-teal-400">
-                  · {getStaffRoleLabel(activeStaff?.role ?? 'OWNER', language)}
+                <span className="font-medium">
+                  {activeStaff?.name || state.company.operatorName || tx(language, 'Owner', 'मालिक')}
+                </span>
+                <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">·</span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  {getStaffRoleLabel(activeStaff?.role ?? 'OWNER', language)}
                 </span>
               </button>
               {pinConfig?.enabled && (
@@ -1046,7 +1015,7 @@ export default function App() {
                   onClick={lockWorkspace}
                   aria-label={tx(language, 'Lock workspace with PIN', 'PIN द्वारा लक गर्नुहोस्')}
                   title={tx(language, 'Lock workspace', 'लक गर्नुहोस्')}
-                  className="inline-flex items-center justify-center w-9 h-9 text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100"
+                  className="inline-flex items-center justify-center w-9 h-9 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 transition-colors duration-(--duration-fast)"
                 >
                   <Lock className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -1078,7 +1047,7 @@ export default function App() {
 
         <main
           ref={mainRef}
-          className="flex-1 overflow-y-auto overscroll-y-contain print:overflow-visible p-4 pb-20 sm:p-6 sm:pb-24 lg:p-8"
+          className="flex-1 overflow-y-auto overscroll-y-contain print:overflow-visible p-4 pb-8 sm:p-6 lg:p-8"
         >
           <div className="max-w-[1280px] w-full mx-auto">
           <Suspense
@@ -1107,7 +1076,11 @@ export default function App() {
               language={language}
               activeStaff={activeStaff}
               pinLockEnabled={Boolean(pinConfig?.enabled)}
-              onNavigate={handleSelectNav}
+              onNavigate={(section, subTab) =>
+                subTab
+                  ? applyNavigationIntent({ section, subTab, nonce: Date.now() })
+                  : handleSelectNav(section)
+              }
               onOpenNewInvoice={handleOpenNewInvoice}
               onSyncCbms={handleSyncCbms}
               onOpenAuditReport={() =>
@@ -1116,11 +1089,12 @@ export default function App() {
               onPostAllDueRecurring={handlePostAllDueRecurring}
               onOpenGuide={handleOpenGuide}
               onFollowShortLink={handleFollowShortLink}
-              createActions={CREATE_ACTIONS}
+              createActions={visibleCreateActions}
               onQuickAction={handleQuickAction}
               backupStatus={backupStatus}
               onExportBackup={handleDirectExportBackupJson}
               onVerifyHealth={handleVerifyHealth}
+              onOpenDaybookClose={() => setShowDaybookModal(true)}
             />
             </ErrorBoundary>
           )}
@@ -1284,6 +1258,9 @@ export default function App() {
               onOpenSettingsTab={(tab) =>
                 applyNavigationIntent({ section: 'settings', subTab: tab, nonce: Date.now() })
               }
+              onNavigate={(section, subTab) =>
+                applyNavigationIntent({ section, subTab, nonce: Date.now() })
+              }
               onSyncCbms={handleSyncCbms}
             />
             </ErrorBoundary>
@@ -1320,6 +1297,8 @@ export default function App() {
                 void handleSaveSnapshotNow();
               }}
               onTogglePlugin={handleTogglePlugin}
+              onSaveCustomBankParser={handleSaveCustomBankParser}
+              onRemoveCustomBankParser={handleRemoveCustomBankParser}
               onOpenAuditReport={() =>
                 applyNavigationIntent({ section: 'reports', subTab: 'audit', nonce: Date.now() })
               }
@@ -1391,19 +1370,6 @@ export default function App() {
           onOpenMore={() => setMobileMenuOpen(true)}
         />
       </div>
-
-      {!mobileMenuOpen &&
-        !isLocked &&
-        !showCommandPalette &&
-        !showManualDrawer &&
-        !showHelpDrawer &&
-        !showShortcutsModal &&
-        !showWorkspaceModal &&
-        !showDaybookModal &&
-        !pendingOverride &&
-        !isReadOnlyRole(activeStaff?.role) && (
-          <FabSpeedDial actions={visibleCreateActions} language={language} onSelect={handleQuickAction} />
-        )}
 
       <ShortcutsModal
         open={showShortcutsModal}

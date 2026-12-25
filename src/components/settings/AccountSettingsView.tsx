@@ -50,6 +50,8 @@ export interface AccountSettingsViewProps {
   onApplyRestoredState: (restoredState: KoshLedgerState) => void;
   onSaveSnapshotNow?: () => void;
   onTogglePlugin?: (pluginId: string, enabled: boolean) => void;
+  onSaveCustomBankParser?: (spec: import('../../core/plugins/types').CustomBankParserSpec) => void;
+  onRemoveCustomBankParser?: (parserId: string) => void;
   onOpenAuditReport?: () => void;
   onResetDemo: () => void;
 }
@@ -101,6 +103,8 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
   onApplyRestoredState,
   onSaveSnapshotNow,
   onTogglePlugin,
+  onSaveCustomBankParser,
+  onRemoveCustomBankParser,
   onOpenAuditReport,
   onResetDemo,
 }) => {
@@ -128,13 +132,16 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
   const [activeTab, setActiveTab] = useState<SettingsTabId>(() => resolveTab(requestedSubTab));
 
   useEffect(() => {
-    if (requestedSubTab) {
-      setActiveTab(resolveTab(requestedSubTab));
-    } else if (!allowedTabs.includes(activeTab)) {
-      setActiveTab(allowedTabs[0] ?? 'profile');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestedSubTab, activeStaffRole]);
+    setActiveTab((current) => {
+      if (requestedSubTab && isValidSettingsTab(requestedSubTab) && allowedTabs.includes(requestedSubTab)) {
+        return requestedSubTab;
+      }
+      if (!allowedTabs.includes(current)) {
+        return allowedTabs[0] ?? 'profile';
+      }
+      return current;
+    });
+  }, [requestedSubTab, allowedTabs]);
 
   return (
     <div className="space-y-6">
@@ -236,6 +243,8 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
           language={language}
           activeStaffRole={activeStaffRole}
           onTogglePlugin={onTogglePlugin}
+          onSaveCustomBankParser={onSaveCustomBankParser}
+          onRemoveCustomBankParser={onRemoveCustomBankParser}
           onOpenAuditReport={onOpenAuditReport}
           onResetDemo={onResetDemo}
         />

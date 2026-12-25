@@ -5,8 +5,7 @@ import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { downloadTextFile, escapeCsvCell, withUtf8Bom } from '../../core/excelExport';
 import { tx } from '../../core/i18n';
 import type { Account, Language } from '../../core/types';
-import { useScrollLock } from '../../hooks/useScrollLock';
-import { Button, DataTable } from '../ui';
+import { Button, DataTable, useDialogA11y } from '../ui';
 
 export interface AccountLedgerRow {
   entryId: string;
@@ -48,30 +47,10 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
   const [filterQuery, setFilterQuery] = useState('');
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useScrollLock(open);
+  useDialogA11y({ open, onClose, panelRef: drawerRef, initialFocusRef: closeBtnRef });
 
   useEffect(() => {
-    if (!open) return;
-    setFilterQuery('');
-    const focusTimer = window.setTimeout(() => {
-      if (drawerRef.current && !drawerRef.current.contains(document.activeElement)) {
-        closeBtnRef.current?.focus();
-      }
-    }, 20);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.clearTimeout(focusTimer);
-      window.removeEventListener('keydown', onKeyDown);
-    };
+    if (open) setFilterQuery('');
   }, [open]);
 
   const filteredRows = useMemo(() => {
@@ -128,7 +107,7 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
         onClick={onClose}
         className="absolute inset-0 bg-slate-900/45 dark:bg-slate-950/75 backdrop-blur-[1px]"
       />
-      <div ref={drawerRef} className="relative z-10 w-full sm:max-w-3xl max-h-[88dvh] sm:max-h-full bg-white dark:bg-slate-900 border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-slate-800 flex flex-col rounded-t-xl sm:rounded-none shadow-xl overscroll-contain">
+      <div ref={drawerRef} tabIndex={-1} className="relative z-10 w-full sm:max-w-3xl max-h-[88dvh] sm:max-h-full bg-white dark:bg-slate-900 border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-slate-800 flex flex-col rounded-t-xl sm:rounded-none shadow-xl overscroll-contain focus:outline-none">
         {/* Header */}
         <div className="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4 shrink-0">
           <div className="min-w-0">

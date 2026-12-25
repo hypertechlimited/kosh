@@ -7,7 +7,7 @@ test('buildMonthEndCloseChecklist computes deterministic readiness items matchin
   const state = createInitialKoshState();
   const summary = buildMonthEndCloseChecklist(state, '2026-12-17');
 
-  assert.equal(summary.items.length, 10);
+  assert.equal(summary.items.length, 11);
   assert.equal(
     summary.readyCount + summary.attentionCount + summary.blockerCount,
     summary.items.length
@@ -15,8 +15,11 @@ test('buildMonthEndCloseChecklist computes deterministic readiness items matchin
 
   const tbItem = summary.items.find((i) => i.id === 'trial-balance');
   const auditItem = summary.items.find((i) => i.id === 'audit-chain');
+  const preFilingItem = summary.items.find((i) => i.id === 'annex-prefiling');
   assert.equal(tbItem?.status, 'ready', 'initial demo ledger trial balance must be balanced');
   assert.equal(auditItem?.status, 'ready', 'initial demo audit chain must be valid');
+  assert.ok(preFilingItem, 'annex-prefiling checklist row must be present');
+  assert.notEqual(preFilingItem?.status, 'blocker', 'initial demo ledger must have no pre-filing blockers');
 
   // Corrupting audit log entryHash must flag audit-chain as a blocker
   const tampered = {

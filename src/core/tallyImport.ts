@@ -1,5 +1,6 @@
 import { getNepalFiscalYearFromBs, adToBs } from './bikramSambat';
 import { postManualJournal } from './fiscalClosingEngine';
+import { fromPaisa, roundNpr, toPaisa } from './money';
 import { IMPORT_LIMITS } from './security';
 import { KoshLedgerState } from './types';
 
@@ -175,7 +176,7 @@ export interface TallyImportPlan {
   totalCredit: number;
 }
 
-const ROUND = (n: number) => Math.round(n * 100) / 100;
+const ROUND = (n: number) => roundNpr(n);
 
 export function buildTallyImportPlan(
   xml: string,
@@ -321,10 +322,10 @@ export function checkTrialBalanceParity(
     for (const entry of state.journalEntries ?? []) {
       for (const line of entry.lines) {
         if (line.accountCode !== code) continue;
-        cents += Math.round(line.debit * 100) - Math.round(line.credit * 100);
+        cents += toPaisa(line.debit, 'Tally debit') - toPaisa(line.credit, 'Tally credit');
       }
     }
-    return cents / 100;
+    return fromPaisa(cents);
   };
 
   const rows: TallyParityRow[] = closingBalances.map((balance) => {

@@ -6,6 +6,7 @@ import {
   markTdsDeposited,
   recordPurchaseWithTds,
 } from '../core/irdEngine';
+import type { PurchaseBillLineInput } from '../core/ird/purchasesAndParties';
 import {
   addFixedAsset,
   applyTaxRulePack,
@@ -15,6 +16,7 @@ import {
   runSchedule2Depreciation,
   SalaryTdsInput,
   validateAndParseTaxRulePack,
+  verifyTaxRulePackVectors,
 } from '../core/nepalTaxSuite';
 import {
   cancelPurchaseOrder,
@@ -23,7 +25,12 @@ import {
   type CreatePoLineInput,
   receiveGrnForPo,
 } from '../core/procurementEngine';
-import { togglePluginInLedger } from '../core/plugins/harness';
+import {
+  removeCustomBankParserInLedger,
+  saveCustomBankParserInLedger,
+  togglePluginInLedger,
+} from '../core/plugins/harness';
+import type { CustomBankParserSpec } from '../core/plugins/types';
 import { isReadOnlyRole } from '../core/security';
 import { Account, TaxAssetPool, TdsCategoryCode } from '../core/types';
 import type { LedgerActionDeps } from './types';
@@ -64,6 +71,10 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     hasVatInvoice: boolean;
     tdsCategory: TdsCategoryCode | 'NONE';
     paymentStatus: 'PAID' | 'PAYABLE';
+    paymentMethod?: 'CASH' | 'BANK' | 'PAYABLE';
+    landedCostAccountCode?: '1010' | '1020';
+    godownId?: string;
+    lines?: PurchaseBillLineInput[];
     inventoryItemId?: string;
     inventoryQty?: number;
     purchaseUnit?: string;
@@ -111,6 +122,8 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     hasVatInvoice: boolean;
     tdsCategory: TdsCategoryCode | 'NONE';
     paymentStatus: 'PAID_CASH' | 'PAID_BANK' | 'PAYABLE';
+    godownId?: string;
+    landedCostAmount?: number;
   }) => {
     assertMutable();
     runWithDaybookGuard(input.dateAd, 'Convert GRN to Purchase Bill', (base) => {
@@ -141,6 +154,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     dateAd: string;
     returnBaseAmount: number;
     inventoryQtyReturned?: number;
+    godownId?: string;
     reasonDetail: string;
   }) => {
     assertMutable();
@@ -244,13 +258,24 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
           tx(language, 'Invalid Nepal Tax Rule Pack JSON.', 'अमान्य कर नियम प्याक JSON।')
       );
     }
+    const vectorCheck = verifyTaxRulePackVectors(parsed.pack);
+    if (!vectorCheck.valid) {
+      throw new Error(
+        vectorCheck.error ||
+          tx(
+            language,
+            'Tax Rule Pack failed its own worked-example verification checks.',
+            'कर नियम प्याकको आफ्नै गणना परीक्षण असफल भयो।'
+          )
+      );
+    }
     const next = applyTaxRulePack(withActiveActor(state), parsed.pack);
     commitState(
       restoreCompanyOperator(next, state),
       tx(
         language,
-        `Applied Tax Rule Pack: ${parsed.pack.title} (FY ${parsed.pack.effectiveFy})`,
-        `कर नियम प्याक लागू भयो: ${parsed.pack.title} (आ.व. ${parsed.pack.effectiveFy})`
+        `Applied custom Tax Rule Pack: ${parsed.pack.title} (FY ${parsed.pack.effectiveFy})`,
+        `नयाँ कर नियम प्याक लागू भयो: ${parsed.pack.title} (आ.व. ${parsed.pack.effectiveFy})`
       )
     );
   };
@@ -264,6 +289,32 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
         language,
         `${enabled ? 'Enabled' : 'Disabled'} plugin "${pluginId}".`,
         `प्लग "${pluginId}" ${enabled ? 'सक्रिय' : 'बन्द'} गरियो।`
+      )
+    );
+  };
+
+  const handleSaveCustomBankParser = (spec: CustomBankParserSpec) => {
+    assertMutable();
+    const next = saveCustomBankParserInLedger(withActiveActor(state), spec, actorName);
+    commitState(
+      restoreCompanyOperator(next, state),
+      tx(
+        language,
+        `Saved bank parser "${spec.name}" — now selectable in Bank Recon.`,
+        `बैंक पार्सर "${spec.name}" सुरक्षित भयो — अब बैंक मिलानमा उपलब्ध छ।`
+      )
+    );
+  };
+
+  const handleRemoveCustomBankParser = (parserId: string) => {
+    assertMutable();
+    const next = removeCustomBankParserInLedger(withActiveActor(state), parserId, actorName);
+    commitState(
+      restoreCompanyOperator(next, state),
+      tx(
+        language,
+        `Removed custom bank parser "${parserId}".`,
+        `कस्टम बैंक पार्सर "${parserId}" हटाइयो।`
       )
     );
   };
@@ -286,5 +337,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     handleCloseFiscalYear,
     handleApplyTaxRulePack,
     handleTogglePlugin,
+    handleSaveCustomBankParser,
+    handleRemoveCustomBankParser,
   };
 }
