@@ -19,9 +19,12 @@ npm run lint      # Run TypeScript check (tsc --noEmit)
 npm run lint:eslint # Run ESLint (React hooks + accessibility)
 npm run build     # Build offline-first PWA bundle
 npm run budget    # Verify JS chunk & total asset budgets
+npm run design    # Run design-rules check (checks accessibility + layout)
 npm run dev       # Start local preview server on port 3000
 ```
 
-## Zero-Server Freedom
+## Zero-Server Freedom (static core)
 
-Kosh requires **no backend server, no API keys, no account signup, and no subscription fees**. All accounting, automation, Excel/CSV exports, Tally XML imports, and rotating backups run 100% locally inside your browser via IndexedDB and Service Worker caching. You can deploy the static `dist/` folder anywhere (GitHub Pages, Cloudflare Pages, Netlify) or use it offline after the first load.
+Kosh's **core accounting engine runs entirely offline** — no backend server, no API keys, no account signup, and no subscription fees are required to install and use the application. All accounting, automation, Excel/CSV exports, Tally XML imports, and rotating backups run 100% locally inside your browser via IndexedDB and Service Worker caching. You can deploy the static `dist/` folder anywhere (GitHub Pages, Cloudflare Pages, Netlify) or use it offline after the first load.
+
+**Optional self-hosted sync:** For multi-device or collaborative use, Kosh can run an optional encrypted sync server (`server.ts`, `KOSH_SYNC_TOKEN`). See `docs/SYNC_SERVER.md` for run‑book details. The static core mode described above remains completely server‑free.
