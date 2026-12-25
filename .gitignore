@@ -7,3 +7,6 @@ coverage/
 *.log
 .env*
 !.env.example
+bun.lock
+.kosh-sync-data/
+*.enc.json
