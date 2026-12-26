@@ -27,16 +27,20 @@ Utilities: `touch-target`, `pt-safe`, `pb-safe`, `px-safe` (notch/home-indicator
 
 ### Typography
 
-- Display: Plus Jakarta Sans (headings only)
-- Body: DM Sans
-- Numeric: JetBrains Mono with `tabular-nums` (falls back to Noto Sans Devanagari for Nepali numerals/units) — every money value uses a mono/tabular font
+- **Display (Broadsheet Ledger Contrast)**: Bricolage Grotesque (`--font-display`) — headings and hero ledger figures, tight negative tracking (`-0.025em`), balanced wrapping (`text-wrap: balance`). Self-hosted variable Latin subset.
+- **Body**: DM Sans (`--font-sans`) — dense scannable prose and UI controls (400 regular / 600–700 bold).
+- **Numeric**: JetBrains Mono (`--font-mono`) with `tabular-nums` (falls back to Noto Sans Devanagari for Nepali numerals/units) — every money value, PAN, FY, invoice number, and timestamp aligns vertically.
 - **Nepali (Devanagari): Noto Sans Devanagari, self-hosted in `src/assets/fonts/`** so the
   PWA renders Nepali offline. Never render Devanagari in a font that lacks it.
+  *(Budget note: only the 400-weight Devanagari subset — 118 KB — is bundled so total self-hosted
+  fonts remain under the 250 KB offline budget; `font-weight: 400 700` applies synthetic bolding
+  rather than doubling font payload with a second 120 KB woff2.)*
 
 ### Type scale
 
 12 (`text-xs`, dense data & captions) · 14 (`text-sm`, body) · 16 (`text-base`, emphasized) · 18/20+ for
-headings only. Sub-12px arbitrary text (`text-[11px]` and below) is banned across all UI views and only allowlisted inside physical print/thermal receipt templates.
+section headings · 28–36px (`text-2xl`–`text-4xl`) for primary ledger figures and page titles.
+Sub-12px arbitrary text (`text-[11px]` and below) is banned across all UI views and only allowlisted inside physical print/thermal receipt templates.
 
 ### Iconography
 
@@ -45,13 +49,16 @@ Use `lucide-react` only (no emojis as UI chrome) with `strokeWidth={1.75}` and a
 ## Primitives
 
 `src/components/ui/` — compose screens from these; do not hand-roll new buttons, inputs,
-modals, or cards inside views.
+modals, or status pills inside views.
 
 - **Button** — variants `primary | secondary | ghost | danger`; sizes `sm (36px) | md (44px) | lg (48px)`. Icon-only buttons must carry `aria-label`.
 - **TextField** — label, hint, error wired to `aria-describedby` / `aria-invalid`; `min-h-11`.
+- **SelectField** — accessible native select matching `TextField` sizing, contrast, and error wiring.
+- **TextareaField** — multi-line textarea matching `TextField` sizing, contrast, and error wiring.
+- **StatusLabel** — zero-pill semantic state label combining color, text, and icon so state is never signaled by hue alone.
 - **Modal** — portal, focus trap, Esc, scroll lock, backdrop click, bottom-sheet on mobile
   (`items-end`), centered ≥ `sm`. Every dialog in the app should use it.
-- **Card** — `rounded-lg` hairline-bordered surface; paddings `none | sm | md | lg`.
+- **SegmentedTabs** — single-line underline or segmented tab control (never multi-row pill boxes).
 - **DataTable** — the only way to render tabular ledger data. Desktop ≥`md`: real table
   with sortable-width columns, `numeric` columns right-aligned `font-mono tabular-nums`,
   optional totals footer. Below `md`: stacked ledger cards (primary column as title, each
@@ -75,11 +82,14 @@ modals, or cards inside views.
 7. Focus is visible: global `:focus-visible` ring; never remove outlines without a replacement.
 8. Motion: only opacity/transform, ≤200ms (`--duration-normal`), respect `prefers-reduced-motion`.
 
-## Anti-slop rules (hard)
+## Anti-slop rules (hard — enforced by `npm run design`)
 
-- No gradients as decoration. No emoji as UI icons (lucide-react only).
-- No raw hex literals in `src/**/*.tsx` — use Tailwind palette names (`slate`, `teal`, `emerald`, `amber`, `rose`) or CSS `var(--color-*)` tokens (never `red`, `sky`, or `orange`).
+- No gradients as decoration (`bg-gradient-*` / `bg-linear-*`). No emoji as UI icons (lucide-react only).
+- No raw hex literals in `src/**/*.tsx` — use Tailwind palette names (`slate`, `teal`, `emerald`, `amber`, `rose`) or CSS `var(--color-*)` tokens (never `red`, `sky`, `orange`, `neutral`, `gray`, or `zinc`).
 - No `border-l-2` / `border-l-4` accent stripes.
+- No `animate-pulse` or `animate-ping` outside `Skeleton.tsx` (and live indicator allowlist).
+- No static `rounded-full` pill badges outside avatars, PIN dots, numbered guide steps, and the walkthrough reticle — use unboxed metadata with `·` separators and `StatusLabel`.
+- No nested cards within cards (single-elevation hairline surfaces).
 - Physical paper/thermal print templates (`InvoicePrintModal`, `PayslipModal`, `CashierZReportModal`, `PartyStatementModal`) stay crisp white paper regardless of active UI dark mode.
 - Guide and manual illustrations use flat semantic vector SVG plates (wikiHow-style) driven by `var(--color-*)` tokens and live `tx()` labels — no static raster guide screenshots.
 - Every PR runs at 375px and 1280px before merge.

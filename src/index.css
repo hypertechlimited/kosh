@@ -43,7 +43,7 @@
 @layer base {
   :root {
     color-scheme: light;
-    --font-display: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+    --font-display: 'Bricolage Grotesque', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
     --font-sans: 'DM Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', 'Noto Sans Devanagari', ui-monospace, SFMono-Regular, monospace;
 
@@ -116,14 +116,27 @@
     overscroll-behavior: none;
   }
 
+  .dark body {
+    letter-spacing: 0.008em;
+  }
+
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;
-    letter-spacing: -0.005em;
+    letter-spacing: -0.015em;
   }
 
   h1 {
-    letter-spacing: -0.015em;
+    letter-spacing: -0.025em;
+    font-weight: 700;
+  }
+
+  h2 {
+    letter-spacing: -0.018em;
+  }
+
+  .font-display {
+    font-family: var(--font-display);
   }
 
   .font-mono,

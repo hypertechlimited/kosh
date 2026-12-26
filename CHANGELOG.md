@@ -1,30 +1,37 @@
-* chore: replace explicit test file list with glob discovery
-* docs: regenerate Canvas metrics + qualify zero-server claim + add verify/design commands
-* chore: add bun.lock and sync-data ignores; remove bun.lock
-* test: add barcode and IRD pre-filing tests and harden security checks
-* feat(navigation): add account settings and help drawer integrations
-* feat(sync,theme): add server sync endpoint and dark mode support
-* fix(ci): sync package-lock.json with @fontsource-variable offline font packages
-* chore: update test suite, design rules, and build configuration
-* feat(design): enforce offline fonts and design-system validation rules
-* chore(ci): restore original CI & Pages workflows and README after diagnosis
-* fix(a11y): drop autoFocus on inline operator editor to satisfy jsx-a11y/no-autofocus
-* fix(lint): drop useless escape in branding data-URL regex; scope no-autofocus exception for inline operator editor
-* fix(core): repair stray leading artifact in types.ts and irdEngine.ts
-* chore(ci): TEMPORARY diagnostic - publish failing test TAP logs to ci-diagnostic branch
-* chore(ci): TEMPORARY diagnostic - pause Pages push trigger during test diagnosis
-* chore: TEMPORARY ci trigger (will be reverted with the diagnostic cleanup)
-* chore(ci): TEMPORARY diagnostic - include indented subtest failures in TAP dump
-* chore(ci): TEMPORARY diagnostic - engine.test failure dump
-* fix(core): stamp tax invoice journals with referenceNo=billNo for ledger traceability
-* chore(ci): TEMPORARY diagnostic - robust TAP failure annotations (grep-based)
-* chore(ci): TEMPORARY diagnostic - TAP failure dump in Pages test step
-* chore(ci): TEMPORARY diagnostic - dump features.test.ts TAP failures as annotations
-* chore(ci): TEMPORARY diagnostic - per-file test steps + annotation probe
-* chore: TEMPORARY ci diagnostic trigger (reverted with the diagnostic workflow)
-* chore(ci): TEMPORARY diagnostic - write gate failures to ci-diagnostic.log on side branch
-* feat(core): complete split-payment feature, add CommandPalette, align view props
-* chore(ci): TEMPORARY diagnostic - post npm test output to a transient issue
-* chore(ci): TEMPORARY diagnostic - surface npm test failures as run annotations
-* fix(core): add missing shareTemplates module; add CompanyProfile.bankDetailsText
-* fix(ci): sync package-lock.json with package.json (drop @google/genai)
+# Changelog
+
+All notable changes to Kosh are documented in this file.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses semantic versioning.
+
+## [Unreleased]
+
+### Added
+- Optional self-hosted encrypted sync server (`server.ts`) with Bearer token auth, ETag/revision conflict checks (`409`), sliding-window per-IP rate limiting (`429`), strict envelope validation, atomic history archival, and `docs/SYNC_SERVER.md` runbook.
+- HTTP integration tests (`src/serverSyncApi.test.ts`) and core module tests (`src/core/coreModules.test.ts`) covering CSV imports, fiscal year closing, procurement PO-to-GRN, amount-in-words, and Excel export formula escaping.
+- Documentation integrity checker (`scripts/check-docs.mjs`, `npm run check:docs`) and live repository metrics reporter (`scripts/update-metrics.mjs`, `npm run metrics`).
+- Architecture Decision Records under `docs/adr/`, plus `docs/RELEASE_CHECKLIST.md` and `docs/DISASTER_RECOVERY.md`.
+- Accessible `SelectField` and `TextareaField` form primitives in `src/components/ui/`.
+- Extracted lazy-loaded `src/components/purchases/PayrollTdsPanel.tsx` from `PurchasesTdsView.tsx`.
+- Automated anti-slop design rules in `scripts/check-design-rules.mjs` (neutral palette lock, decorative gradient ban, pulse/ping ban outside `Skeleton.tsx`, and `rounded-full` allowlist).
+
+### Changed
+- Adopted **Bricolage Grotesque** (self-hosted variable Latin font) for broadsheet ledger display headings and primary KPI figures (`docs/DESIGN.md`).
+- Retired the full-ledger 5 MB `localStorage` fallback write in `src/storage/koshStore.ts`; IndexedDB is now the sole authoritative ledger store with explicit recovery export prompts when persistence fails.
+- Migrated CBMS offline queue persistence to IndexedDB (`cbms_queue` object store, DB v6) with one-way migration from legacy `localStorage` keys.
+- Aligned `.github/workflows/ci.yml` and `.github/workflows/deploy-pages.yml` with ESLint, design rules, docs check, and bundle budget gates.
+- Tightened `eslint.config.js` to disallow empty `catch` blocks (`allowEmptyCatch: false`).
+
+### Fixed
+- Removed duplicate error middleware in `server.ts` and duplicate storage tests in `src/storage/store.test.ts`.
+- Replaced `animate-ping` usage in `src/components/AnimatedWalkthroughPlayer.tsx` with calm static transitions.
+
+## [0.1.0] — Baseline Release
+
+### Added
+- Offline-first IRD Nepal 13% VAT double-entry accounting engine (integer-paisa math, BS/AD calendar, FY-scoped invoice numbering, credit/debit notes, FEFO inventory, Udharo khata, TDS, Schedule 2 depreciation, payroll, and bank/wallet CSV reconciliation).
+- Checksummed IndexedDB envelope with atomic `last_good` snapshot recovery, `v1 -> v3` migration chain, per-workspace Web Lock, monotonic revision guard, and `BroadcastChannel` cross-tab sync.
+- Zero-dependency Tally XML importer with explicit GL mapping and Trial Balance parity verification (`src/core/tallyImport.ts`).
+- Bilingual English / Nepali UI with self-hosted offline fonts, `DataTable` mobile stacked cards, focus-trapped `Modal` primitive, `CommandPalette`, and `ErrorBoundary` isolation.
+- Deterministic offline automation hub, pre-filing IRD validation firewall, versioned `KOSH-QR-V1` bill QR codec, CBMS offline queue with manual fallback sheet, and multi-sheet Excel (`.xls`) filing pack exports.
+- Sandboxed read-only plugin harness (`src/core/plugins/`) and verifiable tax rule packs.
+- Self-hosted production PWA build (`vite-plugin-pwa`), bundle budget enforcement (`npm run budget`), and CI verification gates.

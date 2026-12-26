@@ -564,7 +564,14 @@ export default function App() {
         return;
       }
       if (!res.ok) {
-        setStorageWarning(res.error || strings.status.storageWarning);
+        setStorageWarning(
+          res.error ||
+            tx(
+              language,
+              'IndexedDB could not save your latest change. Export an emergency backup JSON immediately before closing this tab.',
+              'तपाईंको पछिल्लो परिवर्तन सुरक्षित गर्न सकिएन। यो ट्याब बन्द गर्नुअघि तुरुन्त ब्याकअप JSON निर्यात गर्नुहोस्।'
+            )
+        );
       } else {
         if (typeof res.revision === 'number') {
           revisionRef.current = res.revision;

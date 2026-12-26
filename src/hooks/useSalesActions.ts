@@ -1,12 +1,11 @@
 import { findClosedDaybookConflict } from '../core/automationEngine';
 import {
   enqueueCbmsDocument,
-  loadCbmsQueue,
   resolveCbmsEndpointUrl,
-  saveCbmsQueue,
   transmitCbmsQueue,
   validateCbmsPayload,
 } from '../core/cbmsQueue';
+import { loadCbmsQueueFromDb, saveCbmsQueueToDb } from '../storage/koshStore';
 import { checkCashierInvoiceGuardrails } from '../core/customization';
 import { parseAndBuildBulkSkuImport } from '../core/csvImport';
 import { tx } from '../core/i18n';
@@ -385,7 +384,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
       return;
     }
 
-    let queue = loadCbmsQueue(window.localStorage, activeWorkspaceId);
+    let queue = await loadCbmsQueueFromDb(activeWorkspaceId);
     let enqueuedCount = 0;
     const invalid: string[] = [];
     for (const invoice of pendingInvoices) {
@@ -420,7 +419,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
       }).queue;
       enqueuedCount += 1;
     }
-    saveCbmsQueue(window.localStorage, queue, activeWorkspaceId);
+    await saveCbmsQueueToDb(activeWorkspaceId, queue);
 
     const endpoint = state.company.cbmsApiUrl?.trim();
     if (!endpoint) {
@@ -470,7 +469,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
         }
         return { ok: true, ackId };
       });
-      saveCbmsQueue(window.localStorage, report.queue, activeWorkspaceId);
+      await saveCbmsQueueToDb(activeWorkspaceId, report.queue);
 
       if (report.acks.length > 0) {
         const res = applyCbmsAcks(state, report.acks, nowIso);

@@ -349,23 +349,23 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </header>
 
-      {/* Single Unified 4-Metric Financial Strip (1 calm surface with hairline dividers) */}
+      {/* Single Unified 4-Metric Financial Strip (1 calm broadsheet surface with crisp hairline rules) */}
       <section
         aria-label={tx(language, 'Key financial figures', 'प्रमुख वित्तीय तथ्यांक')}
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden"
       >
         <button
           type="button"
           onClick={() => onNavigate('invoices')}
-          className="text-left p-4 sm:p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+          className="group text-left p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors duration-150"
         >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             {strings.kpi.netSales} ({formatFiscalYear(state.company.fiscalYear, language)})
           </p>
-          <p className="mt-1.5 text-xl sm:text-2xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums tracking-tight">
+          <p className="mt-2 font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50 tabular-nums tracking-tight leading-none">
             {formatNpr(summary.netSales, true, language)}
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 truncate">
+          <p className="mt-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate">
             {strings.kpi.gross} {formatNpr(summary.totalRevenue, false, language)} · {strings.kpi.returns} {formatNpr(summary.salesReturns, false, language)}
           </p>
         </button>
@@ -373,13 +373,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('reports')}
-          className="text-left p-4 sm:p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors sm:border-l border-slate-200 dark:border-slate-800 lg:border-l-0"
+          className="group text-left p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors duration-150 sm:border-l border-slate-200 dark:border-slate-800 lg:border-l-0"
         >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{strings.kpi.netVat}</p>
-          <p className="mt-1.5 text-xl sm:text-2xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums tracking-tight">
+          <p className="mt-2 font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50 tabular-nums tracking-tight leading-none">
             {formatNpr(summary.netVatPayable, true, language)}
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 truncate">
+          <p className="mt-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate">
             {strings.kpi.output} {formatNpr(summary.outputVat, false, language)} · {strings.kpi.input} {formatNpr(summary.inputVat, false, language)}
           </p>
         </button>
@@ -387,13 +387,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('udharo')}
-          className="text-left p-4 sm:p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors sm:border-t lg:border-t-0 border-slate-200 dark:border-slate-800"
+          className="group text-left p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors duration-150 sm:border-t lg:border-t-0 border-slate-200 dark:border-slate-800"
         >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{strings.kpi.udharoReceivable}</p>
-          <p className="mt-1.5 text-xl sm:text-2xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums tracking-tight">
+          <p className="mt-2 font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50 tabular-nums tracking-tight leading-none">
             {formatNpr(summary.receivablesUdharo, true, language)}
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 truncate">
+          <p className="mt-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate">
             {strings.kpi.cashBank} {formatNpr(summary.cashAndBank, false, language)}
           </p>
         </button>
@@ -401,13 +401,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('purchases')}
-          className="text-left p-4 sm:p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors sm:border-t sm:border-l lg:border-t-0 lg:border-l-0 border-slate-200 dark:border-slate-800"
+          className="group text-left p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors duration-150 sm:border-t sm:border-l lg:border-t-0 lg:border-l-0 border-slate-200 dark:border-slate-800"
         >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{strings.kpi.pendingTds}</p>
-          <p className="mt-1.5 text-xl sm:text-2xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums tracking-tight">
+          <p className="mt-2 font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50 tabular-nums tracking-tight leading-none">
             {formatNpr(summary.tdsPayable + summary.ssfPayable, true, language)}
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 truncate">
+          <p className="mt-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate">
             {formatCount(pendingDepositCount, language)} {strings.kpi.pendingDeposits}
           </p>
         </button>
@@ -415,7 +415,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
       {/* Main Split: Flush Recent Invoices + Udharo Due */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-        <section className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <section className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {strings.sections.recentInvoices}
@@ -508,7 +508,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           )}
         </section>
 
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {strings.sections.udharoDue}
@@ -565,7 +565,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       />
 
       {/* Unified Collapsible Health, Close & Compliance Drawer */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
         <button
           type="button"
           aria-expanded={detailsOpen}

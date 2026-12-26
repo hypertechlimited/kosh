@@ -47,30 +47,32 @@ or show a white screen. Every architectural decision is judged against these fou
 
 | Layer | Metric | Value | Assessment |
 |---|---|---|---|
-| Correctness | Engine properties tested (DR=CR, TB balance, GL-1300 parity, FEFO, TDS, net VAT, Annex 13) | 178 tests, all green | Strong |
-| Hygiene | `console.log` / empty `catch {}` / `any` / `parseFloat` money | 0 / 0 / 0 / 0 | Exceptional |
+| Correctness | Engine properties tested (DR=CR, TB balance, GL-1300 parity, FEFO, TDS, net VAT, Annex 13, storage locks, HTTP sync API, CSV/FY/Excel) | 188 tests (26 files), all green | Strong |
+| Hygiene | `console.log` / empty `catch {}` (`allowEmptyCatch: false`) / `any` / `parseFloat` money | 0 / 0 / 0 / 0 | Enforced by ESLint |
 | i18n | `tx()` call sites · string keys | 906 · 173 | Bilingual by construction |
-| Tests | Test suites (engine, hardening, storage, Tally, CBMS, automation, security, features) | 178 tests, all green | Expanding with Phase 0 regressions |
-| Bundle | Largest JS chunk (`NODE_ENV=production`, lazy-loaded views) | 354 KB (budget 420 KB) | Passes `npm run budget` (note: dev-env builds skip minify) |
-| Weight | JS total · Fonts · Images · CSS (`NODE_ENV=production`) | 1686 KB · 219 KB · 0 KB · 84 KB | All under budget |
-| Dependencies | runtime / devDeps | 9 / 19 | Lean |
-| CI | PR gate + Pages deploy | green | Enforced |
-| Structure | Largest views/core | `irdEngine.ts` 2,548 · `ReportsView` 1,850 · `IrdComplianceView` 1,635 · `InvoicesView` 1,628 · `UdharoView` 1,625 | Phase 1 decomposition target |
-| Storage | Checksummed envelope + atomic last-known-good snapshot + migration chain + workspace locks | dual-snapshot | Durable; localStorage mirror retirement planned in Phase 2 |
+| Tests | Unit + integration suites including `src/serverSyncApi.test.ts` and `src/core/coreModules.test.ts` | 188 tests, all green | Full offline + sync HTTP coverage |
+| Bundle | Largest JS chunk (`NODE_ENV=production`, lazy-loaded views) | ~353 KB (budget 420 KB) | Passes `npm run budget` |
+| Weight | JS total · Fonts · Images · CSS (`NODE_ENV=production`) | ~1684 KB · 236 KB · 0 KB · 85 KB | Under budget (Devanagari 400-weight subset only to stay ≤250 KB) |
+| Dependencies | runtime / devDeps | 9 / 21 | Lean |
+| CI | PR gate + Pages deploy (`lint`, `lint:eslint`, `design`, `check:docs`, `test`, `build`, `budget`) | aligned | Enforced |
+| Structure | Largest non-test files | `App.tsx` 1,483 · `UdharoView` 1,469 · `ReportsView` 1,465 · `PurchasesTdsView` 1,391 (`PayrollTdsPanel` extracted) · `ird/salesInvoicing.ts` 1,267 · `koshStore.ts` 1,189 · `types.ts` 1,161 · `InvoicePrintModal` 1,109 | Active decomposition target |
+| Primitives | UI primitive adoption (live via `npm run metrics`) | `Button` 250 · `StatusLabel` 39 · `TextField` 6 · `SelectField` 1 · `TextareaField` 0 | Raw forms: `<input>` 209 · `<select>` 84 · `<textarea>` 12 |
+| Storage | IndexedDB `kosh_nepal_db` v6: checksummed envelope + atomic `last_good` + Web Lock + revision guard + `cbms_queue` store | split entity store + dual snapshot + IDB CBMS queue | Authoritative; full-ledger `localStorage` fallback retired |
+| Docs | Runbooks, ADRs, checks | `SYNC_SERVER.md`, `CBMS_READINESS.md`, `DESIGN.md`, `RELEASE_CHECKLIST.md`, `DISASTER_RECOVERY.md`, `docs/adr/0001–0004`, `CHANGELOG.md`, `npm run check:docs` | Reconciled & automated |
 last-generated: 2026-12-25
 
 ## 4. Risk register
 
 | Risk | Severity | Trigger | Mitigation |
 |---|---|---|---|
-| localStorage 5MB quota wall on busy ledgers | **Critical** | ~2-3 yrs of a busy shop | Storage RFC: per-entity stores or SQLite; stop mirroring to localStorage |
-| Last-write-wins clobbering across two open tabs | **High** | Owner + cashier same device | Same RFC; document single-tab policy until fixed |
-| CBMS: payloads queued, never transmitted; no IRD certification | **Critical (commercial)** | Any customer audit | Start certification conversation now — longest lead-time item |
-| Proprietary QR format drift | Medium | Kosh-to-Kosh adoption | Format is versioned (`KOSH-QR-V1`); publish spec in docs; additive changes only |
-| Tax-rule drift (slabs, TDS rates change each FY) | **High** | Every Ashadh | Rates already versioned (`FY_2083_84_UNIFIED`); add official-example tests per FY |
-| SW update trap: 12MB re-download per release; users on stale bundles | Medium | Each deploy | Weight diet first, then review Workbox update strategy |
-| Dev-chain vulnerabilities (minimatch) | Low | Dev machines only | `npm audit` in CI as non-blocking; fix on plugin upgrade |
-| Bus factor: single repo, no releases/changelog | Medium | Any maintainer gap | CHANGELOG + semver tags from next release |
+| localStorage 5MB quota wall on busy ledgers | **Low (retired)** | Legacy mirror cleared on IDB success; fallback removed | IndexedDB authoritative; failed IDB writes surface recovery export banner |
+| Last-write-wins clobbering across two open tabs | **Low** | Owner + cashier same device | Per-workspace Web Lock (`navigator.locks`) + monotonic revision conflict check + BroadcastChannel re-sync |
+| CBMS: payloads queued, never transmitted; no IRD certification | **Critical (commercial)** | Any customer audit | Start certification conversation now — longest lead-time item (`docs/CBMS_READINESS.md`) |
+| Proprietary QR format drift | Medium | Kosh-to-Kosh adoption | Format is versioned (`KOSH-QR-V1`); `koshQr.ts` rejects unknown versions & enforces arithmetic parity |
+| Tax-rule drift (slabs, TDS rates change each FY) | **High** | Every Ashadh | Rates versioned (`FY_2083_84_UNIFIED`); `verifyTaxRulePackVectors` checks worked examples |
+| Sync token brute-force / ephemeral container storage | **Medium** | Optional self-hosted sync enabled | Per-IP rate limiting, strict envelope validation, atomic history snapshots, `docs/SYNC_SERVER.md` runbook |
+| SW update trap: large re-download per release | Medium | Each deploy | Budget gate enforced (`largest chunk <= 420 KB`, `JS <= 1750 KB`, `Fonts <= 250 KB`) |
+| Bus factor: single repo, no releases/changelog | Medium | Any maintainer gap | CHANGELOG + semver tags + reconciled engineering docs |
 
 ## 5. The deeper questions (challenges we must answer honestly)
 

@@ -1,10 +1,12 @@
 # RFC: Kosh Storage — Durability, Migration, Recovery (Phase E)
 
-Status: **Approved for implementation** · Author: engineering canvas Phase E · Scope: `src/storage/`
+Status: **Implemented (superseded note: full-ledger `localStorage` fallback retired)** · Scope: `src/storage/` · See also: `docs/adr/0003-indexeddb-split-envelope.md`
+
+> **Update after initial RFC:** IndexedDB (`kosh_nepal_db`, v6) is now the sole authoritative ledger store, including split `entities`, checksummed `ledger_envelope_v1` / `last_good` snapshots, rotating `snapshots`, and the `cbms_queue` store. Per-workspace Web Locks (`navigator.locks`) and monotonic revision checks guard multi-tab writes. The 5 MB `localStorage` full-ledger fallback write described below has been retired to prevent silent truncation; failed IndexedDB writes surface a recovery export prompt instead.
 
 ## 1. Problem & evidence
 
-The entire ledger is stored as **one object in one IndexedDB record** (`ledger` store,
+The ledger originally lived as **one object in one IndexedDB record** (`ledger` store,
 `primary_ledger_v3` key) plus a localStorage mirror written first on every save.
 
 Measured failure modes:

@@ -11,6 +11,10 @@
  *     physical print modals, or tags explicitly annotated `data-print-table="true"`
  *  5. Zero Google Fonts CDN `<link>` references in `index.html` (offline parity)
  *  6. Zero off-palette `red-*` / `sky-*` / `orange-*` utility classes (use `rose-*`, `teal-*`, `amber-*`)
+ *  7. Zero off-neutral `gray-*` / `zinc-*` / `neutral-*` utility classes (use cool `slate-*`)
+ *  8. Zero decorative `bg-gradient-*` / `bg-linear-*` classes in UI views
+ *  9. Zero `animate-pulse` / `animate-ping` outside allowlisted skeleton/live-walkthrough surfaces
+ * 10. Zero unallowlisted `rounded-full` enclosures (avatars, PIN dots, step indices only)
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -30,11 +34,27 @@ const RAW_TABLE_ALLOWLIST = new Set([
   'src/components/purchases/PayslipModal.tsx',
 ]);
 
+const MOTION_PULSE_ALLOWLIST = new Set([
+  'src/components/ui/Skeleton.tsx',
+]);
+
+const ROUNDED_FULL_ALLOWLIST = new Set([
+  'src/components/settings/ProfileTab.tsx',
+  'src/components/guide/ManualArticleView.tsx',
+  'src/components/guide/ManualQuickDrawer.tsx',
+  'src/components/PinLockScreen.tsx',
+  'src/components/AnimatedWalkthroughPlayer.tsx',
+]);
+
 const HEX_RE = /#[0-9a-fA-F]{3,8}\b/g;
 const BORDER_LEFT_RE = /\bborder-l-(?:2|4)\b/g;
 const ARBITRARY_TEXT_PX_RE = /\btext-\[(\d+(?:\.\d+)?)px\]/g;
 const RAW_TABLE_RE = /<table\b([^>]*)>/g;
 const OFF_PALETTE_RE = /\b(?:bg|text|border|ring|from|to|via|divide)-(?:red|sky|orange)-\d+\b/g;
+const OFF_NEUTRAL_RE = /\b(?:bg|text|border|ring|from|to|via|divide)-(?:gray|zinc|neutral)-\d+\b/g;
+const GRADIENT_RE = /\bbg-(?:gradient|linear)-to-[a-z]+\b|\bbg-radial\b/g;
+const PULSE_RE = /\banimate-(?:pulse|ping)\b/g;
+const ROUNDED_FULL_RE = /\brounded-full\b/g;
 
 function walkTsx(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -55,10 +75,17 @@ function lineNumberOf(content, index) {
 
 const violations = [];
 const files = walkTsx(SRC);
+let rawInputCount = 0;
+let textFieldCount = 0;
+let statusLabelCount = 0;
 
 for (const file of files) {
   const rel = relative(ROOT, file).replace(/\\/g, '/');
   const content = readFileSync(file, 'utf8');
+
+  rawInputCount += (content.match(/<input\b/g) ?? []).length;
+  textFieldCount += (content.match(/<TextField\b/g) ?? []).length;
+  statusLabelCount += (content.match(/<StatusLabel\b/g) ?? []).length;
 
   // 1. Raw hex literals (skip URL/hash anchors like href="#section" by requiring quotes/SVG/CSS context only when valid hex length 3, 4, 6, or 8 and not preceded by href=)
   for (const match of content.matchAll(HEX_RE)) {
@@ -112,6 +139,38 @@ for (const file of files) {
       `[palette] ${rel}:${lineNumberOf(content, match.index ?? 0)} "${match[0]}" (use semantic rose/teal/amber tokens instead)`
     );
   }
+
+  // 7. Off-neutral gray utility classes (keep cool slate only)
+  for (const match of content.matchAll(OFF_NEUTRAL_RE)) {
+    violations.push(
+      `[neutral] ${rel}:${lineNumberOf(content, match.index ?? 0)} "${match[0]}" (use semantic slate tokens only)`
+    );
+  }
+
+  // 8. Decorative gradients
+  for (const match of content.matchAll(GRADIENT_RE)) {
+    violations.push(
+      `[gradient] ${rel}:${lineNumberOf(content, match.index ?? 0)} "${match[0]}" (use flat semantic surfaces)`
+    );
+  }
+
+  // 9. Motion pulses outside Skeleton
+  if (!MOTION_PULSE_ALLOWLIST.has(rel)) {
+    for (const match of content.matchAll(PULSE_RE)) {
+      violations.push(
+        `[motion-pulse] ${rel}:${lineNumberOf(content, match.index ?? 0)} "${match[0]}" (reserve pulse/ping for Skeleton or calm status transitions)`
+      );
+    }
+  }
+
+  // 10. Static pill enclosures (rounded-full outside allowlist)
+  if (!ROUNDED_FULL_ALLOWLIST.has(rel)) {
+    for (const match of content.matchAll(ROUNDED_FULL_RE)) {
+      violations.push(
+        `[pill] ${rel}:${lineNumberOf(content, match.index ?? 0)} "rounded-full" (use unboxed metadata or StatusLabel)`
+      );
+    }
+  }
 }
 
 // 5. Offline font check in index.html
@@ -126,4 +185,6 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-console.log(`Design rules OK (${files.length} TSX files scanned, 0 violations).`);
+console.log(
+  `Design rules OK (${files.length} TSX files scanned, 0 violations · TextField ${textFieldCount} / raw <input> ${rawInputCount} · StatusLabel ${statusLabelCount}).`
+);

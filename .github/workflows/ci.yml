@@ -30,7 +30,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run accounting & IRD test suite
+      - name: Run accounting, IRD & sync API test suite
         run: npm test
 
       - name: TypeScript check
@@ -38,6 +38,15 @@ jobs:
 
       - name: ESLint (hooks + a11y)
         run: npm run lint:eslint
+
+      - name: Design system anti-slop rules
+        run: npm run design
+
+      - name: Documentation integrity check
+        run: npm run check:docs
+
+      - name: Server syntax check
+        run: node --check server.ts
 
       - name: Build PWA bundle
         run: npm run build

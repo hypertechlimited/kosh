@@ -7,7 +7,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
-import { loadCbmsQueue, manualFallbackSheet } from '../core/cbmsQueue';
+import { manualFallbackSheet } from '../core/cbmsQueue';
+import { loadCbmsQueueFromDb } from '../storage/koshStore';
 import { tx } from '../core/i18n';
 import {
   buildCbmsPayload,
@@ -297,8 +298,9 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 size="sm"
                 variant="secondary"
                 onClick={() => {
-                  const queue = loadCbmsQueue(window.localStorage, workspaceId);
-                  setFallbackSheetText(manualFallbackSheet(queue));
+                  void loadCbmsQueueFromDb(workspaceId).then((queue) => {
+                    setFallbackSheetText(manualFallbackSheet(queue));
+                  });
                 }}
               >
                 <Code2 className="w-3.5 h-3.5" aria-hidden="true" />

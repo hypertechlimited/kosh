@@ -30,7 +30,7 @@ export default [
     rules: {
       ...reactHooks.configs.recommended.rules,
       ...jsxA11y.configs.recommended.rules,
-      'no-empty': ['error', { allowEmptyCatch: true }],
+      'no-empty': ['error', { allowEmptyCatch: false }],
       'no-undef': 'off',
       'no-unused-vars': 'off',
     },

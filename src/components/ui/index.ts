@@ -5,6 +5,8 @@ export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { ErrorBoundary } from './ErrorBoundary';
 export { Modal, useDialogA11y, type ModalProps, type UseDialogA11yOptions } from './Modal';
 export { SegmentedTabs, type SegmentedTabItem, type SegmentedTabsProps } from './SegmentedTabs';
+export { SelectField, type SelectFieldProps } from './SelectField';
 export { Skeleton, SkeletonText } from './Skeleton';
 export { StatusLabel, type StatusLabelProps, type StatusTone } from './StatusLabel';
+export { TextareaField, type TextareaFieldProps } from './TextareaField';
 export { TextField, type TextFieldProps } from './TextField';

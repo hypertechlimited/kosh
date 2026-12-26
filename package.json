@@ -12,8 +12,10 @@
     "lint": "tsc --noEmit",
     "lint:eslint": "eslint src",
     "test": "tsx --test \"src/**/*.test.ts\"",
-    "verify": "npm run lint && npm run lint:eslint && npm run design && npm test && npm run build && npm run budget",
+    "verify": "npm run lint && npm run lint:eslint && npm run design && npm run check:docs && npm test && npm run build && npm run budget",
     "design": "node scripts/check-design-rules.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "metrics": "node scripts/update-metrics.mjs",
     "budget": "node scripts/check-bundle-budget.mjs"
   },
   "dependencies": {
@@ -31,9 +33,9 @@
     "@babel/eslint-parser": "^7.29.20",
     "@babel/plugin-syntax-typescript": "^7.29.17",
     "@eslint/js": "^9.39.5",
+    "@fontsource-variable/bricolage-grotesque": "^6.0.0",
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
-    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/qrcode-generator": "^0.0.16",

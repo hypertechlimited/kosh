@@ -36,16 +36,28 @@ jobs:
             npm install --no-audit --no-fund
           fi
 
-      - name: Run accounting & IRD test suite
+      - name: Run accounting, IRD & sync API test suite
         run: npm test
 
       - name: TypeScript check
         run: npm run lint
 
+      - name: ESLint (hooks + a11y)
+        run: npm run lint:eslint
+
+      - name: Design system anti-slop rules
+        run: npm run design
+
+      - name: Documentation integrity check
+        run: npm run check:docs
+
       - name: Build static PWA bundle for GitHub Pages
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
         run: npm run build
+
+      - name: Bundle budget
+        run: npm run budget
 
       - name: Prepare GitHub Pages SPA fallback & disable Jekyll
         run: |

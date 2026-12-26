@@ -660,7 +660,7 @@ export const AnimatedWalkthroughPlayer: React.FC<AnimatedWalkthroughPlayerProps>
           }}
         >
           {frame.clicking && (
-            <span className="absolute -inset-2 rounded-full border-2 border-teal-600/70 dark:border-teal-400/70 animate-ping" />
+            <span className="absolute -inset-2 rounded-full border-2 border-teal-600/80 dark:border-teal-400/80 scale-110 transition-transform duration-200" />
           )}
           <div className="w-6 h-6 rounded-full bg-white/95 dark:bg-slate-800/95 border border-slate-300 dark:border-slate-600 shadow-sm flex items-center justify-center">
             <MousePointer2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 fill-teal-700/20 dark:fill-teal-400/20" />

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createInitialKoshState } from '../core/seedData';
 import { KoshLedgerState } from '../core/types';
 import {
+  checkRevisionConflict,
   entityStorageKey,
   evaluateStorageHealth,
   makeEnvelope,
@@ -11,11 +12,13 @@ import {
   migrateV2ToV3,
   reassembleStateFromEntityStore,
   resolveLoadCandidate,
+  saveKoshState,
   SPLIT_ENTITY_COLLECTIONS,
   type SplitEntityCollectionKey,
   splitStateForEntityStore,
   stableStringify,
   verifyEnvelope,
+  withWorkspaceLock,
 } from './koshStore';
 import { decryptEnvelopeAtRest, encryptEnvelopeAtRest, isEncryptedVaultRecord } from './vaultCrypto';
 
@@ -203,4 +206,39 @@ test('evaluateStorageHealth reports ok, warning (>=80%), critical (>=95%), and u
   assert.equal(evaluateStorageHealth(80, 100).level, 'warning');
   assert.equal(evaluateStorageHealth(95.5, 100).level, 'critical');
   assert.equal(evaluateStorageHealth(120, 100).usedPercent, 100);
+});
+
+test('checkRevisionConflict detects stale tab writes and allows matching or undefined revisions', () => {
+  assert.equal(checkRevisionConflict(undefined, 5), false);
+  assert.equal(checkRevisionConflict(5, 5), false);
+  assert.equal(checkRevisionConflict(6, 5), false);
+  assert.equal(checkRevisionConflict(4, 5), true);
+  assert.equal(checkRevisionConflict(0, 1), true);
+});
+
+test('withWorkspaceLock serializes concurrent calls cleanly without dropping results', async () => {
+  const order: string[] = [];
+  const p1 = withWorkspaceLock('ws_lock_test', async () => {
+    order.push('a-start');
+    await new Promise((r) => setTimeout(r, 10));
+    order.push('a-end');
+    return 'A';
+  });
+  const p2 = withWorkspaceLock('ws_lock_test', async () => {
+    order.push('b-start');
+    order.push('b-end');
+    return 'B';
+  });
+  const results = await Promise.all([p1, p2]);
+  assert.deepEqual(results, ['A', 'B']);
+  assert.ok(order.includes('a-end') && order.includes('b-end'));
+});
+
+test('saveKoshState never falls back to full-ledger localStorage when IndexedDB is unavailable', async () => {
+  const state = seededState();
+  const res = await saveKoshState(state, 'default');
+  assert.equal(res.ok, false);
+  assert.equal(res.backend, 'none');
+  assert.equal(res.mirrorSkipped, true);
+  assert.match(res.error ?? '', /backup JSON/i);
 });

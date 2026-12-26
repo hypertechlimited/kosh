@@ -15,7 +15,12 @@ const isProduction = process.env.NODE_ENV === 'production';
 
 const WORKSPACE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 const REVISION_NUM_RE = /^\d{1,9}$/;
+const BASE64_RE = /^[A-Za-z0-9+/]+=*$/;
 const MAX_HISTORY_REVISIONS = 10;
+const MAX_META_JSON_BYTES = 16 * 1024;
+const SYNC_RATE_LIMIT_WINDOW_MS = 60_000;
+const SYNC_RATE_LIMIT_MAX_REQ = 60;
+const MAX_RATE_BUCKETS = 2_000;
 const SYNC_DATA_DIR = path.resolve(
   process.env.KOSH_SYNC_DATA_DIR?.trim() || path.join(__dirname, '.kosh-sync-data')
 );
@@ -59,7 +64,17 @@ function archivePreviousSnapshot(workspaceId: string, existingRecord: {
   const snapFile = path.resolve(histDir, `rev-${existingRecord.serverRevision}.enc.json`);
   if (!snapFile.startsWith(histDir + path.sep)) return;
   if (!fs.existsSync(snapFile)) {
-    fs.writeFileSync(snapFile, JSON.stringify(existingRecord), 'utf8');
+    const tmpSnap = `${snapFile}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+    try {
+      fs.writeFileSync(tmpSnap, JSON.stringify(existingRecord), 'utf8');
+      fs.renameSync(tmpSnap, snapFile);
+    } catch {
+      try {
+        if (fs.existsSync(tmpSnap)) fs.unlinkSync(tmpSnap);
+      } catch {
+        // ignore cleanup failure
+      }
+    }
   }
   // Retain only the newest MAX_HISTORY_REVISIONS archived snapshots
   const entries = fs
@@ -83,19 +98,54 @@ function archivePreviousSnapshot(workspaceId: string, existingRecord: {
 function isValidEncryptedEnvelope(value: unknown): boolean {
   if (!value || typeof value !== 'object') return false;
   const env = value as Record<string, unknown>;
-  return (
-    env.format === 'KOSH_ENCRYPTED_BACKUP' &&
-    env.version === 1 &&
-    env.cipher === 'AES-256-GCM' &&
-    typeof env.salt === 'string' &&
-    env.salt.length > 0 &&
-    env.salt.length <= 512 &&
-    typeof env.iv === 'string' &&
-    env.iv.length > 0 &&
-    env.iv.length <= 256 &&
-    typeof env.ciphertext === 'string' &&
-    env.ciphertext.length > 0
-  );
+  if (
+    env.format !== 'KOSH_ENCRYPTED_BACKUP' ||
+    env.version !== 1 ||
+    env.cipher !== 'AES-256-GCM' ||
+    typeof env.salt !== 'string' ||
+    env.salt.length === 0 ||
+    env.salt.length > 512 ||
+    !BASE64_RE.test(env.salt) ||
+    typeof env.iv !== 'string' ||
+    env.iv.length === 0 ||
+    env.iv.length > 256 ||
+    !BASE64_RE.test(env.iv) ||
+    typeof env.ciphertext !== 'string' ||
+    env.ciphertext.length === 0 ||
+    !BASE64_RE.test(env.ciphertext)
+  ) {
+    return false;
+  }
+  if (env.meta !== undefined) {
+    if (!env.meta || typeof env.meta !== 'object' || Array.isArray(env.meta)) return false;
+    try {
+      if (Buffer.byteLength(JSON.stringify(env.meta), 'utf8') > MAX_META_JSON_BYTES) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+const syncRateBuckets = new Map<string, {count: number; resetAtMs: number}>();
+
+function checkSyncRateLimit(clientKey: string, nowMs = Date.now()): {allowed: boolean; retryAfterSec: number} {
+  if (syncRateBuckets.size > MAX_RATE_BUCKETS) {
+    for (const [k, bucket] of syncRateBuckets) {
+      if (bucket.resetAtMs <= nowMs) syncRateBuckets.delete(k);
+    }
+    if (syncRateBuckets.size > MAX_RATE_BUCKETS) syncRateBuckets.clear();
+  }
+  const existing = syncRateBuckets.get(clientKey);
+  if (!existing || existing.resetAtMs <= nowMs) {
+    syncRateBuckets.set(clientKey, {count: 1, resetAtMs: nowMs + SYNC_RATE_LIMIT_WINDOW_MS});
+    return {allowed: true, retryAfterSec: 0};
+  }
+  if (existing.count >= SYNC_RATE_LIMIT_MAX_REQ) {
+    return {allowed: false, retryAfterSec: Math.max(1, Math.ceil((existing.resetAtMs - nowMs) / 1000))};
+  }
+  existing.count += 1;
+  return {allowed: true, retryAfterSec: 0};
 }
 
 async function startServer() {
@@ -137,6 +187,13 @@ async function startServer() {
   });
 
   const requireSyncAuth: express.RequestHandler = (req, res, next) => {
+    const clientKey = req.socket.remoteAddress || req.ip || 'unknown';
+    const rate = checkSyncRateLimit(clientKey);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({error: 'Too many sync requests. Please wait before retrying.'});
+      return;
+    }
     const token = process.env.KOSH_SYNC_TOKEN?.trim();
     if (!token) {
       res.status(503).json({
@@ -373,6 +430,24 @@ async function startServer() {
       });
     }
   );
+
+  // Convert body-parser errors (oversized/malformed JSON) into clean JSON responses
+  app.use('/api/sync', (err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (!err || typeof err !== 'object') {
+      next(err);
+      return;
+    }
+    const bodyErr = err as {type?: string; status?: number};
+    if (bodyErr.type === 'entity.too.large' || bodyErr.status === 413) {
+      res.status(413).json({error: 'Encrypted backup envelope exceeds 10 MB server limit.'});
+      return;
+    }
+    if (bodyErr.status === 400 || err instanceof SyntaxError) {
+      res.status(400).json({error: 'Request body must be valid JSON.'});
+      return;
+    }
+    next(err);
+  });
 
   if (!isProduction) {
     const {createServer} = await import('vite');

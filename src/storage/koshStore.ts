@@ -1,13 +1,21 @@
+import {
+  clearCbmsQueue,
+  getCbmsQueueKey,
+  loadCbmsQueue,
+  type CbmsQueue,
+  type CbmsQueueItem,
+} from '../core/cbmsQueue';
 import { DEFAULT_NEPAL_ACCOUNTS } from '../core/doubleEntry';
 import { safeJsonParse } from '../core/security';
 import { createInitialKoshState } from '../core/seedData';
 import { KoshLedgerState } from '../core/types';
 
 const DB_NAME = 'kosh_nepal_db';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 const STORE_NAME = 'ledger';
 const ENTITY_STORE_NAME = 'entities';
 const SNAPSHOT_STORE_NAME = 'snapshots';
+const CBMS_QUEUE_STORE_NAME = 'cbms_queue';
 const ENVELOPE_KEY = 'ledger_envelope_v1';
 const LAST_GOOD_KEY = 'ledger_last_good_v1';
 const LEGACY_RECORD_KEY = 'primary_ledger_v3';
@@ -724,6 +732,9 @@ function openDatabase(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(SNAPSHOT_STORE_NAME)) {
         db.createObjectStore(SNAPSHOT_STORE_NAME);
       }
+      if (!db.objectStoreNames.contains(CBMS_QUEUE_STORE_NAME)) {
+        db.createObjectStore(CBMS_QUEUE_STORE_NAME);
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB'));
@@ -957,33 +968,17 @@ export async function saveKoshState(
       broadcastStateUpdate(envelope.savedAt, workspaceId);
       return { ok: true, backend: 'indexeddb', revision: nextRevision, mirrorSkipped };
     } catch (err) {
-      if (workspaceId === DEFAULT_WORKSPACE_ID) {
-        try {
-          window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
-          return {
-            ok: true,
-            backend: 'localstorage',
-            revision: nextRevision,
-            degraded: true,
-            error: err instanceof Error ? err.message : 'IndexedDB write failed; localStorage mirror kept',
-          };
-        } catch (localErr) {
-          return {
-            ok: false,
-            backend: 'none',
-            error:
-              localErr instanceof Error
-                ? localErr.message
-                : err instanceof Error
-                  ? err.message
-                  : 'Browser storage unavailable',
-          };
-        }
-      }
+      // Full-ledger localStorage fallback is permanently retired: never spill plaintext
+      // accounting books into the 5 MB store or silently truncate multi-year ledgers.
+      const reason =
+        err instanceof Error
+          ? err.message
+          : 'IndexedDB write failed';
       return {
         ok: false,
         backend: 'none',
-        error: err instanceof Error ? err.message : 'IndexedDB write failed for workspace',
+        mirrorSkipped: true,
+        error: `${reason}. Export an emergency backup JSON before closing this tab.`,
       };
     }
   });
@@ -1024,6 +1019,9 @@ export async function deleteWorkspaceData(workspaceId: string): Promise<void> {
       ledgerStore.delete(keys.envelopeKey);
       ledgerStore.delete(keys.lastGoodKey);
       tx.objectStore(SNAPSHOT_STORE_NAME).delete(`vault:${workspaceId}`);
+      if (db.objectStoreNames.contains(CBMS_QUEUE_STORE_NAME)) {
+        tx.objectStore(CBMS_QUEUE_STORE_NAME).delete(getCbmsQueueKey(workspaceId));
+      }
       if (db.objectStoreNames.contains(ENTITY_STORE_NAME)) {
         const entityStore = tx.objectStore(ENTITY_STORE_NAME);
         for (const col of SPLIT_ENTITY_COLLECTIONS) {
@@ -1101,8 +1099,90 @@ export async function saveLocalBackupSnapshot(
   }
 }
 
+function isValidCbmsQueueArray(value: unknown): value is CbmsQueue {
+  if (!Array.isArray(value)) return false;
+  return value.every(
+    (item) =>
+      typeof item === 'object' &&
+      item !== null &&
+      typeof (item as CbmsQueueItem).docNo === 'string' &&
+      (item as CbmsQueueItem).docNo.trim().length > 0 &&
+      ((item as CbmsQueueItem).docType === 'INVOICE' ||
+        (item as CbmsQueueItem).docType === 'CREDIT_NOTE') &&
+      typeof (item as CbmsQueueItem).attempts === 'number' &&
+      Number.isFinite((item as CbmsQueueItem).attempts) &&
+      (item as CbmsQueueItem).attempts >= 0 &&
+      typeof (item as CbmsQueueItem).payload === 'object' &&
+      (item as CbmsQueueItem).payload !== null
+  );
+}
+
+/**
+ * Loads the workspace-scoped offline CBMS queue from IndexedDB, automatically
+ * performing a one-way migration from any legacy localStorage queue entry.
+ */
+export async function loadCbmsQueueFromDb(workspaceId?: string): Promise<CbmsQueue> {
+  const key = getCbmsQueueKey(workspaceId);
+  try {
+    const db = await openDatabase();
+    const [stored] = await idbGetAll(
+      db.transaction(CBMS_QUEUE_STORE_NAME, 'readonly').objectStore(CBMS_QUEUE_STORE_NAME),
+      [key]
+    );
+    db.close();
+    if (isValidCbmsQueueArray(stored)) {
+      return stored;
+    }
+    // One-way migration from legacy localStorage key if present
+    if (typeof window !== 'undefined') {
+      const legacy = loadCbmsQueue(window.localStorage, workspaceId);
+      if (legacy.length > 0) {
+        const saved = await saveCbmsQueueToDb(workspaceId, legacy);
+        if (saved) clearCbmsQueue(window.localStorage, workspaceId);
+        return legacy;
+      }
+    }
+    return [];
+  } catch {
+    if (typeof window !== 'undefined') {
+      return loadCbmsQueue(window.localStorage, workspaceId);
+    }
+    return [];
+  }
+}
+
+/**
+ * Persists the workspace-scoped offline CBMS queue into IndexedDB.
+ * Removes the key when the queue is empty and clears any legacy localStorage copy.
+ */
+export async function saveCbmsQueueToDb(workspaceId: string | undefined, queue: CbmsQueue): Promise<boolean> {
+  const key = getCbmsQueueKey(workspaceId);
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(CBMS_QUEUE_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(CBMS_QUEUE_STORE_NAME);
+      if (queue.length === 0) {
+        store.delete(key);
+      } else {
+        store.put(queue, key);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    if (typeof window !== 'undefined') {
+      clearCbmsQueue(window.localStorage, workspaceId);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function resetKoshState(workspaceId: string = DEFAULT_WORKSPACE_ID): Promise<KoshLedgerState> {
   const seeded = createInitialKoshState();
   await saveKoshState(seeded, workspaceId);
   return seeded;
 }
+

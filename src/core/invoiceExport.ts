@@ -203,7 +203,7 @@ export async function renderDocumentPngBlob(data: ReceiptPngInput): Promise<Blob
   y += 30;
 
   ctx.fillStyle = '#0f172a';
-  ctx.font = '700 28px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = '700 28px "Bricolage Grotesque", system-ui, sans-serif';
   ctx.fillText(data.companyName, pad, y, innerW);
   y += 28;
 
@@ -312,7 +312,7 @@ export async function renderDocumentPngBlob(data: ReceiptPngInput): Promise<Blob
   for (const row of data.totals) {
     ctx.fillStyle = row.bold ? '#0f172a' : '#475569';
     ctx.font = row.bold
-      ? '700 20px "Plus Jakarta Sans", system-ui, sans-serif'
+      ? '700 20px "Bricolage Grotesque", system-ui, sans-serif'
       : '400 16px "DM Sans", system-ui, sans-serif';
     ctx.fillText(row.label, pad, y);
     ctx.textAlign = 'right';

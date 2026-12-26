@@ -84,7 +84,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
             referrerPolicy="no-referrer"
           />
           {!collapsed && (
-            <span className="hidden lg:inline text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate whitespace-nowrap">
+            <span className="hidden lg:inline font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50 truncate whitespace-nowrap">
               {brand}
             </span>
           )}
