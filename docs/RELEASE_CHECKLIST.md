@@ -11,7 +11,7 @@ node --check server.ts
 
 Confirm all checks exit `0`:
 - TypeScript strict check (`npm run lint`)
-- ESLint hooks, accessibility, and no empty catch blocks (`npm run lint:eslint`)
+- ESLint hooks, accessibility, and justified catch blocks (`npm run lint:eslint`)
 - Design system anti-slop rules (`npm run design`)
 - Documentation path, script, and changelog checks (`npm run check:docs`)
 - Accounting, IRD, storage, core module, and sync server HTTP tests (`npm test`)

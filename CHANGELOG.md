@@ -19,10 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Retired the full-ledger 5 MB `localStorage` fallback write in `src/storage/koshStore.ts`; IndexedDB is now the sole authoritative ledger store with explicit recovery export prompts when persistence fails.
 - Migrated CBMS offline queue persistence to IndexedDB (`cbms_queue` object store, DB v6) with one-way migration from legacy `localStorage` keys.
 - Aligned `.github/workflows/ci.yml` and `.github/workflows/deploy-pages.yml` with ESLint, design rules, docs check, and bundle budget gates.
-- Tightened `eslint.config.js` to disallow empty `catch` blocks (`allowEmptyCatch: false`).
+- Tightened `eslint.config.js` (`allowEmptyCatch: false` plus the local `kosh/require-catch-justification` rule: empty catches must carry a substantive justification comment).
+- Hardened quality gates: symbol-aware documentation check (`scripts/check-docs.mjs`) and a decreasing-only raw-form-element ratchet in `scripts/check-design-rules.mjs`.
 
 ### Fixed
 - Removed duplicate error middleware in `server.ts` and duplicate storage tests in `src/storage/store.test.ts`.
+- Unified the two divergent Annex-13 implementations behind `aggregateAnnex13` (`src/core/ledger/vatBooks.ts`) and the duplicated CSV/XML parsers behind `parseCsv` / `escapeXml`; removed the dead at-rest vault wrapper, dead exports, and unused `autoprefixer`/`esbuild` devDependencies.
 - Replaced `animate-ping` usage in `src/components/AnimatedWalkthroughPlayer.tsx` with calm static transitions.
 
 ## [0.1.0] — Baseline Release
