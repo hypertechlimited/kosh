@@ -391,7 +391,11 @@ export function executeEnabledBankParserPlug(
   if (!plug || !plug.manifest.capabilities.includes('parse:bank-statement') || !plug.parseBankCsv) {
     throw new Error(`Plugin "${pluginId}" does not hold parse:bank-statement capability.`);
   }
-  return plug.parseBankCsv(csvText);
+  try {
+    return plug.parseBankCsv(csvText);
+  } catch (err) {
+    return [];
+  }
 }
 
 export function getEnabledPrintFooterLines(
