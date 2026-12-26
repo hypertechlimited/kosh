@@ -1,4 +1,5 @@
 import { adToBs } from './bikramSambat';
+import { parseCsv } from './csvParser';
 import { addInventorySku, addParty, appendAuditLog } from './irdEngine';
 import { KoshLedgerState, PartyRole } from './types';
 
@@ -26,52 +27,8 @@ export const SAMPLE_PARTY_CSV = [
   'Dhaulagiri Spice Suppliers,605544332,SUPPLIER,01-4251199,Kalimati Kathmandu,0',
 ].join('\n');
 
-export function parseCsvRows(csvText: string): string[][] {
-  const clean = csvText.replace(/^\uFEFF/, '');
-  const rows: string[][] = [];
-  let currentRow: string[] = [];
-  let currentCell = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < clean.length; i++) {
-    const ch = clean[i];
-    const next = clean[i + 1];
-
-    if (inQuotes) {
-      if (ch === '"' && next === '"') {
-        currentCell += '"';
-        i++;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        currentCell += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ',') {
-      currentRow.push(currentCell.trim());
-      currentCell = '';
-    } else if (ch === '\r' || ch === '\n') {
-      if (ch === '\r' && next === '\n') {
-        i++;
-      }
-      currentRow.push(currentCell.trim());
-      if (currentRow.some((cell) => cell.length > 0)) {
-        rows.push(currentRow);
-      }
-      currentRow = [];
-      currentCell = '';
-    } else {
-      currentCell += ch;
-    }
-  }
-
-  currentRow.push(currentCell.trim());
-  if (currentRow.some((cell) => cell.length > 0)) {
-    rows.push(currentRow);
-  }
-  return rows;
-}
+/** Canonical parser lives in `./csvParser`; kept as the public alias for existing callers/tests. */
+export const parseCsvRows = parseCsv;
 
 function normalizeHeader(header: string): string {
   return header.toLowerCase().replace(/[^a-z0-9]/g, '');

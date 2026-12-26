@@ -1,15 +1,6 @@
 import { roundPaisa } from './doubleEntry';
 import type { Account, JournalEntry, KoshLedgerState } from './types';
-
-function escapeXml(raw: string | number | undefined | null): string {
-  const s = String(raw ?? '');
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
+import { escapeXml } from './xmlEscape';
 
 function toTallyDate(dateAd: string): string {
   return dateAd.replace(/-/g, '').slice(0, 8);

@@ -6,6 +6,7 @@ import {
   NEPAL_TDS_RULES,
 } from './doubleEntry';
 import { KoshLedgerState } from './types';
+import { escapeXml } from './xmlEscape';
 import { neutralizeFormulaCell } from './security';
 
 export const UTF8_BOM = '\uFEFF';
@@ -34,18 +35,6 @@ export interface ExcelSheet {
   name: string;
   headers: string[];
   rows: Array<Array<string | number | ExcelCell>>;
-}
-
-function escapeXml(raw: string): string {
-  // Strip XML 1.0 illegal control characters while preserving tab, LF, CR.
-  // eslint-disable-next-line no-control-regex
-  const cleaned = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
-  return cleaned
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
 }
 
 function sanitizeSheetName(raw: string): string {
