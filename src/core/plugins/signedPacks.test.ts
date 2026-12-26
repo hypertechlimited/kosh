@@ -1,0 +1,301 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildFiscalYearArchivePayload,
+  encryptFiscalYearArchive,
+  formatFyArchiveFilename,
+  listAvailableFiscalYears,
+  verifyAndDecryptFiscalYearArchive,
+} from '../fyArchive';
+import { createInitialKoshState } from '../seedData';
+import {
+  buildPluginAuditProjection,
+  executeEnabledAuditPlugs,
+  executeEnabledReportExtensions,
+  runPreIssueValidators,
+} from './harness';
+import { evaluateDeclarativeRulesCore, runSandboxedRuleValidator } from './ruleSandbox';
+import {
+  canonicalJsonStringify,
+  generatePublisherKeyPair,
+  MAX_SIGNED_PACK_BYTES,
+  signPluginPack,
+  verifyPluginPack,
+  type DeclarativePluginPackManifest,
+} from './signedPacks';
+import type { DeclarativeValidatorRule, KoshPluginDefinition, PreIssueDraft } from './types';
+
+test('Ed25519 signed pack round-trip classifies trusted vs unknown publisher correctly', async () => {
+  const keys = await generatePublisherKeyPair();
+  const manifest: DeclarativePluginPackManifest = {
+    id: 'nepal-ird-cash-guard',
+    name: 'Nepal IRD Cash Guard',
+    nameNe: 'नगद सीमा जाँच प्याक',
+    version: '1.0.0',
+    slot: 'INVOICE_VALIDATOR',
+    capabilities: ['verify:pre-issue'],
+    rules: [
+      {
+        kind: 'REQUIRE_BUYER_PAN',
+        code: 'PAN-10K',
+        thresholdNpr: 10_000,
+        requireVat: true,
+        severity: 'BLOCK',
+        title: 'Buyer PAN required above NPR 10,000',
+      },
+      {
+        kind: 'CASH_LIMIT',
+        code: 'CASH-100K',
+        thresholdNpr: 100_000,
+        severity: 'WARN',
+        title: 'High cash bill warning',
+      },
+    ],
+  };
+
+  const envelope = await signPluginPack(
+    manifest,
+    keys.privateKey,
+    keys.publicKeySpkiBase64,
+    'kosh-community-ca'
+  );
+
+  // Unknown publisher key -> cryptographically valid, trust remains CUSTOM_UNVERIFIED
+  const unpinned = await verifyPluginPack(JSON.stringify(envelope));
+  assert.equal(unpinned.valid, true);
+  assert.equal(unpinned.signatureVerified, true);
+  assert.equal(unpinned.signatureStatus, 'VERIFIED');
+  assert.equal(unpinned.trustTier, 'CUSTOM_UNVERIFIED');
+
+  // Explicitly pinned key -> SIGNED_COMMUNITY
+  const pinned = await verifyPluginPack(envelope, [
+    {
+      keyId: 'kosh-community-ca',
+      label: 'Trusted CA Key',
+      publicKeySpkiBase64: keys.publicKeySpkiBase64,
+    },
+  ]);
+  assert.equal(pinned.valid, true);
+  assert.equal(pinned.signatureVerified, true);
+  assert.equal(pinned.trustTier, 'SIGNED_COMMUNITY');
+});
+
+test('Negative security checks reject tampered manifest, forged signature, oversized payload, and disallowed capabilities', async () => {
+  const keys = await generatePublisherKeyPair();
+  const manifest: DeclarativePluginPackManifest = {
+    id: 'tamper-test-pack',
+    name: 'Tamper Test Pack',
+    nameNe: 'परीक्षण प्याक',
+    version: '1.0.0',
+    slot: 'INVOICE_VALIDATOR',
+    capabilities: ['verify:pre-issue'],
+    rules: [
+      {
+        kind: 'CASH_LIMIT',
+        code: 'CASH-1',
+        thresholdNpr: 50_000,
+        severity: 'WARN',
+        title: 'Cash check',
+      },
+    ],
+  };
+  const envelope = await signPluginPack(manifest, keys.privateKey, keys.publicKeySpkiBase64, 'pub-test-1');
+
+  // Tampered manifest without updating canonicalPayload
+  const tamperedManifest = {
+    ...envelope,
+    manifest: { ...manifest, name: 'EVIL OVERWRITE' },
+  };
+  const resTamper = await verifyPluginPack(JSON.stringify(tamperedManifest));
+  assert.equal(resTamper.valid, false);
+  assert.equal(resTamper.signatureStatus, 'PAYLOAD_MISMATCH');
+
+  // Tampered manifest AND recomputed canonicalPayload (breaks signature)
+  const evilManifest: DeclarativePluginPackManifest = { ...manifest, name: 'EVIL OVERWRITE' };
+  const forgedPayload = {
+    ...envelope,
+    manifest: evilManifest,
+    canonicalPayload: canonicalJsonStringify(evilManifest),
+  };
+  const resSig = await verifyPluginPack(JSON.stringify(forgedPayload));
+  assert.equal(resSig.valid, false);
+  assert.equal(resSig.signatureStatus, 'INVALID_SIGNATURE');
+
+  // Oversized JSON payload
+  const huge = `{"padding":"${'a'.repeat(MAX_SIGNED_PACK_BYTES + 100)}"}`;
+  const resHuge = await verifyPluginPack(huge);
+  assert.equal(resHuge.valid, false);
+
+  // Forbidden capability (network/exec/raw-db)
+  const badCap = JSON.stringify({
+    ...envelope,
+    manifest: { ...manifest, capabilities: ['fetch:external'] },
+  });
+  const resCap = await verifyPluginPack(badCap);
+  assert.equal(resCap.valid, false);
+  assert.match(resCap.error ?? '', /Forbidden or unknown capability/i);
+
+  // Prototype pollution key ignored by canonicalJsonStringify
+  const polluted = JSON.parse('{"b":2,"__proto__":{"polluted":true},"a":1}');
+  assert.equal(canonicalJsonStringify(polluted), '{"a":1,"b":2}');
+});
+
+test('Pre-issue validator blocks >10k tax invoice missing PAN, warns >=100k cash, and isolates faults', () => {
+  const state = createInitialKoshState();
+  const riskyDraft: PreIssueDraft = {
+    fiscalYear: state.company.fiscalYear,
+    paymentMode: 'CASH',
+    taxableAmount: 100_000,
+    vatAmount: 13_000,
+    totalAmount: 113_000,
+    buyerPan: '',
+    itemCount: 1,
+    hasBatchExpiryMissing: true,
+  };
+
+  const findings = runPreIssueValidators(state, riskyDraft);
+  assert.ok(findings.some((f) => f.code === 'PRE-PAN-REQ' && f.severity === 'BLOCK'));
+  assert.ok(findings.some((f) => f.code === 'PRE-CASH-LIM' && f.severity === 'WARN'));
+  assert.ok(findings.some((f) => f.code === 'PRE-BATCH-EXP' && f.severity === 'WARN'));
+
+  // Faulty pre-issue validator is isolated cleanly
+  state.company.enabledPluginIds = ['plug-ird-forensic-checks', 'faulty-validator'];
+  const faulty: KoshPluginDefinition = {
+    manifest: {
+      id: 'faulty-validator',
+      name: 'Faulty Validator',
+      nameNe: 'त्रुटि जाँचक',
+      version: '0.1.0',
+      slot: 'INVOICE_VALIDATOR',
+      capabilities: ['verify:pre-issue'],
+      description: 'Throws intentionally',
+      descriptionNe: 'परीक्षण',
+      sandboxed: true,
+    },
+    validateInvoiceDraft: () => {
+      throw new Error('Validator crashed');
+    },
+  };
+  const isolated = runPreIssueValidators(state, riskyDraft, [faulty]);
+  assert.ok(isolated.some((f) => f.pluginId === 'faulty-validator' && f.code === 'PRE-ISOLATED-ERR'));
+  assert.ok(isolated.some((f) => f.code === 'PRE-PAN-REQ' && f.severity === 'BLOCK'));
+});
+
+test('Audit check flags duplicate supplier bills and projection never leaks secrets or addresses', () => {
+  const state = createInitialKoshState();
+  state.company.cbmsToken = 'SUPER-SECRET-TOKEN';
+  if (state.purchases.length >= 1) {
+    state.purchases.push({
+      ...state.purchases[0],
+      id: 'dup-purchase-test',
+      billRefNo: 'PB-DUP-999',
+    });
+  }
+  const projection = buildPluginAuditProjection(state);
+  assert.equal(Object.isFrozen(projection.invoiceSummaries), true);
+  assert.equal(Object.isFrozen(projection.purchaseHeaders), true);
+  assert.equal('cbmsToken' in projection, false);
+  if (projection.invoiceSummaries.length > 0) {
+    assert.equal('customerAddress' in projection.invoiceSummaries[0], false);
+    assert.equal('customerPan' in projection.invoiceSummaries[0], false);
+    assert.equal(typeof projection.invoiceSummaries[0].hasBuyerPan, 'boolean');
+  }
+
+  const findings = executeEnabledAuditPlugs(state);
+  if (state.purchases.length >= 2) {
+    assert.ok(findings.some((f) => f.code === 'IRD-DUP-BILL' && f.severity === 'FAIL'));
+  }
+
+  const metrics = executeEnabledReportExtensions(state);
+  assert.equal(metrics.length, 3);
+  assert.ok(metrics.some((m) => m.id === 'effective-vat-ratio'));
+  assert.ok(metrics.some((m) => m.id === 'cash-invoice-share'));
+  assert.ok(metrics.some((m) => m.id === 'avg-bill-value'));
+});
+
+test('Declarative rule sandbox evaluates rules deterministically and rejects malformed rules safely', async () => {
+  const rules = [
+    {
+      kind: 'MIN_ITEM_COUNT',
+      code: 'MIN-2',
+      minCount: 2,
+      severity: 'BLOCK',
+      title: 'Need at least two lines',
+    },
+    {
+      kind: 'CASH_LIMIT',
+      code: 'BAD-LIMIT',
+      thresholdNpr: -50,
+      severity: 'WARN',
+      title: 'Invalid negative threshold',
+    },
+    {
+      kind: 'UNKNOWN_RULE',
+      code: 'NOOP',
+      severity: 'WARN',
+      title: 'Ignored',
+    },
+  ] as unknown as DeclarativeValidatorRule[];
+
+  const draft: PreIssueDraft = {
+    fiscalYear: '2083/84',
+    paymentMode: 'CASH',
+    taxableAmount: 5000,
+    vatAmount: 650,
+    totalAmount: 5650,
+    buyerPan: '',
+    itemCount: 1,
+  };
+
+  const syncRes = evaluateDeclarativeRulesCore(rules, draft, 'test-pack');
+  assert.equal(syncRes.findings.length, 1);
+  assert.equal(syncRes.findings[0].code, 'MIN-2');
+  assert.equal(syncRes.rejectedRules, 2);
+
+  const workerRes = await runSandboxedRuleValidator(rules, draft, 'test-pack');
+  assert.deepEqual(workerRes.findings, syncRes.findings);
+  assert.equal(workerRes.rejectedRules, syncRes.rejectedRules);
+});
+
+test('BYOS encrypted FY archive round-trips, redacts secrets, and rejects wrong passphrase or tampering', async () => {
+  const state = createInitialKoshState();
+  state.company.cbmsToken = 'DO-NOT-EXPORT-CBMS-TOKEN';
+  const fy = state.company.fiscalYear;
+
+  const years = listAvailableFiscalYears(state);
+  assert.ok(years.includes(fy));
+
+  const payload = buildFiscalYearArchivePayload(state, fy, '2026-12-26T00:00:00.000Z');
+  assert.equal(payload.filteredState.company.cbmsToken, undefined);
+  assert.equal(payload.summary.fiscalYear, fy);
+
+  const archive = await encryptFiscalYearArchive(state, fy, 'StrongPass!2026', {
+    iterations: 100_000,
+    exportedAtIso: '2026-12-26T00:00:00.000Z',
+  });
+  assert.equal(archive.format, 'KOSH_FY_ARCHIVE');
+  assert.match(formatFyArchiveFilename(state.company.panVatNo, fy), /\.archive\.enc\.json$/);
+
+  const ok = await verifyAndDecryptFiscalYearArchive(JSON.stringify(archive), 'StrongPass!2026');
+  assert.equal(ok.ok, true);
+  if (ok.ok) {
+    assert.equal(ok.fiscalYear, fy);
+    assert.equal(ok.state.company.cbmsToken, undefined);
+    assert.equal(ok.state.invoices.length, payload.summary.invoiceCount);
+  }
+
+  // Wrong passphrase rejected
+  const wrong = await verifyAndDecryptFiscalYearArchive(archive, 'WrongPass!9999');
+  assert.equal(wrong.ok, false);
+
+  // Tampered SHA-256 hash rejected even with correct passphrase
+  const tampered = {
+    ...archive,
+    payloadSha256: '0'.repeat(64),
+  };
+  const badHash = await verifyAndDecryptFiscalYearArchive(tampered, 'StrongPass!2026');
+  assert.equal(badHash.ok, false);
+  if (!badHash.ok) {
+    assert.match(badHash.error, /SHA-256 mismatch/i);
+  }
+});

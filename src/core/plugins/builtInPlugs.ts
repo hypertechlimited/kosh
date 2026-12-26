@@ -1,39 +1,12 @@
+import { parseCsv } from '../csvParser';
 import { computeInventoryValuation } from '../inventoryEngine';
 import { fromPaisa, parseStrictAmount, toPaisa } from '../money';
 import type { KoshPluginDefinition, ParsedBankLineCandidate } from './types';
 
-function splitCsvRow(line: string, delimiter = ','): string[] {
-  const out: string[] = [];
-  let cur = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        cur += '"';
-        i++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (ch === delimiter && !inQuotes) {
-      out.push(cur.trim());
-      cur = '';
-    } else {
-      cur += ch;
-    }
-  }
-  out.push(cur.trim());
-  return out;
-}
-
 function parseNepalQrSettlementCsv(csvText: string): ParsedBankLineCandidate[] {
-  const lines = csvText
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  if (lines.length < 2) return [];
-  const headers = splitCsvRow(lines[0]).map((h) => h.toLowerCase());
+  const matrix = parseCsv(csvText);
+  if (matrix.length < 2) return [];
+  const headers = matrix[0].map((h) => h.toLowerCase());
   const dateIdx = headers.findIndex((h) => h.includes('date'));
   const refIdx = headers.findIndex((h) => h.includes('prn') || h.includes('ref') || h.includes('txn'));
   const amtIdx = headers.findIndex((h) => h.includes('amount') || h.includes('credit') || h.includes('net'));
@@ -41,8 +14,8 @@ function parseNepalQrSettlementCsv(csvText: string): ParsedBankLineCandidate[] {
   if (dateIdx === -1 || refIdx === -1 || amtIdx === -1) return [];
 
   const rows: ParsedBankLineCandidate[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const cols = splitCsvRow(lines[i]);
+  for (let i = 1; i < matrix.length; i++) {
+    const cols = matrix[i];
     const cleanedAmt = (cols[amtIdx] ?? '').replace(/^(?:NPR|Rs\.?)\s*/i, '').trim();
     const parsed = parseStrictAmount(cleanedAmt, { label: 'Settlement amount', allowEmpty: false, allowZero: false });
     if (!parsed.ok) continue;
@@ -257,6 +230,184 @@ export const BUILT_IN_KOSH_PLUGINS: readonly KoshPluginDefinition[] = [
         });
       }
       return findings;
+    },
+  },
+  {
+    manifest: {
+      id: 'plug-ird-forensic-checks',
+      name: 'IRD Forensic & Pre-Issue Invoice Guard',
+      nameNe: 'IRD फरेन्सिक र पूर्व-बीजक जाँचक',
+      version: '1.0.0',
+      slot: 'INVOICE_VALIDATOR',
+      capabilities: ['read:ledger', 'verify:audit', 'verify:pre-issue'],
+      description:
+        'Flags duplicate supplier bills, high-value cash invoices (>= NPR 100,000), and tax invoices above NPR 10,000 missing a buyer PAN.',
+      descriptionNe:
+        'दोहोरिएको खरिद बिल, रु १,००,००० माथिको नगद बिल र रु १०,००० माथिको कर बीजकमा पान नम्बर अभाव जाँच गर्छ।',
+      sandboxed: true,
+    },
+    trustTier: 'VERIFIED_BUILTIN',
+    runAuditCheck: (_snapshot, projection) => {
+      const seenSupplierBills = new Set<string>();
+      const duplicates: string[] = [];
+      for (const p of projection.purchaseHeaders) {
+        const key = `${p.partyId}::${p.supplierInvoiceNo.trim().toLowerCase()}`;
+        if (p.supplierInvoiceNo.trim() && seenSupplierBills.has(key)) {
+          duplicates.push(`${p.billRefNo} (${p.supplierInvoiceNo})`);
+        }
+        seenSupplierBills.add(key);
+      }
+
+      const highCashBills = projection.invoiceSummaries.filter(
+        (inv) => inv.status !== 'REVERSED' && inv.paymentMode === 'CASH' && inv.totalAmount >= 100_000
+      );
+
+      const findings: Array<{ code: string; severity: 'PASS' | 'WARN' | 'FAIL'; title: string; detail: string }> = [
+        duplicates.length > 0
+          ? {
+              code: 'IRD-DUP-BILL',
+              severity: 'FAIL',
+              title: 'Duplicate supplier invoice numbers detected',
+              detail: `${duplicates.length} duplicate bill(s): ${duplicates.slice(0, 4).join(', ')}.`,
+            }
+          : {
+              code: 'IRD-DUP-OK',
+              severity: 'PASS',
+              title: 'No duplicate supplier invoice numbers',
+              detail: `Checked ${projection.purchaseHeaders.length} purchase bill header(s).`,
+            },
+        highCashBills.length > 0
+          ? {
+              code: 'IRD-CASH-100K',
+              severity: 'WARN',
+              title: 'High-value cash invoices recorded',
+              detail: `${highCashBills.length} active cash invoice(s) >= NPR 100,000. Verify banking trail and buyer PAN.`,
+            }
+          : {
+              code: 'IRD-CASH-OK',
+              severity: 'PASS',
+              title: 'Cash invoice thresholds nominal',
+              detail: 'No active cash invoice meets or exceeds NPR 100,000.',
+            },
+      ];
+      return findings;
+    },
+    validateInvoiceDraft: (_snapshot, draft) => {
+      const findings: Array<{ code: string; severity: 'INFO' | 'WARN' | 'BLOCK'; title: string; detail: string }> = [];
+      if (draft.vatAmount > 0 && draft.totalAmount > 10_000 && !draft.buyerPan.trim()) {
+        findings.push({
+          code: 'PRE-PAN-REQ',
+          severity: 'BLOCK',
+          title: 'Buyer PAN required above NPR 10,000',
+          detail: 'Tax invoices exceeding NPR 10,000 require buyer PAN/VAT entry before issuance.',
+        });
+      }
+      if (draft.paymentMode === 'CASH' && draft.totalAmount >= 100_000) {
+        findings.push({
+          code: 'PRE-CASH-LIM',
+          severity: 'WARN',
+          title: 'High-value cash transaction',
+          detail: 'Cash settlement >= NPR 100,000 is flagged for statutory review; prefer bank/QR.',
+        });
+      }
+      if (draft.hasBatchExpiryMissing) {
+        findings.push({
+          code: 'PRE-BATCH-EXP',
+          severity: 'WARN',
+          title: 'Batch expiry date missing',
+          detail: 'Verify lot expiry dates for FEFO compliance before issuing.',
+        });
+      }
+      return findings;
+    },
+  },
+  {
+    manifest: {
+      id: 'plug-management-ratios',
+      name: 'Management KPI & VAT Ratio Pack',
+      nameNe: 'व्यवस्थापन अनुपात र भ्याट विश्लेषण',
+      version: '1.0.0',
+      slot: 'REPORT_EXTENSION',
+      capabilities: ['read:ledger', 'read:gl-summary'],
+      description:
+        'Computes read-only effective VAT ratio, cash-invoice share, and average bill value using integer-paisa arithmetic.',
+      descriptionNe:
+        'अन्तरिम भ्याट अनुपात, नगद बिल हिस्सा र औसत बिल रकम सुरक्षित रूपमा गणना गर्छ।',
+      sandboxed: true,
+    },
+    trustTier: 'VERIFIED_BUILTIN',
+    computeReportMetrics: (_snapshot, projection) => {
+      const active = projection.invoiceSummaries.filter((i) => i.status !== 'REVERSED');
+      if (active.length === 0) {
+        return [
+          {
+            id: 'effective-vat-ratio',
+            label: 'Effective VAT Ratio',
+            value: 0,
+            formattedValue: '0.0%',
+            unit: 'PERCENT',
+            tone: 'neutral',
+          },
+          {
+            id: 'cash-invoice-share',
+            label: 'Cash Invoice Share',
+            value: 0,
+            formattedValue: '0.0%',
+            unit: 'PERCENT',
+            tone: 'neutral',
+          },
+          {
+            id: 'avg-bill-value',
+            label: 'Average Bill Value',
+            value: 0,
+            formattedValue: 'NPR 0.00',
+            unit: 'NPR',
+            tone: 'neutral',
+          },
+        ];
+      }
+      let totalPaisa = 0;
+      let vatPaisa = 0;
+      let taxableBasePaisa = 0;
+      let cashPaisa = 0;
+      for (const inv of active) {
+        const invPaisa = toPaisa(inv.totalAmount);
+        totalPaisa += invPaisa;
+        vatPaisa += toPaisa(inv.vatAmount);
+        taxableBasePaisa += toPaisa(inv.taxableAmount) + toPaisa(inv.nonTaxableAmount);
+        if (inv.paymentMode === 'CASH') {
+          cashPaisa += invPaisa;
+        }
+      }
+      const vatRatio = taxableBasePaisa > 0 ? Math.round((vatPaisa / taxableBasePaisa) * 1000) / 10 : 0;
+      const cashShare = totalPaisa > 0 ? Math.round((cashPaisa / totalPaisa) * 1000) / 10 : 0;
+      const avgBill = fromPaisa(Math.round(totalPaisa / active.length));
+      return [
+        {
+          id: 'effective-vat-ratio',
+          label: 'Effective VAT Ratio',
+          value: vatRatio,
+          formattedValue: `${vatRatio.toFixed(1)}%`,
+          unit: 'PERCENT',
+          tone: 'positive',
+        },
+        {
+          id: 'cash-invoice-share',
+          label: 'Cash Invoice Share',
+          value: cashShare,
+          formattedValue: `${cashShare.toFixed(1)}%`,
+          unit: 'PERCENT',
+          tone: cashShare >= 50 ? 'caution' : 'neutral',
+        },
+        {
+          id: 'avg-bill-value',
+          label: 'Average Bill Value',
+          value: avgBill,
+          formattedValue: `NPR ${avgBill.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+          unit: 'NPR',
+          tone: 'neutral',
+        },
+      ];
     },
   },
 ];

@@ -60,6 +60,7 @@ export interface WorkspaceActionDeps {
   setNotice: React.Dispatch<React.SetStateAction<string | null>>;
   handleSelectNav: (nav: NavSection) => void;
   refreshVault: (workspaceId: string) => Promise<void>;
+  onAfterReset?: () => void;
 }
 
 export function useWorkspaceActions(deps: WorkspaceActionDeps) {
@@ -83,6 +84,7 @@ export function useWorkspaceActions(deps: WorkspaceActionDeps) {
     setNotice,
     handleSelectNav,
     refreshVault,
+    onAfterReset,
   } = deps;
 
   const ensureMutable = (): boolean => {
@@ -219,8 +221,8 @@ export function useWorkspaceActions(deps: WorkspaceActionDeps) {
     if (
       !requirePermission(
         'START_FRESH',
-        'Owner PIN required to reset demo data.',
-        'डेमो रिसेट गर्न मालिकको पिन चाहिन्छ।'
+        'Owner PIN required to reset this workspace.',
+        'कार्यक्षेत्र खाली गर्न मालिकको पिन चाहिन्छ।'
       )
     ) {
       return;
@@ -231,11 +233,12 @@ export function useWorkspaceActions(deps: WorkspaceActionDeps) {
     setConflictBanner(null);
     setStorageWarning(null);
     setWorkspaces(loadWorkspaceRegistry());
+    onAfterReset?.();
     showToast(
       tx(
         language,
-        'Restored default Nepal FY 2083/84 demo ledger',
-        'नेपाल आ.व. २०८३/८४ नमूना डेमो खाता पुन:स्थापना भयो'
+        'Workspace cleared. Register your business and owner to begin.',
+        'कार्यक्षेत्र खाली भयो। व्यवसाय र मालिक दर्ता गरी सुरु गर्नुहोस्।'
       )
     );
   };

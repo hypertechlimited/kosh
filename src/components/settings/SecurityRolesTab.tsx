@@ -9,9 +9,9 @@ import {
   type PinLockConfig,
   type StaffRole,
 } from '../../core/security';
-import type { Language } from '../../core/types';
+import type { AuditAction, Language } from '../../core/types';
 import { StaffRolesPanel } from '../compliance/StaffRolesPanel';
-import { Button } from '../ui';
+import { Button, TextField } from '../ui';
 
 const AUTO_LOCK_PRESETS = [2, 5, 10, 15, 30, 60] as const;
 
@@ -19,22 +19,30 @@ export interface SecurityRolesTabProps {
   language: Language;
   operatorName: string;
   pinConfig: PinLockConfig | null;
+  activeStaffId?: string | null;
   activeStaffRole?: StaffRole | null;
   focusTarget?: string;
   onSavePinConfig: (config: PinLockConfig) => void;
   onClearPinConfig: () => void;
   onLockNow: () => void;
+  onAuditStaffEvent?: (
+    action: AuditAction,
+    summary: string,
+    meta?: Record<string, unknown>
+  ) => void;
 }
 
 export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
   language,
   operatorName,
   pinConfig,
+  activeStaffId,
   activeStaffRole,
   focusTarget,
   onSavePinConfig,
   onClearPinConfig,
   onLockNow,
+  onAuditStaffEvent,
 }) => {
   const [pinDraft, setPinDraft] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
@@ -233,39 +241,37 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
         {canManage && (
           <form onSubmit={handleEnableOrReplacePin} className="pt-4 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end text-xs">
             <div className="sm:col-span-4">
-              <label htmlFor="sec-pin-new" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {pinConfig?.enabled
-                  ? tx(language, 'Update Owner PIN (4–6 digits)', 'नयाँ मालिक पिन (४–६ अंक)')
-                  : tx(language, 'New Owner PIN (4–6 digits)', 'मालिक पिन (४–६ अंक)')}
-              </label>
-              <input
+              <TextField
                 id="sec-pin-new"
+                label={
+                  pinConfig?.enabled
+                    ? tx(language, 'Update Owner PIN (4–6 digits)', 'नयाँ मालिक पिन (४–६ अंक)')
+                    : tx(language, 'New Owner PIN (4–6 digits)', 'मालिक पिन (४–६ अंक)')
+                }
                 type="password"
                 inputMode="numeric"
                 maxLength={6}
                 value={pinDraft}
                 onChange={(e) => setPinDraft(fromDevanagariDigits(e.target.value).replace(/\D/g, '').slice(0, 6))}
                 placeholder="••••"
-                className="w-full h-10 px-3 font-mono rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                className="font-mono"
               />
             </div>
             <div className="sm:col-span-4">
-              <label htmlFor="sec-pin-confirm" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Confirm PIN', 'पिन पुष्टि')}
-              </label>
-              <input
+              <TextField
                 id="sec-pin-confirm"
+                label={tx(language, 'Confirm PIN', 'पिन पुष्टि')}
                 type="password"
                 inputMode="numeric"
                 maxLength={6}
                 value={pinConfirm}
                 onChange={(e) => setPinConfirm(fromDevanagariDigits(e.target.value).replace(/\D/g, '').slice(0, 6))}
                 placeholder="••••"
-                className="w-full h-10 px-3 font-mono rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                className="font-mono"
               />
             </div>
             <div className="sm:col-span-4">
-              <Button type="submit" size="sm" variant="primary" className="w-full h-10">
+              <Button type="submit" size="sm" variant="primary" className="w-full h-11">
                 {pinConfig?.enabled
                   ? tx(language, 'Update Owner PIN', 'मालिक पिन बदल्नुहोस्')
                   : tx(language, 'Enable PIN Lock', 'पिन लक सक्रिय गर्नुहोस्')}
@@ -274,13 +280,23 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
           </form>
         )}
 
-        {pinConfig?.enabled && (
+        {pinConfig?.enabled ? (
           <StaffRolesPanel
             pinConfig={pinConfig}
             language={language}
+            activeStaffId={activeStaffId}
             activeStaffRole={activeStaffRole}
             onUpdateConfig={onSavePinConfig}
+            onAuditStaffEvent={onAuditStaffEvent}
           />
+        ) : (
+          <p className="pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+            {tx(
+              language,
+              'Enable an Owner PIN above to activate multi-staff accounts (Owner, Accountant, Cashier, and Read-Only Auditor) with per-role access control and audit logging.',
+              'मालिक पिन सक्रिय गरेपछि कर्मचारी खाता (मालिक, लेखापाल, क्यासियर र अडिटर) तथा भूमिका नियन्त्रण प्रयोग गर्न सकिन्छ।'
+            )}
+          </p>
         )}
       </section>
     </div>

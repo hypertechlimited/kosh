@@ -5,7 +5,7 @@ import { tx } from '../../core/i18n';
 import { parseStrictAmount } from '../../core/money';
 import { canPerformAction, type StaffRole } from '../../core/security';
 import type { CompanyProfile, Language, TaxSlabScheme } from '../../core/types';
-import { Button, DualDateField } from '../ui';
+import { Button, DualDateField, SelectField } from '../ui';
 
 export interface BusinessTaxTabProps {
   company: CompanyProfile;
@@ -292,44 +292,34 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="bt-tax-mode" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Tax Registration Mode', 'व्यवसाय कर प्रणाली')}
-              </label>
-              <select
-                id="bt-tax-mode"
-                disabled={!canEdit}
-                value={isVatRegistered ? 'VAT' : 'PAN'}
-                onChange={(e) => setIsVatRegistered(e.target.value === 'VAT')}
-                className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 disabled:bg-slate-50 dark:disabled:bg-slate-800"
-              >
-                <option value="VAT">
-                  {tx(language, 'VAT Registered (13% VAT Tax Invoice)', 'भ्याट दर्ता (१३% भ्याट कर बीजक)')}
-                </option>
-                <option value="PAN">
-                  {tx(language, 'PAN-Only (Non-VAT Invoice)', 'पान मात्र (भ्याट नलाग्ने बीजक)')}
-                </option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="bt-slab" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Payroll Income Tax Schedule', 'तलब आयकर स्ल्याब तालिका')}
-              </label>
-              <select
-                id="bt-slab"
-                disabled={!canEdit}
-                value={taxSlabScheme}
-                onChange={(e) => setTaxSlabScheme(e.target.value as TaxSlabScheme)}
-                className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 disabled:bg-slate-50 dark:disabled:bg-slate-800"
-              >
-                <option value="FY_2083_84_UNIFIED">
-                  {tx(language, 'FY 2083/84 Unified (10L–40L · 1%–29%)', 'आ.व. २०८३/८४ एकीकृत (१०–४० लाख · १%–२९%)')}
-                </option>
-                <option value="FY_2082_83_CLASSIC">
-                  {tx(language, 'FY 2082/83 Classic (5L/6L · 1%–39%)', 'आ.व. २०८२/८३ पुरानो (५/६ लाख · १%–३९%)')}
-                </option>
-              </select>
-            </div>
+            <SelectField
+              id="bt-tax-mode"
+              label={tx(language, 'Tax Registration Mode', 'व्यवसाय कर प्रणाली')}
+              disabled={!canEdit}
+              value={isVatRegistered ? 'VAT' : 'PAN'}
+              onChange={(e) => setIsVatRegistered(e.target.value === 'VAT')}
+            >
+              <option value="VAT">
+                {tx(language, 'VAT Registered (13% VAT Tax Invoice)', 'भ्याट दर्ता (१३% भ्याट कर बीजक)')}
+              </option>
+              <option value="PAN">
+                {tx(language, 'PAN-Only (Non-VAT Invoice)', 'पान मात्र (भ्याट नलाग्ने बीजक)')}
+              </option>
+            </SelectField>
+            <SelectField
+              id="bt-slab"
+              label={tx(language, 'Payroll Income Tax Schedule', 'तलब आयकर स्ल्याब तालिका')}
+              disabled={!canEdit}
+              value={taxSlabScheme}
+              onChange={(e) => setTaxSlabScheme(e.target.value as TaxSlabScheme)}
+            >
+              <option value="FY_2083_84_UNIFIED">
+                {tx(language, 'FY 2083/84 Unified (10L–40L · 1%–29%)', 'आ.व. २०८३/८४ एकीकृत (१०–४० लाख · १%–२९%)')}
+              </option>
+              <option value="FY_2082_83_CLASSIC">
+                {tx(language, 'FY 2082/83 Classic (5L/6L · 1%–39%)', 'आ.व. २०८२/८३ पुरानो (५/६ लाख · १%–३९%)')}
+              </option>
+            </SelectField>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">

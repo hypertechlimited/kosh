@@ -90,9 +90,9 @@ let textareaFieldCount = 0;
 // them in the same commit whenever a view migrates to TextField/SelectField/
 // TextareaField. Raising a baseline requires justifying why a new raw element
 // cannot use the primitive instead.
-const RAW_INPUT_BASELINE = 209;
-const RAW_SELECT_BASELINE = 84;
-const RAW_TEXTAREA_BASELINE = 12;
+const RAW_INPUT_BASELINE = 201;
+const RAW_SELECT_BASELINE = 81;
+const RAW_TEXTAREA_BASELINE = 10;
 
 for (const file of files) {
   const rel = relative(ROOT, file).replace(/\\/g, '/');

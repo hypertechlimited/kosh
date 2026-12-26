@@ -11,7 +11,9 @@ export type PluginSlot =
   | 'BANK_PARSER'
   | 'PRINT_TEMPLATE'
   | 'RULE_PACK'
-  | 'AUDIT_CHECK';
+  | 'AUDIT_CHECK'
+  | 'INVOICE_VALIDATOR'
+  | 'REPORT_EXTENSION';
 
 export type PluginCapability =
   | 'read:ledger'
@@ -19,7 +21,9 @@ export type PluginCapability =
   | 'parse:bank-statement'
   | 'render:print-footer'
   | 'verify:audit'
-  | 'configure:preset';
+  | 'configure:preset'
+  | 'verify:pre-issue'
+  | 'read:gl-summary';
 
 export const ALLOWED_PLUGIN_CAPABILITIES: readonly PluginCapability[] = [
   'read:ledger',
@@ -28,7 +32,14 @@ export const ALLOWED_PLUGIN_CAPABILITIES: readonly PluginCapability[] = [
   'render:print-footer',
   'verify:audit',
   'configure:preset',
+  'verify:pre-issue',
+  'read:gl-summary',
 ];
+
+export type PluginTrustTier =
+  | 'VERIFIED_BUILTIN'
+  | 'SIGNED_COMMUNITY'
+  | 'CUSTOM_UNVERIFIED';
 
 export const MAX_CUSTOM_BANK_PARSERS = 12;
 export const MAX_PRINT_FOOTER_LINES = 4;
@@ -64,9 +75,36 @@ export interface PluginReadSnapshot {
   readonly godownCount: number;
 }
 
+export interface PluginInvoiceSummary {
+  readonly billNo: string;
+  readonly dateBs: string;
+  readonly fiscalYear: string;
+  readonly taxableAmount: number;
+  readonly nonTaxableAmount: number;
+  readonly vatAmount: number;
+  readonly totalAmount: number;
+  readonly paymentMode: 'CASH' | 'BANK_QR' | 'UDHARO_CREDIT' | 'SPLIT';
+  readonly hasBuyerPan: boolean;
+  readonly status: 'ISSUED' | 'PARTIALLY_REVERSED' | 'REVERSED';
+}
+
+export interface PluginPurchaseHeader {
+  readonly billRefNo: string;
+  readonly supplierInvoiceNo: string;
+  readonly partyId: string;
+  readonly fiscalYear: string;
+  readonly grossAmount: number;
+  readonly vatAmount: number;
+  readonly hasVatInvoice: boolean;
+  readonly hasSupplierPan: boolean;
+  readonly paymentStatus: 'PAID' | 'PAYABLE';
+}
+
 /**
- * Minimal, frozen, secret-free audit projection handed to AUDIT_CHECK / RULE_PACK plugins.
- * Replaces passing raw `KoshLedgerState` so no plugin can ever inspect tokens or mutate state.
+ * Minimal, frozen, secret-free audit projection handed to AUDIT_CHECK / RULE_PACK /
+ * INVOICE_VALIDATOR / REPORT_EXTENSION plugins.
+ * Replaces passing raw `KoshLedgerState` so no plugin can inspect tokens, phones, addresses,
+ * or mutate state.
  */
 export interface PluginAuditProjection {
   readonly inventory: readonly Readonly<{
@@ -102,6 +140,8 @@ export interface PluginAuditProjection {
     effectiveFy: string;
     trustLevel: TaxRulePackTrustLevel;
   }>;
+  readonly invoiceSummaries: readonly Readonly<PluginInvoiceSummary>[];
+  readonly purchaseHeaders: readonly Readonly<PluginPurchaseHeader>[];
 }
 
 export interface PluginAuditFinding {
@@ -111,6 +151,65 @@ export interface PluginAuditFinding {
   title: string;
   detail: string;
 }
+
+export interface PreIssueDraft {
+  readonly fiscalYear: string;
+  readonly paymentMode: 'CASH' | 'BANK_QR' | 'UDHARO_CREDIT' | 'SPLIT';
+  readonly taxableAmount: number;
+  readonly vatAmount: number;
+  readonly totalAmount: number;
+  readonly buyerPan: string;
+  readonly itemCount: number;
+  readonly hasBatchExpiryMissing?: boolean;
+}
+
+export interface PreIssueFinding {
+  pluginId: string;
+  code: string;
+  severity: 'INFO' | 'WARN' | 'BLOCK';
+  title: string;
+  detail: string;
+}
+
+export interface PluginReportMetric {
+  pluginId: string;
+  id: string;
+  label: string;
+  value: number;
+  formattedValue: string;
+  unit?: 'NPR' | 'PERCENT' | 'COUNT';
+  tone?: 'neutral' | 'positive' | 'caution';
+}
+
+export type DeclarativeValidatorRule =
+  | {
+      kind: 'CASH_LIMIT';
+      code: string;
+      thresholdNpr: number;
+      severity: 'WARN' | 'BLOCK';
+      title: string;
+    }
+  | {
+      kind: 'REQUIRE_BUYER_PAN';
+      code: string;
+      thresholdNpr: number;
+      requireVat?: boolean;
+      severity: 'WARN' | 'BLOCK';
+      title: string;
+    }
+  | {
+      kind: 'REQUIRE_BATCH_EXPIRY';
+      code: string;
+      severity: 'WARN' | 'BLOCK';
+      title: string;
+    }
+  | {
+      kind: 'MIN_ITEM_COUNT';
+      code: string;
+      minCount: number;
+      severity: 'WARN' | 'BLOCK';
+      title: string;
+    };
 
 export interface ParsedBankLineCandidate {
   dateAd: string;
@@ -146,14 +245,19 @@ export type DraftProposal =
 
 export interface KoshPluginDefinition {
   manifest: KoshPluginManifest;
+  trustTier?: PluginTrustTier;
   runAuditCheck?: (
     snapshot: PluginReadSnapshot,
     projection: PluginAuditProjection
   ) => Omit<PluginAuditFinding, 'pluginId'>[];
   parseBankCsv?: (csvText: string) => ParsedBankLineCandidate[];
   getPrintFooterLines?: (snapshot: PluginReadSnapshot) => string[];
-  proposeInvoiceDefaults?: (snapshot: PluginReadSnapshot) => {
-    defaultTaxMode?: 'VAT13' | 'HST5' | 'ESF' | 'EXPORT0' | 'EXEMPT';
-    notes?: string;
-  };
+  validateInvoiceDraft?: (
+    snapshot: PluginReadSnapshot,
+    draft: PreIssueDraft
+  ) => Omit<PreIssueFinding, 'pluginId'>[];
+  computeReportMetrics?: (
+    snapshot: PluginReadSnapshot,
+    projection: PluginAuditProjection
+  ) => Omit<PluginReportMetric, 'pluginId'>[];
 }

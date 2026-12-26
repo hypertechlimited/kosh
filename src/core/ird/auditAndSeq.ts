@@ -373,6 +373,8 @@ export function createFreshBusinessLedger(input: {
   openingCash?: number;
   openingBank?: number;
   taxSlabScheme?: CompanyProfile['taxSlabScheme'];
+  isVatRegistered?: boolean;
+  businessMode?: CompanyProfile['businessMode'];
   timestampIso?: string;
 }): KoshLedgerState {
   const cleanName = input.legalName.trim();
@@ -434,6 +436,8 @@ export function createFreshBusinessLedger(input: {
       operatorName: input.operatorName.trim() || 'Administrator',
       terminalId: '',
       taxSlabScheme: input.taxSlabScheme ?? 'FY_2083_84_UNIFIED',
+      isVatRegistered: input.isVatRegistered ?? true,
+      businessMode: input.businessMode ?? 'ALL',
       blockOverCreditLimit: false,
     },
     accounts: DEFAULT_NEPAL_ACCOUNTS.map((a) => ({ ...a })),

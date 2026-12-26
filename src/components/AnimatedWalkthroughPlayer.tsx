@@ -221,7 +221,7 @@ const WALKTHROUGHS: Record<GuideTopicId, AnimatedFrame[]> = {
       clicking: true,
       shortLink: 'udharo-settle',
       fields: [
-        { label: 'Customer', value: 'Sagarmatha Mart Pvt. Ltd.', active: true },
+        { label: 'Customer', value: 'Customer Name (Example)', active: true },
         { label: '0–30 / 31–60 Days', value: 'NPR 45,000 / NPR 38,000' },
         { label: 'Action', value: 'Copy Polite Bilingual Reminder' },
       ],

@@ -16,12 +16,17 @@ import {
   type PluginAuditFinding,
   type PluginAuditProjection,
   type PluginReadSnapshot,
+  type PluginReportMetric,
+  type PreIssueDraft,
+  type PreIssueFinding,
 } from './types';
 
 export const DEFAULT_ENABLED_PLUGIN_IDS: readonly string[] = [
   'plug-nepal-qr-settlements',
   'plug-wholesale-godown-audit',
   'plug-fy2083-salary-guard',
+  'plug-ird-forensic-checks',
+  'plug-management-ratios',
 ];
 
 function sortByManifestId(plugins: readonly KoshPluginDefinition[]): KoshPluginDefinition[] {
@@ -128,11 +133,46 @@ export function buildPluginAuditProjection(state: Readonly<KoshLedgerState>): Pl
     trustLevel: activePack.trustLevel ?? (state.taxRulePack ? 'CUSTOM_UNVERIFIED' : 'VERIFIED_BUILTIN'),
   });
 
+  const invoiceSummaries = Object.freeze(
+    state.invoices.map((inv) =>
+      Object.freeze({
+        billNo: inv.billNo,
+        dateBs: inv.dateBs,
+        fiscalYear: inv.fiscalYear,
+        taxableAmount: inv.taxableAmount,
+        nonTaxableAmount: inv.nonTaxableAmount,
+        vatAmount: inv.vatAmount,
+        totalAmount: inv.totalAmount,
+        paymentMode: inv.paymentMode,
+        hasBuyerPan: Boolean(inv.customerPan && inv.customerPan.trim()),
+        status: inv.status,
+      })
+    )
+  );
+
+  const purchaseHeaders = Object.freeze(
+    state.purchases.map((p) =>
+      Object.freeze({
+        billRefNo: p.billRefNo,
+        supplierInvoiceNo: p.supplierInvoiceNo,
+        partyId: p.partyId,
+        fiscalYear: p.fiscalYear,
+        grossAmount: p.grossAmount,
+        vatAmount: p.vatAmount,
+        hasVatInvoice: p.vatAmount > 0,
+        hasSupplierPan: Boolean(p.supplierPan && p.supplierPan.trim()),
+        paymentStatus: p.paymentStatus,
+      })
+    )
+  );
+
   return Object.freeze({
     inventory,
     godowns,
     creditExposure,
     taxRulePackMeta,
+    invoiceSummaries,
+    purchaseHeaders,
   });
 }
 
@@ -422,6 +462,77 @@ export function getEnabledPrintFooterLines(
     }
   }
   return lines;
+}
+
+/**
+ * Runs all enabled INVOICE_VALIDATOR plugs holding `verify:pre-issue` capability
+ * against a redacted invoice draft. Thrown errors are isolated as WARN findings.
+ */
+export function runPreIssueValidators(
+  state: Readonly<KoshLedgerState>,
+  draft: PreIssueDraft,
+  extraPlugins: readonly KoshPluginDefinition[] = []
+): PreIssueFinding[] {
+  const enabledSet = new Set(getEnabledPluginIds(state.company));
+  const snapshot = buildPluginReadSnapshot(state);
+  const frozenDraft = Object.freeze({ ...draft });
+  const registry = getRegisteredPlugins(extraPlugins);
+  const findings: PreIssueFinding[] = [];
+
+  for (const plug of registry) {
+    if (!enabledSet.has(plug.manifest.id)) continue;
+    if (!plug.manifest.capabilities.includes('verify:pre-issue') || !plug.validateInvoiceDraft) continue;
+    try {
+      const items = plug.validateInvoiceDraft(snapshot, frozenDraft);
+      for (const item of items) {
+        findings.push({
+          pluginId: plug.manifest.id,
+          ...item,
+        });
+      }
+    } catch (err) {
+      findings.push({
+        pluginId: plug.manifest.id,
+        code: 'PRE-ISOLATED-ERR',
+        severity: 'WARN',
+        title: `Isolated validator fault in ${plug.manifest.name}`,
+        detail: err instanceof Error ? err.message : 'Unexpected validator error.',
+      });
+    }
+  }
+  return findings;
+}
+
+/**
+ * Executes enabled REPORT_EXTENSION plugs holding `read:gl-summary` capability
+ * against the frozen, secret-free audit projection.
+ */
+export function executeEnabledReportExtensions(
+  state: Readonly<KoshLedgerState>,
+  extraPlugins: readonly KoshPluginDefinition[] = []
+): PluginReportMetric[] {
+  const enabledSet = new Set(getEnabledPluginIds(state.company));
+  const snapshot = buildPluginReadSnapshot(state);
+  const projection = buildPluginAuditProjection(state);
+  const registry = getRegisteredPlugins(extraPlugins);
+  const metrics: PluginReportMetric[] = [];
+
+  for (const plug of registry) {
+    if (!enabledSet.has(plug.manifest.id)) continue;
+    if (!plug.manifest.capabilities.includes('read:gl-summary') || !plug.computeReportMetrics) continue;
+    try {
+      const items = plug.computeReportMetrics(snapshot, projection);
+      for (const item of items) {
+        metrics.push({
+          pluginId: plug.manifest.id,
+          ...item,
+        });
+      }
+    } catch {
+      // Fault-isolated report extension; never break core reporting
+    }
+  }
+  return metrics;
 }
 
 export function runPluginConformanceSuite(

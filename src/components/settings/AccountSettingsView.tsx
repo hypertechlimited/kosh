@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { tx } from '../../core/i18n';
 import type { SettingsTabId } from '../../core/navigation';
 import { getAllowedSettingsTabs, type PinLockConfig, type StaffRole } from '../../core/security';
-import type { CompanyProfile, KoshLedgerState, Language, TaxSlabScheme } from '../../core/types';
+import type { AuditAction, CompanyProfile, KoshLedgerState, Language, TaxSlabScheme } from '../../core/types';
 import type { ThemeMode } from '../../hooks/useTheme';
 import { SegmentedTabs } from '../ui';
 import { BusinessTaxTab } from './BusinessTaxTab';
@@ -23,6 +23,7 @@ export interface AccountSettingsViewProps {
   lastBackupIso?: string | null;
   snapshotCount: number;
   pinConfig: PinLockConfig | null;
+  activeStaffId?: string | null;
   activeStaffName?: string | null;
   activeStaffRole?: StaffRole | null;
   onSetLanguage: (lang: Language) => void;
@@ -45,6 +46,12 @@ export interface AccountSettingsViewProps {
   }) => void;
   onSavePinConfig: (config: PinLockConfig) => void;
   onClearPinConfig: () => void;
+  onChangeOwnPin?: (currentPin: string, newPin: string) => Promise<{ ok: boolean; error?: string }>;
+  onAuditStaffEvent?: (
+    action: AuditAction,
+    summary: string,
+    meta?: Record<string, unknown>
+  ) => void;
   onLockNow: () => void;
   onBackupExported: () => void;
   onApplyRestoredState: (restoredState: KoshLedgerState) => void;
@@ -87,6 +94,7 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
   lastBackupIso,
   snapshotCount,
   pinConfig,
+  activeStaffId,
   activeStaffName,
   activeStaffRole,
   onSetLanguage,
@@ -98,6 +106,8 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
   onStartFreshLedger,
   onSavePinConfig,
   onClearPinConfig,
+  onChangeOwnPin,
+  onAuditStaffEvent,
   onLockNow,
   onBackupExported,
   onApplyRestoredState,
@@ -174,9 +184,11 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
           company={state.company}
           language={language}
           themeMode={themeMode}
+          activeStaffId={activeStaffId}
           activeStaffName={activeStaffName}
           activeStaffRole={activeStaffRole}
           pinLockEnabled={Boolean(pinConfig?.enabled)}
+          pinConfig={pinConfig}
           workspaceCount={workspaceCount}
           focusTarget={focusTarget}
           onSaveOperatorName={onSaveOperatorName}
@@ -184,6 +196,7 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
           onSetThemeMode={onSetThemeMode}
           onOpenWorkspaceModal={onOpenWorkspaceModal}
           onLockNow={onLockNow}
+          onChangeOwnPin={onChangeOwnPin}
         />
       )}
 
@@ -214,11 +227,13 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
           language={language}
           operatorName={state.company.operatorName || 'Owner'}
           pinConfig={pinConfig}
+          activeStaffId={activeStaffId}
           activeStaffRole={activeStaffRole}
           focusTarget={focusTarget}
           onSavePinConfig={onSavePinConfig}
           onClearPinConfig={onClearPinConfig}
           onLockNow={onLockNow}
+          onAuditStaffEvent={onAuditStaffEvent}
         />
       )}
 

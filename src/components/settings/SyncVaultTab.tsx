@@ -8,6 +8,11 @@ import {
   Upload,
 } from 'lucide-react';
 import { computeRetentionStatus } from '../../core/automationEngine';
+import {
+  encryptFiscalYearArchive,
+  formatFyArchiveFilename,
+  listAvailableFiscalYears,
+} from '../../core/fyArchive';
 import { verifyAndPrepareRestore } from '../../core/irdEngine';
 import { tx } from '../../core/i18n';
 import {
@@ -23,7 +28,7 @@ import {
 } from '../../core/security';
 import type { KoshLedgerState, Language } from '../../core/types';
 import { TallyImportModal } from '../TallyImportModal';
-import { Button, Modal, Skeleton, StatusLabel } from '../ui';
+import { Button, Modal, SelectField, Skeleton, StatusLabel, TextField } from '../ui';
 
 const ServerSyncPanel = lazy(() =>
   import('../compliance/ServerSyncPanel').then((m) => ({ default: m.ServerSyncPanel }))
@@ -62,6 +67,9 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
   const [decryptPass, setDecryptPass] = useState('');
   const [decryptError, setDecryptError] = useState('');
   const [showEncryptModal, setShowEncryptModal] = useState(false);
+  const [exportMode, setExportMode] = useState<'FULL_BACKUP' | 'FY_ARCHIVE'>('FULL_BACKUP');
+  const availableYears = useMemo(() => listAvailableFiscalYears(state), [state]);
+  const [selectedFy, setSelectedFy] = useState<string>(state.company.fiscalYear);
   const [encryptPass, setEncryptPass] = useState('');
   const [encryptPassConfirm, setEncryptPassConfirm] = useState('');
   const [encryptError, setEncryptError] = useState('');
@@ -104,21 +112,39 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
     }
     setEncryptBusy(true);
     try {
-      const envelope = await encryptBackupPayload(state, encryptPass);
-      const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `kosh-backup-${state.company.panVatNo}-${new Date().toISOString().slice(0, 10)}.kosh.enc.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      if (exportMode === 'FY_ARCHIVE') {
+        const archive = await encryptFiscalYearArchive(state, selectedFy, encryptPass);
+        const blob = new Blob([JSON.stringify(archive, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = formatFyArchiveFilename(state.company.panVatNo, selectedFy);
+        a.click();
+        URL.revokeObjectURL(url);
+        setRestoreStatus(
+          tx(
+            language,
+            `Encrypted FY ${selectedFy} BYOS archive exported (${archive.summary.invoiceCount} bills, CBMS token redacted).`,
+            `आ.व. ${selectedFy} को इन्क्रिप्टेड BYOS आर्काइभ डाउनलोड भयो।`
+          )
+        );
+      } else {
+        const envelope = await encryptBackupPayload(state, encryptPass);
+        const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `kosh-backup-${state.company.panVatNo}-${new Date().toISOString().slice(0, 10)}.kosh.enc.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        setRestoreStatus(
+          tx(language, 'AES-256 encrypted backup exported successfully.', 'AES-256 इन्क्रिप्टेड ब्याकअप डाउनलोड भयो।')
+        );
+      }
       onBackupExported();
       setShowEncryptModal(false);
       setEncryptPass('');
       setEncryptPassConfirm('');
-      setRestoreStatus(
-        tx(language, 'AES-256 encrypted backup exported successfully.', 'AES-256 इन्क्रिप्टेड ब्याकअप डाउनलोड भयो।')
-      );
     } catch (err) {
       setEncryptError(err instanceof Error ? err.message : 'Encryption failed.');
     } finally {
@@ -223,8 +249,22 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
             </Button>
             <Button
               size="sm"
+              variant="secondary"
+              onClick={() => {
+                setExportMode('FY_ARCHIVE');
+                setSelectedFy(availableYears[0] ?? state.company.fiscalYear);
+                setEncryptError('');
+                setShowEncryptModal(true);
+              }}
+            >
+              <Lock className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+              {tx(language, 'FY Archive', 'आ.व. आर्काइभ')}
+            </Button>
+            <Button
+              size="sm"
               variant="primary"
               onClick={() => {
+                setExportMode('FULL_BACKUP');
                 setEncryptError('');
                 setShowEncryptModal(true);
               }}
@@ -284,16 +324,18 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
                 </p>
               </div>
             </div>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="password"
-                value={decryptPass}
-                onChange={(e) => setDecryptPass(e.target.value)}
-                placeholder={tx(language, 'Enter backup passphrase', 'पासफ्रेज राख्नुहोस्')}
-                aria-label={tx(language, 'Backup passphrase', 'ब्याकअप पासफ्रेज')}
-                className="flex-1 h-10 px-3 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-              />
-              <Button type="submit" size="sm" variant="primary">
+            <div className="flex flex-col sm:flex-row sm:items-end gap-2">
+              <div className="flex-1">
+                <TextField
+                  id="decrypt-pass"
+                  label={tx(language, 'Backup Passphrase', 'ब्याकअप पासफ्रेज')}
+                  type="password"
+                  value={decryptPass}
+                  onChange={(e) => setDecryptPass(e.target.value)}
+                  placeholder={tx(language, 'Enter backup passphrase', 'पासफ्रेज राख्नुहोस्')}
+                />
+              </div>
+              <Button type="submit" size="sm" variant="primary" className="h-11 shrink-0">
                 {tx(language, 'Decrypt & Verify', 'खोल्नुहोस् र जाँच्नुहोस्')}
               </Button>
             </div>
@@ -387,41 +429,55 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
           setEncryptPassConfirm('');
           setEncryptError('');
         }}
-        title={tx(language, 'Export AES-256 Encrypted Backup', 'AES-256 इन्क्रिप्टेड ब्याकअप डाउनलोड')}
+        title={
+          exportMode === 'FY_ARCHIVE'
+            ? tx(language, 'Export Encrypted FY Archive (BYOS)', 'इन्क्रिप्टेड आ.व. आर्काइभ डाउनलोड')
+            : tx(language, 'Export AES-256 Encrypted Backup', 'AES-256 इन्क्रिप्टेड ब्याकअप डाउनलोड')
+        }
         size="sm"
       >
         <form onSubmit={handleDownloadEncryptedBackup} className="space-y-3 text-xs">
           <p className="text-slate-600 dark:text-slate-400">
-            {tx(
-              language,
-              'Choose a passphrase (at least 8 characters). You will need this exact passphrase to restore the backup.',
-              'कम्तीमा ८ अक्षरको पासफ्रेज राख्नुहोस्। रिस्टोर गर्दा यही पासफ्रेज आवश्यक पर्छ।'
-            )}
+            {exportMode === 'FY_ARCHIVE'
+              ? tx(
+                  language,
+                  'Packages one fiscal year with CBMS tokens redacted, SHA-256 integrity hash, and AES-256-GCM encryption for USB/cloud cold storage or CA handoff.',
+                  'CBMS टोकन हटाई, SHA-256 जाँच र AES-256-GCM इन्क्रिप्सन सहित एक आर्थिक वर्षको आर्काइभ बनाउँछ।'
+                )
+              : tx(
+                  language,
+                  'Choose a passphrase (at least 8 characters). You will need this exact passphrase to restore the backup.',
+                  'कम्तीमा ८ अक्षरको पासफ्रेज राख्नुहोस्। रिस्टोर गर्दा यही पासफ्रेज आवश्यक पर्छ।'
+                )}
           </p>
-          <div>
-            <label htmlFor="enc-pass" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-              {tx(language, 'Passphrase', 'पासफ्रेज')}
-            </label>
-            <input
-              id="enc-pass"
-              type="password"
-              value={encryptPass}
-              onChange={(e) => setEncryptPass(e.target.value)}
-              className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-            />
-          </div>
-          <div>
-            <label htmlFor="enc-pass-confirm" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-              {tx(language, 'Confirm Passphrase', 'पासफ्रेज पुष्टि')}
-            </label>
-            <input
-              id="enc-pass-confirm"
-              type="password"
-              value={encryptPassConfirm}
-              onChange={(e) => setEncryptPassConfirm(e.target.value)}
-              className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-            />
-          </div>
+          {exportMode === 'FY_ARCHIVE' && (
+            <SelectField
+              id="enc-fy-select"
+              label={tx(language, 'Fiscal Year (BS)', 'आर्थिक वर्ष (वि.सं.)')}
+              value={selectedFy}
+              onChange={(e) => setSelectedFy(e.target.value)}
+            >
+              {availableYears.map((fy) => (
+                <option key={fy} value={fy}>
+                  FY {fy}
+                </option>
+              ))}
+            </SelectField>
+          )}
+          <TextField
+            id="enc-pass"
+            label={tx(language, 'Passphrase', 'पासफ्रेज')}
+            type="password"
+            value={encryptPass}
+            onChange={(e) => setEncryptPass(e.target.value)}
+          />
+          <TextField
+            id="enc-pass-confirm"
+            label={tx(language, 'Confirm Passphrase', 'पासफ्रेज पुष्टि')}
+            type="password"
+            value={encryptPassConfirm}
+            onChange={(e) => setEncryptPassConfirm(e.target.value)}
+          />
           {encryptError && <p className="text-rose-700 dark:text-rose-400">{encryptError}</p>}
           <div className="flex justify-end gap-2 pt-1">
             <Button

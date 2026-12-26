@@ -24,7 +24,7 @@ import {
 } from './core/bikramSambat';
 import { computeFinancialSummary, computePartyBalances, computeTrialBalance } from './core/doubleEntry';
 import { KOSH_I18N, tx } from './core/i18n';
-import { verifyAuditChain } from './core/irdEngine';
+import { verifyAuditChain, appendAuditLog, createFreshBusinessLedger } from './core/irdEngine';
 import {
   GuideTopicId,
   NavSection,
@@ -33,25 +33,30 @@ import {
   resolveShortLink,
   ShortLinkSlug,
 } from './core/navigation';
-import { createInitialKoshState } from './core/seedData';
+import { createEmptyKoshState, isLedgerUnregistered } from './core/emptyLedger';
 import {
   canAccessNav,
   canPerformAction,
+  changeOwnPin,
   clearPinLockConfig,
+  createPinLockConfig,
   getStaffRoleLabel,
   isReadOnlyRole,
   loadPinLockConfig,
   PinLockConfig,
   RestrictedAction,
   savePinLockConfig,
+  upsertStaffPinUser,
 } from './core/security';
 import { CREATE_ACTIONS, KEYBOARD_SHORTCUTS } from './core/appConfig';
 import type { UnlockedStaffSession } from './components/PinLockScreen';
+import type { OnboardingCompleteInput } from './components/onboarding/OnboardingWizard';
 import { useSalesActions } from './hooks/useSalesActions';
 import { useUdharoPaymentActions } from './hooks/useUdharoPaymentActions';
 import { usePurchaseComplianceActions } from './hooks/usePurchaseComplianceActions';
 import { useWorkspaceActions } from './hooks/useWorkspaceActions';
 import {
+  AuditAction,
   DaybookClosingRecord,
   KoshLedgerState,
   Language,
@@ -129,6 +134,9 @@ const ManualQuickDrawer = lazy(() =>
 const HelpDrawer = lazy(() =>
   import('./components/shell/HelpDrawer').then((m) => ({ default: m.HelpDrawer }))
 );
+const OnboardingWizard = lazy(() =>
+  import('./components/onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard }))
+);
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ErrorBoundary, Skeleton, SkeletonText } from './components/ui';
 import { WorkspaceBanners } from './components/shell/WorkspaceBanners';
@@ -141,7 +149,7 @@ const LANG_STORAGE_KEY = 'kosh_lang';
 const SIDEBAR_COLLAPSED_KEY = 'kosh_sidebar_collapsed';
 
 export default function App() {
-  const [state, setState] = useState<KoshLedgerState>(() => createInitialKoshState());
+  const [state, setState] = useState<KoshLedgerState>(() => createEmptyKoshState());
   const [hydrated, setHydrated] = useState(false);
   const [activeNav, setActiveNav] = useState<NavSection>('overview');
   const [navIntent, setNavIntent] = useState<NavigationIntent | null>(null);
@@ -281,9 +289,11 @@ export default function App() {
         revisionRef.current = typeof __revision === 'number' ? __revision : 0;
         setState(ledger);
         setConflictBanner(null);
-        const registry = upsertWorkspaceMeta(loadWorkspaceRegistry(), activeWorkspaceId, ledger);
-        saveWorkspaceRegistry(registry);
-        setWorkspaces(registry);
+        if (!isLedgerUnregistered(ledger)) {
+          const registry = upsertWorkspaceMeta(loadWorkspaceRegistry(), activeWorkspaceId, ledger);
+          saveWorkspaceRegistry(registry);
+          setWorkspaces(registry);
+        }
         if (__recovered) {
           setStorageWarning(
             tx(
@@ -709,6 +719,169 @@ export default function App() {
     showToast(tx(language, 'Session PIN lock disabled.', 'सत्र PIN लक हटाइयो।'));
   };
 
+  const appendSecurityAudit = useCallback(
+    (
+      action: AuditAction,
+      summary: string,
+      actorName: string,
+      meta?: Record<string, unknown>
+    ) => {
+      setState((prev) => {
+        if (isLedgerUnregistered(prev)) return prev;
+        const dateAd = prev.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+        const dateBs = adToBs(dateAd).formatted;
+        const next: KoshLedgerState = {
+          ...prev,
+          auditLogs: appendAuditLog(prev.auditLogs, {
+            timestampIso: new Date().toISOString(),
+            dateBs,
+            action,
+            entityType: 'SYSTEM',
+            entityRef: prev.company.panVatNo,
+            actor: actorName,
+            summary,
+            payloadSnapshot: JSON.stringify(meta ?? {}),
+          }),
+        };
+        void saveKoshState(next, activeWorkspaceId, { expectedRevision: revisionRef.current }).then((res) => {
+          if (typeof res.revision === 'number') revisionRef.current = res.revision;
+        });
+        return next;
+      });
+    },
+    [activeWorkspaceId]
+  );
+
+  const handleAuditStaffEvent = useCallback(
+    (action: AuditAction, summary: string, meta?: Record<string, unknown>) => {
+      appendSecurityAudit(
+        action,
+        summary,
+        activeStaff?.name || state.company.operatorName || 'Owner',
+        meta
+      );
+    },
+    [activeStaff?.name, appendSecurityAudit, state.company.operatorName]
+  );
+
+  const handleChangeOwnPin = async (
+    currentPin: string,
+    newPin: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!pinConfig || !activeStaff) {
+      return { ok: false, error: tx(language, 'No active PIN session.', 'सक्रिय पिन सत्र छैन।') };
+    }
+    try {
+      const updated = await changeOwnPin(pinConfig, activeStaff.id, currentPin, newPin);
+      savePinLockConfig(updated);
+      setPinConfig(updated);
+      appendSecurityAudit(
+        'STAFF_PIN_CHANGED',
+        `${activeStaff.name} (${activeStaff.role}) changed their own PIN`,
+        activeStaff.name,
+        { userId: activeStaff.id, staffName: activeStaff.name, role: activeStaff.role, selfChange: true }
+      );
+      showToast(tx(language, 'Your PIN has been updated.', 'तपाईंको पिन अपडेट भयो।'));
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : tx(language, 'Could not change PIN.', 'पिन बदल्न सकिएन।'),
+      };
+    }
+  };
+
+  const handleCompleteOnboarding = async (input: OnboardingCompleteInput) => {
+    const freshBase = createFreshBusinessLedger({
+      legalName: input.legalName,
+      tradeName: input.tradeName,
+      panVatNo: input.panVatNo,
+      address: input.address,
+      phone: input.phone,
+      operatorName: input.ownerName,
+      activeDateAd: input.activeDateAd,
+      openingCash: input.openingCash,
+      openingBank: input.openingBank,
+      taxSlabScheme: input.taxSlabScheme,
+      isVatRegistered: input.isVatRegistered,
+      businessMode: input.businessMode,
+    });
+    const dateBs = adToBs(input.activeDateAd).formatted;
+    const fresh: KoshLedgerState = {
+      ...freshBase,
+      auditLogs: appendAuditLog(freshBase.auditLogs, {
+        timestampIso: new Date().toISOString(),
+        dateBs,
+        action: 'ONBOARDING_COMPLETED',
+        entityType: 'COMPANY',
+        entityRef: input.panVatNo,
+        actor: input.ownerName,
+        summary: `Registered business ${input.legalName} with owner ${input.ownerName} and ${input.initialStaff.length} staff account(s)`,
+        payloadSnapshot: JSON.stringify({
+          panVatNo: input.panVatNo,
+          isVatRegistered: input.isVatRegistered,
+          businessMode: input.businessMode,
+          ownerName: input.ownerName,
+          staffCount: input.initialStaff.length,
+        }),
+      }),
+    };
+
+    let nextPin = await createPinLockConfig(
+      input.ownerPin,
+      input.autoLockMinutes,
+      input.ownerName,
+      input.lockOnHide
+    );
+    for (const member of input.initialStaff) {
+      nextPin = await upsertStaffPinUser(nextPin, {
+        name: member.name,
+        role: member.role,
+        pin: member.pin,
+      });
+    }
+
+    savePinLockConfig(nextPin);
+    setPinConfig(nextPin);
+    const saved = await saveKoshState(fresh, activeWorkspaceId, { force: true });
+    revisionRef.current = typeof saved.revision === 'number' ? saved.revision : 1;
+    const registry = upsertWorkspaceMeta(loadWorkspaceRegistry(), activeWorkspaceId, fresh);
+    saveWorkspaceRegistry(registry);
+    setWorkspaces(registry);
+    setState(fresh);
+    setActiveStaff({ id: 'owner_primary', name: input.ownerName, role: 'OWNER' });
+    setIsLocked(false);
+    setActiveNav('overview');
+    setNavIntent(null);
+    showToast(
+      tx(
+        language,
+        `Welcome to Kosh, ${input.ownerName}! ${input.legalName} is ready.`,
+        `कोषमा स्वागत छ, ${input.ownerName}! ${input.legalName} तयार भयो।`
+      ),
+      4500
+    );
+  };
+
+  const handleRestoreFromOnboarding = (restored: KoshLedgerState) => {
+    void saveKoshState(restored, activeWorkspaceId, { force: true }).then((res) => {
+      revisionRef.current = typeof res.revision === 'number' ? res.revision : 1;
+      const registry = upsertWorkspaceMeta(loadWorkspaceRegistry(), activeWorkspaceId, restored);
+      saveWorkspaceRegistry(registry);
+      setWorkspaces(registry);
+      setState(restored);
+      setActiveNav('overview');
+      showToast(
+        tx(
+          language,
+          `Restored verified ledger for ${restored.company.legalName}.`,
+          `${restored.company.legalName} को ब्याकअप पुनर्स्थापित भयो।`
+        ),
+        4500
+      );
+    });
+  };
+
   const handleReloadLatestWorkspace = async () => {
     const loaded = await loadKoshState(activeWorkspaceId);
     const { __recovered, __revision, ...ledger } = loaded;
@@ -882,6 +1055,14 @@ export default function App() {
     setNotice,
     handleSelectNav,
     refreshVault,
+    onAfterReset: () => {
+      clearPinLockConfig();
+      setPinConfig(null);
+      setActiveStaff(null);
+      setIsLocked(false);
+      setActiveNav('overview');
+      setNavIntent(null);
+    },
   });
 
   const handlePrefillPurchase = (itemId: string, qty: number, supplierId?: string) => {
@@ -917,6 +1098,48 @@ export default function App() {
         : (navItems.find((n) => n.id === activeNav)?.label ?? strings.nav.overview);
   const subTabProp = navIntent && navIntent.section === activeNav ? navIntent.subTab : undefined;
   const focusProp = navIntent && navIntent.section === activeNav ? navIntent.focusId : undefined;
+
+  const needsOnboarding = hydrated && isLedgerUnregistered(state);
+
+  if (!hydrated) {
+    return (
+      <div
+        className="h-dvh w-full bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6"
+        data-hydrated="false"
+      >
+        <div className="w-full max-w-md space-y-3">
+          <Skeleton className="h-10 w-40 mx-auto" />
+          <Skeleton className="h-48 w-full" />
+        </div>
+      </div>
+    );
+  }
+
+  if (needsOnboarding) {
+    return (
+      <div data-hydrated="true" data-onboarding="true">
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
+              <div className="w-full max-w-md space-y-3">
+                <Skeleton className="h-10 w-48" />
+                <Skeleton className="h-64 w-full" />
+              </div>
+            </div>
+          }
+        >
+          <ErrorBoundary sectionLabel="Business Registration">
+            <OnboardingWizard
+              language={language}
+              onSetLanguage={handleSetLanguage}
+              onComplete={handleCompleteOnboarding}
+              onRestoreBackup={handleRestoreFromOnboarding}
+            />
+          </ErrorBoundary>
+        </Suspense>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -1286,6 +1509,7 @@ export default function App() {
               lastBackupIso={lastBackupIso ?? state.company.lastBackupExportIso ?? null}
               snapshotCount={snapshots.length}
               pinConfig={pinConfig}
+              activeStaffId={activeStaff?.id ?? null}
               activeStaffName={activeStaff?.name ?? null}
               activeStaffRole={activeStaff?.role ?? null}
               onSetLanguage={handleSetLanguage}
@@ -1297,6 +1521,8 @@ export default function App() {
               onStartFreshLedger={handleStartFreshLedger}
               onSavePinConfig={handleSavePinConfig}
               onClearPinConfig={handleClearPinConfig}
+              onChangeOwnPin={handleChangeOwnPin}
+              onAuditStaffEvent={handleAuditStaffEvent}
               onLockNow={lockWorkspace}
               onBackupExported={handleBackupExported}
               onApplyRestoredState={handleApplyRestoredState}
@@ -1435,6 +1661,12 @@ export default function App() {
               setPinConfig(updated);
               setActiveStaff(user);
               setIsLocked(false);
+              appendSecurityAudit(
+                'SESSION_UNLOCKED',
+                `Session unlocked by ${user.name} (${user.role})`,
+                user.name,
+                { userId: user.id, staffName: user.name, role: user.role }
+              );
               if (user.role === 'CASHIER') {
                 setActiveNav('pos');
                 setNavIntent(null);

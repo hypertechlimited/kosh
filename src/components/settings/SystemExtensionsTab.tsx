@@ -63,8 +63,8 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {tx(
                 language,
-                'Install Kosh offline on this device, verify SHA-256 integrity, or reset demo records.',
-                'यो उपकरणमा अफलाइन एप इन्स्टल गर्नुहोस्, SHA-256 शुद्धता जाँच्नुहोस् वा डेमो रिसेट गर्नुहोस्।'
+                'Install Kosh offline on this device, verify SHA-256 integrity, or clear this workspace to start over.',
+                'यो उपकरणमा अफलाइन एप इन्स्टल गर्नुहोस्, SHA-256 शुद्धता जाँच्नुहोस् वा कार्यक्षेत्र खाली गरी फेरि सुरु गर्नुहोस्।'
               )}
             </p>
           </div>
@@ -83,7 +83,7 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
             onClick={() => setConfirmResetOpen(true)}
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            {tx(language, 'Reset Demo Data', 'डेमो डेटा रिसेट')}
+            {tx(language, 'Reset Workspace / Start Over', 'कार्यक्षेत्र खाली गरी फेरि सुरु')}
           </Button>
         </div>
 
@@ -112,15 +112,15 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
       <Modal
         open={confirmResetOpen}
         onClose={() => setConfirmResetOpen(false)}
-        title={tx(language, 'Reset Demo Data?', 'डेमो डेटा रिसेट गर्ने?')}
+        title={tx(language, 'Reset Workspace & Start Over?', 'कार्यक्षेत्र खाली गरी फेरि सुरु गर्ने?')}
         size="sm"
       >
         <div className="space-y-4 text-xs">
           <p className="text-slate-600 dark:text-slate-300">
             {tx(
               language,
-              'This replaces the active workspace with fresh sample demo records. Export a backup from Sync & Vault first if you want to keep current entries.',
-              'यसले सक्रिय कार्यक्षेत्रलाई नमूना डेमो डेटासँग साट्नेछ। हालको विवरण राख्न पहिले ब्याकअप डाउनलोड गर्नुहोस्।'
+              'This permanently clears all records in the active workspace and returns to the Business & Owner registration setup. Export a backup from Sync & Vault first if you want to keep current entries.',
+              'यसले सक्रिय कार्यक्षेत्रका सबै विवरण हटाएर व्यवसाय र मालिक दर्ता चरणमा फर्काउनेछ। हालको विवरण राख्न पहिले ब्याकअप डाउनलोड गर्नुहोस्।'
             )}
           </p>
           <div className="flex justify-end gap-2">

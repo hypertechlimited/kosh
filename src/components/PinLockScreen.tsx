@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Delete, Lock, ShieldCheck } from 'lucide-react';
+import { Delete, Lock, ShieldCheck, Users } from 'lucide-react';
 import { tx } from '../core/i18n';
-import { PinLockConfig, StaffRole, verifyPinAttempt } from '../core/security';
+import {
+  getStaffRoleLabel,
+  getStaffUsers,
+  PinLockConfig,
+  StaffRole,
+  verifyPinAttempt,
+} from '../core/security';
 import { Language } from '../core/types';
 import { useDialogA11y } from './ui';
 
@@ -30,6 +36,11 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
   useDialogA11y({ open: true, onClose: () => {}, panelRef, closeOnEscape: false });
+
+  const staffUsers = getStaffUsers(config);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(
+    staffUsers.length === 1 ? staffUsers[0].id : null
+  );
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
@@ -38,6 +49,10 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
       ? Math.ceil((config.lockedUntilMs - Date.now()) / 1000)
       : 0
   );
+
+  const selectedUser = selectedUserId
+    ? staffUsers.find((u) => u.id === selectedUserId) ?? null
+    : null;
 
   useEffect(() => {
     if (cooldownSec <= 0) return;
@@ -54,7 +69,9 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
     setChecking(true);
     setError('');
     try {
-      const res = await verifyPinAttempt(config, candidate);
+      const res = await verifyPinAttempt(config, candidate, Date.now(), {
+        expectedUserId: selectedUserId ?? undefined,
+      });
       onUpdateConfig(res.updated);
       if (res.ok) {
         setPin('');
@@ -71,6 +88,14 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
               language,
               `Too many attempts. Try again in ${res.cooldownRemainingSec}s.`,
               `धेरै पटक गलत प्रयास। ${res.cooldownRemainingSec} सेकेन्डपछि प्रयास गर्नुहोस्।`
+            )
+          );
+        } else if (selectedUser) {
+          setError(
+            tx(
+              language,
+              `Incorrect PIN for ${selectedUser.name}.`,
+              `${selectedUser.name} को लागि गलत पिन।`
             )
           );
         } else {
@@ -97,7 +122,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pin, cooldownSec, checking]);
+  }, [pin, cooldownSec, checking, selectedUserId]);
 
   const handleKeyPress = (k: (typeof KEYS)[number]) => {
     if (k === '' || cooldownSec > 0 || checking) return;
@@ -107,8 +132,6 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
     }
     setPin((curr) => (curr.length < 6 ? `${curr}${k}` : curr));
   };
-
-  const staffCount = config.staffUsers?.length ?? 1;
 
   return (
     <div
@@ -120,7 +143,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5 focus:outline-none"
+        className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5 focus:outline-none max-h-[95dvh] overflow-y-auto"
       >
         <div className="text-center space-y-1.5">
           <div className="w-11 h-11 mx-auto rounded-full bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 flex items-center justify-center">
@@ -130,16 +153,59 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
             {tx(language, 'Kosh Session Locked', 'कोष सत्र लक गरिएको छ')}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{companyName}</p>
-          {staffCount > 1 && (
-            <p className="text-xs text-teal-800 dark:text-teal-300 font-medium">
-              {tx(
-                language,
-                `Enter your Owner, Accountant, or Cashier PIN (${staffCount} staff configured)`,
-                `आफ्नो मालिक, लेखापाल वा क्यासियर पिन हाल्नुहोस् (${staffCount} जना दर्ता)`
-              )}
-            </p>
-          )}
         </div>
+
+        {/* Account picker for multi-staff workspaces */}
+        {staffUsers.length > 1 && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-400 flex items-center justify-center gap-1.5">
+              <Users className="w-3.5 h-3.5" aria-hidden="true" />
+              {tx(language, 'Select account or use any PIN', 'खाता छान्नुहोस् वा कुनै पिन हाल्नुहोस्')}
+            </p>
+            <div
+              className="flex flex-wrap items-center justify-center gap-1.5"
+              role="group"
+              aria-label={tx(language, 'Staff accounts', 'कर्मचारी खाताहरू')}
+            >
+              <button
+                type="button"
+                aria-pressed={selectedUserId === null}
+                onClick={() => {
+                  setSelectedUserId(null);
+                  setError('');
+                }}
+                className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-colors ${
+                  selectedUserId === null
+                    ? 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                {tx(language, 'Any PIN', 'कुनै पिन')}
+              </button>
+              {staffUsers.map((u) => {
+                const active = selectedUserId === u.id;
+                return (
+                  <button
+                    key={u.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setSelectedUserId(u.id);
+                      setError('');
+                    }}
+                    className={`px-2.5 py-1 rounded-md border text-xs transition-colors max-w-full truncate ${
+                      active
+                        ? 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200 font-semibold'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {u.name} · {getStaffRoleLabel(u.role, language)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="flex items-center justify-center gap-2.5 h-8" aria-live="polite">
           {Array.from({ length: Math.max(4, pin.length) }).map((_, idx) => (
@@ -188,7 +254,9 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
           <ShieldCheck className="w-4 h-4" aria-hidden="true" />
           {checking
             ? tx(language, 'Verifying...', 'जाँच हुँदैछ...')
-            : tx(language, 'Unlock Workspace', 'कार्यक्षेत्र खोल्नुहोस्')}
+            : selectedUser
+              ? tx(language, `Unlock as ${selectedUser.name}`, `${selectedUser.name} को रूपमा खोल्नुहोस्`)
+              : tx(language, 'Unlock Workspace', 'कार्यक्षेत्र खोल्नुहोस्')}
         </button>
 
         <p className="text-xs text-center text-slate-500 dark:text-slate-400">

@@ -797,7 +797,13 @@ export type AuditAction =
   | 'PLUGIN_REMOVED'
   | 'BUSINESS_MODE_PLUGIN_SYNC'
   | 'CA_AUDIT_VERIFIED'
-  | 'SEED_LEDGER';
+  | 'SEED_LEDGER'
+  | 'ONBOARDING_COMPLETED'
+  | 'STAFF_ADDED'
+  | 'STAFF_UPDATED'
+  | 'STAFF_REMOVED'
+  | 'STAFF_PIN_CHANGED'
+  | 'SESSION_UNLOCKED';
 
 export interface AuditLogEntry {
   seq: number;

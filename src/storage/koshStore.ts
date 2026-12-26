@@ -7,7 +7,7 @@ import {
 } from '../core/cbmsQueue';
 import { DEFAULT_NEPAL_ACCOUNTS } from '../core/doubleEntry';
 import { safeJsonParse } from '../core/security';
-import { createInitialKoshState } from '../core/seedData';
+import { createEmptyKoshState } from '../core/emptyLedger';
 import { KoshLedgerState } from '../core/types';
 
 const DB_NAME = 'kosh_nepal_db';
@@ -299,7 +299,7 @@ function reconcileNextAssetSeq(
 }
 
 export function hydrateCompatibleState(raw: KoshLedgerState): KoshLedgerState {
-  const seeded = createInitialKoshState();
+  const seeded = createEmptyKoshState();
   const existingAccounts = Array.isArray(raw.accounts) ? raw.accounts : [];
   const mergedAccounts = [...existingAccounts];
   for (const defAcc of DEFAULT_NEPAL_ACCOUNTS) {
@@ -867,18 +867,14 @@ export async function loadKoshState(
     return result;
   }
 
-  const seeded = createInitialKoshState();
-  const saveRes = await saveKoshState(seeded, workspaceId);
-  const seededWithRev = seeded as KoshLedgerState & { __revision?: number; __recovered?: boolean };
-  seededWithRev.__revision = saveRes.revision ?? 1;
-  // No load candidate resolved: flag recovery only when a stored payload
-  // actually existed but failed verification/plausibility (data loss), not
-  // on a clean first run where nothing was ever stored. (Corrects
-  // pillar/seed-guard's ddfb6ef, whose hunk accidentally deleted the saveRes
-  // call above while keeping its usage, and PR #13's candidates.length check,
-  // which is true even for empty stores because slots are pre-seeded.)
-  seededWithRev.__recovered = sawStoredPayload;
-  return seededWithRev;
+  const empty = createEmptyKoshState();
+  const emptyWithMeta = empty as KoshLedgerState & { __revision?: number; __recovered?: boolean };
+  emptyWithMeta.__revision = 0;
+  // Do NOT persist fake seed records on a clean first run; the UI renders
+  // the Business & Owner Registration Walkthrough until the user registers.
+  // Flag recovery only when a stored payload existed but failed verification.
+  emptyWithMeta.__recovered = sawStoredPayload;
+  return emptyWithMeta;
 }
 
 export interface SaveStateResult {
@@ -1197,8 +1193,7 @@ export async function saveCbmsQueueToDb(workspaceId: string | undefined, queue: 
 }
 
 export async function resetKoshState(workspaceId: string = DEFAULT_WORKSPACE_ID): Promise<KoshLedgerState> {
-  const seeded = createInitialKoshState();
-  await saveKoshState(seeded, workspaceId);
-  return seeded;
+  await deleteWorkspaceData(workspaceId);
+  return createEmptyKoshState();
 }
 

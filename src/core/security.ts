@@ -407,6 +407,47 @@ export function getStaffRoleLabel(role: StaffRole, lang: 'en' | 'ne'): string {
   return lang === 'ne' ? 'क्यासियर (Cashier)' : 'Cashier';
 }
 
+export function getStaffRoleSummary(role: StaffRole, lang: 'en' | 'ne'): string {
+  if (role === 'OWNER') {
+    return lang === 'ne'
+      ? 'पूर्ण नियन्त्रण: कर्मचारी, पिन सुरक्षा, रिस्टोर, बन्द दिन सच्याउने र सबै खाता।'
+      : 'Full control: staff, PIN security, restores, daybook overrides, and all ledgers.';
+  }
+  if (role === 'ACCOUNTANT') {
+    return lang === 'ne'
+      ? 'बिलिङ, खरिद/TDS, बैंक मिलान, रिपोर्ट र ब्याकअप (कर्मचारी र रिस्टोर बाहेक)।'
+      : 'Billing, purchases/TDS, bank recon, reports, and backup export (no staff/security admin).';
+  }
+  if (role === 'AUDITOR') {
+    return lang === 'ne'
+      ? 'हेर्ने र डाउनलोड मात्र: सबै खाता, रिपोर्ट र अडिट चेन जाँच (सम्पादन निषेध)।'
+      : 'Read-only inspection and export across ledgers, reports, and audit trail.';
+  }
+  return lang === 'ne'
+    ? 'काउन्टर बिलिङ मात्र: POS र कर बीजक हेर्ने/जारी गर्ने।'
+    : 'Counter billing only: POS and Tax Invoices (no reports, purchases, or settings).';
+}
+
+export function getStaffUsers(config: PinLockConfig): StaffPinUser[] {
+  if (Array.isArray(config.staffUsers) && config.staffUsers.length > 0) {
+    return config.staffUsers;
+  }
+  return [
+    {
+      id: 'owner_primary',
+      name: 'Owner',
+      role: 'OWNER',
+      salt: config.salt,
+      hash: config.hash,
+      iterations: config.iterations,
+    },
+  ];
+}
+
+export function countOwners(config: PinLockConfig): number {
+  return getStaffUsers(config).filter((u) => u.role === 'OWNER').length;
+}
+
 export interface PinLockConfig {
   enabled: boolean;
   salt: string;
@@ -537,8 +578,87 @@ export async function upsertStaffPinUser(
   };
 }
 
+export async function updateStaffPinUser(
+  config: PinLockConfig,
+  input: { id: string; name: string; role: StaffRole; newPin?: string }
+): Promise<PinLockConfig> {
+  const cleanName = input.name.trim();
+  if (!cleanName) throw new Error('Staff name is required.');
+  const existing = getStaffUsers(config);
+  const target = existing.find((u) => u.id === input.id);
+  if (!target) throw new Error('Staff member not found.');
+
+  // Guard against demoting the final Owner account
+  if (target.role === 'OWNER' && input.role !== 'OWNER') {
+    const ownerCount = existing.filter((u) => u.role === 'OWNER').length;
+    if (ownerCount <= 1) {
+      throw new Error('At least one Owner account must remain configured.');
+    }
+  }
+
+  let nextSalt = target.salt;
+  let nextHash = target.hash;
+  let nextIterations = target.iterations;
+
+  if (input.newPin && input.newPin.trim().length > 0) {
+    const pin = input.newPin.trim();
+    if (!/^\d{4,6}$/.test(pin)) {
+      throw new Error('PIN must be 4 to 6 digits.');
+    }
+    for (const user of existing) {
+      if (user.id === target.id) continue;
+      const candidate = await hashPinWithSalt(pin, user.salt, user.iterations);
+      if (constantTimeEqual(candidate, user.hash)) {
+        throw new Error(`That PIN is already assigned to ${user.name}. Choose a unique PIN.`);
+      }
+    }
+    nextSalt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
+    nextHash = await hashPinWithSalt(pin, nextSalt, PBKDF2_PIN_ITERATIONS);
+    nextIterations = PBKDF2_PIN_ITERATIONS;
+  }
+
+  const updated: StaffPinUser = {
+    id: target.id,
+    name: cleanName,
+    role: input.role,
+    salt: nextSalt,
+    hash: nextHash,
+    iterations: nextIterations,
+  };
+  const nextUsers = existing.map((u) => (u.id === target.id ? updated : u));
+  const primaryOwner = nextUsers.find((u) => u.role === 'OWNER')!;
+  return {
+    ...config,
+    salt: primaryOwner.salt,
+    hash: primaryOwner.hash,
+    iterations: primaryOwner.iterations,
+    staffUsers: nextUsers,
+  };
+}
+
+export async function changeOwnPin(
+  config: PinLockConfig,
+  userId: string,
+  currentPin: string,
+  newPin: string
+): Promise<PinLockConfig> {
+  const existing = getStaffUsers(config);
+  const target = existing.find((u) => u.id === userId);
+  if (!target) throw new Error('Active staff account not found.');
+  const currentCandidate = await hashPinWithSalt(currentPin, target.salt, target.iterations);
+  if (!constantTimeEqual(currentCandidate, target.hash)) {
+    throw new Error('Current PIN is incorrect.');
+  }
+  return updateStaffPinUser(config, {
+    id: target.id,
+    name: target.name,
+    role: target.role,
+    newPin,
+  });
+}
+
 export function removeStaffPinUser(config: PinLockConfig, userId: string): PinLockConfig {
-  const existing = config.staffUsers ?? [];
+  const existing = getStaffUsers(config);
   const target = existing.find((u) => u.id === userId);
   if (!target) return config;
   const remaining = existing.filter((u) => u.id !== userId);
@@ -565,7 +685,8 @@ export function getPinCooldownMs(failedAttempts: number): number {
 export async function verifyPinAttempt(
   config: PinLockConfig,
   enteredPin: string,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  options?: { expectedUserId?: string }
 ): Promise<{
   ok: boolean;
   updated: PinLockConfig;
@@ -580,27 +701,19 @@ export async function verifyPinAttempt(
     };
   }
 
-  // Check multi-user staff PIN list first when present
-  if (Array.isArray(config.staffUsers) && config.staffUsers.length > 0) {
-    for (const user of config.staffUsers) {
-      const candidate = await hashPinWithSalt(enteredPin, user.salt, user.iterations);
-      if (constantTimeEqual(candidate, user.hash)) {
-        return {
-          ok: true,
-          updated: { ...config, failedAttempts: 0, lockedUntilMs: 0 },
-          cooldownRemainingSec: 0,
-          matchedUser: { id: user.id, name: user.name, role: user.role },
-        };
-      }
-    }
-  } else {
-    const candidate = await hashPinWithSalt(enteredPin, config.salt, config.iterations);
-    if (constantTimeEqual(candidate, config.hash)) {
+  const users = getStaffUsers(config);
+  const candidates = options?.expectedUserId
+    ? users.filter((u) => u.id === options.expectedUserId)
+    : users;
+
+  for (const user of candidates) {
+    const candidate = await hashPinWithSalt(enteredPin, user.salt, user.iterations);
+    if (constantTimeEqual(candidate, user.hash)) {
       return {
         ok: true,
         updated: { ...config, failedAttempts: 0, lockedUntilMs: 0 },
         cooldownRemainingSec: 0,
-        matchedUser: { id: 'owner_primary', name: 'Owner', role: 'OWNER' },
+        matchedUser: { id: user.id, name: user.name, role: user.role },
       };
     }
   }
