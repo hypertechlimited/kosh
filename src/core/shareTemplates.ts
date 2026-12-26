@@ -12,7 +12,7 @@
  */
 
 import { adToBs, diffBsDays, formatNpr, getNepalFiscalYearFromBs, getTdsDueDateBs } from './bikramSambat';
-import { computePartyBalances, roundPaisa } from './doubleEntry';
+import { aggregateAnnex13, computePartyBalances, roundPaisa } from './doubleEntry';
 import { escapeCsvCell, withUtf8Bom } from './excelExport';
 import type { KoshLedgerState, Party, TaxInvoice } from './types';
 
@@ -357,68 +357,20 @@ export interface Annex13PartyRow {
  * reporting threshold.
  */
 export function buildAnnex13Summary(state: KoshLedgerState): Annex13PartyRow[] {
-  const map = new Map<string, Annex13PartyRow>();
-
-  const partyBucketKey = (
-    fiscalYear: string,
-    docType: 'SALES' | 'PURCHASE',
-    pan: string,
-    partyId: string,
-    partyName: string
-  ): { mapKey: string; partyKey: string; cleanPan: string } => {
-    const cleanPan = (pan ?? '').replace(/\D+/g, '');
-    const partyKey = cleanPan || partyId || partyName.trim().toLowerCase();
-    return {
-      mapKey: `${fiscalYear}::${docType}::${partyKey}`,
-      partyKey,
-      cleanPan,
-    };
-  };
-
-  const addAmount = (
-    fiscalYear: string,
-    docType: 'SALES' | 'PURCHASE',
-    pan: string,
-    partyId: string,
-    partyName: string,
-    deltaAmount: number,
-    incrementCount: number
-  ) => {
-    const { mapKey, partyKey, cleanPan } = partyBucketKey(fiscalYear, docType, pan, partyId, partyName);
-    const existing = map.get(mapKey);
-    if (existing) {
-      existing.netCumulativeAmount = roundPaisa(existing.netCumulativeAmount + deltaAmount);
-      existing.docCount += incrementCount;
-      if (!existing.partyPan && cleanPan) existing.partyPan = cleanPan;
-      if (!existing.partyName && partyName) existing.partyName = partyName;
-      return;
-    }
-    map.set(mapKey, {
-      fiscalYear,
-      docType,
-      docCount: Math.max(0, incrementCount),
-      partyKey,
-      partyName,
-      partyPan: cleanPan,
-      netCumulativeAmount: roundPaisa(deltaAmount),
-    });
-  };
-
-  for (const inv of state.invoices) {
-    addAmount(inv.fiscalYear, 'SALES', inv.customerPan, inv.partyId, inv.customerName, inv.totalAmount, 1);
-  }
-  for (const cn of state.creditNotes) {
-    addAmount(cn.fiscalYear, 'SALES', cn.customerPan, cn.partyId, cn.customerName, -cn.totalAmount, 0);
-  }
-  for (const p of state.purchases) {
-    addAmount(p.fiscalYear, 'PURCHASE', p.supplierPan, p.partyId, p.supplierName, p.grossAmount, 1);
-  }
-  for (const dn of state.debitNotes ?? []) {
-    addAmount(dn.fiscalYear, 'PURCHASE', dn.supplierPan, dn.partyId, dn.supplierName, -dn.totalAmount, 0);
-  }
-
-  return Array.from(map.values())
-    .filter((row) => row.netCumulativeAmount >= ANNEX13_THRESHOLD_NPR)
+  // Single aggregation lives in ledger/vatBooks (`aggregateAnnex13`); this
+  // adapter keeps the filing-CSV contract: per-fiscal-year net totals at or
+  // above the NPR 1,00,000 threshold, docCount counting gross documents only.
+  return aggregateAnnex13(state.invoices, state.creditNotes, state.purchases, state.debitNotes)
+    .filter((b) => b.totalAmount >= ANNEX13_THRESHOLD_NPR)
+    .map((b) => ({
+      fiscalYear: b.fiscalYear,
+      docType: b.type === 'CUSTOMER' ? ('SALES' as const) : ('PURCHASE' as const),
+      docCount: b.grossCount,
+      partyKey: b.partyKey,
+      partyName: b.partyName,
+      partyPan: b.partyPan,
+      netCumulativeAmount: b.totalAmount,
+    }))
     .sort((a, b) =>
       a.fiscalYear !== b.fiscalYear
         ? a.fiscalYear.localeCompare(b.fiscalYear)
