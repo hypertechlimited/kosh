@@ -743,21 +743,24 @@ function openDatabase(): Promise<IDBDatabase> {
 
 function idbGetAll(store: IDBObjectStore, keys: string[]): Promise<unknown[]> {
   return new Promise((resolve, reject) => {
-    const results: unknown[] = [];
+    // Index results by key position: completion order is not contractual,
+    // and callers destructure positionally (envelope/lastGood/legacy, and
+    // split-entity collections by index). Never rely on callback order.
+    const results: unknown[] = new Array(keys.length);
     let pending = keys.length;
     if (pending === 0) {
       resolve(results);
       return;
     }
-    for (const key of keys) {
+    keys.forEach((key, index) => {
       const getReq = store.get(key);
       getReq.onsuccess = () => {
-        results.push(getReq.result);
+        results[index] = getReq.result;
         pending -= 1;
         if (pending === 0) resolve(results);
       };
       getReq.onerror = () => reject(getReq.error);
-    }
+    });
   });
 }
 
@@ -791,6 +794,10 @@ export async function loadKoshState(
   let candidates: Array<{ source: LoadSource; raw: unknown; valid: boolean }> = [];
 
   let loadedRevision = 0;
+  // True only when a stored payload actually existed but failed verification /
+  // plausibility. Distinguishes data-loss recovery (banner warranted) from a
+  // clean first run (nothing stored yet) at the seed fallthrough below.
+  let sawStoredPayload = false;
 
   try {
     const db = await openDatabase();
@@ -799,6 +806,7 @@ export async function loadKoshState(
       ? [keys.envelopeKey, keys.lastGoodKey, keys.legacyKey]
       : [keys.envelopeKey, keys.lastGoodKey];
     const [envelopeRaw, lastGoodRaw, legacyRaw] = await idbGetAll(store, readKeys);
+    sawStoredPayload = envelopeRaw != null || lastGoodRaw != null || legacyRaw != null;
     const reassembledCurrentRaw = await readEnvelopeWithEntities(db, workspaceId, envelopeRaw);
     const reassembledLastGoodRaw = await readEnvelopeWithEntities(db, workspaceId, lastGoodRaw);
     db.close();
@@ -830,6 +838,7 @@ export async function loadKoshState(
     try {
       const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
       if (raw) {
+        sawStoredPayload = true;
         const parsed = safeJsonParse(raw);
         candidates.push({
           source: 'localstorage',
@@ -862,11 +871,13 @@ export async function loadKoshState(
   const saveRes = await saveKoshState(seeded, workspaceId);
   const seededWithRev = seeded as KoshLedgerState & { __revision?: number; __recovered?: boolean };
   seededWithRev.__revision = saveRes.revision ?? 1;
-  // No load candidate resolved: if candidates existed but were all unreadable,
-  // this is a data-loss recovery (surface the recovery banner), not a fresh
-  // first run. (Corrects pillar/seed-guard's ddfb6ef, whose hunk accidentally
-  // deleted the saveRes call above while keeping its usage.)
-  seededWithRev.__recovered = candidates.length > 0;
+  // No load candidate resolved: flag recovery only when a stored payload
+  // actually existed but failed verification/plausibility (data loss), not
+  // on a clean first run where nothing was ever stored. (Corrects
+  // pillar/seed-guard's ddfb6ef, whose hunk accidentally deleted the saveRes
+  // call above while keeping its usage, and PR #13's candidates.length check,
+  // which is true even for empty stores because slots are pre-seeded.)
+  seededWithRev.__recovered = sawStoredPayload;
   return seededWithRev;
 }
 

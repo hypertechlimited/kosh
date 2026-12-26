@@ -98,10 +98,6 @@ export const BUILT_IN_KOSH_PLUGINS: readonly KoshPluginDefinition[] = [
       sandboxed: true,
       businessModes: ['PHARMACY'],
     },
-    proposeInvoiceDefaults: (snapshot) => ({
-      defaultTaxMode: snapshot.businessMode === 'PHARMACY' ? 'EXEMPT' : 'VAT13',
-      notes: 'Verify batch/lot number and expiry date before dispensing.',
-    }),
     runAuditCheck: (snapshot, projection) => {
       const val = computeInventoryValuation(
         projection.inventory.map((i) => ({

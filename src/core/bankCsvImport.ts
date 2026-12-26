@@ -1,5 +1,5 @@
 import { adToBs } from './bikramSambat';
-import { parseCsv } from './csvParser';
+import { parseCsv } from './csvParser';;
 import { roundPaisa } from './doubleEntry';
 import { appendAuditLog, settleUdharo } from './irdEngine';
 import { fromPaisa, parseStrictAmount, toPaisa } from './money';
