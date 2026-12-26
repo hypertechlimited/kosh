@@ -45,5 +45,6 @@ npm run dev          # Start local preview server on port 3000
 - `docs/CBMS_READINESS.md` — IRD / CBMS Gate G readiness checklist & sign-off log
 - `docs/RELEASE_CHECKLIST.md` — Pre-release automated and manual smoke checklist
 - `docs/DISASTER_RECOVERY.md` — Operational recovery playbooks
-- `docs/adr/` — Architecture Decision Records (`0001`–`0004`)
+- `docs/adr/` — Architecture Decision Records (`0001`–`0005`)
+- `public/_headers` — Static PWA security headers (CSP, HSTS, framing, referrer, COOP)
 - `CHANGELOG.md` — Semantic release history

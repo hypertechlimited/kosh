@@ -40,7 +40,7 @@ import {
   recordPdcCheque,
 } from './payments/pdcAndAdvances';
 import { recordBankRecon } from './nepalTaxSuite';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 import { fromPaisa, toPaisa } from './money';
 import type { KoshLedgerState, TaxInvoice, TdsCategoryCode } from './types';
 

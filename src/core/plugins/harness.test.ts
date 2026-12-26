@@ -5,7 +5,7 @@ import { getBusinessModeProfile } from '../customization';
 import { computeBalanceSheet, computeFinancialSummary, computeTrialBalance } from '../doubleEntry';
 import { closeFiscalYearAndRollover } from '../fiscalClosingEngine';
 import { verifyAuditChain } from '../irdEngine';
-import { createInitialKoshState } from '../seedData';
+import { createInitialKoshState } from '../../test-fixtures/seedData';
 import { validateAndParseTaxRulePack } from '../tax/taxRulePack';
 import { verifyTaxRulePackVectors } from '../tax/payrollTds';
 import {

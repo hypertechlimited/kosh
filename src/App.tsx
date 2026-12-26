@@ -35,6 +35,7 @@ import {
 } from './core/navigation';
 import { createEmptyKoshState, isLedgerUnregistered } from './core/emptyLedger';
 import {
+  attachRecoveryKey,
   canAccessNav,
   canPerformAction,
   changeOwnPin,
@@ -48,6 +49,7 @@ import {
   savePinLockConfig,
   upsertStaffPinUser,
 } from './core/security';
+import { factoryWipeDevice } from './storage/deviceReset';
 import { CREATE_ACTIONS, KEYBOARD_SHORTCUTS } from './core/appConfig';
 import type { UnlockedStaffSession } from './components/PinLockScreen';
 import type { OnboardingCompleteInput } from './components/onboarding/OnboardingWizard';
@@ -184,8 +186,8 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
-  const [pinConfig, setPinConfig] = useState<PinLockConfig | null>(() => loadPinLockConfig());
-  const [isLocked, setIsLocked] = useState<boolean>(() => Boolean(loadPinLockConfig()?.enabled));
+  const [pinConfig, setPinConfig] = useState<PinLockConfig | null>(() => loadPinLockConfig(activeWorkspaceId));
+  const [isLocked, setIsLocked] = useState<boolean>(() => Boolean(loadPinLockConfig(activeWorkspaceId)?.enabled));
   const [activeStaff, setActiveStaff] = useState<UnlockedStaffSession | null>(null);
   const [pendingOverride, setPendingOverride] = useState<{
     closedRecord: DaybookClosingRecord;
@@ -279,6 +281,13 @@ export default function App() {
     },
     [activeStaff?.role, language]
   );
+
+  useEffect(() => {
+    const wsPin = loadPinLockConfig(activeWorkspaceId);
+    setPinConfig(wsPin);
+    setActiveStaff(null);
+    setIsLocked(Boolean(wsPin?.enabled));
+  }, [activeWorkspaceId]);
 
   useEffect(() => {
     let mounted = true;
@@ -703,7 +712,7 @@ export default function App() {
     if (!requirePermission('MANAGE_SECURITY', 'Owner PIN required to update security.', 'सुरक्षा परिवर्तन गर्न मालिकको पिन चाहिन्छ।')) {
       return;
     }
-    savePinLockConfig(config);
+    savePinLockConfig(config, activeWorkspaceId);
     setPinConfig(config);
     showToast(tx(language, 'Session PIN lock saved on this device.', 'यन्त्रमा सत्र PIN लक सुरक्षित भयो।'));
   };
@@ -712,7 +721,7 @@ export default function App() {
     if (!requirePermission('MANAGE_SECURITY', 'Owner PIN required to disable PIN lock.', 'पिन लक हटाउन मालिकको पिन चाहिन्छ।')) {
       return;
     }
-    clearPinLockConfig();
+    clearPinLockConfig(activeWorkspaceId);
     setPinConfig(null);
     setActiveStaff(null);
     setIsLocked(false);
@@ -773,7 +782,7 @@ export default function App() {
     }
     try {
       const updated = await changeOwnPin(pinConfig, activeStaff.id, currentPin, newPin);
-      savePinLockConfig(updated);
+      savePinLockConfig(updated, activeWorkspaceId);
       setPinConfig(updated);
       appendSecurityAudit(
         'STAFF_PIN_CHANGED',
@@ -841,7 +850,11 @@ export default function App() {
       });
     }
 
-    savePinLockConfig(nextPin);
+    if (input.recoveryKey) {
+      nextPin = await attachRecoveryKey(nextPin, input.recoveryKey);
+    }
+
+    savePinLockConfig(nextPin, activeWorkspaceId);
     setPinConfig(nextPin);
     const saved = await saveKoshState(fresh, activeWorkspaceId, { force: true });
     revisionRef.current = typeof saved.revision === 'number' ? saved.revision : 1;
@@ -1056,7 +1069,7 @@ export default function App() {
     handleSelectNav,
     refreshVault,
     onAfterReset: () => {
-      clearPinLockConfig();
+      clearPinLockConfig(activeWorkspaceId);
       setPinConfig(null);
       setActiveStaff(null);
       setIsLocked(false);
@@ -1064,6 +1077,99 @@ export default function App() {
       setNavIntent(null);
     },
   });
+
+  const handleFactoryWipe = async () => {
+    if (!requirePermission('START_FRESH', 'Owner PIN required to wipe this device.', 'यन्त्र वाइप गर्न मालिकको पिन चाहिन्छ।')) {
+      return;
+    }
+    await factoryWipeDevice();
+    revisionRef.current = 0;
+    setWorkspaces([]);
+    setSnapshots([]);
+    setPinConfig(null);
+    setActiveStaff(null);
+    setIsLocked(false);
+    setActiveNav('overview');
+    setNavIntent(null);
+    setState(createEmptyKoshState());
+    showToast(
+      tx(
+        language,
+        'Device wiped cleanly. Register your business to begin again.',
+        'यन्त्र सफा भयो। पुन: सुरु गर्न व्यवसाय दर्ता गर्नुहोस्।'
+      ),
+      4500
+    );
+  };
+
+  const helpSetupChecks = useMemo(
+    () => [
+      {
+        id: 'pan',
+        labelEn: '9-digit PAN/VAT configured',
+        labelNe: '९ अंकको PAN/VAT दर्ता',
+        ok: /^\d{9}$/.test(state.company.panVatNo),
+        slug: 'setup-company' as ShortLinkSlug,
+      },
+      {
+        id: 'pin',
+        labelEn: 'Session PIN lock enabled',
+        labelNe: 'सत्र पिन लक सक्रिय',
+        ok: Boolean(pinConfig?.enabled),
+        slug: 'security-pin' as ShortLinkSlug,
+      },
+      {
+        id: 'recovery',
+        labelEn: 'Owner Recovery Key configured',
+        labelNe: 'मालिक रिकभरी की सुरक्षित',
+        ok: Boolean(pinConfig?.recoveryHash),
+        slug: 'security-pin' as ShortLinkSlug,
+      },
+      {
+        id: 'backup',
+        labelEn: 'Recent offline backup',
+        labelNe: 'हालको अफलाइन ब्याकअप',
+        ok: !backupStatus.neverExported && !backupStatus.isOverdue,
+        detailEn: backupStatus.neverExported ? 'No backup exported yet' : `${backupStatus.daysSinceBackup}d ago`,
+        detailNe: backupStatus.neverExported ? 'ब्याकअप लिइएको छैन' : `${backupStatus.daysSinceBackup} दिनअघि`,
+        slug: 'backup-restore' as ShortLinkSlug,
+      },
+      {
+        id: 'tb',
+        labelEn: 'Trial balance balanced',
+        labelNe: 'सन्तुलन परीक्षण मिलेको',
+        ok: tb.isBalanced,
+        slug: 'khata-reports' as ShortLinkSlug,
+      },
+      {
+        id: 'audit',
+        labelEn: 'SHA-256 audit chain intact',
+        labelNe: 'SHA-256 अडिट चेन शुद्ध',
+        ok: auditCheck.valid,
+        slug: 'khata-reports' as ShortLinkSlug,
+      },
+      {
+        id: 'cbms',
+        labelEn: 'CBMS queue synced',
+        labelNe: 'CBMS कतार सिङ्क भएको',
+        ok: pendingCbmsCount === 0,
+        detailEn: pendingCbmsCount > 0 ? `${pendingCbmsCount} pending` : undefined,
+        detailNe: pendingCbmsCount > 0 ? `${pendingCbmsCount} बाँकी` : undefined,
+        slug: 'maskebari' as ShortLinkSlug,
+      },
+    ],
+    [
+      state.company.panVatNo,
+      pinConfig?.enabled,
+      pinConfig?.recoveryHash,
+      backupStatus.neverExported,
+      backupStatus.isOverdue,
+      backupStatus.daysSinceBackup,
+      tb.isBalanced,
+      auditCheck.valid,
+      pendingCbmsCount,
+    ]
+  );
 
   const handlePrefillPurchase = (itemId: string, qty: number, supplierId?: string) => {
     const item = state.inventory.find((i) => i.id === itemId);
@@ -1136,6 +1242,46 @@ export default function App() {
               onRestoreBackup={handleRestoreFromOnboarding}
             />
           </ErrorBoundary>
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (isLocked && pinConfig?.enabled) {
+    return (
+      <div data-hydrated="true" data-locked="true">
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-slate-100 dark:bg-slate-950 flex items-center justify-center p-6">
+              <Skeleton className="h-64 w-full max-w-md" />
+            </div>
+          }
+        >
+          <PinLockScreen
+            config={pinConfig}
+            companyName={state.company.legalName}
+            language={language}
+            onUnlock={(updated, user) => {
+              savePinLockConfig(updated, activeWorkspaceId);
+              setPinConfig(updated);
+              setActiveStaff(user);
+              setIsLocked(false);
+              appendSecurityAudit(
+                'SESSION_UNLOCKED',
+                `Session unlocked by ${user.name} (${user.role})`,
+                user.name,
+                { userId: user.id, staffName: user.name, role: user.role }
+              );
+              if (user.role === 'CASHIER') {
+                setActiveNav('pos');
+                setNavIntent(null);
+              }
+            }}
+            onUpdateConfig={(updated) => {
+              savePinLockConfig(updated, activeWorkspaceId);
+              setPinConfig(updated);
+            }}
+          />
         </Suspense>
       </div>
     );
@@ -1535,8 +1681,12 @@ export default function App() {
               onOpenAuditReport={() =>
                 applyNavigationIntent({ section: 'reports', subTab: 'audit', nonce: Date.now() })
               }
+              onExportBackup={handleDirectExportBackupJson}
               onResetDemo={() => {
                 void handleResetDemo();
+              }}
+              onFactoryWipe={() => {
+                void handleFactoryWipe();
               }}
             />
             </ErrorBoundary>
@@ -1651,33 +1801,6 @@ export default function App() {
             onConfirmOverride={handleConfirmDaybookOverride}
           />
         )}
-        {isLocked && pinConfig?.enabled && (
-          <PinLockScreen
-            config={pinConfig}
-            companyName={state.company.legalName}
-            language={language}
-            onUnlock={(updated, user) => {
-              savePinLockConfig(updated);
-              setPinConfig(updated);
-              setActiveStaff(user);
-              setIsLocked(false);
-              appendSecurityAudit(
-                'SESSION_UNLOCKED',
-                `Session unlocked by ${user.name} (${user.role})`,
-                user.name,
-                { userId: user.id, staffName: user.name, role: user.role }
-              );
-              if (user.role === 'CASHIER') {
-                setActiveNav('pos');
-                setNavIntent(null);
-              }
-            }}
-            onUpdateConfig={(updated) => {
-              savePinLockConfig(updated);
-              setPinConfig(updated);
-            }}
-          />
-        )}
         {showManualDrawer && (
           <ManualQuickDrawer
             open={showManualDrawer}
@@ -1693,6 +1816,9 @@ export default function App() {
             open={showHelpDrawer}
             language={language}
             shortcuts={KEYBOARD_SHORTCUTS}
+            activeNav={activeNav}
+            activeStaffRole={activeStaff?.role ?? null}
+            setupChecks={helpSetupChecks}
             onClose={() => setShowHelpDrawer(false)}
             onOpenChapter={(topic) => {
               setShowHelpDrawer(false);

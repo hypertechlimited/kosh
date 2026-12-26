@@ -8,7 +8,7 @@ import {
   updateGatePassStatus,
 } from './dispatchEngine';
 import { addGodown, issueTaxInvoice, verifyAuditChain } from './irdEngine';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 
 test('Sequential DC/GP numbering, invoice back-linking, delivery lifecycle, and audit chain integrity', () => {
   let state = createInitialKoshState();

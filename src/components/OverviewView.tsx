@@ -413,6 +413,55 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </button>
       </section>
 
+      {state.invoices.length === 0 && state.parties.length <= 1 && (
+        <section
+          aria-label={tx(language, 'Launch checklist', 'सुरुवात जाँचसूची')}
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3"
+        >
+          <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+            {tx(language, 'Quick start · First 3 steps', 'छिटो सुरुवात · पहिला ३ चरण')}
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => onNavigate('pos')}
+              className="p-3 rounded-md border border-slate-200 dark:border-slate-800 hover:border-teal-500 text-left transition-colors"
+            >
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                1. {tx(language, 'Add product or service', 'सामान वा सेवा थप्नुहोस्')}
+              </span>
+              <span className="block text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                {formatCount(state.inventory.length, language)} {tx(language, 'items', 'सामान')}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('udharo')}
+              className="p-3 rounded-md border border-slate-200 dark:border-slate-800 hover:border-teal-500 text-left transition-colors"
+            >
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                2. {tx(language, 'Add customer or supplier', 'ग्राहक वा सप्लायर थप्नुहोस्')}
+              </span>
+              <span className="block text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                {formatCount(Math.max(0, state.parties.length - 1), language)} {tx(language, 'added', 'थपिएका')}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenNewInvoice}
+              className="p-3 rounded-md border border-teal-600/40 dark:border-teal-500/40 bg-teal-50/40 dark:bg-teal-950/20 hover:border-teal-600 text-left transition-colors"
+            >
+              <span className="font-semibold text-teal-900 dark:text-teal-200">
+                3. {tx(language, 'Issue first tax invoice', 'पहिलो कर बीजक जारी गर्नुहोस्')}
+              </span>
+              <span className="block text-teal-800/80 dark:text-teal-300/80 mt-0.5">
+                {tx(language, 'Ready for IRD Annex 13', 'IRD अनुसूची १३ को लागि तयार')}
+              </span>
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Main Split: Flush Recent Invoices + Udharo Due */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         <section className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">

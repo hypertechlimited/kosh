@@ -3,15 +3,19 @@ import assert from 'node:assert/strict';
 import { createEmptyKoshState, isLedgerUnregistered } from './emptyLedger';
 import { createFreshBusinessLedger, verifyAuditChain } from './irdEngine';
 import {
+  attachRecoveryKey,
   changeOwnPin,
   countOwners,
   createPinLockConfig,
+  generateRecoveryKey,
   getStaffRoleSummary,
   getStaffUsers,
+  pinStorageKey,
   removeStaffPinUser,
   updateStaffPinUser,
   upsertStaffPinUser,
   verifyPinAttempt,
+  verifyRecoveryKeyAndResetOwnerPin,
 } from './security';
 
 test('createEmptyKoshState starts completely blank with zero demo data', () => {
@@ -163,4 +167,34 @@ test('verifyPinAttempt scopes check strictly to expectedUserId when selected', a
     assert.ok(getStaffRoleSummary(role, 'en').length > 10);
     assert.ok(getStaffRoleSummary(role, 'ne').length > 10);
   }
+});
+
+test('Owner Recovery Key resets forgotten Owner PIN, clears lockout, and scopes keys per workspace', async () => {
+  const key = generateRecoveryKey();
+  assert.match(key, /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+
+  let cfg = await createPinLockConfig('1234', 10, 'Saroj', true);
+  cfg = await attachRecoveryKey(cfg, key);
+  cfg = { ...cfg, failedAttempts: 5, lockedUntilMs: Date.now() + 60_000 };
+
+  await assert.rejects(
+    () => verifyRecoveryKeyAndResetOwnerPin(cfg, 'AAAA-BBBB-CCCC-DDDD', '4321'),
+    /incorrect/i
+  );
+
+  // Hyphens/lowercase should normalize cleanly
+  const reset = await verifyRecoveryKeyAndResetOwnerPin(cfg, key.toLowerCase().replace(/-/g, ''), '4321');
+  assert.equal(reset.failedAttempts, 0);
+  assert.equal(reset.lockedUntilMs, 0);
+
+  const oldCheck = await verifyPinAttempt(reset, '1234', Date.now());
+  assert.equal(oldCheck.ok, false);
+  const newCheck = await verifyPinAttempt(reset, '4321', Date.now());
+  assert.equal(newCheck.ok, true);
+  assert.equal(newCheck.matchedUser?.role, 'OWNER');
+
+  // Per-workspace storage key scoping keeps default backward compatible
+  assert.equal(pinStorageKey(), 'kosh_pin_lock_v1');
+  assert.equal(pinStorageKey('default'), 'kosh_pin_lock_v1');
+  assert.equal(pinStorageKey('ws_pokhara'), 'kosh_pin_lock_v1::ws_pokhara');
 });

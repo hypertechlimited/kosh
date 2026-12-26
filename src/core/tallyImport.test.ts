@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { computeTrialBalance } from './doubleEntry';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 import { KoshLedgerState } from './types';
 import {
   applyTallyImport,

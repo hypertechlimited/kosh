@@ -458,6 +458,76 @@ export interface PinLockConfig {
   failedAttempts: number;
   lockedUntilMs: number;
   staffUsers?: StaffPinUser[];
+  recoverySalt?: string;
+  recoveryHash?: string;
+  recoveryIterations?: number;
+}
+
+const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/**
+ * Generates a high-entropy 16-character Owner Recovery Key formatted as XXXX-XXXX-XXXX-XXXX.
+ * Only its salted PBKDF2-SHA256 hash is ever persisted.
+ */
+export function generateRecoveryKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let chars = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    chars += RECOVERY_ALPHABET[bytes[i] % RECOVERY_ALPHABET.length];
+  }
+  return `${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}-${chars.slice(12, 16)}`;
+}
+
+export function normalizeRecoveryKey(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+export async function attachRecoveryKey(
+  config: PinLockConfig,
+  rawRecoveryKey: string
+): Promise<PinLockConfig> {
+  const normalized = normalizeRecoveryKey(rawRecoveryKey);
+  if (normalized.length < 12) {
+    throw new Error('Recovery key must contain at least 12 characters.');
+  }
+  const recoverySalt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
+  const recoveryHash = await hashPinWithSalt(normalized, recoverySalt, PBKDF2_PIN_ITERATIONS);
+  return {
+    ...config,
+    recoverySalt,
+    recoveryHash,
+    recoveryIterations: PBKDF2_PIN_ITERATIONS,
+  };
+}
+
+export async function verifyRecoveryKeyAndResetOwnerPin(
+  config: PinLockConfig,
+  rawRecoveryKey: string,
+  newOwnerPin: string
+): Promise<PinLockConfig> {
+  if (!config.recoverySalt || !config.recoveryHash || !config.recoveryIterations) {
+    throw new Error('No Owner Recovery Key is configured for this workspace.');
+  }
+  if (!/^\d{4,6}$/.test(newOwnerPin)) {
+    throw new Error('New Owner PIN must be 4 to 6 digits.');
+  }
+  const normalized = normalizeRecoveryKey(rawRecoveryKey);
+  const candidate = await hashPinWithSalt(normalized, config.recoverySalt, config.recoveryIterations);
+  if (!constantTimeEqual(candidate, config.recoveryHash)) {
+    throw new Error('Recovery key is incorrect.');
+  }
+  const users = getStaffUsers(config);
+  const primaryOwner = users.find((u) => u.id === 'owner_primary') ?? users.find((u) => u.role === 'OWNER');
+  if (!primaryOwner) {
+    throw new Error('No Owner account found to reset.');
+  }
+  const reset = await updateStaffPinUser(config, {
+    id: primaryOwner.id,
+    name: primaryOwner.name,
+    role: 'OWNER',
+    newPin: newOwnerPin,
+  });
+  return { ...reset, failedAttempts: 0, lockedUntilMs: 0 };
 }
 
 export function normalizeAutoLockMinutes(raw: number): number {
@@ -731,10 +801,20 @@ export async function verifyPinAttempt(
   };
 }
 
-export function loadPinLockConfig(): PinLockConfig | null {
+export function pinStorageKey(workspaceId?: string): string {
+  const clean = workspaceId?.trim();
+  if (!clean || clean === 'default') return PIN_STORAGE_KEY;
+  return `${PIN_STORAGE_KEY}::${clean}`;
+}
+
+export function loadPinLockConfig(workspaceId?: string): PinLockConfig | null {
   try {
     if (typeof window === 'undefined') return null;
-    const raw = window.localStorage.getItem(PIN_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(pinStorageKey(workspaceId)) ??
+      (workspaceId && workspaceId !== 'default'
+        ? null
+        : window.localStorage.getItem(PIN_STORAGE_KEY));
     if (!raw) return null;
     const parsed = safeJsonParse<PinLockConfig>(raw, 16_384);
     if (
@@ -751,20 +831,20 @@ export function loadPinLockConfig(): PinLockConfig | null {
   }
 }
 
-export function savePinLockConfig(config: PinLockConfig): void {
+export function savePinLockConfig(config: PinLockConfig, workspaceId?: string): void {
   try {
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify(config));
+      window.localStorage.setItem(pinStorageKey(workspaceId), JSON.stringify(config));
     }
   } catch {
     // ignore quota errors
   }
 }
 
-export function clearPinLockConfig(): void {
+export function clearPinLockConfig(workspaceId?: string): void {
   try {
     if (typeof window !== 'undefined') {
-      window.localStorage.removeItem(PIN_STORAGE_KEY);
+      window.localStorage.removeItem(pinStorageKey(workspaceId));
     }
   } catch {
     // ignore storage errors

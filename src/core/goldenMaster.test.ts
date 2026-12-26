@@ -19,7 +19,7 @@ import {
   aggregateAnnex13,
   buildAnnex13Summary as buildAnnex13VatBooks,
 } from './ledger/vatBooks';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 import { buildAnnex13Summary as buildAnnex13Filing } from './shareTemplates';
 import type { CreditNote } from './types';
 import { escapeXml } from './xmlEscape';

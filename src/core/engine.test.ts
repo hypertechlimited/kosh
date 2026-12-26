@@ -67,7 +67,7 @@ import {
 import { buildKoshQrPayload, parseKoshQrPayload } from './koshQr';
 import { parseKoshHash, resolveShortLink, SHORT_LINK_REGISTRY } from './navigation';
 import { answerOfflineTaxQuery, runDeterministicComplianceAudit } from './offlineComplianceEngine';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 
 test('Bikram Sambat AD <-> BS conversion matches official Nepal dates across 2080-2088 BS', () => {
   const newYear = adToBs('2026-04-14');

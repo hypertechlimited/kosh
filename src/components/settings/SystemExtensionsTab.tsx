@@ -1,11 +1,13 @@
 import React, { lazy, Suspense, useState } from 'react';
-import { RotateCcw, ShieldCheck } from 'lucide-react';
+import { Download, RotateCcw, ShieldCheck } from 'lucide-react';
+import { createSignedAuditCheckpoint } from '../../core/auditCheckpoint';
+import { fromDevanagariDigits } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { verifyAuditChain } from '../../core/irdEngine';
-import type { StaffRole } from '../../core/security';
+import { type PinLockConfig, type StaffRole, verifyPinAttempt } from '../../core/security';
 import type { KoshLedgerState, Language } from '../../core/types';
 import { PWAInstallButton } from '../PWAInstallButton';
-import { Button, Modal, Skeleton } from '../ui';
+import { Button, Modal, Skeleton, TextField } from '../ui';
 
 const PlugHarnessPanel = lazy(() =>
   import('../compliance/PlugHarnessPanel').then((m) => ({ default: m.PlugHarnessPanel }))
@@ -14,26 +16,36 @@ const PlugHarnessPanel = lazy(() =>
 export interface SystemExtensionsTabProps {
   state: KoshLedgerState;
   language: Language;
+  pinConfig?: PinLockConfig | null;
   activeStaffRole?: StaffRole | null;
   onTogglePlugin?: (pluginId: string, enabled: boolean) => void;
   onSaveCustomBankParser?: (spec: import('../../core/plugins/types').CustomBankParserSpec) => void;
   onRemoveCustomBankParser?: (parserId: string) => void;
   onOpenAuditReport?: () => void;
+  onExportBackup?: () => void;
   onResetDemo: () => void;
+  onFactoryWipe?: () => void;
 }
 
 export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
   state,
   language,
+  pinConfig,
   activeStaffRole,
   onTogglePlugin,
   onSaveCustomBankParser,
   onRemoveCustomBankParser,
   onOpenAuditReport,
+  onExportBackup,
   onResetDemo,
+  onFactoryWipe,
 }) => {
   const [chainReport, setChainReport] = useState<string | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [wipePhrase, setWipePhrase] = useState('');
+  const [ownerPinDraft, setOwnerPinDraft] = useState('');
+  const [wipeError, setWipeError] = useState('');
+  const [signing, setSigning] = useState(false);
 
   const handleVerifyIntegrity = () => {
     const check = verifyAuditChain(state.auditLogs);
@@ -52,6 +64,60 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
     );
   };
 
+  const handleExportCheckpoint = async () => {
+    setSigning(true);
+    try {
+      const checkpoint = await createSignedAuditCheckpoint(state);
+      const blob = new Blob([JSON.stringify(checkpoint, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `kosh-audit-checkpoint-${state.company.panVatNo || 'ledger'}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setChainReport(
+        tx(
+          language,
+          'Signed Ed25519 audit checkpoint exported.',
+          'Ed25519 हस्ताक्षरित अडिट चेकपोइन्ट डाउनलोड भयो।'
+        )
+      );
+    } catch {
+      setChainReport(
+        tx(
+          language,
+          'Ed25519 signing is not supported in this browser.',
+          'यो ब्राउजरमा Ed25519 हस्ताक्षर उपलब्ध छैन।'
+        )
+      );
+    } finally {
+      setSigning(false);
+    }
+  };
+
+  const executeWipe = async (mode: 'workspace' | 'device') => {
+    setWipeError('');
+    if (wipePhrase.trim().toUpperCase() !== 'WIPE') {
+      setWipeError(tx(language, 'Type WIPE to confirm.', 'पुष्टि गर्न WIPE लेख्नुहोस्।'));
+      return;
+    }
+    if (pinConfig?.enabled) {
+      const res = await verifyPinAttempt(pinConfig, ownerPinDraft, Date.now());
+      if (!res.ok || res.matchedUser?.role !== 'OWNER') {
+        setWipeError(tx(language, 'Valid Owner PIN required to wipe data.', 'डेटा हटाउन मालिकको सही पिन चाहिन्छ।'));
+        return;
+      }
+    }
+    setConfirmResetOpen(false);
+    setWipePhrase('');
+    setOwnerPinDraft('');
+    if (mode === 'device' && onFactoryWipe) {
+      onFactoryWipe();
+    } else {
+      onResetDemo();
+    }
+  };
+
   return (
     <div className="space-y-6">
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
@@ -63,8 +129,8 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {tx(
                 language,
-                'Install Kosh offline on this device, verify SHA-256 integrity, or clear this workspace to start over.',
-                'यो उपकरणमा अफलाइन एप इन्स्टल गर्नुहोस्, SHA-256 शुद्धता जाँच्नुहोस् वा कार्यक्षेत्र खाली गरी फेरि सुरु गर्नुहोस्।'
+                'Install offline, verify SHA-256 chain, export Ed25519 checkpoint, or safely wipe this device.',
+                'अफलाइन इन्स्टल, SHA-256 जाँच, Ed25519 चेकपोइन्ट निर्यात वा सुरक्षित वाइप गर्नुहोस्।'
               )}
             </p>
           </div>
@@ -76,14 +142,23 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
             <ShieldCheck className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
             {tx(language, 'Verify Audit Chain', 'अडिट चेन जाँच्नुहोस्')}
           </Button>
+          <Button size="sm" variant="secondary" disabled={signing} onClick={() => void handleExportCheckpoint()}>
+            <Download className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+            {tx(language, 'Export Signed Checkpoint', 'हस्ताक्षरित चेकपोइन्ट')}
+          </Button>
           <Button
             size="sm"
             variant="danger"
             disabled={activeStaffRole === 'AUDITOR' || activeStaffRole === 'CASHIER'}
-            onClick={() => setConfirmResetOpen(true)}
+            onClick={() => {
+              setWipePhrase('');
+              setOwnerPinDraft('');
+              setWipeError('');
+              setConfirmResetOpen(true);
+            }}
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            {tx(language, 'Reset Workspace / Start Over', 'कार्यक्षेत्र खाली गरी फेरि सुरु')}
+            {tx(language, 'Wipe / Start Over', 'डेटा खाली / फेरि सुरु')}
           </Button>
         </div>
 
@@ -112,31 +187,61 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
       <Modal
         open={confirmResetOpen}
         onClose={() => setConfirmResetOpen(false)}
-        title={tx(language, 'Reset Workspace & Start Over?', 'कार्यक्षेत्र खाली गरी फेरि सुरु गर्ने?')}
+        title={tx(language, 'Safe Reset & Device Wipe', 'सुरक्षित रिसेट र यन्त्र वाइप')}
         size="sm"
       >
-        <div className="space-y-4 text-xs">
+        <div className="space-y-3 text-xs">
           <p className="text-slate-600 dark:text-slate-300">
             {tx(
               language,
-              'This permanently clears all records in the active workspace and returns to the Business & Owner registration setup. Export a backup from Sync & Vault first if you want to keep current entries.',
-              'यसले सक्रिय कार्यक्षेत्रका सबै विवरण हटाएर व्यवसाय र मालिक दर्ता चरणमा फर्काउनेछ। हालको विवरण राख्न पहिले ब्याकअप डाउनलोड गर्नुहोस्।'
+              'Export a backup first if you need to keep current records. Choose active workspace reset or full device wipe.',
+              'हालको विवरण राख्न पहिले ब्याकअप डाउनलोड गर्नुहोस्। सक्रिय कार्यक्षेत्र वा पूर्ण यन्त्र वाइप छान्नुहोस्।'
             )}
           </p>
-          <div className="flex justify-end gap-2">
+          {onExportBackup && (
+            <Button size="sm" variant="secondary" onClick={onExportBackup}>
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              {tx(language, 'Export Backup First', 'पहिले ब्याकअप डाउनलोड')}
+            </Button>
+          )}
+          <TextField
+            id="wipe-confirm-phrase"
+            label={tx(language, 'Type WIPE to unlock actions', 'पुष्टि गर्न WIPE लेख्नुहोस्')}
+            value={wipePhrase}
+            onChange={(e) => setWipePhrase(e.target.value)}
+            placeholder="WIPE"
+            className="font-mono uppercase"
+          />
+          {pinConfig?.enabled && (
+            <TextField
+              id="wipe-owner-pin"
+              label={tx(language, 'Owner PIN', 'मालिक पिन')}
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              value={ownerPinDraft}
+              onChange={(e) => setOwnerPinDraft(fromDevanagariDigits(e.target.value).replace(/\D/g, '').slice(0, 6))}
+              placeholder="••••"
+              className="font-mono"
+            />
+          )}
+          {wipeError && (
+            <p role="alert" className="text-rose-700 dark:text-rose-400">
+              {wipeError}
+            </p>
+          )}
+          <div className="flex flex-col sm:flex-row justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
             <Button size="sm" variant="secondary" onClick={() => setConfirmResetOpen(false)}>
               {tx(language, 'Cancel', 'रद्द')}
             </Button>
-            <Button
-              size="sm"
-              variant="danger"
-              onClick={() => {
-                setConfirmResetOpen(false);
-                onResetDemo();
-              }}
-            >
-              {tx(language, 'Reset Now', 'अहिले रिसेट गर्नुहोस्')}
+            <Button size="sm" variant="danger" onClick={() => void executeWipe('workspace')}>
+              {tx(language, 'Reset Active Workspace', 'सक्रिय कार्यक्षेत्र रिसेट')}
             </Button>
+            {onFactoryWipe && (
+              <Button size="sm" variant="danger" onClick={() => void executeWipe('device')}>
+                {tx(language, 'Factory Wipe Device', 'पूर्ण यन्त्र वाइप')}
+              </Button>
+            )}
           </div>
         </div>
       </Modal>

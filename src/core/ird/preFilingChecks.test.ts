@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createInitialKoshState } from '../seedData';
+import { createInitialKoshState } from '../../test-fixtures/seedData';
 import { runPreFilingChecks } from './preFilingChecks';
 
 test('preFilingChecks reports clean blockers on fresh seed ledger', () => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { issueTaxInvoice } from './irdEngine';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 import { runCaAuditVerification, scanSequenceGaps } from './auditPack';
 
 test('scanSequenceGaps detects missing bill numbers and duplicate references', () => {

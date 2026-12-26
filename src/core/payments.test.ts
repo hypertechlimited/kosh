@@ -20,7 +20,7 @@ import {
   recordPdcCheque,
   validateMerchantQrDataUrl,
 } from './paymentsEngine';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 
 function computeCrc16Ccitt(input: string): string {
   let crc = 0xffff;

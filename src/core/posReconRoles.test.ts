@@ -14,7 +14,7 @@ import {
   upsertStaffPinUser,
   verifyPinAttempt,
 } from './security';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 
 test('bankCsvImport supports Khalti, IME Pay, Nabil, NIC Asia, and Global IME presets', () => {
   const codes = new Set(STATEMENT_PRESET_META.map((p) => p.code));

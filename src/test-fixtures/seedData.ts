@@ -1,4 +1,4 @@
-import { DEFAULT_NEPAL_ACCOUNTS } from './doubleEntry';
+import { DEFAULT_NEPAL_ACCOUNTS } from '../core/doubleEntry';
 import {
   appendAuditLog,
   issueCreditNote,
@@ -6,9 +6,9 @@ import {
   recordInvoicePrint,
   recordPurchaseWithTds,
   settleUdharo,
-} from './irdEngine';
-import { postPayrollRecord, recordBankRecon } from './nepalTaxSuite';
-import { FixedAsset, InventoryItem, KoshLedgerState, StockMovement } from './types';
+} from '../core/irdEngine';
+import { postPayrollRecord, recordBankRecon } from '../core/nepalTaxSuite';
+import { FixedAsset, InventoryItem, KoshLedgerState, StockMovement } from '../core/types';
 
 const OPENING_INVENTORY: InventoryItem[] = [
   {

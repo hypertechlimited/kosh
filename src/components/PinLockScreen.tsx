@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Delete, Lock, ShieldCheck, Users } from 'lucide-react';
+import { Delete, KeyRound, Lock, ShieldCheck, Users } from 'lucide-react';
+import { fromDevanagariDigits } from '../core/bikramSambat';
 import { tx } from '../core/i18n';
 import {
   getStaffRoleLabel,
@@ -7,9 +8,10 @@ import {
   PinLockConfig,
   StaffRole,
   verifyPinAttempt,
+  verifyRecoveryKeyAndResetOwnerPin,
 } from '../core/security';
 import { Language } from '../core/types';
-import { useDialogA11y } from './ui';
+import { Button, TextField, useDialogA11y } from './ui';
 
 export interface UnlockedStaffSession {
   id: string;
@@ -44,6 +46,10 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [recoveryInput, setRecoveryInput] = useState('');
+  const [newOwnerPin, setNewOwnerPin] = useState('');
+  const [confirmOwnerPin, setConfirmOwnerPin] = useState('');
   const [cooldownSec, setCooldownSec] = useState(() =>
     config.lockedUntilMs > Date.now()
       ? Math.ceil((config.lockedUntilMs - Date.now()) / 1000)
@@ -107,7 +113,42 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
     }
   };
 
+  const handleRecoverySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!/^\d{4,6}$/.test(newOwnerPin)) {
+      setError(tx(language, 'New Owner PIN must be 4 to 6 digits.', 'नयाँ पिन ४ देखि ६ अंकको हुनुपर्छ।'));
+      return;
+    }
+    if (newOwnerPin !== confirmOwnerPin) {
+      setError(tx(language, 'PIN confirmation does not match.', 'पिन पुष्टि मिलेन।'));
+      return;
+    }
+    setChecking(true);
+    try {
+      const updated = await verifyRecoveryKeyAndResetOwnerPin(config, recoveryInput, newOwnerPin);
+      const owner =
+        getStaffUsers(updated).find((u) => u.id === 'owner_primary') ??
+        getStaffUsers(updated).find((u) => u.role === 'OWNER')!;
+      onUpdateConfig(updated);
+      setRecoveryMode(false);
+      setRecoveryInput('');
+      setNewOwnerPin('');
+      setConfirmOwnerPin('');
+      onUnlock(updated, { id: owner.id, name: owner.name, role: 'OWNER' });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : tx(language, 'Recovery key verification failed.', 'रिकभरी कि मिलेन।')
+      );
+    } finally {
+      setChecking(false);
+    }
+  };
+
   useEffect(() => {
+    if (recoveryMode) return;
     const onKey = (e: KeyboardEvent) => {
       if (cooldownSec > 0 || checking) return;
       if (/^\d$/.test(e.key)) {
@@ -122,7 +163,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pin, cooldownSec, checking, selectedUserId]);
+  }, [pin, cooldownSec, checking, selectedUserId, recoveryMode]);
 
   const handleKeyPress = (k: (typeof KEYS)[number]) => {
     if (k === '' || cooldownSec > 0 || checking) return;
@@ -138,134 +179,219 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={tx(language, 'Workspace PIN Lock', 'कार्यक्षेत्र पिन लक')}
-      className="fixed inset-0 z-[100] bg-slate-900/75 dark:bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overscroll-contain"
+      className="fixed inset-0 z-[100] bg-slate-100 dark:bg-slate-950 flex items-center justify-center p-4 overscroll-contain"
     >
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5 focus:outline-none max-h-[95dvh] overflow-y-auto"
+        className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5 focus:outline-none max-h-[95dvh] overflow-y-auto shadow-lg"
       >
         <div className="text-center space-y-1.5">
           <div className="w-11 h-11 mx-auto rounded-full bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 flex items-center justify-center">
-            <Lock className="w-5 h-5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+            {recoveryMode ? (
+              <KeyRound className="w-5 h-5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+            ) : (
+              <Lock className="w-5 h-5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+            )}
           </div>
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            {tx(language, 'Kosh Session Locked', 'कोष सत्र लक गरिएको छ')}
+            {recoveryMode
+              ? tx(language, 'Reset Owner PIN', 'मालिक पिन रिसेट')
+              : tx(language, 'Kosh Session Locked', 'कोष सत्र लक गरिएको छ')}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{companyName}</p>
         </div>
 
-        {/* Account picker for multi-staff workspaces */}
-        {staffUsers.length > 1 && (
-          <div className="space-y-1.5">
-            <p className="text-xs font-medium text-slate-600 dark:text-slate-400 flex items-center justify-center gap-1.5">
-              <Users className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx(language, 'Select account or use any PIN', 'खाता छान्नुहोस् वा कुनै पिन हाल्नुहोस्')}
-            </p>
-            <div
-              className="flex flex-wrap items-center justify-center gap-1.5"
-              role="group"
-              aria-label={tx(language, 'Staff accounts', 'कर्मचारी खाताहरू')}
-            >
-              <button
+        {recoveryMode ? (
+          <form onSubmit={(e) => void handleRecoverySubmit(e)} className="space-y-3 text-xs">
+            <TextField
+              id="pin-recovery-key"
+              label={tx(language, 'Owner Recovery Key', 'मालिक रिकभरी कि')}
+              value={recoveryInput}
+              onChange={(e) => setRecoveryInput(e.target.value.toUpperCase())}
+              placeholder="XXXX-XXXX-XXXX-XXXX"
+              className="font-mono"
+            />
+            <TextField
+              id="pin-recovery-new"
+              label={tx(language, 'New Owner PIN (4–6 digits)', 'नयाँ मालिक पिन')}
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              value={newOwnerPin}
+              onChange={(e) =>
+                setNewOwnerPin(fromDevanagariDigits(e.target.value).replace(/\D/g, '').slice(0, 6))
+              }
+              placeholder="••••"
+              className="font-mono"
+            />
+            <TextField
+              id="pin-recovery-confirm"
+              label={tx(language, 'Confirm New PIN', 'पिन पुष्टि')}
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              value={confirmOwnerPin}
+              onChange={(e) =>
+                setConfirmOwnerPin(fromDevanagariDigits(e.target.value).replace(/\D/g, '').slice(0, 6))
+              }
+              placeholder="••••"
+              className="font-mono"
+            />
+            {error && (
+              <p role="alert" className="text-xs text-rose-700 dark:text-rose-400 font-medium">
+                {error}
+              </p>
+            )}
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <Button
                 type="button"
-                aria-pressed={selectedUserId === null}
+                variant="secondary"
+                size="sm"
                 onClick={() => {
-                  setSelectedUserId(null);
+                  setRecoveryMode(false);
                   setError('');
                 }}
-                className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-colors ${
-                  selectedUserId === null
-                    ? 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200'
-                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
-                }`}
               >
-                {tx(language, 'Any PIN', 'कुनै पिन')}
-              </button>
-              {staffUsers.map((u) => {
-                const active = selectedUserId === u.id;
-                return (
+                {tx(language, 'Back to PIN', 'पिनमा फर्कनुहोस्')}
+              </Button>
+              <Button type="submit" variant="primary" size="sm" disabled={checking}>
+                {checking
+                  ? tx(language, 'Resetting...', 'रिसेट हुँदैछ...')
+                  : tx(language, 'Reset & Unlock', 'रिसेट गरी खोल्नुहोस्')}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <>
+            {staffUsers.length > 1 && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-400 flex items-center justify-center gap-1.5">
+                  <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                  {tx(language, 'Select account or use any PIN', 'खाता छान्नुहोस् वा कुनै पिन हाल्नुहोस्')}
+                </p>
+                <div
+                  className="flex flex-wrap items-center justify-center gap-1.5"
+                  role="group"
+                  aria-label={tx(language, 'Staff accounts', 'कर्मचारी खाताहरू')}
+                >
                   <button
-                    key={u.id}
                     type="button"
-                    aria-pressed={active}
+                    aria-pressed={selectedUserId === null}
                     onClick={() => {
-                      setSelectedUserId(u.id);
+                      setSelectedUserId(null);
                       setError('');
                     }}
-                    className={`px-2.5 py-1 rounded-md border text-xs transition-colors max-w-full truncate ${
-                      active
-                        ? 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200 font-semibold'
-                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-colors ${
+                      selectedUserId === null
+                        ? 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
-                    {u.name} · {getStaffRoleLabel(u.role, language)}
+                    {tx(language, 'Any PIN', 'कुनै पिन')}
                   </button>
-                );
-              })}
+                  {staffUsers.map((u) => {
+                    const active = selectedUserId === u.id;
+                    return (
+                      <button
+                        key={u.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setSelectedUserId(u.id);
+                          setError('');
+                        }}
+                        className={`px-2.5 py-1 rounded-md border text-xs transition-colors max-w-full truncate ${
+                          active
+                            ? 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200 font-semibold'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {u.name} · {getStaffRoleLabel(u.role, language)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-center gap-2.5 h-8" aria-live="polite">
+              {Array.from({ length: Math.max(4, pin.length) }).map((_, idx) => (
+                <span
+                  key={idx}
+                  className={`w-3 h-3 rounded-full border transition-colors ${
+                    idx < pin.length
+                      ? 'bg-teal-700 border-teal-700'
+                      : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700'
+                  }`}
+                />
+              ))}
             </div>
-          </div>
+
+            {error && (
+              <p role="alert" className="text-xs text-center text-rose-700 dark:text-rose-400 font-medium">
+                {error}
+              </p>
+            )}
+
+            <div className="grid grid-cols-3 gap-2">
+              {KEYS.map((k, idx) =>
+                k === '' ? (
+                  <div key={`empty-${idx}`} />
+                ) : (
+                  <button
+                    key={k}
+                    type="button"
+                    disabled={cooldownSec > 0 || checking}
+                    onClick={() => handleKeyPress(k)}
+                    aria-label={k === 'del' ? 'Backspace' : k}
+                    className="h-12 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 font-mono text-base font-semibold text-slate-900 dark:text-slate-100 flex items-center justify-center"
+                  >
+                    {k === 'del' ? <Delete className="w-4 h-4 text-slate-600 dark:text-slate-300" aria-hidden="true" /> : k}
+                  </button>
+                )
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={pin.length < 4 || cooldownSec > 0 || checking}
+              onClick={() => void submitPin(pin)}
+              className="w-full h-11 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+            >
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              {checking
+                ? tx(language, 'Verifying...', 'जाँच हुँदैछ...')
+                : selectedUser
+                  ? tx(language, `Unlock as ${selectedUser.name}`, `${selectedUser.name} को रूपमा खोल्नुहोस्`)
+                  : tx(language, 'Unlock Workspace', 'कार्यक्षेत्र खोल्नुहोस्')}
+            </button>
+
+            {config.recoveryHash && (
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecoveryMode(true);
+                    setError('');
+                    setPin('');
+                  }}
+                  className="text-xs font-medium text-teal-800 dark:text-teal-300 hover:underline"
+                >
+                  {tx(language, 'Forgot Owner PIN? Use Recovery Key', 'पिन बिर्सनुभयो? रिकभरी कि प्रयोग गर्नुहोस्')}
+                </button>
+              </div>
+            )}
+
+            <p className="text-xs text-center text-slate-500 dark:text-slate-400">
+              {tx(
+                language,
+                'Zero ledger data is mounted while locked. Backups use AES-256-GCM encryption.',
+                'लक हुँदा कुनै खाता विवरण लोड हुँदैन। ब्याकअप AES-256-GCM द्वारा सुरक्षित हुन्छ।'
+              )}
+            </p>
+          </>
         )}
-
-        <div className="flex items-center justify-center gap-2.5 h-8" aria-live="polite">
-          {Array.from({ length: Math.max(4, pin.length) }).map((_, idx) => (
-            <span
-              key={idx}
-              className={`w-3 h-3 rounded-full border transition-colors ${
-                idx < pin.length
-                  ? 'bg-teal-700 border-teal-700'
-                  : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700'
-              }`}
-            />
-          ))}
-        </div>
-
-        {error && (
-          <p role="alert" className="text-xs text-center text-rose-700 dark:text-rose-400 font-medium">
-            {error}
-          </p>
-        )}
-
-        <div className="grid grid-cols-3 gap-2">
-          {KEYS.map((k, idx) =>
-            k === '' ? (
-              <div key={`empty-${idx}`} />
-            ) : (
-              <button
-                key={k}
-                type="button"
-                disabled={cooldownSec > 0 || checking}
-                onClick={() => handleKeyPress(k)}
-                aria-label={k === 'del' ? 'Backspace' : k}
-                className="h-12 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 font-mono text-base font-semibold text-slate-900 dark:text-slate-100 flex items-center justify-center"
-              >
-                {k === 'del' ? <Delete className="w-4 h-4 text-slate-600 dark:text-slate-300" aria-hidden="true" /> : k}
-              </button>
-            )
-          )}
-        </div>
-
-        <button
-          type="button"
-          disabled={pin.length < 4 || cooldownSec > 0 || checking}
-          onClick={() => void submitPin(pin)}
-          className="w-full h-11 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
-        >
-          <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-          {checking
-            ? tx(language, 'Verifying...', 'जाँच हुँदैछ...')
-            : selectedUser
-              ? tx(language, `Unlock as ${selectedUser.name}`, `${selectedUser.name} को रूपमा खोल्नुहोस्`)
-              : tx(language, 'Unlock Workspace', 'कार्यक्षेत्र खोल्नुहोस्')}
-        </button>
-
-        <p className="text-xs text-center text-slate-500 dark:text-slate-400">
-          {tx(
-            language,
-            'PIN lock protects shared-counter access. Use Encrypted Backups for file-level AES-256 protection.',
-            'पिन लकले साझा काउन्टर सुरक्षित राख्छ। फाइल सुरक्षाका लागि इन्क्रिप्टेड ब्याकअप प्रयोग गर्नुहोस्।'
-          )}
-        </p>
       </div>
     </div>
   );

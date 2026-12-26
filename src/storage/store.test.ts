@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialKoshState } from '../core/seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 import { KoshLedgerState } from '../core/types';
 import {
   checkRevisionConflict,

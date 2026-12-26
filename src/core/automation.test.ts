@@ -25,7 +25,7 @@ import {
   UTF8_BOM,
   withUtf8Bom,
 } from './excelExport';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 import {
   addSnapshotToVault,
   DEFAULT_WORKSPACE_ID,

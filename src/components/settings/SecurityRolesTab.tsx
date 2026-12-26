@@ -8,6 +8,7 @@ import {
   normalizeAutoLockMinutes,
   type PinLockConfig,
   type StaffRole,
+  verifyPinAttempt,
 } from '../../core/security';
 import type { AuditAction, Language } from '../../core/types';
 import { StaffRolesPanel } from '../compliance/StaffRolesPanel';
@@ -52,6 +53,8 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
   const [lockOnHide, setLockOnHide] = useState(Boolean(pinConfig?.lockOnHide));
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDisableOpen, setConfirmDisableOpen] = useState(false);
+  const [disablePinDraft, setDisablePinDraft] = useState('');
 
   const canManage = canPerformAction(activeStaffRole, 'MANAGE_SECURITY');
 
@@ -152,8 +155,9 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
                   size="sm"
                   variant="ghost"
                   onClick={() => {
-                    onClearPinConfig();
-                    setMsg(tx(language, 'Session PIN lock disabled.', 'सत्र पिन लक बन्द गरियो।'));
+                    setError(null);
+                    setDisablePinDraft('');
+                    setConfirmDisableOpen((v) => !v);
                   }}
                 >
                   {tx(language, 'Disable PIN', 'पिन हटाउनुहोस्')}
@@ -162,6 +166,53 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
             </div>
           )}
         </div>
+
+        {confirmDisableOpen && pinConfig?.enabled && canManage && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setError(null);
+              const res = await verifyPinAttempt(pinConfig, disablePinDraft, Date.now());
+              if (!res.ok || res.matchedUser?.role !== 'OWNER') {
+                setError(
+                  tx(
+                    language,
+                    'Enter a valid Owner PIN to disable PIN lock.',
+                    'पिन हटाउन मालिकको सही पिन राख्नुहोस्।'
+                  )
+                );
+                return;
+              }
+              setConfirmDisableOpen(false);
+              setDisablePinDraft('');
+              onClearPinConfig();
+              setMsg(tx(language, 'Session PIN lock disabled.', 'सत्र पिन लक बन्द गरियो।'));
+            }}
+            className="p-3 rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 flex flex-col sm:flex-row sm:items-end gap-2 text-xs"
+          >
+            <div className="flex-1">
+              <TextField
+                id="sec-disable-pin"
+                label={tx(language, 'Confirm Owner PIN to disable lock', 'लक हटाउन मालिक पिन पुष्टि गर्नुहोस्')}
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                value={disablePinDraft}
+                onChange={(e) => setDisablePinDraft(fromDevanagariDigits(e.target.value).replace(/\D/g, '').slice(0, 6))}
+                placeholder="••••"
+                className="font-mono"
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button type="button" size="sm" variant="secondary" className="h-11" onClick={() => setConfirmDisableOpen(false)}>
+                {tx(language, 'Cancel', 'रद्द')}
+              </Button>
+              <Button type="submit" size="sm" variant="danger" className="h-11">
+                {tx(language, 'Confirm Disable', 'पिन हटाउनुहोस्')}
+              </Button>
+            </div>
+          </form>
+        )}
 
         {msg && (
           <p className="p-2.5 text-xs rounded border bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200" role="status">

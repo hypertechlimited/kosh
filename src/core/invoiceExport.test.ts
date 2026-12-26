@@ -12,7 +12,7 @@ import {
   getPrintPageSpec,
   sanitizePrintFileTitle,
 } from './printEngine';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 
 test('printEngine resolves exact @page geometry for all 5 formats including 2-up A5 on A4', () => {
   assert.match(getPrintPageSpec('a4').pageCss, /A4 portrait/);

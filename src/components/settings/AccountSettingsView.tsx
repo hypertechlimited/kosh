@@ -60,7 +60,9 @@ export interface AccountSettingsViewProps {
   onSaveCustomBankParser?: (spec: import('../../core/plugins/types').CustomBankParserSpec) => void;
   onRemoveCustomBankParser?: (parserId: string) => void;
   onOpenAuditReport?: () => void;
+  onExportBackup?: () => void;
   onResetDemo: () => void;
+  onFactoryWipe?: () => void;
 }
 
 const ALL_TABS: { id: SettingsTabId; en: string; ne: string }[] = [
@@ -116,7 +118,9 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
   onSaveCustomBankParser,
   onRemoveCustomBankParser,
   onOpenAuditReport,
+  onExportBackup,
   onResetDemo,
+  onFactoryWipe,
 }) => {
   const allowedTabs = useMemo(
     () => getAllowedSettingsTabs(activeStaffRole),
@@ -256,12 +260,15 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
         <SystemExtensionsTab
           state={state}
           language={language}
+          pinConfig={pinConfig}
           activeStaffRole={activeStaffRole}
           onTogglePlugin={onTogglePlugin}
           onSaveCustomBankParser={onSaveCustomBankParser}
           onRemoveCustomBankParser={onRemoveCustomBankParser}
           onOpenAuditReport={onOpenAuditReport}
+          onExportBackup={onExportBackup}
           onResetDemo={onResetDemo}
+          onFactoryWipe={onFactoryWipe}
         />
       )}
     </div>

@@ -13,7 +13,7 @@ Measured failure modes:
 
 | # | Failure | Consequence |
 |---|---|---|
-| 1 | Crash / quota error mid-write of the single record | Whole ledger unreadable; app silently falls through to **seed data** (`loadKoshState` catch → `createInitialKoshState`) — books appear empty |
+| 1 | Crash / quota error mid-write of the single record | Historically fell through to seed data *(Resolved: seed data retired; clean unregistered state opens registration wizard)* |
 | 2 | Silent corruption (bit rot, bad extension write) | No integrity check anywhere; `hydrateCompatibleState` masks missing fields, corruption surfaces later as wrong balances |
 | 3 | Two tabs post concurrently | Last writer wins; one transaction vanishes without any notice |
 | 4 | No migration chain | `version: 3` is asserted, not reached — an old-state restore just gets `version` overwritten; untested |

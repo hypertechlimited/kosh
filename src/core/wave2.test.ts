@@ -22,7 +22,7 @@ import {
   getDefaultTaxRulePack,
   validateAndParseTaxRulePack,
 } from './nepalTaxSuite';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 
 test('Excise Duty (10%) compounds 13% VAT on net + excise and posts GL 2110 & 2100', () => {
   const base = createInitialKoshState();

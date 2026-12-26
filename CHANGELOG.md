@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Accessible `SelectField` and `TextareaField` form primitives in `src/components/ui/`.
 - Extracted lazy-loaded `src/components/purchases/PayrollTdsPanel.tsx` from `PurchasesTdsView.tsx`.
 - Automated anti-slop design rules in `scripts/check-design-rules.mjs` (neutral palette lock, decorative gradient ban, pulse/ping ban outside `Skeleton.tsx`, and `rounded-full` allowlist).
+- Zero-seed production ledger (`src/core/emptyLedger.ts`), isolated test fixtures (`src/test-fixtures/seedData.ts`), and bundle-gate assertion blocking demo names in `dist/`.
+- 4-step Business & Owner Registration wizard with Step 0 quick-start choices (New Business / Restore Backup / Template), one-time **Owner Recovery Key** (salted PBKDF2 hash), and Overview launch checklist.
+- Complete Staff & Roles lifecycle with edit/PIN-reset, last-owner/self delete guards, account-scoped `PinLockScreen` (opaque zero-leak lock shell), per-workspace PIN storage keys, and Owner PIN step-up before disabling PIN lock.
+- Safe reset & full device wipe engine (`src/storage/deviceReset.ts`) requiring Owner PIN step-up and typed `WIPE` confirmation.
+- Contextual `HelpDrawer` with live **Setup Check** diagnostics and searchable bilingual **Glossary**.
+- Ed25519 **Signed Audit Checkpoints** (`src/core/auditCheckpoint.ts`) and static PWA security headers (`public/_headers`).
 
 ### Changed
 - Adopted **Bricolage Grotesque** (self-hosted variable Latin font) for broadsheet ledger display headings and primary KPI figures (`docs/DESIGN.md`).

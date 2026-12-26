@@ -7,7 +7,7 @@ import {
   listAvailableFiscalYears,
   verifyAndDecryptFiscalYearArchive,
 } from '../fyArchive';
-import { createInitialKoshState } from '../seedData';
+import { createInitialKoshState } from '../../test-fixtures/seedData';
 import {
   buildPluginAuditProjection,
   executeEnabledAuditPlugs,

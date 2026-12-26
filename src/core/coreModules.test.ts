@@ -13,7 +13,7 @@ import {
   createPurchaseOrder,
   receiveGrnForPo,
 } from './procurementEngine';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 
 test('amountToWordsNpr formats English and Nepali Lakh/Crore amounts and paisa accurately', () => {
   assert.equal(amountToWordsNpr(0, 'en'), 'NPR Zero Only');

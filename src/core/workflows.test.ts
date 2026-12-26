@@ -9,7 +9,7 @@ import {
   receiveGrnForPo,
 } from './procurementEngine';
 import { canAccessNav } from './security';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 import { computeCashierShiftSummary } from './shiftReport';
 import { buildTallyXmlExport } from './tallyExport';
 import { parseTallyVouchers } from './tallyImport';

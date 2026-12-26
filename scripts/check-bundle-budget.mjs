@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const MAX_JS_CHUNK_KB = 420;
@@ -10,6 +10,7 @@ const MAX_CSS_KB = 100;
 
 const FONT_EXTS = ['.woff2', '.woff', '.ttf', '.otf'];
 const IMAGE_EXTS = ['.webp', '.png', '.jpg', '.jpeg', '.svg', '.gif'];
+const FORBIDDEN_SEED_RE = /Himalayan Kirana|Sagarmatha Mart/;
 
 function walk(dir, onFile) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -26,6 +27,7 @@ let fontsTotalKB = 0;
 let imagesTotalKB = 0;
 let cssTotalKB = 0;
 let otherTotalKB = 0;
+let seedHits = [];
 
 try {
   walk(dist, (p, name) => {
@@ -34,6 +36,8 @@ try {
     if (lower.endsWith('.js')) {
       jsTotalKB += kb;
       largestJsChunkKB = Math.max(largestJsChunkKB, kb);
+      const src = readFileSync(p, 'utf8');
+      if (FORBIDDEN_SEED_RE.test(src)) seedHits.push(name);
     } else if (FONT_EXTS.some((ext) => lower.endsWith(ext))) {
       fontsTotalKB += kb;
     } else if (IMAGE_EXTS.some((ext) => lower.endsWith(ext))) {
@@ -65,8 +69,12 @@ for (const c of checks) {
     failed = true;
   }
 }
+if (seedHits.length > 0) {
+  console.error(`FORBIDDEN SEED DATA in dist/assets: ${seedHits.join(', ')}`);
+  failed = true;
+}
 if (otherTotalKB > 0) {
   console.log(`Other assets: ${otherTotalKB.toFixed(0)} KB`);
 }
 if (failed) process.exit(1);
-console.log('Bundle budgets OK.');
+console.log('Bundle budgets & zero-seed check OK.');

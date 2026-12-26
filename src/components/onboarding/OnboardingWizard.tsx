@@ -4,8 +4,11 @@ import {
   ArrowRight,
   Building2,
   CheckCircle2,
+  Copy,
+  Download,
   KeyRound,
   Plus,
+  Store,
   Trash2,
   Upload,
   UserPlus,
@@ -19,6 +22,7 @@ import { parseStrictAmount } from '../../core/money';
 import {
   decryptBackupPayload,
   type EncryptedBackupEnvelope,
+  generateRecoveryKey,
   getStaffRoleLabel,
   getStaffRoleSummary,
   IMPORT_LIMITS,
@@ -55,6 +59,7 @@ export interface OnboardingCompleteInput {
   openingBank: number;
   ownerName: string;
   ownerPin: string;
+  recoveryKey?: string;
   autoLockMinutes: number;
   lockOnHide: boolean;
   initialStaff: OnboardingStaffDraft[];
@@ -105,6 +110,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [ownerPinConfirm, setOwnerPinConfirm] = useState('');
   const [autoLockMinutes, setAutoLockMinutes] = useState('10');
   const [lockOnHide, setLockOnHide] = useState(true);
+  const [recoveryKey, setRecoveryKey] = useState('');
+  const [recoveryCopied, setRecoveryCopied] = useState(false);
+  const [showTemplates, setShowTemplates] = useState(false);
 
   // Step 4: Optional Initial Staff Accounts
   const [staffList, setStaffList] = useState<OnboardingStaffDraft[]>([]);
@@ -156,6 +164,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       if (!parsedOpening.bankOk || parsedOpening.bankVal < 0) {
         setError(tx(language, 'Enter a valid non-negative opening bank balance.', 'मान्य सुरुको बैंक रकम राख्नुहोस्।'));
         return;
+      }
+      if (!recoveryKey) {
+        setRecoveryKey(generateRecoveryKey());
       }
       setStep(3);
       return;
@@ -227,6 +238,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         openingBank: parsedOpening.bankVal,
         ownerName: ownerName.trim(),
         ownerPin,
+        recoveryKey: recoveryKey || undefined,
         autoLockMinutes: Number(autoLockMinutes) || 10,
         lockOnHide,
         initialStaff: staffList,
@@ -386,6 +398,75 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         <main className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-5">
           {step === 1 && (
             <div className="space-y-4">
+              {/* Step 0 quick start choice strip */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTemplates(false)}
+                  className={`p-3 rounded-lg border text-left text-xs transition-colors flex items-center gap-2 ${
+                    !showTemplates
+                      ? 'border-teal-600 dark:border-teal-500 bg-teal-50/60 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 font-semibold'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                  }`}
+                >
+                  <Building2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{tx(language, 'New Business', 'नयाँ व्यवसाय')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePickRestoreFile}
+                  className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-left text-xs transition-colors flex items-center gap-2"
+                >
+                  <Upload className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+                  <span>{tx(language, 'Restore Backup', 'ब्याकअप रिस्टोर')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowTemplates((v) => !v)}
+                  className={`p-3 rounded-lg border text-left text-xs transition-colors flex items-center gap-2 ${
+                    showTemplates
+                      ? 'border-teal-600 dark:border-teal-500 bg-teal-50/60 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 font-semibold'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                  }`}
+                >
+                  <Store className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{tx(language, 'Pick Template', 'टेम्पलेट छान्नुहोस्')}</span>
+                </button>
+              </div>
+
+              {showTemplates && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  {(
+                    [
+                      { id: 'KIRANA_RETAIL', en: 'Kirana / Retail', ne: 'किराना पसल', vat: false },
+                      { id: 'PHARMACY', en: 'Pharmacy', ne: 'फार्मेसी', vat: true },
+                      { id: 'WHOLESALE_HARDWARE', en: 'Wholesale', ne: 'होलसेल', vat: true },
+                      { id: 'SERVICE_CONTRACTOR', en: 'Service / Agency', ne: 'सेवा / एजेन्सी', vat: true },
+                    ] as const
+                  ).map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => {
+                        setBusinessMode(tpl.id);
+                        setIsVatRegistered(tpl.vat);
+                        setShowTemplates(false);
+                      }}
+                      className={`px-3 py-2 rounded-md border text-left transition-colors ${
+                        businessMode === tpl.id
+                          ? 'border-teal-600 dark:border-teal-500 bg-teal-50/60 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 font-medium'
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <span className="block truncate">{tx(language, tpl.en, tpl.ne)}</span>
+                      <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                        {tpl.vat ? 'VAT 13%' : 'PAN'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <div className="border-b border-slate-200 dark:border-slate-800 pb-3">
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                   {tx(language, 'Step 1 · Register Your Business', 'चरण १ · व्यवसाय दर्ता विवरण')}
@@ -663,6 +744,60 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </button>
                 </div>
               </div>
+
+              {recoveryKey && (
+                <div className="p-3.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 space-y-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-amber-900 dark:text-amber-200">
+                      {tx(language, 'One-Time Owner Recovery Key', 'एकपटक मात्र देखिने रिकभरी की')}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(recoveryKey).then(() => {
+                            setRecoveryCopied(true);
+                            window.setTimeout(() => setRecoveryCopied(false), 2000);
+                          });
+                        }}
+                      >
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        {recoveryCopied ? tx(language, 'Copied', 'कपी भयो') : tx(language, 'Copy', 'कपी')}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          const content = `Kosh Owner Recovery Key\nBusiness: ${legalName || 'Kosh'}\nPAN: ${panVatNo || '-'}\nKey: ${recoveryKey}\nKeep offline to reset a forgotten Owner PIN.`;
+                          const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `kosh-recovery-${panVatNo || 'key'}.txt`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                      >
+                        <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                        .txt
+                      </Button>
+                    </div>
+                  </div>
+                  <p className="font-mono text-sm font-bold tracking-wider text-slate-900 dark:text-slate-100 select-all">
+                    {recoveryKey}
+                  </p>
+                  <p className="text-amber-800 dark:text-amber-300">
+                    {tx(
+                      language,
+                      'Saved only as a salted hash. Keep this offline to reset a forgotten Owner PIN.',
+                      'ह्यास मात्र सुरक्षित हुन्छ। मालिक पिन बिर्सिएमा रिसेट गर्न सुरक्षित राख्नुहोस्।'
+                    )}
+                  </p>
+                </div>
+              )}
             </div>
           )}
 

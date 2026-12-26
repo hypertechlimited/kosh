@@ -27,7 +27,7 @@ import {
   recordDaybookOverrideAudit,
 } from './automationEngine';
 import { verifyAuditChain } from './irdEngine';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 import { checkRevisionConflict, withWorkspaceLock } from '../storage/koshStore';
 
 test('neutralizeFormulaCell prefixes formula triggers and preserves plain/Nepali text', () => {

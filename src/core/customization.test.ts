@@ -16,7 +16,7 @@ import {
 } from './customization';
 import { issueTaxInvoice } from './ird/salesInvoicing';
 import { canAccessNav, canPerformAction, getStaffRoleLabel, isReadOnlyRole } from './security';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 import { buildInvoiceShareMessage, buildUdharoReminderMessage } from './shareTemplates';
 
 test('AUDITOR role is strictly read-only across permissions and navigation', () => {

@@ -15,7 +15,7 @@ import {
 } from './irdEngine';
 import { applyStockPurchase } from './inventoryEngine';
 import { postPayrollRecord } from './nepalTaxSuite';
-import { createInitialKoshState } from './seedData';
+import { createInitialKoshState } from '../test-fixtures/seedData';
 import { KoshLedgerState } from './types';
 import { buildKoshQrPayload, parseKoshQrPayload, KoshQrPayload } from './koshQr';
 import { migrateState } from '../storage/koshStore';
