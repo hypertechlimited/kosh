@@ -1,4 +1,5 @@
 import { adToBs } from './bikramSambat';
+import { parseCsv } from './csvParser';
 import { roundPaisa } from './doubleEntry';
 import { appendAuditLog, settleUdharo } from './irdEngine';
 import { fromPaisa, parseStrictAmount, toPaisa } from './money';
@@ -70,47 +71,8 @@ const PRESET_CHANNELS: Record<StatementPreset, BankReconEntry['channel']> = {
   GENERIC_BANK: 'BANK_DEPOSIT',
 };
 
-/**
- * RFC-4180 CSV line parser handling quoted fields and escaped quotes.
- */
-export function parseCsvMatrix(text: string): string[][] {
-  const cleaned = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < cleaned.length; i += 1) {
-    const ch = cleaned[i];
-    if (inQuotes) {
-      if (ch === '"' && cleaned[i + 1] === '"') {
-        field += '"';
-        i += 1;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        field += ch;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ',') {
-      row.push(field.trim());
-      field = '';
-    } else if (ch === '\n') {
-      row.push(field.trim());
-      if (row.some((c) => c.length > 0)) rows.push(row);
-      row = [];
-      field = '';
-    } else {
-      field += ch;
-    }
-  }
-  row.push(field.trim());
-  if (row.some((c) => c.length > 0)) rows.push(row);
-  return rows;
-}
+/** Canonical parser lives in `./csvParser`; kept as the public alias for existing callers/tests. */
+export const parseCsvMatrix = parseCsv;
 
 function parseMoneyCell(raw: string | undefined): number {
   if (!raw) return 0;

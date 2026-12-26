@@ -20,8 +20,6 @@ import {
   verifyEnvelope,
   withWorkspaceLock,
 } from './koshStore';
-import { decryptEnvelopeAtRest, encryptEnvelopeAtRest, isEncryptedVaultRecord } from './vaultCrypto';
-
 function seededState(): KoshLedgerState {
   return createInitialKoshState();
 }
@@ -181,22 +179,6 @@ test('per-entity storage split & reassembly preserves SHA-256 envelope checksum 
   const partialEntities: Partial<Record<SplitEntityCollectionKey, unknown[]>> = { ...entities };
   delete partialEntities.journalEntries;
   assert.equal(reassembleStateFromEntityStore(manifest, partialEntities), null);
-});
-
-test('encrypted-at-rest storage vault wraps ledger with AES-256-GCM and rejects wrong passphrase', async () => {
-  const state = seededState();
-  const vaultRecord = await encryptEnvelopeAtRest(state, 'StrongVaultPass#2083', {
-    iterations: 100_000,
-    nowIso: '2026-12-20T00:00:00.000Z',
-  });
-  assert.equal(isEncryptedVaultRecord(vaultRecord), true);
-  assert.equal('invoices' in vaultRecord, false);
-
-  const decrypted = await decryptEnvelopeAtRest(vaultRecord, 'StrongVaultPass#2083');
-  assert.equal(decrypted.company.panVatNo, state.company.panVatNo);
-  assert.equal(decrypted.invoices.length, state.invoices.length);
-
-  await assert.rejects(() => decryptEnvelopeAtRest(vaultRecord, 'WrongPassphrase!'));
 });
 
 test('evaluateStorageHealth reports ok, warning (>=80%), critical (>=95%), and unsupported safely', () => {

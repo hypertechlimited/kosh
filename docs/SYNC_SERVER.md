@@ -1,6 +1,6 @@
 # Optional Self-Hosted Encrypted Sync Server (`server.ts`)
 
-Kosh's core accounting engine is **100% offline-first and zero-server**. Running the optional sync server lets a business back up and synchronize **client-side AES-256-GCM encrypted** workspace envelopes across devices on a trusted LAN or private HTTPS host without handing plaintext books to the server.
+Kosh's core accounting engine runs **fully offline with no server required**. Running the optional sync server lets a business back up and synchronize **client-side AES-256-GCM encrypted** workspace envelopes across devices on a trusted LAN or private HTTPS host without handing plaintext books to the server.
 
 ## 1. Environment Configuration
 

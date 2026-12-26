@@ -128,6 +128,126 @@ export interface Annex13Row {
   txCount: number;
 }
 
+/**
+ * Unified Annex-13 aggregation bucket: one party within one fiscal year and
+ * document family. This is the single aggregation loop behind both historic
+ * public shapes:
+ *  - `buildAnnex13Summary` below (all-FY collapse with taxable/exempt/VAT
+ *    split, used by the Excel filing pack and Reports) and
+ *  - `shareTemplates.buildAnnex13Summary` (per-FY net totals with the
+ *    NPR 1,00,000 threshold, used by the Annex-13 filing CSV).
+ * Party identity is the digit-cleaned PAN, falling back to partyId, then the
+ * lower-cased trimmed name — so "60-000-1234" and "600001234" are one party.
+ * Credit/debit notes subtract from their party bucket even when no matching
+ * gross document exists; adapters decide whether return-only parties appear.
+ */
+export interface Annex13AggregateBucket {
+  fiscalYear: string;
+  type: 'CUSTOMER' | 'SUPPLIER';
+  partyKey: string;
+  partyPan: string;
+  partyName: string;
+  /** Net amounts (gross documents minus credit/debit notes), in paisa-rounded NPR. */
+  taxableAmount: number;
+  exemptAmount: number;
+  vatAmount: number;
+  totalAmount: number;
+  grossCount: number;
+  returnCount: number;
+}
+
+export function aggregateAnnex13(
+  invoices: TaxInvoice[],
+  creditNotes: CreditNote[],
+  purchases: PurchaseBill[],
+  debitNotes: PurchaseDebitNote[] = []
+): Annex13AggregateBucket[] {
+  const map = new Map<string, Annex13AggregateBucket>();
+
+  const bucketFor = (
+    source: { fiscalYear: string },
+    type: 'CUSTOMER' | 'SUPPLIER',
+    pan: string,
+    partyId: string,
+    partyName: string
+  ): Annex13AggregateBucket => {
+    const cleanPan = (pan ?? '').replace(/\D+/g, '');
+    const partyKey = cleanPan || partyId || partyName.trim().toLowerCase();
+    const key = `${source.fiscalYear}::${type}::${partyKey}`;
+    const existing = map.get(key);
+    if (existing) {
+      if (!existing.partyPan && cleanPan) existing.partyPan = cleanPan;
+      if (!existing.partyName && partyName) existing.partyName = partyName;
+      return existing;
+    }
+    const fresh: Annex13AggregateBucket = {
+      fiscalYear: source.fiscalYear,
+      type,
+      partyKey,
+      partyPan: cleanPan,
+      partyName,
+      taxableAmount: 0,
+      exemptAmount: 0,
+      vatAmount: 0,
+      totalAmount: 0,
+      grossCount: 0,
+      returnCount: 0,
+    };
+    map.set(key, fresh);
+    return fresh;
+  };
+
+  for (const inv of invoices) {
+    const b = bucketFor(inv, 'CUSTOMER', inv.customerPan, inv.partyId, inv.customerName);
+    b.taxableAmount = roundPaisa(b.taxableAmount + inv.taxableAmount);
+    b.exemptAmount = roundPaisa(b.exemptAmount + inv.nonTaxableAmount);
+    b.vatAmount = roundPaisa(b.vatAmount + inv.vatAmount);
+    b.totalAmount = roundPaisa(b.totalAmount + inv.totalAmount);
+    b.grossCount += 1;
+  }
+
+  for (const cn of creditNotes) {
+    const b = bucketFor(cn, 'CUSTOMER', cn.customerPan, cn.partyId, cn.customerName);
+    b.taxableAmount = roundPaisa(b.taxableAmount - cn.taxableAmount);
+    b.exemptAmount = roundPaisa(b.exemptAmount - cn.nonTaxableAmount);
+    b.vatAmount = roundPaisa(b.vatAmount - cn.vatAmount);
+    b.totalAmount = roundPaisa(b.totalAmount - cn.totalAmount);
+    b.returnCount += 1;
+  }
+
+  for (const p of purchases) {
+    const b = bucketFor(p, 'SUPPLIER', p.supplierPan, p.partyId, p.supplierName);
+    if (p.vatAmount > 0) {
+      b.taxableAmount = roundPaisa(b.taxableAmount + p.baseAmount);
+      b.vatAmount = roundPaisa(b.vatAmount + p.vatAmount);
+    } else {
+      b.exemptAmount = roundPaisa(b.exemptAmount + p.baseAmount);
+    }
+    b.totalAmount = roundPaisa(b.totalAmount + p.grossAmount);
+    b.grossCount += 1;
+  }
+
+  for (const dn of debitNotes) {
+    const b = bucketFor(dn, 'SUPPLIER', dn.supplierPan, dn.partyId, dn.supplierName);
+    if (dn.vatAmount > 0) {
+      b.taxableAmount = roundPaisa(b.taxableAmount - dn.baseAmount);
+      b.vatAmount = roundPaisa(b.vatAmount - dn.vatAmount);
+    } else {
+      b.exemptAmount = roundPaisa(b.exemptAmount - dn.baseAmount);
+    }
+    b.totalAmount = roundPaisa(b.totalAmount - dn.totalAmount);
+    b.returnCount += 1;
+  }
+
+  return Array.from(map.values());
+}
+
+/**
+ * All-FY Annex-13 rows with taxable/exempt/VAT split (Excel pack & Reports).
+ * Adapter over `aggregateAnnex13`: collapses fiscal years per party and, as
+ * before, omits parties that only have credit/debit notes and no gross
+ * invoice/purchase. `txCount` counts gross documents only.
+ */
 export function buildAnnex13Summary(
   invoices: TaxInvoice[],
   creditNotes: CreditNote[],
@@ -135,75 +255,26 @@ export function buildAnnex13Summary(
   debitNotes: PurchaseDebitNote[] = []
 ): Annex13Row[] {
   const map = new Map<string, Annex13Row>();
-
-  for (const inv of invoices) {
-    const key = `C::${inv.customerPan || inv.customerName}`;
+  for (const b of aggregateAnnex13(invoices, creditNotes, purchases, debitNotes)) {
+    if (b.grossCount === 0) continue;
+    const key = `${b.type}::${b.partyKey}`;
     const row = map.get(key) ?? {
-      panVatNo: inv.customerPan || 'Unregistered',
-      partyName: inv.customerName,
-      type: 'CUSTOMER' as const,
+      panVatNo: b.partyPan || (b.type === 'CUSTOMER' ? 'Unregistered' : 'PAN-Only'),
+      partyName: b.partyName,
+      type: b.type,
       taxableSalesOrPurchase: 0,
       exemptAmount: 0,
       vatAmount: 0,
       totalAmount: 0,
       txCount: 0,
     };
-    row.taxableSalesOrPurchase = roundPaisa(row.taxableSalesOrPurchase + inv.taxableAmount);
-    row.exemptAmount = roundPaisa(row.exemptAmount + inv.nonTaxableAmount);
-    row.vatAmount = roundPaisa(row.vatAmount + inv.vatAmount);
-    row.totalAmount = roundPaisa(row.totalAmount + inv.totalAmount);
-    row.txCount += 1;
+    row.taxableSalesOrPurchase = roundPaisa(row.taxableSalesOrPurchase + b.taxableAmount);
+    row.exemptAmount = roundPaisa(row.exemptAmount + b.exemptAmount);
+    row.vatAmount = roundPaisa(row.vatAmount + b.vatAmount);
+    row.totalAmount = roundPaisa(row.totalAmount + b.totalAmount);
+    row.txCount += b.grossCount;
     map.set(key, row);
   }
-
-  for (const cn of creditNotes) {
-    const key = `C::${cn.customerPan || cn.customerName}`;
-    const row = map.get(key);
-    if (row) {
-      row.taxableSalesOrPurchase = roundPaisa(row.taxableSalesOrPurchase - cn.taxableAmount);
-      row.exemptAmount = roundPaisa(row.exemptAmount - cn.nonTaxableAmount);
-      row.vatAmount = roundPaisa(row.vatAmount - cn.vatAmount);
-      row.totalAmount = roundPaisa(row.totalAmount - cn.totalAmount);
-    }
-  }
-
-  for (const p of purchases) {
-    const key = `S::${p.supplierPan || p.supplierName}`;
-    const row = map.get(key) ?? {
-      panVatNo: p.supplierPan || 'PAN-Only',
-      partyName: p.supplierName,
-      type: 'SUPPLIER' as const,
-      taxableSalesOrPurchase: 0,
-      exemptAmount: 0,
-      vatAmount: 0,
-      totalAmount: 0,
-      txCount: 0,
-    };
-    if (p.vatAmount > 0) {
-      row.taxableSalesOrPurchase = roundPaisa(row.taxableSalesOrPurchase + p.baseAmount);
-      row.vatAmount = roundPaisa(row.vatAmount + p.vatAmount);
-    } else {
-      row.exemptAmount = roundPaisa(row.exemptAmount + p.baseAmount);
-    }
-    row.totalAmount = roundPaisa(row.totalAmount + p.grossAmount);
-    row.txCount += 1;
-    map.set(key, row);
-  }
-
-  for (const dn of debitNotes) {
-    const key = `S::${dn.supplierPan || dn.supplierName}`;
-    const row = map.get(key);
-    if (row) {
-      if (dn.vatAmount > 0) {
-        row.taxableSalesOrPurchase = roundPaisa(row.taxableSalesOrPurchase - dn.baseAmount);
-        row.vatAmount = roundPaisa(row.vatAmount - dn.vatAmount);
-      } else {
-        row.exemptAmount = roundPaisa(row.exemptAmount - dn.baseAmount);
-      }
-      row.totalAmount = roundPaisa(row.totalAmount - dn.totalAmount);
-    }
-  }
-
   return Array.from(map.values()).sort((a, b) => b.totalAmount - a.totalAmount);
 }
 

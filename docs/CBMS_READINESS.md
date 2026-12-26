@@ -28,7 +28,7 @@ Kosh satisfies it. Rehearse this checklist before any certification conversation
 - **Requirement**: taxable sales, VAT, and exempt sales are separable per document and
   per return period.
 - **Where**: `TaxInvoice` fields `taxableAmount` / `vatAmount` / `nonTaxableAmount`;
-  VAT books in ReportsView; `buildCbmsPayload` (`src/core/ird/salesInvoicing.ts`) maps them to
+  VAT books in ReportsView; `buildCbmsPayload` (`src/core/ird/auditAndSeq.ts`) maps them to
   the CBMS fields `taxable_sales_vat`, `vat`, `tax_exempted_sales`.
 - **Rehearse**: issue a mixed bill (taxable + exempt lines) and confirm the breakdown
   on the print, the VAT book, and the CBMS payload preview.
@@ -38,17 +38,14 @@ Kosh satisfies it. Rehearse this checklist before any certification conversation
 - **Requirement**: PAN (9-digit), seller/buyer PAN, fiscal year (`2083.084` dot or slash format),
   BS date (`2083.02.01`), invoice number, finite amounts, integer-paisa exact sum
   `total_sales = taxable + vat + exempt` (plus excise cross-checks), buyer PAN mandatory above NPR 10,000.
-- **Where**: `validateCbmsPayload` and `resolveCbmsEndpointUrl` (`/api/bill` vs `/api/billreturn`)
-  in `src/core/cbmsQueue.ts`; format helpers `formatFyForCbms` / `formatBsForCbms` in
-  `src/core/bikramSambat.ts`; payload builder `buildCbmsPayload` in
-  `src/core/ird/salesInvoicing.ts`. Tests: `src/core/cbmsQueue.test.ts` Gate G.1–G.7.
+- **Where**: `validateCbmsPayload` (`src/core/cbmsQueue.ts`) and `resolveCbmsEndpointUrl` (`src/core/cbmsQueue.ts`, `/api/bill` vs `/api/billreturn`); format helpers `formatFyForCbms` (`src/core/bikramSambat.ts`) and `formatBsForCbms` (`src/core/bikramSambat.ts`); payload builder `buildCbmsPayload` (`src/core/ird/auditAndSeq.ts`). Tests: `src/core/cbmsQueue.test.ts` Gate G.1–G.7.
 
 ## 5. Idempotent transmission (never double-report)
 
 - **Requirement**: a retried sync must not report the same invoice twice.
 - **Where**: the offline queue dedupes by `docType + docNo` (`enqueueCbmsDocument`,
   Gate G.2 test); acknowledgement ids are stored on the document
-  (`cbmsAckId`, `cbmsSyncedAtIso`) via `applyCbmsAcks` in `src/core/ird/salesInvoicing.ts`;
+  (`cbmsAckId`, `cbmsSyncedAtIso`) via `applyCbmsAcks` in `src/core/ird/auditAndSeq.ts`;
   acked documents are never re-queued because `PENDING_SYNC` is the only enqueue source.
 
 ## 6. Offline queue surviving restarts

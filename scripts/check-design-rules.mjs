@@ -15,6 +15,8 @@
  *  8. Zero decorative `bg-gradient-*` / `bg-linear-*` classes in UI views
  *  9. Zero `animate-pulse` / `animate-ping` outside allowlisted skeleton/live-walkthrough surfaces
  * 10. Zero unallowlisted `rounded-full` enclosures (avatars, PIN dots, step indices only)
+ * 11. Primitive-adoption ratchet: raw <input>/<select>/<textarea> counts may
+ *     only decrease from their baselines (use TextField/SelectField/TextareaField)
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -78,6 +80,19 @@ const files = walkTsx(SRC);
 let rawInputCount = 0;
 let textFieldCount = 0;
 let statusLabelCount = 0;
+let rawSelectCount = 0;
+let selectFieldCount = 0;
+let rawTextareaCount = 0;
+let textareaFieldCount = 0;
+
+// Primitive-adoption ratchet (11): raw form elements may only DECREASE.
+// Baselines are the counts measured when the ratchet was introduced; lower
+// them in the same commit whenever a view migrates to TextField/SelectField/
+// TextareaField. Raising a baseline requires justifying why a new raw element
+// cannot use the primitive instead.
+const RAW_INPUT_BASELINE = 209;
+const RAW_SELECT_BASELINE = 84;
+const RAW_TEXTAREA_BASELINE = 12;
 
 for (const file of files) {
   const rel = relative(ROOT, file).replace(/\\/g, '/');
@@ -86,6 +101,10 @@ for (const file of files) {
   rawInputCount += (content.match(/<input\b/g) ?? []).length;
   textFieldCount += (content.match(/<TextField\b/g) ?? []).length;
   statusLabelCount += (content.match(/<StatusLabel\b/g) ?? []).length;
+  rawSelectCount += (content.match(/<select\b/g) ?? []).length;
+  selectFieldCount += (content.match(/<SelectField\b/g) ?? []).length;
+  rawTextareaCount += (content.match(/<textarea\b/g) ?? []).length;
+  textareaFieldCount += (content.match(/<TextareaField\b/g) ?? []).length;
 
   // 1. Raw hex literals (skip URL/hash anchors like href="#section" by requiring quotes/SVG/CSS context only when valid hex length 3, 4, 6, or 8 and not preceded by href=)
   for (const match of content.matchAll(HEX_RE)) {
@@ -179,6 +198,23 @@ if (/fonts\.googleapis\.com|fonts\.gstatic\.com/.test(indexHtml)) {
   violations.push('[offline-fonts] index.html must not reference Google Fonts CDN (self-host all fonts)');
 }
 
+// 11. Primitive-adoption ratchet: raw form-element counts may only go down.
+if (rawInputCount > RAW_INPUT_BASELINE) {
+  violations.push(
+    `[primitive-ratchet] raw <input> ${rawInputCount} exceeds baseline ${RAW_INPUT_BASELINE} (use TextField; baselines only decrease)`
+  );
+}
+if (rawSelectCount > RAW_SELECT_BASELINE) {
+  violations.push(
+    `[primitive-ratchet] raw <select> ${rawSelectCount} exceeds baseline ${RAW_SELECT_BASELINE} (use SelectField; baselines only decrease)`
+  );
+}
+if (rawTextareaCount > RAW_TEXTAREA_BASELINE) {
+  violations.push(
+    `[primitive-ratchet] raw <textarea> ${rawTextareaCount} exceeds baseline ${RAW_TEXTAREA_BASELINE} (use TextareaField; baselines only decrease)`
+  );
+}
+
 if (violations.length > 0) {
   console.error(`Design rules check failed with ${violations.length} violation(s):`);
   for (const v of violations) console.error(`  - ${v}`);
@@ -186,5 +222,5 @@ if (violations.length > 0) {
 }
 
 console.log(
-  `Design rules OK (${files.length} TSX files scanned, 0 violations · TextField ${textFieldCount} / raw <input> ${rawInputCount} · StatusLabel ${statusLabelCount}).`
+  `Design rules OK (${files.length} TSX files scanned, 0 violations · TextField ${textFieldCount} / raw <input> ${rawInputCount} (≤${RAW_INPUT_BASELINE}) · SelectField ${selectFieldCount} / raw <select> ${rawSelectCount} (≤${RAW_SELECT_BASELINE}) · TextareaField ${textareaFieldCount} / raw <textarea> ${rawTextareaCount} (≤${RAW_TEXTAREA_BASELINE}) · StatusLabel ${statusLabelCount}).`
 );
