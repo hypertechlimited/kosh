@@ -860,8 +860,13 @@ export async function loadKoshState(
 
   const seeded = createInitialKoshState();
   const saveRes = await saveKoshState(seeded, workspaceId);
-  const seededWithRev = seeded as KoshLedgerState & { __revision?: number };
+  const seededWithRev = seeded as KoshLedgerState & { __revision?: number; __recovered?: boolean };
   seededWithRev.__revision = saveRes.revision ?? 1;
+  // No load candidate resolved: if candidates existed but were all unreadable,
+  // this is a data-loss recovery (surface the recovery banner), not a fresh
+  // first run. (Corrects pillar/seed-guard's ddfb6ef, whose hunk accidentally
+  // deleted the saveRes call above while keeping its usage.)
+  seededWithRev.__recovered = candidates.length > 0;
   return seededWithRev;
 }
 
