@@ -280,14 +280,6 @@ export function parseBankCsvCore(
   return { rows, rejectedCount };
 }
 
-/** Pure deterministic declarative CSV evaluator (zero eval / zero dynamic code). */
-export function evaluateBankParserSpecSync(
-  spec: CustomBankParserSpec,
-  csvText: string
-): ParsedBankLineCandidate[] {
-  return parseBankCsvCore(spec, csvText, IMPORT_LIMITS.MAX_CSV_BYTES, IMPORT_LIMITS.MAX_CSV_ROWS).rows;
-}
-
 /**
  * Executes a declarative bank CSV plug inside an isolated browser Web Worker
  * when Worker + Blob are available (no DOM, no IndexedDB, timeout-guarded),

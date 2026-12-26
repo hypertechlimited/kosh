@@ -149,19 +149,6 @@ export const CheckBadge: React.FC<{ cx: number; cy: number; r?: number }> = ({ c
   </g>
 );
 
-export const CrossBadge: React.FC<{ cx: number; cy: number; r?: number }> = ({ cx, cy, r = 9 }) => (
-  <g transform={`translate(${cx}, ${cy})`}>
-    <circle cx={0} cy={0} r={r} fill={C.roseSoft} stroke={C.rose} strokeWidth={1.4} />
-    <path
-      d={`M ${-r * 0.34} ${-r * 0.34} L ${r * 0.34} ${r * 0.34} M ${r * 0.34} ${-r * 0.34} L ${-r * 0.34} ${r * 0.34}`}
-      fill="none"
-      stroke={C.rose}
-      strokeWidth={1.7}
-      strokeLinecap="round"
-    />
-  </g>
-);
-
 export const DocSheet: React.FC<{
   x: number;
   y: number;
