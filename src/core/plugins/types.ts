@@ -85,6 +85,7 @@ export interface PluginInvoiceSummary {
   readonly totalAmount: number;
   readonly paymentMode: 'CASH' | 'BANK_QR' | 'UDHARO_CREDIT' | 'SPLIT';
   readonly hasBuyerPan: boolean;
+  readonly buyerPanValid?: boolean;
   readonly status: 'ISSUED' | 'PARTIALLY_REVERSED' | 'REVERSED';
 }
 

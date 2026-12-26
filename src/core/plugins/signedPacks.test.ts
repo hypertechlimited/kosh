@@ -207,10 +207,13 @@ test('Audit check flags duplicate supplier bills and projection never leaks secr
   }
 
   const metrics = executeEnabledReportExtensions(state);
-  assert.equal(metrics.length, 3);
+  assert.equal(metrics.length, 6);
   assert.ok(metrics.some((m) => m.id === 'effective-vat-ratio'));
   assert.ok(metrics.some((m) => m.id === 'cash-invoice-share'));
   assert.ok(metrics.some((m) => m.id === 'avg-bill-value'));
+  assert.ok(metrics.some((m) => m.id === 'crm-top-concentration'));
+  assert.ok(metrics.some((m) => m.id === 'crm-credit-utilization'));
+  assert.ok(metrics.some((m) => m.id === 'crm-active-debtors'));
 });
 
 test('Declarative rule sandbox evaluates rules deterministically and rejects malformed rules safely', async () => {

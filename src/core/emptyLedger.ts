@@ -1,4 +1,4 @@
-import { adToBs, getNepalFiscalYearFromBs } from './bikramSambat';
+import { adToBs, getNepalFiscalYearFromBs, resolveActiveDateAd } from './bikramSambat';
 import { DEFAULT_NEPAL_ACCOUNTS } from './doubleEntry';
 import type { KoshLedgerState } from './types';
 
@@ -8,7 +8,7 @@ import type { KoshLedgerState } from './types';
  * no fake invoices, no fake purchases, no fake parties, and no fake stock.
  */
 export function createEmptyKoshState(activeDateAd?: string): KoshLedgerState {
-  const dateAd = activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const dateAd = resolveActiveDateAd(activeDateAd);
   const bs = adToBs(dateAd);
   const fiscalYear = getNepalFiscalYearFromBs(bs.formatted);
 

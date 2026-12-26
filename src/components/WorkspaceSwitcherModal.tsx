@@ -4,7 +4,7 @@ import { tx } from '../core/i18n';
 import { parseStrictAmount } from '../core/money';
 import { Language } from '../core/types';
 import { DEFAULT_WORKSPACE_ID, WorkspaceMeta } from '../storage/koshStore';
-import { Button, Modal } from './ui';
+import { Button, Modal, TextField } from './ui';
 
 interface WorkspaceSwitcherModalProps {
   open: boolean;
@@ -177,96 +177,67 @@ export const WorkspaceSwitcherModal: React.FC<WorkspaceSwitcherModalProps> = ({
         <form onSubmit={handleCreate} className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="sm:col-span-2">
-              <label htmlFor="ws-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Legal Business Name', 'कम्पनीको नाम')}
-              </label>
-              <input
+              <TextField
                 id="ws-name"
                 type="text"
+                label={tx(language, 'Legal Business Name', 'कम्पनीको नाम')}
                 value={legalName}
                 onChange={(e) => setLegalName(e.target.value)}
                 placeholder="e.g. Himalayan Suppliers Pvt. Ltd."
-                className="w-full h-11 px-3 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
               />
             </div>
-            <div>
-              <label htmlFor="ws-branch" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Branch Label', 'शाखाको नाम')}
-              </label>
-              <input
-                id="ws-branch"
-                type="text"
-                value={branchName}
-                onChange={(e) => setBranchName(e.target.value)}
-                placeholder="Pokhara Branch"
-                className="w-full h-11 px-3 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-              />
-            </div>
-            <div>
-              <label htmlFor="ws-pan" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, '9-Digit PAN / VAT', '९ अंकको PAN/VAT')}
-              </label>
-              <input
-                id="ws-pan"
-                type="text"
-                maxLength={9}
-                value={panVatNo}
-                onChange={(e) => setPanVatNo(e.target.value.replace(/\D/g, '').slice(0, 9))}
-                placeholder="609123456"
-                className="w-full h-11 px-3 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-              />
-            </div>
-            <div>
-              <label htmlFor="ws-address" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Address', 'ठेगाना')}
-              </label>
-              <input
-                id="ws-address"
-                type="text"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="w-full h-11 px-3 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-              />
-            </div>
-            <div>
-              <label htmlFor="ws-phone" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Phone', 'फोन')}
-              </label>
-              <input
-                id="ws-phone"
-                type="text"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="98XXXXXXXX"
-                className="w-full h-11 px-3 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-              />
-            </div>
-            <div>
-              <label htmlFor="ws-cash" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Opening Cash (NPR)', 'सुरुको नगद')}
-              </label>
-              <input
-                id="ws-cash"
-                type="number"
-                min={0}
-                value={openingCash}
-                onChange={(e) => setOpeningCash(e.target.value)}
-                className="w-full h-11 px-3 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-              />
-            </div>
-            <div>
-              <label htmlFor="ws-bank" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Opening Bank (NPR)', 'सुरुको बैंक')}
-              </label>
-              <input
-                id="ws-bank"
-                type="number"
-                min={0}
-                value={openingBank}
-                onChange={(e) => setOpeningBank(e.target.value)}
-                className="w-full h-11 px-3 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-              />
-            </div>
+            <TextField
+              id="ws-branch"
+              type="text"
+              label={tx(language, 'Branch Label', 'शाखाको नाम')}
+              value={branchName}
+              onChange={(e) => setBranchName(e.target.value)}
+              placeholder="Pokhara Branch"
+            />
+            <TextField
+              id="ws-pan"
+              type="text"
+              maxLength={9}
+              label={tx(language, '9-Digit PAN / VAT', '९ अंकको PAN/VAT')}
+              value={panVatNo}
+              onChange={(e) => setPanVatNo(e.target.value.replace(/\D/g, '').slice(0, 9))}
+              placeholder="609123456"
+              className="font-mono"
+            />
+            <TextField
+              id="ws-address"
+              type="text"
+              label={tx(language, 'Address', 'ठेगाना')}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+            <TextField
+              id="ws-phone"
+              type="text"
+              label={tx(language, 'Phone', 'फोन')}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="98XXXXXXXX"
+              className="font-mono"
+            />
+            <TextField
+              id="ws-cash"
+              type="number"
+              min={0}
+              label={tx(language, 'Opening Cash (NPR)', 'सुरुको नगद')}
+              value={openingCash}
+              onChange={(e) => setOpeningCash(e.target.value)}
+              className="font-mono tabular-nums"
+            />
+            <TextField
+              id="ws-bank"
+              type="number"
+              min={0}
+              label={tx(language, 'Opening Bank (NPR)', 'सुरुको बैंक')}
+              value={openingBank}
+              onChange={(e) => setOpeningBank(e.target.value)}
+              className="font-mono tabular-nums"
+            />
             <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 sm:col-span-2">
               <input
                 type="checkbox"

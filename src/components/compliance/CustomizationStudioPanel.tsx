@@ -6,9 +6,9 @@ import {
   RotateCcw,
   ShieldAlert,
   Sliders,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
+import { resolveActiveDateAd, resolveActiveDateBs } from '../../core/bikramSambat';
 import {
   BUSINESS_MODE_PRESETS,
   DEFAULT_INVOICE_DESIGN,
@@ -39,7 +39,7 @@ import {
   TaxInvoice,
 } from '../../core/types';
 import { InvoiceDocumentSheet } from '../invoices/InvoicePrintModal';
-import { Button, SegmentedTabs } from '../ui';
+import { Button, SegmentedTabs, SelectField, TextareaField, TextField } from '../ui';
 
 interface CustomizationStudioPanelProps {
   state: KoshLedgerState;
@@ -107,8 +107,8 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
       id: 'preview_sample',
       billNo: `INV-${company.fiscalYear}-0001`,
       fiscalYear: company.fiscalYear,
-      dateAd: company.activeDateAd ?? '2026-12-17',
-      dateBs: '2083-09-02',
+      dateAd: resolveActiveDateAd(company.activeDateAd),
+      dateBs: resolveActiveDateBs(company.activeDateAd),
       partyId: 'p_sample',
       customerName: 'Himalayan Traders Pvt. Ltd.',
       customerPan: '601234567',
@@ -329,7 +329,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
       {studioTab === 'preset' && (
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+            <Sliders className="w-4 h-4 text-slate-700 dark:text-slate-300" aria-hidden="true" />
             <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {tx(language, 'Choose Your Business Mode Preset', 'आफ्नो व्यवसायको प्रकार छान्नुहोस्')}
             </h4>
@@ -416,46 +416,36 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="studio-default-format" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Default Paper Format', 'डिफल्ट प्रिन्ट साइज')}
-                </label>
-                <select
-                  id="studio-default-format"
-                  value={defaultPrintFormat}
-                  onChange={(e) => {
-                    const fmt = e.target.value as PrintFormatPreset;
-                    setDefaultPrintFormat(fmt);
-                    setPreviewFormat(fmt);
-                  }}
-                  className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                >
-                  <option value="a4">{tx(language, 'A4 B2B Standard', 'A4 B2B पूरा पाना')}</option>
-                  <option value="a5">{tx(language, 'A5 Half-Sheet', 'A5 आधा पाना')}</option>
-                  <option value="80mm">{tx(language, '80mm Thermal POS', '८० मिमी थर्मल')}</option>
-                  <option value="58mm">{tx(language, '58mm Pocket Thermal', '५८ मिमी सानो थर्मल')}</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="studio-print-lang" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Print Language', 'प्रिन्ट भाषा')}
-                </label>
-                <select
-                  id="studio-print-lang"
-                  value={design.printLanguage}
-                  onChange={(e) =>
-                    setDesign((prev) => ({
-                      ...prev,
-                      printLanguage: e.target.value as InvoicePrintLanguage,
-                    }))
-                  }
-                  className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                >
-                  <option value="bilingual">{tx(language, 'Bilingual (EN + नेपाली)', 'द्विभाषी (EN + नेपाली)')}</option>
-                  <option value="en">{tx(language, 'English Only', 'अङ्ग्रेजी मात्र')}</option>
-                  <option value="ne">{tx(language, 'Nepali Only (नेपाली)', 'नेपाली मात्र')}</option>
-                </select>
-              </div>
+              <SelectField
+                id="studio-default-format"
+                label={tx(language, 'Default Paper Format', 'डिफल्ट प्रिन्ट साइज')}
+                value={defaultPrintFormat}
+                onChange={(e) => {
+                  const fmt = e.target.value as PrintFormatPreset;
+                  setDefaultPrintFormat(fmt);
+                  setPreviewFormat(fmt);
+                }}
+              >
+                <option value="a4">{tx(language, 'A4 B2B Standard', 'A4 B2B पूरा पाना')}</option>
+                <option value="a5">{tx(language, 'A5 Half-Sheet', 'A5 आधा पाना')}</option>
+                <option value="80mm">{tx(language, '80mm Thermal POS', '८० मिमी थर्मल')}</option>
+                <option value="58mm">{tx(language, '58mm Pocket Thermal', '५८ मिमी सानो थर्मल')}</option>
+              </SelectField>
+              <SelectField
+                id="studio-print-lang"
+                label={tx(language, 'Print Language', 'प्रिन्ट भाषा')}
+                value={design.printLanguage}
+                onChange={(e) =>
+                  setDesign((prev) => ({
+                    ...prev,
+                    printLanguage: e.target.value as InvoicePrintLanguage,
+                  }))
+                }
+              >
+                <option value="bilingual">{tx(language, 'Bilingual (EN + नेपाली)', 'द्विभाषी (EN + नेपाली)')}</option>
+                <option value="en">{tx(language, 'English Only', 'अङ्ग्रेजी मात्र')}</option>
+                <option value="ne">{tx(language, 'Nepali Only (नेपाली)', 'नेपाली मात्र')}</option>
+              </SelectField>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -480,23 +470,18 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
                   ))}
                 </div>
               </div>
-              <div>
-                <label htmlFor="studio-font-scale" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Font Density', 'अक्षर साइज')}
-                </label>
-                <select
-                  id="studio-font-scale"
-                  value={design.fontScale}
-                  onChange={(e) =>
-                    setDesign((prev) => ({ ...prev, fontScale: e.target.value as InvoiceFontScale }))
-                  }
-                  className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                >
-                  <option value="compact">{tx(language, 'Compact (More Lines)', 'सानो (धेरै लाइन)')}</option>
-                  <option value="normal">{tx(language, 'Normal (Balanced)', 'सामान्य')}</option>
-                  <option value="large">{tx(language, 'Large (High Readability)', 'ठूलो (स्पष्ट)')}</option>
-                </select>
-              </div>
+              <SelectField
+                id="studio-font-scale"
+                label={tx(language, 'Font Density', 'अक्षर साइज')}
+                value={design.fontScale}
+                onChange={(e) =>
+                  setDesign((prev) => ({ ...prev, fontScale: e.target.value as InvoiceFontScale }))
+                }
+              >
+                <option value="compact">{tx(language, 'Compact (More Lines)', 'सानो (धेरै लाइन)')}</option>
+                <option value="normal">{tx(language, 'Normal (Balanced)', 'सामान्य')}</option>
+                <option value="large">{tx(language, 'Large (High Readability)', 'ठूलो (स्पष्ट)')}</option>
+              </SelectField>
             </div>
 
             <label className="flex items-center gap-2 text-slate-800 dark:text-slate-200 cursor-pointer pt-1">
@@ -551,32 +536,22 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
               </p>
             </div>
 
-            <div>
-              <label htmlFor="studio-tagline" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Header Tagline (Optional)', 'शीर्षक नारा (ऐच्छिक)')}
-              </label>
-              <input
-                id="studio-tagline"
-                type="text"
-                value={design.headerTagline ?? ''}
-                onChange={(e) => setDesign((prev) => ({ ...prev, headerTagline: e.target.value }))}
-                placeholder={tx(language, 'e.g. Authorized Wholesale Distributor — Bagmati', 'उदा. अधिकृत थोक बिक्रेता — काठमाडौं')}
-                className="w-full px-2.5 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-              />
-            </div>
+            <TextField
+              id="studio-tagline"
+              type="text"
+              label={tx(language, 'Header Tagline (Optional)', 'शीर्षक नारा (ऐच्छिक)')}
+              value={design.headerTagline ?? ''}
+              onChange={(e) => setDesign((prev) => ({ ...prev, headerTagline: e.target.value }))}
+              placeholder={tx(language, 'e.g. Authorized Wholesale Distributor — Bagmati', 'उदा. अधिकृत थोक बिक्रेता — काठमाडौं')}
+            />
 
-            <div>
-              <label htmlFor="studio-terms" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Footer Terms & Declaration', 'शर्त तथा घोषणा (तल भाग)')}
-              </label>
-              <textarea
-                id="studio-terms"
-                rows={2}
-                value={design.footerTerms ?? ''}
-                onChange={(e) => setDesign((prev) => ({ ...prev, footerTerms: e.target.value }))}
-                className="w-full px-2.5 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-              />
-            </div>
+            <TextareaField
+              id="studio-terms"
+              rows={2}
+              label={tx(language, 'Footer Terms & Declaration', 'शर्त तथा घोषणा (तल भाग)')}
+              value={design.footerTerms ?? ''}
+              onChange={(e) => setDesign((prev) => ({ ...prev, footerTerms: e.target.value }))}
+            />
 
             <Button size="sm" variant="primary" disabled={disabled} onClick={handleSaveDesigner}>
               {tx(language, 'Save Invoice Design', 'बीजक डिजाइन सुरक्षित गर्नुहोस्')}
@@ -644,57 +619,45 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
 
           <form onSubmit={handleAddCustomField} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-3 rounded-md">
             <div className="sm:col-span-2">
-              <label htmlFor="cf-entity" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Attach To', 'कहाँ जोड्ने')}
-              </label>
-              <select
+              <SelectField
                 id="cf-entity"
+                label={tx(language, 'Attach To', 'कहाँ जोड्ने')}
                 value={newFieldEntity}
                 onChange={(e) => setNewFieldEntity(e.target.value as CustomFieldEntity)}
-                className="w-full px-2 py-2 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
               >
                 <option value="INVOICE">{tx(language, 'Tax Invoice', 'कर बीजक')}</option>
                 <option value="PARTY">{tx(language, 'Party / Customer', 'पार्टी / ग्राहक')}</option>
                 <option value="INVENTORY">{tx(language, 'Inventory SKU', 'सामान (SKU)')}</option>
-              </select>
+              </SelectField>
             </div>
             <div className="sm:col-span-3">
-              <label htmlFor="cf-label" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Field Label (EN)', 'फिल्ड नाम (EN)')}
-              </label>
-              <input
+              <TextField
                 id="cf-label"
                 type="text"
+                label={tx(language, 'Field Label (EN)', 'फिल्ड नाम (EN)')}
                 value={newFieldLabel}
                 onChange={(e) => setNewFieldLabel(e.target.value)}
                 placeholder="e.g. Vehicle No"
-                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
               />
             </div>
             <div className="sm:col-span-2">
-              <label htmlFor="cf-label-ne" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Label (NE)', 'नेपाली नाम')}
-              </label>
-              <input
+              <TextField
                 id="cf-label-ne"
                 type="text"
+                label={tx(language, 'Label (NE)', 'नेपाली नाम')}
                 value={newFieldLabelNe}
                 onChange={(e) => setNewFieldLabelNe(e.target.value)}
                 placeholder="गाडी नं."
-                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
               />
             </div>
             <div className="sm:col-span-3">
-              <label htmlFor="cf-ph" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Placeholder', 'उदाहरण पाठ')}
-              </label>
-              <input
+              <TextField
                 id="cf-ph"
                 type="text"
+                label={tx(language, 'Placeholder', 'उदाहरण पाठ')}
                 value={newFieldPlaceholder}
                 onChange={(e) => setNewFieldPlaceholder(e.target.value)}
                 placeholder="Ba 2 Kha 1234"
-                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
               />
             </div>
             <div className="sm:col-span-2 flex flex-col gap-1.5">
@@ -775,54 +738,38 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="tpl-inv-en" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Invoice Share Message (English)', 'कर बीजक सन्देश (English)')}
-              </label>
-              <textarea
-                id="tpl-inv-en"
-                rows={5}
-                value={shareTemplates.invoiceEn ?? ''}
-                onChange={(e) => setShareTemplates((prev) => ({ ...prev, invoiceEn: e.target.value }))}
-                className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-              />
-            </div>
-            <div>
-              <label htmlFor="tpl-inv-ne" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Invoice Share Message (Nepali)', 'कर बीजक सन्देश (नेपाली)')}
-              </label>
-              <textarea
-                id="tpl-inv-ne"
-                rows={5}
-                value={shareTemplates.invoiceNe ?? ''}
-                onChange={(e) => setShareTemplates((prev) => ({ ...prev, invoiceNe: e.target.value }))}
-                className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-              />
-            </div>
-            <div>
-              <label htmlFor="tpl-ud-en" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Udharo Reminder (English)', 'उधारो स्मरण सन्देश (English)')}
-              </label>
-              <textarea
-                id="tpl-ud-en"
-                rows={5}
-                value={shareTemplates.udharoEn ?? ''}
-                onChange={(e) => setShareTemplates((prev) => ({ ...prev, udharoEn: e.target.value }))}
-                className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-              />
-            </div>
-            <div>
-              <label htmlFor="tpl-ud-ne" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Udharo Reminder (Nepali)', 'उधारो स्मरण सन्देश (नेपाली)')}
-              </label>
-              <textarea
-                id="tpl-ud-ne"
-                rows={5}
-                value={shareTemplates.udharoNe ?? ''}
-                onChange={(e) => setShareTemplates((prev) => ({ ...prev, udharoNe: e.target.value }))}
-                className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-              />
-            </div>
+            <TextareaField
+              id="tpl-inv-en"
+              rows={5}
+              label={tx(language, 'Invoice Share Message (English)', 'कर बीजक सन्देश (English)')}
+              value={shareTemplates.invoiceEn ?? ''}
+              onChange={(e) => setShareTemplates((prev) => ({ ...prev, invoiceEn: e.target.value }))}
+              className="font-mono"
+            />
+            <TextareaField
+              id="tpl-inv-ne"
+              rows={5}
+              label={tx(language, 'Invoice Share Message (Nepali)', 'कर बीजक सन्देश (नेपाली)')}
+              value={shareTemplates.invoiceNe ?? ''}
+              onChange={(e) => setShareTemplates((prev) => ({ ...prev, invoiceNe: e.target.value }))}
+              className="font-mono"
+            />
+            <TextareaField
+              id="tpl-ud-en"
+              rows={5}
+              label={tx(language, 'Udharo Reminder (English)', 'उधारो स्मरण सन्देश (English)')}
+              value={shareTemplates.udharoEn ?? ''}
+              onChange={(e) => setShareTemplates((prev) => ({ ...prev, udharoEn: e.target.value }))}
+              className="font-mono"
+            />
+            <TextareaField
+              id="tpl-ud-ne"
+              rows={5}
+              label={tx(language, 'Udharo Reminder (Nepali)', 'उधारो स्मरण सन्देश (नेपाली)')}
+              value={shareTemplates.udharoNe ?? ''}
+              onChange={(e) => setShareTemplates((prev) => ({ ...prev, udharoNe: e.target.value }))}
+              className="font-mono"
+            />
           </div>
 
           <Button size="sm" variant="primary" disabled={disabled} onClick={handleSaveShareTemplates}>
@@ -850,28 +797,24 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="guard-max-disc" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Max Cashier Discount % (blank = unlimited)', 'अधिकतम क्यासियर छुट % (खाली = असीमित)')}
-              </label>
-              <input
-                id="guard-max-disc"
-                type="number"
-                min="0"
-                max="100"
-                step="0.5"
-                value={guardrails.maxCashierDiscountPercent ?? ''}
-                onChange={(e) =>
-                  setGuardrails((prev) => ({
-                    ...prev,
-                    maxCashierDiscountPercent:
-                      e.target.value === '' ? undefined : Number(e.target.value),
-                  }))
-                }
-                placeholder="e.g. 10"
-                className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-              />
-            </div>
+            <TextField
+              id="guard-max-disc"
+              type="number"
+              min="0"
+              max="100"
+              step="0.5"
+              label={tx(language, 'Max Cashier Discount % (blank = unlimited)', 'अधिकतम क्यासियर छुट % (खाली = असीमित)')}
+              value={guardrails.maxCashierDiscountPercent ?? ''}
+              onChange={(e) =>
+                setGuardrails((prev) => ({
+                  ...prev,
+                  maxCashierDiscountPercent:
+                    e.target.value === '' ? undefined : Number(e.target.value),
+                }))
+              }
+              placeholder="e.g. 10"
+              className="font-mono"
+            />
           </div>
 
           <div className="space-y-2.5">

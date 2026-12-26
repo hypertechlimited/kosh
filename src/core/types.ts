@@ -803,7 +803,9 @@ export type AuditAction =
   | 'STAFF_UPDATED'
   | 'STAFF_REMOVED'
   | 'STAFF_PIN_CHANGED'
-  | 'SESSION_UNLOCKED';
+  | 'SESSION_UNLOCKED'
+  | 'CRM_FOLLOW_UP'
+  | 'CRM_FOLLOW_UP_RESOLVED';
 
 export interface AuditLogEntry {
   seq: number;
@@ -1110,6 +1112,26 @@ export interface TaxRulePack {
   tdsRates: Partial<Record<TdsCategoryCode, number>>;
 }
 
+export type CrmFollowUpChannel = 'PHONE' | 'WHATSAPP' | 'VISIT' | 'EMAIL';
+
+export type CrmFollowUpOutcome = 'PROMISED' | 'NO_ANSWER' | 'DISPUTED' | 'PAID' | 'FOLLOW_UP';
+
+export interface CrmFollowUpEntry {
+  id: string;
+  partyId: string;
+  partyName: string;
+  dateAd: string;
+  dateBs: string;
+  channel: CrmFollowUpChannel;
+  outcome: CrmFollowUpOutcome;
+  summary: string;
+  promisedAmountNpr?: number;
+  nextFollowUpDateAd?: string;
+  resolved: boolean;
+  actor: string;
+  createdAtIso: string;
+}
+
 export interface KoshLedgerState {
   version: number;
   company: CompanyProfile;
@@ -1129,6 +1151,7 @@ export interface KoshLedgerState {
   grnRecords?: GrnRecord[];
   debitNotes: PurchaseDebitNote[];
   udharoSettlements: UdharoSettlement[];
+  crmFollowUps?: CrmFollowUpEntry[];
   pdcCheques?: ChequePdcRecord[];
   advances?: AdvanceDepositRecord[];
   fixedAssets: FixedAsset[];

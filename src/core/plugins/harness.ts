@@ -1,4 +1,4 @@
-import { adToBs } from '../bikramSambat';
+import { adToBs, resolveActiveDateAd } from '../bikramSambat';
 import { computePartyBalances, computeTrialBalance } from '../doubleEntry';
 import { appendAuditLog } from '../ird/auditAndSeq';
 import { getGodownList } from '../ird/inventoryOps';
@@ -26,6 +26,8 @@ export const DEFAULT_ENABLED_PLUGIN_IDS: readonly string[] = [
   'plug-wholesale-godown-audit',
   'plug-fy2083-salary-guard',
   'plug-ird-forensic-checks',
+  'plug-ird-cbms-readiness',
+  'plug-crm-receivables-pulse',
   'plug-management-ratios',
 ];
 
@@ -51,7 +53,7 @@ export function getSavedCustomBankParsers(company: CompanyProfile): CustomBankPa
 }
 
 export function buildPluginReadSnapshot(state: Readonly<KoshLedgerState>): PluginReadSnapshot {
-  const activeDateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
   return Object.freeze({
     legalName: state.company.legalName,
     panVatNo: state.company.panVatNo,
@@ -145,6 +147,7 @@ export function buildPluginAuditProjection(state: Readonly<KoshLedgerState>): Pl
         totalAmount: inv.totalAmount,
         paymentMode: inv.paymentMode,
         hasBuyerPan: Boolean(inv.customerPan && inv.customerPan.trim()),
+        buyerPanValid: /^\d{9}$/.test((inv.customerPan ?? '').trim()),
         status: inv.status,
       })
     )
@@ -210,7 +213,7 @@ export function togglePluginInLedger(
   else current.delete(pluginId);
 
   const nextIds = Array.from(current).sort();
-  const dateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const dateAd = resolveActiveDateAd(state.company.activeDateAd);
   const auditLogs = appendAuditLog(state.auditLogs, {
     timestampIso: new Date().toISOString(),
     dateBs: adToBs(dateAd).formatted,
@@ -274,7 +277,7 @@ export function syncPluginsForBusinessMode(
   }
 
   const nextIds = Array.from(current).sort();
-  const dateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const dateAd = resolveActiveDateAd(state.company.activeDateAd);
   const auditLogs = appendAuditLog(state.auditLogs, {
     timestampIso: new Date().toISOString(),
     dateBs: adToBs(dateAd).formatted,
@@ -319,7 +322,7 @@ export function saveCustomBankParserInLedger(
   const nextList =
     idx === -1 ? [...existing, spec] : existing.map((item, i) => (i === idx ? spec : item));
 
-  const dateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const dateAd = resolveActiveDateAd(state.company.activeDateAd);
   const auditLogs = appendAuditLog(state.auditLogs, {
     timestampIso: new Date().toISOString(),
     dateBs: adToBs(dateAd).formatted,
@@ -357,7 +360,7 @@ export function removeCustomBankParserInLedger(
     return state;
   }
   const nextList = existing.filter((s) => s.id !== parserId);
-  const dateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const dateAd = resolveActiveDateAd(state.company.activeDateAd);
   const auditLogs = appendAuditLog(state.auditLogs, {
     timestampIso: new Date().toISOString(),
     dateBs: adToBs(dateAd).formatted,

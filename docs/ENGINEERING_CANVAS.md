@@ -48,18 +48,18 @@ or show a white screen. Every architectural decision is judged against these fou
 
 | Layer | Metric | Value | Assessment |
 |---|---|---|---|
-| Correctness | Engine properties tested (DR=CR, TB balance, GL-1300 parity, FEFO, TDS, net VAT, Annex 13, storage locks, HTTP sync API, CSV/FY/Excel) | 191 tests (27 files), all green | Strong |
+| Correctness | Engine properties tested (DR=CR, TB balance, GL-1300 parity, FEFO, TDS, net VAT, Annex 13, storage locks, HTTP sync API, CSV/FY/Excel, workspace lens, active date, CBMS threshold, CRM/CBMS plugins, PAN/date validation, landed-cost/FX/BOM, CRM follow-ups & pipeline) | 225 tests (36 files), all green | Strong |
 | Hygiene | `console.log` / unjustified empty catch / `any` / `parseFloat` money | 0 / 0 / 0 / 0 | Enforced by ESLint (`kosh/require-catch-justification`) + design ratchet |
 | i18n | `tx()` call sites · string keys | 906 · 173 | Bilingual by construction |
-| Tests | Unit + integration suites including `src/serverSyncApi.test.ts` and `src/core/coreModules.test.ts` | 191 tests, all green | Full offline + sync HTTP coverage |
-| Bundle | Largest JS chunk (`NODE_ENV=production`, lazy-loaded views) | ~353 KB (budget 420 KB) | Passes `npm run budget` |
-| Weight | JS total · Fonts · Images · CSS (`NODE_ENV=production`) | ~1684 KB · 236 KB · 0 KB · 85 KB | Under budget (Devanagari 400-weight subset only to stay ≤250 KB) |
+| Tests | Unit + integration suites including `src/serverSyncApi.test.ts` and `src/core/coreModules.test.ts` | 225 tests, all green | Full offline + sync HTTP coverage |
+| Bundle | Largest JS chunk (`NODE_ENV=production`, lazy-loaded views) | 378 KB (budget 420 KB) | Passes `npm run budget` |
+| Weight | JS total · Fonts · Images · CSS (`NODE_ENV=production`) | 1746 KB · 236 KB · 0 KB · 90 KB | Under budget (Devanagari 400-weight subset only to stay ≤250 KB) |
 | Dependencies | runtime / devDeps | 9 / 19 | Lean |
 | CI | PR gate + Pages deploy (`lint`, `lint:eslint`, `design`, `check:docs`, `test`, `build`, `budget`) | aligned | Enforced |
-| Structure | Largest non-test files | `App.tsx` 1,483 · `UdharoView` 1,469 · `ReportsView` 1,465 · `PurchasesTdsView` 1,391 (`PayrollTdsPanel` extracted) · `ird/salesInvoicing.ts` 1,267 · `koshStore.ts` 1,189 · `types.ts` 1,161 · `InvoicePrintModal` 1,109 | Active decomposition target |
-| Primitives | UI primitive adoption (live via `npm run metrics`) | `Button` 250 · `StatusLabel` 39 · `TextField` 6 · `SelectField` 1 · `TextareaField` 0 | Raw forms: `<input>` 209 · `<select>` 84 · `<textarea>` 12 |
+| Structure | Largest non-test files | `App.tsx` 1,846 (`WorkspaceModals` extracted) · `ReportsView` 1,466 · `UdharoView` 1,401 · `PurchasesTdsView` 1,391 · `ird/salesInvoicing.ts` 1,267 · `koshStore.ts` 1,239 · `types.ts` 1,167 · `InvoicePrintModal` 1,109 | Active decomposition target |
+| Primitives | UI primitive adoption (live via `npm run metrics`) | `Button` 270+ · `StatusLabel` 52 · `TextField` 122 · `SelectField` 41 · `TextareaField` 9 | Raw forms: `<input>` 120 · `<select>` 54 · `<textarea>` 5 |
 | Storage | IndexedDB `kosh_nepal_db` v6: checksummed envelope + atomic `last_good` + Web Lock + revision guard + `cbms_queue` store | split entity store + dual snapshot + IDB CBMS queue | Authoritative; full-ledger `localStorage` fallback retired |
-| Docs | Runbooks, ADRs, checks | `SYNC_SERVER.md`, `CBMS_READINESS.md`, `DESIGN.md`, `RELEASE_CHECKLIST.md`, `DISASTER_RECOVERY.md`, `docs/adr/0001–0004`, `CHANGELOG.md`, `npm run check:docs` | Reconciled & automated |
+| Docs | Runbooks, ADRs, checks | `SYNC_SERVER.md`, `CBMS_READINESS.md`, `DESIGN.md`, `RELEASE_CHECKLIST.md`, `DISASTER_RECOVERY.md`, `docs/adr/0001–0005`, `CHANGELOG.md`, `npm run check:docs` | Reconciled & automated |
 last-generated: 2026-12-26
 
 ## 4. Risk register

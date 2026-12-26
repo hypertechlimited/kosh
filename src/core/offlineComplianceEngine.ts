@@ -1,4 +1,4 @@
-import { adToBs, formatBsDisplay, formatNpr, getTdsDueDateBs } from './bikramSambat';
+import { formatBsDisplay, formatNpr, getTdsDueDateBs, resolveActiveDateAd, resolveActiveDateBs } from './bikramSambat';
 import {
   buildAnnex13Summary,
   computeBalanceSheet,
@@ -30,13 +30,8 @@ export interface DeterministicAuditReport {
 }
 
 export function runDeterministicComplianceAudit(state: KoshLedgerState): DeterministicAuditReport {
-  const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
-  let activeDateBs = '2083-09-02';
-  try {
-    activeDateBs = adToBs(activeDateAd).formatted;
-  } catch {
-    // keep safe fallback
-  }
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
+  const activeDateBs = resolveActiveDateBs(activeDateAd);
 
   const tb = computeTrialBalance(state.accounts, state.journalEntries);
   const bs = computeBalanceSheet(state.accounts, state.journalEntries, state.purchases);
@@ -170,7 +165,7 @@ export function runDeterministicComplianceAudit(state: KoshLedgerState): Determi
 
 export function answerOfflineTaxQuery(query: string, state: KoshLedgerState): string {
   const q = query.toLowerCase();
-  const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
   const summary = computeFinancialSummary(state.accounts, state.journalEntries, state.purchases);
   const bs = computeBalanceSheet(state.accounts, state.journalEntries, state.purchases);
   const report = runDeterministicComplianceAudit(state);

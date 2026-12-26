@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { PackageCheck, Plus, Receipt, Trash2, XCircle } from 'lucide-react';
-import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
+import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { getGodownList } from '../../core/irdEngine';
 import { parseStrictAmount } from '../../core/money';
@@ -12,7 +12,7 @@ import type {
   PurchaseOrder,
   TdsCategoryCode,
 } from '../../core/types';
-import { DataTable, DualDateField, Modal } from '../ui';
+import { Button, DataTable, DualDateField, Modal, SelectField, TextField } from '../ui';
 
 interface PurchaseOrdersPanelProps {
   state: KoshLedgerState;
@@ -66,7 +66,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
   );
   const pos = state.purchaseOrders ?? [];
   const grns = state.grnRecords ?? [];
-  const activeDateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
 
   const [showNewPo, setShowNewPo] = useState(false);
   const [partyId, setPartyId] = useState(suppliers[0]?.id ?? state.parties[0]?.id ?? '');
@@ -184,17 +184,17 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
               )}
             </p>
           </div>
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="primary"
             onClick={() => {
               setFormError('');
               setShowNewPo(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             {tx(language, 'New Purchase Order', 'नयाँ PO')}
-          </button>
+          </Button>
         </div>
 
         <div className="p-3 md:p-0">
@@ -356,21 +356,16 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
         <form onSubmit={handleSubmitPo} className="space-y-4 text-xs">
           {formError && <p className="text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded p-2">{formError}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="po-supplier" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Supplier', 'आपूर्तिकर्ता')}
-              </label>
-              <select
-                id="po-supplier"
-                value={partyId}
-                onChange={(e) => setPartyId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-              >
-                {suppliers.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
-            </div>
+            <SelectField
+              id="po-supplier"
+              label={tx(language, 'Supplier', 'आपूर्तिकर्ता')}
+              value={partyId}
+              onChange={(e) => setPartyId(e.target.value)}
+            >
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </SelectField>
             <div>
               <DualDateField
                 id="po-date"
@@ -464,21 +459,22 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
             </button>
           </div>
 
-          <input
+          <TextField
+            id="po-note"
             type="text"
+            label={tx(language, 'PO Note / Delivery Terms', 'नोट / डेलिभरी सर्त')}
             placeholder={tx(language, 'Optional PO note / delivery terms', 'नोट / डेलिभरी सर्त')}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
           />
 
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setShowNewPo(false)} className="px-3.5 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-md">
+            <Button size="sm" variant="secondary" onClick={() => setShowNewPo(false)}>
               {tx(language, 'Cancel', 'रद्द')}
-            </button>
-            <button type="submit" className="px-4 py-2 text-white bg-teal-700 rounded-md hover:bg-teal-800 font-medium">
+            </Button>
+            <Button type="submit" size="sm" variant="primary">
               {tx(language, 'Issue PO', 'PO जारी')}
-            </button>
+            </Button>
           </div>
         </form>
       </Modal>
@@ -524,12 +520,12 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
             })}
           </div>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setGrnTarget(null)} className="px-3.5 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-md">
+            <Button size="sm" variant="secondary" onClick={() => setGrnTarget(null)}>
               {tx(language, 'Cancel', 'रद्द')}
-            </button>
-            <button type="submit" className="px-4 py-2 text-white bg-teal-700 rounded-md font-medium">
+            </Button>
+            <Button type="submit" size="sm" variant="primary">
               {tx(language, 'Post GRN', 'GRN दर्ता')}
-            </button>
+            </Button>
           </div>
         </form>
       </Modal>
@@ -543,99 +539,78 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
       >
         <form onSubmit={handleSubmitBill} className="space-y-3 text-xs">
           {formError && <p className="text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded p-2">{formError}</p>}
-          <div>
-            <label htmlFor="grn-bill-no" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-              {tx(language, 'Supplier Invoice No.', 'आपूर्तिकर्ताको बिल नं.')}
-            </label>
-            <input
-              id="grn-bill-no"
-              type="text"
-              required
-              value={billNo}
-              onChange={(e) => setBillNo(e.target.value)}
-              placeholder="e.g. SUP-2083-105"
-              className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-            />
-          </div>
+          <TextField
+            id="grn-bill-no"
+            type="text"
+            required
+            label={tx(language, 'Supplier Invoice No.', 'आपूर्तिकर्ताको बिल नं.')}
+            value={billNo}
+            onChange={(e) => setBillNo(e.target.value)}
+            placeholder="e.g. SUP-2083-105"
+            className="font-mono"
+          />
           <label className="flex items-center gap-2 text-slate-800 dark:text-slate-200">
             <input type="checkbox" checked={billVat} onChange={(e) => setBillVat(e.target.checked)} />
             <span>{tx(language, 'Has 13% VAT Tax Invoice', '१३% भ्याट कर बीजक हो')}</span>
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="grn-tds" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'TDS Category', 'TDS वर्ग')}
-              </label>
-              <select
-                id="grn-tds"
-                value={billTds}
-                onChange={(e) => setBillTds(e.target.value as TdsCategoryCode | 'NONE')}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-              >
-                <option value="NONE">{tx(language, 'No TDS', 'TDS छैन')}</option>
-                <option value="GOODS_1_5">{tx(language, 'Goods / Contract 1.5% TDS', 'सामान / ठेक्का १.५% TDS')}</option>
-                <option value="SERVICE_15">{tx(language, 'Service 15% TDS', 'सेवा १५% TDS')}</option>
-                <option value="RENT_10">{tx(language, 'Rent 10% TDS', 'घरभाडा १०% TDS')}</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="grn-pay" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Payment Status', 'भुक्तानी अवस्था')}
-              </label>
-              <select
-                id="grn-pay"
-                value={billPay}
-                onChange={(e) => setBillPay(e.target.value as 'PAID_CASH' | 'PAID_BANK' | 'PAYABLE')}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-              >
-                <option value="PAYABLE">{tx(language, 'Accounts Payable (Credit)', 'उधारो (तिर्न बाँकी)')}</option>
-                <option value="PAID_CASH">{tx(language, 'Paid Cash (GL 1010)', 'नगद भुक्तान (GL 1010)')}</option>
-                <option value="PAID_BANK">{tx(language, 'Paid Bank / QR (GL 1020)', 'बैंक / QR भुक्तान (GL 1020)')}</option>
-              </select>
-            </div>
+            <SelectField
+              id="grn-tds"
+              label={tx(language, 'TDS Category', 'TDS वर्ग')}
+              value={billTds}
+              onChange={(e) => setBillTds(e.target.value as TdsCategoryCode | 'NONE')}
+            >
+              <option value="NONE">{tx(language, 'No TDS', 'TDS छैन')}</option>
+              <option value="GOODS_1_5">{tx(language, 'Goods / Contract 1.5% TDS', 'सामान / ठेक्का १.५% TDS')}</option>
+              <option value="SERVICE_15">{tx(language, 'Service 15% TDS', 'सेवा १५% TDS')}</option>
+              <option value="RENT_10">{tx(language, 'Rent 10% TDS', 'घरभाडा १०% TDS')}</option>
+            </SelectField>
+            <SelectField
+              id="grn-pay"
+              label={tx(language, 'Payment Status', 'भुक्तानी अवस्था')}
+              value={billPay}
+              onChange={(e) => setBillPay(e.target.value as 'PAID_CASH' | 'PAID_BANK' | 'PAYABLE')}
+            >
+              <option value="PAYABLE">{tx(language, 'Accounts Payable (Credit)', 'उधारो (तिर्न बाँकी)')}</option>
+              <option value="PAID_CASH">{tx(language, 'Paid Cash (GL 1010)', 'नगद भुक्तान (GL 1010)')}</option>
+              <option value="PAID_BANK">{tx(language, 'Paid Bank / QR (GL 1020)', 'बैंक / QR भुक्तान (GL 1020)')}</option>
+            </SelectField>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {godowns.length > 1 && (
-              <div>
-                <label htmlFor="grn-godown" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Receive into Godown', 'प्राप्त हुने गोदाम')}
-                </label>
-                <select
-                  id="grn-godown"
-                  value={billGodownId}
-                  onChange={(e) => setBillGodownId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                >
-                  {godowns.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <SelectField
+                id="grn-godown"
+                label={tx(language, 'Receive into Godown', 'प्राप्त हुने गोदाम')}
+                value={billGodownId}
+                onChange={(e) => setBillGodownId(e.target.value)}
+              >
+                {godowns.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </SelectField>
             )}
             <div className={godowns.length > 1 ? '' : 'sm:col-span-2'}>
-              <label htmlFor="grn-landed" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Landed Freight (NPR, Optional)', 'ढुवानी खर्च (रु., ऐच्छिक)')}
-              </label>
-              <input
+              <TextField
                 id="grn-landed"
                 type="number"
                 min="0"
                 step="0.01"
+                label={tx(language, 'Landed Freight (NPR, Optional)', 'ढुवानी खर्च (रु., ऐच्छिक)')}
                 value={billLandedCost}
                 onChange={(e) => setBillLandedCost(e.target.value)}
-                className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
+                className="font-mono"
               />
             </div>
           </div>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setBillTarget(null)} className="px-3.5 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-md">
+            <Button size="sm" variant="secondary" onClick={() => setBillTarget(null)}>
               {tx(language, 'Cancel', 'रद्द')}
-            </button>
-            <button type="submit" className="px-4 py-2 text-white bg-teal-700 rounded-md font-medium">
+            </Button>
+            <Button type="submit" size="sm" variant="primary">
               {tx(language, 'Post Purchase Bill', 'खरिद बिल पोस्ट')}
-            </button>
+            </Button>
           </div>
         </form>
       </Modal>

@@ -57,10 +57,10 @@
     --kosh-ink-secondary: #475569;
     --kosh-ink-muted: #64748b;
 
-    --kosh-accent-primary: #0f766e;
-    --kosh-accent-hover: #115e59;
-    --kosh-accent-ring: #0d9488;
-    --kosh-accent-soft: #f0fdfa;
+    --kosh-accent-primary: #0f172a;
+    --kosh-accent-hover: #1e293b;
+    --kosh-accent-ring: #0f172a;
+    --kosh-accent-soft: #f1f5f9;
 
     --kosh-status-positive: #047857;
     --kosh-status-positive-soft: #ecfdf5;
@@ -85,10 +85,10 @@
     --kosh-ink-secondary: #cbd5e1;
     --kosh-ink-muted: #94a3b8;
 
-    --kosh-accent-primary: #0f766e;
-    --kosh-accent-hover: #0d9488;
-    --kosh-accent-ring: #2dd4bf;
-    --kosh-accent-soft: #042f2e;
+    --kosh-accent-primary: #f1f5f9;
+    --kosh-accent-hover: #ffffff;
+    --kosh-accent-ring: #e2e8f0;
+    --kosh-accent-soft: #1e293b;
 
     --kosh-status-positive: #34d399;
     --kosh-status-positive-soft: #022c22;
@@ -180,13 +180,13 @@
 
 @keyframes koshFocusPulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.45);
+    box-shadow: 0 0 0 0 rgba(15, 23, 42, 0.35);
   }
   50% {
-    box-shadow: 0 0 0 4px rgba(13, 148, 136, 0.25);
+    box-shadow: 0 0 0 4px rgba(15, 23, 42, 0.16);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(13, 148, 136, 0);
+    box-shadow: 0 0 0 0 rgba(15, 23, 42, 0);
   }
 }
 

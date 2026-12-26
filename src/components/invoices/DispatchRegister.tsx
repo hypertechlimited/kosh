@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CheckCircle2, FileCheck2, Plus, Printer, Truck } from 'lucide-react';
-import { formatBsDisplay } from '../../core/bikramSambat';
+import { formatBsDisplay, resolveActiveDateAd } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { getGodownList } from '../../core/irdEngine';
 import type {
@@ -10,7 +10,16 @@ import type {
   KoshLedgerState,
   Language,
 } from '../../core/types';
-import { Button, DataTable, EmptyState, Modal, SegmentedTabs, StatusLabel } from '../ui';
+import {
+  Button,
+  DataTable,
+  EmptyState,
+  Modal,
+  SegmentedTabs,
+  SelectField,
+  StatusLabel,
+  TextField,
+} from '../ui';
 import { DispatchPrintModal } from './DispatchPrintModal';
 
 export interface DispatchRegisterProps {
@@ -84,7 +93,7 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
   onUpdateGatePassStatus,
 }) => {
   const godowns = getGodownList(state);
-  const activeDateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
   const [subTab, setSubTab] = useState<'challans' | 'gatepasses'>('challans');
   const [printingChallan, setPrintingChallan] = useState<DeliveryChallan | null>(null);
   const [printingGatePass, setPrintingGatePass] = useState<GatePass | null>(null);
@@ -453,163 +462,113 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
             <p className="p-2 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 rounded">{formErr}</p>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label htmlFor="dc-purpose" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Purpose', 'प्रयोजन')}
-              </label>
-              <select
-                id="dc-purpose"
-                value={purpose}
-                onChange={(e) => setPurpose(e.target.value as ChallanPurpose)}
-                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-              >
-                <option value="SALES_DISPATCH">Sales Dispatch</option>
-                <option value="STOCK_TRANSFER">Inter-Godown Transfer</option>
-                <option value="RETURNABLE_SAMPLE">Returnable Sample</option>
-                <option value="JOB_WORK">Job Work / Repair</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="dc-from" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'From Store / Godown', 'कुन गोदामबाट')}
-              </label>
-              <select
-                id="dc-from"
-                value={fromGodownId}
-                onChange={(e) => setFromGodownId(e.target.value)}
-                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-              >
-                {godowns.map((g) => (
-                  <option key={g.id} value={g.id}>{g.name}</option>
-                ))}
-              </select>
-            </div>
+            <SelectField
+              id="dc-purpose"
+              label={tx(language, 'Purpose', 'प्रयोजन')}
+              value={purpose}
+              onChange={(e) => setPurpose(e.target.value as ChallanPurpose)}
+            >
+              <option value="SALES_DISPATCH">Sales Dispatch</option>
+              <option value="STOCK_TRANSFER">Inter-Godown Transfer</option>
+              <option value="RETURNABLE_SAMPLE">Returnable Sample</option>
+              <option value="JOB_WORK">Job Work / Repair</option>
+            </SelectField>
+            <SelectField
+              id="dc-from"
+              label={tx(language, 'From Store / Godown', 'कुन गोदामबाट')}
+              value={fromGodownId}
+              onChange={(e) => setFromGodownId(e.target.value)}
+            >
+              {godowns.map((g) => (
+                <option key={g.id} value={g.id}>{g.name}</option>
+              ))}
+            </SelectField>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label htmlFor="dc-party" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Receiver / Party Name', 'प्राप्तकर्ताको नाम')}
-              </label>
-              <input
-                id="dc-party"
-                value={partyName}
-                onChange={(e) => setPartyName(e.target.value)}
-                placeholder="e.g. Pokhara Branch Depot"
-                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-              />
-            </div>
-            <div>
-              <label htmlFor="dc-dest" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Destination Address', 'ठेगाना / गन्तव्य')}
-              </label>
-              <input
-                id="dc-dest"
-                value={destination}
-                onChange={(e) => setDestination(e.target.value)}
-                placeholder="e.g. Prithvi Chowk, Pokhara"
-                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-              />
-            </div>
+            <TextField
+              id="dc-party"
+              label={tx(language, 'Receiver / Party Name', 'प्राप्तकर्ताको नाम')}
+              value={partyName}
+              onChange={(e) => setPartyName(e.target.value)}
+              placeholder="e.g. Pokhara Branch Depot"
+            />
+            <TextField
+              id="dc-dest"
+              label={tx(language, 'Destination Address', 'ठेगाना / गन्तव्य')}
+              value={destination}
+              onChange={(e) => setDestination(e.target.value)}
+              placeholder="e.g. Prithvi Chowk, Pokhara"
+            />
           </div>
 
           {purpose === 'STOCK_TRANSFER' && godowns.length > 1 && (
-            <div>
-              <label htmlFor="dc-to" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'To Godown', 'कुन गोदाममा')}
-              </label>
-              <select
-                id="dc-to"
-                value={toGodownId}
-                onChange={(e) => setToGodownId(e.target.value)}
-                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-              >
-                {godowns.map((g) => (
-                  <option key={g.id} value={g.id}>{g.name}</option>
-                ))}
-              </select>
-            </div>
+            <SelectField
+              id="dc-to"
+              label={tx(language, 'To Godown', 'कुन गोदाममा')}
+              value={toGodownId}
+              onChange={(e) => setToGodownId(e.target.value)}
+            >
+              {godowns.map((g) => (
+                <option key={g.id} value={g.id}>{g.name}</option>
+              ))}
+            </SelectField>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div>
-              <label htmlFor="dc-veh" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Vehicle No', 'गाडी नं.')}
-              </label>
-              <input
-                id="dc-veh"
-                value={vehicleNo}
-                onChange={(e) => setVehicleNo(e.target.value)}
-                placeholder="Ba 2 Kha 4412"
-                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-              />
-            </div>
-            <div>
-              <label htmlFor="dc-drv" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Driver Name', 'चालक')}
-              </label>
-              <input
-                id="dc-drv"
-                value={driverName}
-                onChange={(e) => setDriverName(e.target.value)}
-                placeholder="Ram Bahadur"
-                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-              />
-            </div>
-            <div>
-              <label htmlFor="dc-pkg" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Packages / Cartons', 'पोका संख्या')}
-              </label>
-              <input
-                id="dc-pkg"
-                type="number"
-                min="1"
-                value={packages}
-                onChange={(e) => setPackages(e.target.value)}
-                placeholder="10"
-                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-              />
-            </div>
+            <TextField
+              id="dc-veh"
+              label={tx(language, 'Vehicle No', 'गाडी नं.')}
+              value={vehicleNo}
+              onChange={(e) => setVehicleNo(e.target.value)}
+              placeholder="Ba 2 Kha 4412"
+              className="font-mono"
+            />
+            <TextField
+              id="dc-drv"
+              label={tx(language, 'Driver Name', 'चालक')}
+              value={driverName}
+              onChange={(e) => setDriverName(e.target.value)}
+              placeholder="Ram Bahadur"
+            />
+            <TextField
+              id="dc-pkg"
+              label={tx(language, 'Packages / Cartons', 'पोका संख्या')}
+              type="number"
+              min="1"
+              value={packages}
+              onChange={(e) => setPackages(e.target.value)}
+              placeholder="10"
+              className="font-mono"
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
             <div className="sm:col-span-2">
-              <label htmlFor="dc-item" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Item Description', 'सामान विवरण')}
-              </label>
-              <input
+              <TextField
                 id="dc-item"
+                label={tx(language, 'Item Description', 'सामान विवरण')}
                 value={itemDesc}
                 onChange={(e) => setItemDesc(e.target.value)}
                 placeholder="e.g. Basmati Rice 25kg Sacks"
-                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
               />
             </div>
-            <div>
-              <label htmlFor="dc-qty" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Qty', 'परिमाण')}
-              </label>
-              <input
-                id="dc-qty"
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={itemQty}
-                onChange={(e) => setItemQty(e.target.value)}
-                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-              />
-            </div>
-            <div>
-              <label htmlFor="dc-unit" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Unit', 'एकाइ')}
-              </label>
-              <input
-                id="dc-unit"
-                value={itemUnit}
-                onChange={(e) => setItemUnit(e.target.value)}
-                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-              />
-            </div>
+            <TextField
+              id="dc-qty"
+              label={tx(language, 'Qty', 'परिमाण')}
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={itemQty}
+              onChange={(e) => setItemQty(e.target.value)}
+              className="font-mono"
+            />
+            <TextField
+              id="dc-unit"
+              label={tx(language, 'Unit', 'एकाइ')}
+              value={itemUnit}
+              onChange={(e) => setItemUnit(e.target.value)}
+            />
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -634,30 +593,20 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
           <p className="text-slate-600 dark:text-slate-400">
             {deliverTarget?.challanNo} — {deliverTarget?.partyName}
           </p>
-          <div>
-            <label htmlFor="dc-recv-name" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-              {tx(language, 'Received By Name', 'प्राप्त गर्नेको नाम')}
-            </label>
-            <input
-              id="dc-recv-name"
-              value={receiverName}
-              onChange={(e) => setReceiverName(e.target.value)}
-              placeholder="e.g. Hari Sharma"
-              className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-            />
-          </div>
-          <div>
-            <label htmlFor="dc-recv-note" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-              {tx(language, 'Delivery Remark (Optional)', 'टिप्पणी (ऐच्छिक)')}
-            </label>
-            <input
-              id="dc-recv-note"
-              value={receiverNote}
-              onChange={(e) => setReceiverNote(e.target.value)}
-              placeholder="Received intact"
-              className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-            />
-          </div>
+          <TextField
+            id="dc-recv-name"
+            label={tx(language, 'Received By Name', 'प्राप्त गर्नेको नाम')}
+            value={receiverName}
+            onChange={(e) => setReceiverName(e.target.value)}
+            placeholder="e.g. Hari Sharma"
+          />
+          <TextField
+            id="dc-recv-note"
+            label={tx(language, 'Delivery Remark (Optional)', 'टिप्पणी (ऐच्छिक)')}
+            value={receiverNote}
+            onChange={(e) => setReceiverNote(e.target.value)}
+            placeholder="Received intact"
+          />
           <div className="flex justify-end gap-2 pt-1">
             <Button size="sm" variant="secondary" onClick={() => setDeliverTarget(null)}>
               {tx(language, 'Cancel', 'रद्द')}

@@ -1,4 +1,5 @@
 import { getDueRecurringTemplates, getExpiryActionQueue } from './automationEngine';
+import { resolveActiveDateAd } from './bikramSambat';
 import { computeTrialBalance, computeMonthlyVatMaskebari } from './doubleEntry';
 import { verifyAuditChain } from './irdEngine';
 import { runPreFilingChecks } from './ird/preFilingChecks';
@@ -41,7 +42,7 @@ export function buildMonthEndCloseChecklist(
   state: KoshLedgerState,
   asOfDateAd?: string
 ): MonthEndCloseSummary {
-  const activeDateAd = asOfDateAd ?? state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const activeDateAd = resolveActiveDateAd(asOfDateAd ?? state.company.activeDateAd);
   const fy = state.company.fiscalYear;
 
   const tb = computeTrialBalance(state.accounts, state.journalEntries);

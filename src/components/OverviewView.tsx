@@ -15,12 +15,14 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import {
-  adToBs,
   formatAdDisplay,
   formatBsDisplay,
   formatCount,
   formatFiscalYear,
   formatNpr,
+  getTodayAdIso,
+  resolveActiveDateAd,
+  resolveActiveDateBs,
 } from '../core/bikramSambat';
 import { buildMonthEndCloseChecklist } from '../core/closeChecklist';
 import { computeUdharoAging, FinancialSummary, PartyUdharoBalance } from '../core/doubleEntry';
@@ -33,6 +35,7 @@ import { KoshLedgerState, Language } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
 import { PreFilingValidationPanel } from './compliance/PreFilingValidationPanel';
 import { CashDrawerReconCard } from './overview/CashDrawerReconCard';
+import { DueTodayCard } from './overview/DueTodayCard';
 import { FilingDeadlinesPanel } from './overview/FilingDeadlinesPanel';
 import { type QuickAction } from './QuickActions';
 import { Button, DataTable, StatusLabel } from './ui';
@@ -111,23 +114,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const pendingDepositCount =
     pendingVendorTdsItems.length + pendingPayrollTdsItems.length + pendingPayrollSsfItems.length;
 
-  const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
-  const activeBsIso = useMemo(() => {
-    try {
-      return adToBs(activeDateAd).formatted;
-    } catch {
-      return '2083-09-02';
-    }
-  }, [activeDateAd]);
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
+  const activeBsIso = useMemo(() => resolveActiveDateBs(activeDateAd), [activeDateAd]);
 
-  const systemTodayAd = new Date().toISOString().slice(0, 10);
-  const systemTodayBsIso = useMemo(() => {
-    try {
-      return adToBs(systemTodayAd).formatted;
-    } catch {
-      return activeBsIso;
-    }
-  }, [systemTodayAd, activeBsIso]);
+  const systemTodayAd = getTodayAdIso();
+  const systemTodayBsIso = useMemo(() => resolveActiveDateBs(systemTodayAd), [systemTodayAd]);
 
   const closeSummary = useMemo(
     () => buildMonthEndCloseChecklist(state, activeDateAd),
@@ -183,7 +174,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {/* Slim unboxed action strip: BS/AD date + primary billing actions (company/PAN/staff already live in shell) */}
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600 dark:text-slate-400 min-w-0">
-          <CalendarDays className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+          <CalendarDays className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
           <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
             {formatBsDisplay(systemTodayBsIso, language)}
           </span>
@@ -204,7 +195,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </Button>
           )}
           <Button size="sm" variant="secondary" onClick={() => onNavigate('pos')} className="whitespace-nowrap">
-            <ShoppingBag className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+            <ShoppingBag className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" aria-hidden="true" />
             {strings.actions.quickPos}
           </Button>
           <Button size="sm" variant="primary" onClick={onOpenNewInvoice} className="whitespace-nowrap">
@@ -228,7 +219,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 mt-1.5 w-60 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 z-30 text-xs"
+                className="absolute right-0 mt-1.5 w-60 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm py-1 z-30 text-xs"
               >
                 {createActions && onQuickAction && createActions.length > 0 && (
                   <>
@@ -248,7 +239,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           }}
                           className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                         >
-                          <Icon className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+                          <Icon className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
                           <span>{tx(language, action.en, action.ne)}</span>
                         </button>
                       );
@@ -266,7 +257,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     }}
                     className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
-                    <ShieldCheck className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+                    <ShieldCheck className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
                     <span>{tx(language, 'Check Ledger Health', 'स्वास्थ्य जाँच')}</span>
                   </button>
                 )}
@@ -280,7 +271,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     }}
                     className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
-                    <Download className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+                    <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
                     <span>{tx(language, 'Export Backup JSON', 'ब्याकअप JSON')}</span>
                   </button>
                 )}
@@ -294,7 +285,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     }}
                     className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
-                    <FileCheck2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+                    <FileCheck2 className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
                     <span>{tx(language, 'CA Audit Report', 'CA अडिट रिपोर्ट')}</span>
                   </button>
                 )}
@@ -308,7 +299,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     }}
                     className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
-                    <Building2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+                    <Building2 className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
                     <span>
                       {pinLockEnabled
                         ? strings.actions.businessSetup
@@ -326,7 +317,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     }}
                     className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
-                    <BookOpen className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+                    <BookOpen className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
                     <span>{strings.actions.openGuide}</span>
                   </button>
                 )}
@@ -425,7 +416,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('pos')}
-              className="p-3 rounded-md border border-slate-200 dark:border-slate-800 hover:border-teal-500 text-left transition-colors"
+              className="p-3 rounded-md border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600 text-left transition-colors"
             >
               <span className="font-semibold text-slate-900 dark:text-slate-100">
                 1. {tx(language, 'Add product or service', 'सामान वा सेवा थप्नुहोस्')}
@@ -437,7 +428,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('udharo')}
-              className="p-3 rounded-md border border-slate-200 dark:border-slate-800 hover:border-teal-500 text-left transition-colors"
+              className="p-3 rounded-md border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600 text-left transition-colors"
             >
               <span className="font-semibold text-slate-900 dark:text-slate-100">
                 2. {tx(language, 'Add customer or supplier', 'ग्राहक वा सप्लायर थप्नुहोस्')}
@@ -449,12 +440,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               onClick={onOpenNewInvoice}
-              className="p-3 rounded-md border border-teal-600/40 dark:border-teal-500/40 bg-teal-50/40 dark:bg-teal-950/20 hover:border-teal-600 text-left transition-colors"
+              className="p-3 rounded-md border border-slate-900/20 dark:border-slate-100/20 bg-slate-100/70 dark:bg-slate-800/60 hover:border-slate-900/40 dark:hover:border-slate-100/40 text-left transition-colors"
             >
-              <span className="font-semibold text-teal-900 dark:text-teal-200">
+              <span className="font-semibold text-slate-950 dark:text-slate-50">
                 3. {tx(language, 'Issue first tax invoice', 'पहिलो कर बीजक जारी गर्नुहोस्')}
               </span>
-              <span className="block text-teal-800/80 dark:text-teal-300/80 mt-0.5">
+              <span className="block text-slate-600 dark:text-slate-300 mt-0.5">
                 {tx(language, 'Ready for IRD Annex 13', 'IRD अनुसूची १३ को लागि तयार')}
               </span>
             </button>
@@ -472,7 +463,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('invoices')}
-              className="text-xs font-medium text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 whitespace-nowrap"
+              className="text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white whitespace-nowrap"
             >
               {strings.actions.viewAllInvoices}
             </button>
@@ -565,7 +556,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('udharo')}
-              className="text-xs font-medium text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 whitespace-nowrap"
+              className="text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white whitespace-nowrap"
             >
               {strings.actions.openKhata}
             </button>
@@ -602,6 +593,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </section>
       </div>
 
+      {/* Actionable Due Today queue & NPR 20 crore CBMS threshold watch */}
+      <DueTodayCard
+        state={state}
+        activeDateAd={activeDateAd}
+        language={language}
+        onNavigate={onNavigate}
+      />
+
       {/* Daily Cash Drawer Reconciliation */}
       <CashDrawerReconCard
         state={state}
@@ -623,7 +622,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs min-w-0">
             <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
-              <ShieldCheck className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+              <ShieldCheck className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
               {tx(language, 'Compliance & Close', 'अनुपालन र बन्द जाँच')}
             </span>
 
@@ -659,7 +658,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             )}
           </div>
 
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 dark:text-teal-400 whitespace-nowrap shrink-0">
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0">
             {detailsOpen ? tx(language, 'Hide', 'लुकाउनुहोस्') : tx(language, 'Inspect', 'हेर्नुहोस्')}
             {detailsOpen ? <ChevronUp className="w-4 h-4" aria-hidden="true" /> : <ChevronDown className="w-4 h-4" aria-hidden="true" />}
           </span>
@@ -676,7 +675,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('advisor')}
-                    className="font-medium text-teal-700 dark:text-teal-400 hover:underline"
+                    className="font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:underline"
                   >
                     {tx(language, 'Open Checklist', 'सूची खोल्नुहोस्')}
                   </button>
@@ -702,7 +701,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('udharo')}
-                    className="font-medium text-teal-700 dark:text-teal-400 hover:underline"
+                    className="font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:underline"
                   >
                     {tx(language, 'Open Khata', 'खाता')}
                   </button>

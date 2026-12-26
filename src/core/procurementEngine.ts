@@ -1,4 +1,4 @@
-import { adToBs, getNepalFiscalYearFromBs } from './bikramSambat';
+import { adToBs, getNepalFiscalYearFromBs, resolveActiveDateAd } from './bikramSambat';
 import { assertFiniteAmount, assertFiscalYearOpen, roundPaisa } from './doubleEntry';
 import { appendAuditLog, nextSeq, recordPurchaseWithTds } from './irdEngine';
 import { fromPaisa, mulQtyPricePaisa, mulRatePaisa } from './money';
@@ -139,8 +139,12 @@ export function receiveGrnForPo(
   let totalValuePaisa = 0;
 
   const updatedPoLines = po.lines.map((line) => {
-    const reqQty = roundPaisa(Number(input.quantitiesByLineId[line.id] ?? 0));
-    if (reqQty <= 0) return line;
+    const rawQty = input.quantitiesByLineId[line.id] ?? 0;
+    const reqQty = roundPaisa(assertFiniteAmount(rawQty, `GRN quantity for ${line.description}`));
+    if (reqQty < 0) {
+      throw new Error(`GRN quantity for ${line.description} cannot be negative.`);
+    }
+    if (reqQty === 0) return line;
     const remaining = roundPaisa(line.orderedQty - line.receivedQty);
     if (reqQty > remaining + 0.001) {
       throw new Error(
@@ -334,7 +338,7 @@ export function cancelPurchaseOrder(
     throw new Error('Cannot cancel a PO that already has goods received or billed.');
   }
   const nowIso = new Date().toISOString();
-  const bs = adToBs(state.company.activeDateAd ?? nowIso.slice(0, 10)).formatted;
+  const bs = adToBs(resolveActiveDateAd(state.company.activeDateAd)).formatted;
   return {
     ...state,
     purchaseOrders: poList.map((p) => (p.id === poId ? { ...p, status: 'CANCELLED' as const } : p)),

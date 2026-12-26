@@ -1,4 +1,4 @@
-import { adToBs } from './bikramSambat';
+import { adToBs, resolveActiveDateAd } from './bikramSambat';
 import { parseCsv } from './csvParser';;
 import { roundPaisa } from './doubleEntry';
 import { appendAuditLog, settleUdharo } from './irdEngine';
@@ -558,7 +558,7 @@ export function postMatchedBankReconBatch(
   if (verifiedBills.length > 0) {
     verifiedInvoiceCount = verifiedBills.length;
     const nowIso = timestampIso ?? new Date().toISOString();
-    const dateBs = adToBs(working.company.activeDateAd ?? '2026-12-17').formatted;
+    const dateBs = adToBs(resolveActiveDateAd(working.company.activeDateAd)).formatted;
     working = {
       ...working,
       invoices: updatedInvoices,

@@ -47,7 +47,7 @@ export function SegmentedTabs<T extends string>({
               disabled={item.disabled}
               aria-pressed={active}
               onClick={() => onChange(item.id)}
-              className={`${padClass} font-medium rounded whitespace-nowrap shrink-0 transition-colors duration-(--duration-fast) disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 dark:focus-visible:outline-teal-400 ${
+              className={`${padClass} font-medium rounded whitespace-nowrap shrink-0 transition-colors duration-(--duration-fast) disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100 ${
                 active
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -78,10 +78,10 @@ export function SegmentedTabs<T extends string>({
             disabled={item.disabled}
             aria-selected={active}
             onClick={() => onChange(item.id)}
-            className={`${padClass} -mb-px border-b-2 font-medium whitespace-nowrap shrink-0 transition-colors duration-(--duration-fast) disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 dark:focus-visible:outline-teal-400 ${
+            className={`${padClass} -mb-px border-b-2 font-medium whitespace-nowrap shrink-0 transition-colors duration-(--duration-fast) disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100 ${
               active
-                ? 'border-teal-700 dark:border-teal-400 text-teal-800 dark:text-teal-300'
-                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:border-slate-300 dark:hover:border-slate-700'
+                ? 'border-slate-900 dark:border-slate-100 text-slate-950 dark:text-slate-50 font-semibold'
+                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:border-slate-300 dark:hover:border-slate-700'
             }`}
           >
             {item.label}

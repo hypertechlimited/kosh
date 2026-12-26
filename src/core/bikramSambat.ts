@@ -368,3 +368,72 @@ export function formatNpr(amount: number, includePrefix = true, language: Langua
   const prefix = includePrefix ? 'NPR ' : '';
   return `${sign}${prefix}${numberText}`;
 }
+
+const ISO_AD_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Returns the device's local calendar date formatted as YYYY-MM-DD
+ * without UTC off-by-one drift for Nepal Time (UTC+05:45).
+ */
+export function getTodayAdIso(now: Date = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Resolves the active AD accounting date from company settings,
+ * falling back deterministically to the local calendar date when unset or invalid.
+ */
+export function resolveActiveDateAd(configuredDateAd?: string | null, now: Date = new Date()): string {
+  const trimmed = configuredDateAd?.trim() ?? '';
+  if (ISO_AD_DATE_RE.test(trimmed)) {
+    try {
+      adToBs(trimmed);
+      return trimmed;
+    } catch {
+      // fall through to local system date if configured date is out of BS lookup range
+    }
+  }
+  return getTodayAdIso(now);
+}
+
+/**
+ * Resolves the active BS accounting date corresponding to resolveActiveDateAd().
+ */
+export function resolveActiveDateBs(configuredDateAd?: string | null, now: Date = new Date()): string {
+  const adIso = resolveActiveDateAd(configuredDateAd, now);
+  return adToBs(adIso).formatted;
+}
+
+/**
+ * Validates that an AD date string is strictly YYYY-MM-DD and represents a real calendar date.
+ */
+export function isValidAdIsoDate(adDate: string): boolean {
+  const trimmed = adDate.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return (
+    dt.getUTCFullYear() === year &&
+    dt.getUTCMonth() === month - 1 &&
+    dt.getUTCDate() === day
+  );
+}
+
+/**
+ * Pure UTC calendar day addition for YYYY-MM-DD strings.
+ * Avoids local DST shifts and consolidates duplicate date-math helpers.
+ */
+export function addAdDays(adDate: string, days: number): string {
+  const trimmed = adDate.trim();
+  if (!isValidAdIsoDate(trimmed)) return trimmed;
+  const [y, m, d] = trimmed.split('-').map(Number);
+  return formatUtcMsToAd(Date.UTC(y, m - 1, d + days));
+}
+

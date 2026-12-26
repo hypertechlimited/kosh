@@ -11,7 +11,7 @@ import {
   Upload,
   MessageCircle,
 } from 'lucide-react';
-import { adToBs, formatBsDisplay, formatNpr } from '../core/bikramSambat';
+import { adToBs, formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
 import { CsvImportSkippedRow, SAMPLE_PARTY_CSV } from '../core/csvImport';
 import {
   computeAccountLedger,
@@ -45,7 +45,8 @@ import { runPreFilingChecks } from '../core/ird/preFilingChecks';
 import { HowItWorksLink } from './HowItWorksLink';
 import { PartyDirectoryPanel } from './udharo/PartyDirectoryPanel';
 import { UdharoSettleModal } from './udharo/UdharoSettleModal';
-import { Button, DataTable, Modal, SegmentedTabs, Skeleton } from './ui';
+import { Button, DataTable, Modal, SegmentedTabs, SelectField, Skeleton, TextField } from './ui';
+import type { RecordCrmFollowUpInput } from '../core/crmEngine';
 
 const CsvImportModal = lazy(() =>
   import('./CsvImportModal').then((m) => ({ default: m.CsvImportModal }))
@@ -58,6 +59,9 @@ const BankQrReconSection = lazy(() =>
 );
 const PartyStatementModal = lazy(() =>
   import('./udharo/PartyStatementModal').then((m) => ({ default: m.PartyStatementModal }))
+);
+const CrmFollowUpsPanel = lazy(() =>
+  import('./udharo/CrmFollowUpsPanel').then((m) => ({ default: m.CrmFollowUpsPanel }))
 );
 
 interface UdharoViewProps {
@@ -136,6 +140,8 @@ interface UdharoViewProps {
   }) => void;
   onSaveMerchantQr?: (channel: MerchantQrChannel, dataUrl: string | null) => void;
   onSaveMerchantEmvCo?: (channel: MerchantQrChannel, payload: string | null) => void;
+  onRecordCrmFollowUp?: (input: RecordCrmFollowUpInput) => void;
+  onResolveCrmFollowUp?: (followUpId: string) => void;
 }
 
 type UdharoSubTab = 'settlement' | 'parties' | 'bank' | 'payments';
@@ -169,6 +175,8 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
   onApplyAdvance,
   onSaveMerchantQr,
   onSaveMerchantEmvCo,
+  onRecordCrmFollowUp,
+  onResolveCrmFollowUp,
 }) => {
   const [subTab, setSubTab] = useState<UdharoSubTab>(mapUdharoSubTab(requestedSubTab));
   const preFilingIssuesByParty = useMemo(
@@ -249,7 +257,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
   }, [state.company.useWalletClearingAccount]);
   const [reconError, setReconError] = useState('');
 
-  const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
   const asOfBs = useMemo(() => adToBs(activeDateAd).formatted, [activeDateAd]);
 
   const agingRows = useMemo(
@@ -1017,16 +1025,28 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
         </>
       )}
 
-      {/* Tab 2: Party Directory, Credit Limits & Statements */}
+      {/* Tab 2: Party Directory, Credit Limits, Statements & CRM Follow-Ups */}
       {subTab === 'parties' && (
-        <PartyDirectoryPanel
-          parties={state.parties}
-          language={language}
-          focusTarget={focusTarget}
-          preFilingIssuesByParty={preFilingIssuesByParty}
-          onEditParty={onUpdateParty ? openEditParty : undefined}
-          onOpenStatement={setStatementParty}
-        />
+        <div className="space-y-4">
+          <PartyDirectoryPanel
+            parties={state.parties}
+            language={language}
+            focusTarget={focusTarget}
+            preFilingIssuesByParty={preFilingIssuesByParty}
+            onEditParty={onUpdateParty ? openEditParty : undefined}
+            onOpenStatement={setStatementParty}
+          />
+          {onRecordCrmFollowUp && onResolveCrmFollowUp && (
+            <Suspense fallback={<Skeleton className="h-48 w-full" />}>
+              <CrmFollowUpsPanel
+                state={state}
+                language={language}
+                onRecordFollowUp={onRecordCrmFollowUp}
+                onResolveFollowUp={onResolveCrmFollowUp}
+              />
+            </Suspense>
+          )}
+        </div>
       )}
 
       {/* Tab 4: Payments, PDC Cheques, Advances & Merchant QR Vault */}
@@ -1121,174 +1141,121 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
           </div>
         )}
         <form onSubmit={handleSaveParty} className="space-y-3">
-              <div>
-                <label htmlFor="party-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Business / Person Name', 'व्यवसाय वा व्यक्तिको नाम')}
-                </label>
-                <input
-                  id="party-name"
+          <TextField
+            id="party-name"
+            type="text"
+            label={tx(language, 'Business / Person Name', 'व्यवसाय वा व्यक्तिको नाम')}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Lumbini Hardware Suppliers"
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <TextField
+              id="party-pan"
+              type="text"
+              maxLength={9}
+              label={tx(language, '9-Digit PAN / VAT (Optional)', '९-अङ्के PAN / VAT (ऐच्छिक)')}
+              value={panVatNo}
+              onChange={(e) => setPanVatNo(e.target.value)}
+              placeholder="601234567"
+              className="font-mono"
+            />
+            <SelectField
+              id="party-role"
+              label={tx(language, 'Account Role', 'खाताको प्रकार')}
+              value={role}
+              onChange={(e) => setRole(e.target.value as Party['role'])}
+            >
+              <option value="CUSTOMER">{tx(language, 'Customer', 'ग्राहक')}</option>
+              <option value="SUPPLIER">{tx(language, 'Supplier', 'आपूर्तिकर्ता')}</option>
+              <option value="BOTH">{tx(language, 'Both', 'दुवै')}</option>
+            </SelectField>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <TextField
+              id="party-phone"
+              type="text"
+              label={tx(language, 'Phone', 'फोन नम्बर')}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="98XXXXXXXX"
+              className="font-mono"
+            />
+            <TextField
+              id="party-limit"
+              type="number"
+              min="0"
+              step="1000"
+              label={tx(language, 'Credit Limit (NPR, 0 = Unlimited)', 'उधारो सीमा (रू, ० = असीमित)')}
+              value={creditLimitNpr}
+              onChange={(e) => setCreditLimitNpr(e.target.value)}
+              className="font-mono tabular-nums"
+            />
+          </div>
+          <TextField
+            id="party-addr"
+            type="text"
+            label={tx(language, 'Address', 'ठेगाना')}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder={tx(language, 'City / District', 'शहर / जिल्ला')}
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <SelectField
+              id="party-tier"
+              label={tx(language, 'Price Tier', 'मूल्य श्रेणी')}
+              value={priceTier}
+              onChange={(e) => setPriceTier(e.target.value as PriceTier)}
+            >
+              {PRICE_TIER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {language === 'ne' ? opt.labelNe : opt.labelEn}
+                </option>
+              ))}
+            </SelectField>
+            <TextField
+              id="party-salesman"
+              type="text"
+              label={tx(language, 'Salesman', 'बिक्रीकर्ता')}
+              value={partySalesman}
+              onChange={(e) => setPartySalesman(e.target.value)}
+              placeholder={tx(language, 'Optional', 'ऐच्छिक')}
+            />
+            <TextField
+              id="party-area"
+              type="text"
+              label={tx(language, 'Area / Route', 'क्षेत्र / रुट')}
+              value={partyArea}
+              onChange={(e) => setPartyArea(e.target.value)}
+              placeholder={tx(language, 'Optional', 'ऐच्छिक')}
+            />
+          </div>
+          {customPartyFieldsDef.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {customPartyFieldsDef.map((cf) => (
+                <TextField
+                  key={cf.id}
+                  id={`party-cf-${cf.id}`}
                   type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Lumbini Hardware Suppliers"
-                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+                  label={language === 'ne' && cf.labelNe ? cf.labelNe : cf.label}
+                  value={partyCustomFields[cf.id] ?? ''}
+                  onChange={(e) =>
+                    setPartyCustomFields({ ...partyCustomFields, [cf.id]: e.target.value })
+                  }
+                  placeholder={cf.placeholder ?? ''}
                 />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="party-pan" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, '9-Digit PAN / VAT (Optional)', '९-अङ्के PAN / VAT (ऐच्छिक)')}
-                  </label>
-                  <input
-                    id="party-pan"
-                    type="text"
-                    maxLength={9}
-                    value={panVatNo}
-                    onChange={(e) => setPanVatNo(e.target.value)}
-                    placeholder="601234567"
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="party-role" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Account Role', 'खाताको प्रकार')}
-                  </label>
-                  <select
-                    id="party-role"
-                    value={role}
-                    onChange={(e) => setRole(e.target.value as Party['role'])}
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                  >
-                    <option value="CUSTOMER">{tx(language, 'Customer', 'ग्राहक')}</option>
-                    <option value="SUPPLIER">{tx(language, 'Supplier', 'आपूर्तिकर्ता')}</option>
-                    <option value="BOTH">{tx(language, 'Both', 'दुवै')}</option>
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="party-phone" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Phone', 'फोन नम्बर')}
-                  </label>
-                  <input
-                    id="party-phone"
-                    type="text"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="98XXXXXXXX"
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="party-limit" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Credit Limit (NPR, 0 = Unlimited)', 'उधारो सीमा (रू, ० = असीमित)')}
-                  </label>
-                  <input
-                    id="party-limit"
-                    type="number"
-                    min="0"
-                    step="1000"
-                    value={creditLimitNpr}
-                    onChange={(e) => setCreditLimitNpr(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-                  />
-                </div>
-              </div>
-              <div>
-                <label htmlFor="party-addr" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Address', 'ठेगाना')}
-                </label>
-                <input
-                  id="party-addr"
-                  type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder={tx(language, 'City / District', 'शहर / जिल्ला')}
-                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div>
-                  <label htmlFor="party-tier" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Price Tier', 'मूल्य श्रेणी')}
-                  </label>
-                  <select
-                    id="party-tier"
-                    value={priceTier}
-                    onChange={(e) => setPriceTier(e.target.value as PriceTier)}
-                    className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                  >
-                    {PRICE_TIER_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {language === 'ne' ? opt.labelNe : opt.labelEn}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="party-salesman" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Salesman', 'बिक्रीकर्ता')}
-                  </label>
-                  <input
-                    id="party-salesman"
-                    type="text"
-                    value={partySalesman}
-                    onChange={(e) => setPartySalesman(e.target.value)}
-                    placeholder={tx(language, 'Optional', 'ऐच्छिक')}
-                    className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="party-area" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Area / Route', 'क्षेत्र / रुट')}
-                  </label>
-                  <input
-                    id="party-area"
-                    type="text"
-                    value={partyArea}
-                    onChange={(e) => setPartyArea(e.target.value)}
-                    placeholder={tx(language, 'Optional', 'ऐच्छिक')}
-                    className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                  />
-                </div>
-              </div>
-              {customPartyFieldsDef.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {customPartyFieldsDef.map((cf) => (
-                    <div key={cf.id}>
-                      <label htmlFor={`party-cf-${cf.id}`} className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        {language === 'ne' && cf.labelNe ? cf.labelNe : cf.label}
-                      </label>
-                      <input
-                        id={`party-cf-${cf.id}`}
-                        type="text"
-                        value={partyCustomFields[cf.id] ?? ''}
-                        onChange={(e) =>
-                          setPartyCustomFields({ ...partyCustomFields, [cf.id]: e.target.value })
-                        }
-                        placeholder={cf.placeholder ?? ''}
-                        className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowPartyModal(false)}
-                  className="px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700"
-                >
-                  {tx(language, 'Cancel', 'रद्द')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
-                >
-                  {editingParty ? tx(language, 'Save Changes', 'परिवर्तन सुरक्षित गर्नुहोस्') : tx(language, 'Save Party', 'असामी सुरक्षित गर्नुहोस्')}
-                </button>
-              </div>
-            </form>
+              ))}
+            </div>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" size="sm" variant="secondary" onClick={() => setShowPartyModal(false)}>
+              {tx(language, 'Cancel', 'रद्द')}
+            </Button>
+            <Button type="submit" size="sm" variant="primary">
+              {editingParty ? tx(language, 'Save Changes', 'परिवर्तन सुरक्षित गर्नुहोस्') : tx(language, 'Save Party', 'असामी सुरक्षित गर्नुहोस्')}
+            </Button>
+          </div>
+        </form>
       </Modal>
 
       {/* Bulk CSV Import Modal for Party Contacts */}
@@ -1340,128 +1307,99 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
             {reconError}
           </div>
         )}
-            <form onSubmit={handleConfirmRecon} className="space-y-3 text-xs">
-              <div>
-                <label htmlFor="recon-link" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Link to Unmatched Bill / Udharo QR Receipt (Optional)', 'मिलान नभएको बिल / QR रसिद लिङ्क (ऐच्छिक)')}
-                </label>
-                <select
-                  id="recon-link"
-                  value={reconLinkedDoc}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setReconLinkedDoc(val);
-                    const match = unmatchedBankQrDocs.find((d) => d.docNo === val);
-                    if (match) {
-                      setReconGross(String(match.amount));
-                    }
-                  }}
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                >
-                  <option value="">{tx(language, 'General Batch / No Specific Document', 'सामान्य ब्याच / विशेष बिल छैन')}</option>
-                  {unmatchedBankQrDocs.map((d) => (
-                    <option key={d.docNo} value={d.docNo}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="recon-channel" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Settlement Channel', 'भुक्तानी माध्यम')}
-                </label>
-                <select
-                  id="recon-channel"
-                  value={reconChannel}
-                  onChange={(e) =>
-                    setReconChannel(e.target.value as BankReconEntry['channel'])
-                  }
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-                >
-                  <option value="FONEPAY_QR">Fonepay QR</option>
-                  <option value="ESEWA">eSewa Merchant</option>
-                  <option value="KHALTI">Khalti Merchant</option>
-                  <option value="IME_PAY">IME Pay</option>
-                  <option value="CONNECTIPS">connectIPS</option>
-                  <option value="CARD_POS">Card / POS Terminal</option>
-                  <option value="BANK_TRANSFER">Bank Transfer / IPS</option>
-                  <option value="BANK_DEPOSIT">{tx(language, 'Bank Deposit / Cheque Clearing', 'बैंक जम्मा / चेक क्लियरिङ')}</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="recon-ref" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Statement Reference ID', 'स्टेटमेन्ट सन्दर्भ नं.')}
-                </label>
-                <input
-                  id="recon-ref"
-                  type="text"
-                  value={reconRef}
-                  onChange={(e) => setReconRef(e.target.value)}
-                  placeholder="FP-830902-119"
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="recon-gross" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'Gross Settlement (NPR)', 'कुल राफसाफ (रू)')}
-                  </label>
-                  <input
-                    id="recon-gross"
-                    type="number"
-                    step="0.01"
-                    value={reconGross}
-                    onChange={(e) => setReconGross(e.target.value)}
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="recon-mdr" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {tx(language, 'MDR / Gateway Fee', 'गेटवे शुल्क (MDR)')}
-                  </label>
-                  <input
-                    id="recon-mdr"
-                    type="number"
-                    step="0.01"
-                    value={reconMdr}
-                    onChange={(e) => setReconMdr(e.target.value)}
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-                  />
-                </div>
-              </div>
-              {reconChannel !== 'BANK_DEPOSIT' && (
-                <label className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={reconSettleClearing}
-                    onChange={(e) => setReconSettleClearing(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-teal-700"
-                  />
-                  <span>
-                    {tx(
-                      language,
-                      'Settle from Digital Wallet / QR Clearing (GL 1025 → Dr 1020 net + Dr 5080 MDR / Cr 1025 gross)',
-                      'डिजिटल वालेट क्लियरिङबाट राफसाफ गर्नुहोस् (GL 1025 → Dr 1020 खुद + Dr 5080 शुल्क / Cr 1025 कुल)'
-                    )}
-                  </span>
-                </label>
-              )}
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowReconModal(false)}
-                  className="px-4 py-2 font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700"
-                >
-                  {tx(language, 'Cancel', 'रद्द')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800"
-                >
-                  {tx(language, 'Reconcile Entry', 'मिलान प्रविष्ट गर्नुहोस्')}
-                </button>
-              </div>
-            </form>
+        <form onSubmit={handleConfirmRecon} className="space-y-3 text-xs">
+          <SelectField
+            id="recon-link"
+            label={tx(language, 'Link to Unmatched Bill / Udharo QR Receipt (Optional)', 'मिलान नभएको बिल / QR रसिद लिङ्क (ऐच्छिक)')}
+            value={reconLinkedDoc}
+            onChange={(e) => {
+              const val = e.target.value;
+              setReconLinkedDoc(val);
+              const match = unmatchedBankQrDocs.find((d) => d.docNo === val);
+              if (match) {
+                setReconGross(String(match.amount));
+              }
+            }}
+          >
+            <option value="">{tx(language, 'General Batch / No Specific Document', 'सामान्य ब्याच / विशेष बिल छैन')}</option>
+            {unmatchedBankQrDocs.map((d) => (
+              <option key={d.docNo} value={d.docNo}>
+                {d.label}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            id="recon-channel"
+            label={tx(language, 'Settlement Channel', 'भुक्तानी माध्यम')}
+            value={reconChannel}
+            onChange={(e) =>
+              setReconChannel(e.target.value as BankReconEntry['channel'])
+            }
+          >
+            <option value="FONEPAY_QR">Fonepay QR</option>
+            <option value="ESEWA">eSewa Merchant</option>
+            <option value="KHALTI">Khalti Merchant</option>
+            <option value="IME_PAY">IME Pay</option>
+            <option value="CONNECTIPS">connectIPS</option>
+            <option value="CARD_POS">Card / POS Terminal</option>
+            <option value="BANK_TRANSFER">Bank Transfer / IPS</option>
+            <option value="BANK_DEPOSIT">{tx(language, 'Bank Deposit / Cheque Clearing', 'बैंक जम्मा / चेक क्लियरिङ')}</option>
+          </SelectField>
+          <TextField
+            id="recon-ref"
+            type="text"
+            label={tx(language, 'Statement Reference ID', 'स्टेटमेन्ट सन्दर्भ नं.')}
+            value={reconRef}
+            onChange={(e) => setReconRef(e.target.value)}
+            placeholder="FP-830902-119"
+            className="font-mono"
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <TextField
+              id="recon-gross"
+              type="number"
+              step="0.01"
+              label={tx(language, 'Gross Settlement (NPR)', 'कुल राफसाफ (रू)')}
+              value={reconGross}
+              onChange={(e) => setReconGross(e.target.value)}
+              className="font-mono tabular-nums"
+            />
+            <TextField
+              id="recon-mdr"
+              type="number"
+              step="0.01"
+              label={tx(language, 'MDR / Gateway Fee', 'गेटवे शुल्क (MDR)')}
+              value={reconMdr}
+              onChange={(e) => setReconMdr(e.target.value)}
+              className="font-mono tabular-nums"
+            />
+          </div>
+          {reconChannel !== 'BANK_DEPOSIT' && (
+            <label className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={reconSettleClearing}
+                onChange={(e) => setReconSettleClearing(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+              />
+              <span>
+                {tx(
+                  language,
+                  'Settle from Digital Wallet / QR Clearing (GL 1025 → Dr 1020 net + Dr 5080 MDR / Cr 1025 gross)',
+                  'डिजिटल वालेट क्लियरिङबाट राफसाफ गर्नुहोस् (GL 1025 → Dr 1020 खुद + Dr 5080 शुल्क / Cr 1025 कुल)'
+                )}
+              </span>
+            </label>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" size="sm" variant="secondary" onClick={() => setShowReconModal(false)}>
+              {tx(language, 'Cancel', 'रद्द')}
+            </Button>
+            <Button type="submit" size="sm" variant="primary">
+              {tx(language, 'Reconcile Entry', 'मिलान प्रविष्ट गर्नुहोस्')}
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

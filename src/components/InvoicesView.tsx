@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Copy, FileCheck2, Plus, Printer, RotateCcw, Search } from 'lucide-react';
-import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
+import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
 import { getBusinessModeProfile, sanitizeCustomFieldValues } from '../core/customization';
 import type { CreateChallanInput, CreateGatePassInput } from '../core/dispatchEngine';
 import { tx } from '../core/i18n';
@@ -144,7 +144,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const [search, setSearch] = useState('');
   const [composerMode, setComposerMode] = useState<'INVOICE' | 'QUOTATION'>('INVOICE');
 
-  const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
   const [dateAd, setDateAd] = useState(activeDateAd);
   const [validUntilAd, setValidUntilAd] = useState('');
   const [quoteNote, setQuoteNote] = useState('');

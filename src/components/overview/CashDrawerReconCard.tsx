@@ -60,7 +60,7 @@ export const CashDrawerReconCard: React.FC<CashDrawerReconCardProps> = ({
     >
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div className="flex items-start gap-2.5 min-w-0">
-          <Banknote className="w-4 h-4 text-teal-700 dark:text-teal-400 mt-0.5 shrink-0" aria-hidden="true" />
+          <Banknote className="w-4 h-4 text-slate-500 dark:text-slate-400 mt-0.5 shrink-0" aria-hidden="true" />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -110,7 +110,7 @@ export const CashDrawerReconCard: React.FC<CashDrawerReconCardProps> = ({
           <p className="text-slate-500 dark:text-slate-400">
             {tx(language, 'Expected GL 1010', 'अपेक्षित नगद (GL 1010)')}
           </p>
-          <p className="mt-0.5 text-base font-semibold font-mono tabular-nums text-teal-800 dark:text-teal-300">
+          <p className="mt-0.5 text-base font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
             {formatNpr(summary.glCashBalance, true, language)}
           </p>
         </div>
@@ -182,7 +182,7 @@ export const CashDrawerReconCard: React.FC<CashDrawerReconCardProps> = ({
           <button
             type="button"
             onClick={() => setPhysicalInput(summary.glCashBalance.toFixed(2))}
-            className="text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline whitespace-nowrap"
+            className="text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:underline whitespace-nowrap"
           >
             {tx(language, 'Match GL', 'GL बराबर')}
           </button>

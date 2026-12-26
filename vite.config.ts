@@ -27,7 +27,7 @@ export default defineConfig(() => {
           short_name: 'Kosh',
           description:
             'Offline-first IRD-compliant accounting, 13% VAT e-billing, Bikram Sambat ledger, and TDS management for Nepali businesses.',
-          theme_color: '#0F766E',
+          theme_color: '#0F172A',
           background_color: '#F8FAFC',
           display: 'standalone',
           start_url: basePath,

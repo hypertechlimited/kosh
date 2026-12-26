@@ -3,7 +3,7 @@ import { getCustomFieldsForEntity } from '../../core/customization';
 import { tx } from '../../core/i18n';
 import { getItemGodownStockMap } from '../../core/irdEngine';
 import type { CompanyProfile, GodownDefinition, InventoryItem, Language } from '../../core/types';
-import { Button, Modal } from '../ui';
+import { Button, Modal, SelectField, TextField } from '../ui';
 
 export interface StockModalsProps {
   language: Language;
@@ -148,217 +148,154 @@ export function StockModals({
         )}
         <form onSubmit={onSubmitSku} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="sku-code" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'SKU Code', 'SKU कोड')}
-              </label>
-              <input
-                id="sku-code"
-                type="text"
-                value={newSku}
-                onChange={(e) => onSetNewSku(e.target.value)}
-                placeholder="CARD-01"
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono"
-              />
-            </div>
-            <div>
-              <label htmlFor="sku-barcode" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Barcode (Optional)', 'बारकोड (ऐच्छिक)')}
-              </label>
-              <input
-                id="sku-barcode"
-                type="text"
-                value={newBarcode}
-                onChange={(e) => onSetNewBarcode(e.target.value)}
-                placeholder="8901491101837"
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono"
-              />
-            </div>
+            <TextField
+              id="sku-code"
+              label={tx(language, 'SKU Code', 'SKU कोड')}
+              type="text"
+              value={newSku}
+              onChange={(e) => onSetNewSku(e.target.value)}
+              placeholder="CARD-01"
+              className="font-mono"
+            />
+            <TextField
+              id="sku-barcode"
+              label={tx(language, 'Barcode (Optional)', 'बारकोड (ऐच्छिक)')}
+              type="text"
+              value={newBarcode}
+              onChange={(e) => onSetNewBarcode(e.target.value)}
+              placeholder="8901491101837"
+              className="font-mono"
+            />
           </div>
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2">
-              <label htmlFor="sku-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Product Name', 'सामानको नाम')}
-              </label>
-              <input
+              <TextField
                 id="sku-name"
+                label={tx(language, 'Product Name', 'सामानको नाम')}
                 type="text"
                 value={newName}
                 onChange={(e) => onSetNewName(e.target.value)}
                 placeholder="Ilam Large Cardamom 1kg"
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
               />
             </div>
-            <div>
-              <label htmlFor="sku-unit" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Base Unit', 'एकाइ')}
-              </label>
-              <input
-                id="sku-unit"
-                type="text"
-                value={newUnit}
-                onChange={(e) => onSetNewUnit(e.target.value)}
-                placeholder="Kg / Pcs"
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
-              />
-            </div>
+            <TextField
+              id="sku-unit"
+              label={tx(language, 'Base Unit', 'एकाइ')}
+              type="text"
+              value={newUnit}
+              onChange={(e) => onSetNewUnit(e.target.value)}
+              placeholder="Kg / Pcs"
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="sku-alt-unit" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Alt Bulk Unit (Optional)', 'थोक एकाइ (ऐच्छिक)')}
-              </label>
-              <input
-                id="sku-alt-unit"
-                type="text"
-                value={newAltUnit}
-                onChange={(e) => onSetNewAltUnit(e.target.value)}
-                placeholder="Carton / Sack"
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
-              />
-            </div>
-            <div>
-              <label htmlFor="sku-conv" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Base Units per Bulk', 'प्रति थोक एकाइ संख्या')}
-              </label>
-              <input
-                id="sku-conv"
-                type="number"
-                min="2"
-                value={newConvFactor}
-                onChange={(e) => onSetNewConvFactor(e.target.value)}
-                placeholder="12"
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono"
-              />
-            </div>
+            <TextField
+              id="sku-alt-unit"
+              label={tx(language, 'Alt Bulk Unit (Optional)', 'थोक एकाइ (ऐच्छिक)')}
+              type="text"
+              value={newAltUnit}
+              onChange={(e) => onSetNewAltUnit(e.target.value)}
+              placeholder="Carton / Sack"
+            />
+            <TextField
+              id="sku-conv"
+              label={tx(language, 'Base Units per Bulk', 'प्रति थोक एकाइ संख्या')}
+              type="number"
+              min="2"
+              value={newConvFactor}
+              onChange={(e) => onSetNewConvFactor(e.target.value)}
+              placeholder="12"
+              className="font-mono"
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="sku-price" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Selling Rate / Base Unit', 'बिक्री दर / एकाइ')}
-              </label>
-              <input
-                id="sku-price"
-                type="number"
-                step="0.01"
-                value={newSellingPrice}
-                onChange={(e) => onSetNewSellingPrice(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono"
-              />
-            </div>
-            <div>
-              <label htmlFor="sku-reorder" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Reorder Level', 'रिअर्डर तह')}
-              </label>
-              <input
-                id="sku-reorder"
-                type="number"
-                value={newReorder}
-                onChange={(e) => onSetNewReorder(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono"
-              />
-            </div>
+            <TextField
+              id="sku-price"
+              label={tx(language, 'Selling Rate / Base Unit', 'बिक्री दर / एकाइ')}
+              type="number"
+              step="0.01"
+              value={newSellingPrice}
+              onChange={(e) => onSetNewSellingPrice(e.target.value)}
+              className="font-mono"
+            />
+            <TextField
+              id="sku-reorder"
+              label={tx(language, 'Reorder Level', 'रिअर्डर तह')}
+              type="number"
+              value={newReorder}
+              onChange={(e) => onSetNewReorder(e.target.value)}
+              className="font-mono"
+            />
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <div>
-              <label htmlFor="sku-hs" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'HS Code (Opt)', 'HS कोड (ऐच्छिक)')}
-              </label>
-              <input
-                id="sku-hs"
-                type="text"
-                value={newHsCode}
-                onChange={(e) => onSetNewHsCode(e.target.value)}
-                placeholder="0908.31"
-                className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono"
-              />
-            </div>
-            <div>
-              <label htmlFor="sku-rack" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Rack / Shelf', 'र‍्याक स्थान')}
-              </label>
-              <input
-                id="sku-rack"
-                type="text"
-                value={newRackLocation}
-                onChange={(e) => onSetNewRackLocation(e.target.value)}
-                placeholder="A-12"
-                className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
-              />
-            </div>
-            <div>
-              <label htmlFor="sku-generic" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Salt / Brand', 'जेनेरिक / ब्रान्ड')}
-              </label>
-              <input
-                id="sku-generic"
-                type="text"
-                value={newGenericName}
-                onChange={(e) => onSetNewGenericName(e.target.value)}
-                placeholder="Paracetamol"
-                className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
-              />
-            </div>
+            <TextField
+              id="sku-hs"
+              label={tx(language, 'HS Code (Opt)', 'HS कोड (ऐच्छिक)')}
+              type="text"
+              value={newHsCode}
+              onChange={(e) => onSetNewHsCode(e.target.value)}
+              placeholder="0908.31"
+              className="font-mono"
+            />
+            <TextField
+              id="sku-rack"
+              label={tx(language, 'Rack / Shelf', 'र‍्याक स्थान')}
+              type="text"
+              value={newRackLocation}
+              onChange={(e) => onSetNewRackLocation(e.target.value)}
+              placeholder="A-12"
+            />
+            <TextField
+              id="sku-generic"
+              label={tx(language, 'Salt / Brand', 'जेनेरिक / ब्रान्ड')}
+              type="text"
+              value={newGenericName}
+              onChange={(e) => onSetNewGenericName(e.target.value)}
+              placeholder="Paracetamol"
+            />
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <div>
-              <label htmlFor="sku-mrp" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'MRP Tier (Opt)', 'MRP दर')}
-              </label>
-              <input
-                id="sku-mrp"
-                type="number"
-                step="0.01"
-                value={newMrpPrice}
-                onChange={(e) => onSetNewMrpPrice(e.target.value)}
-                className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono"
-              />
-            </div>
-            <div>
-              <label htmlFor="sku-wholesale" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Wholesale Rate', 'थोक दर')}
-              </label>
-              <input
-                id="sku-wholesale"
-                type="number"
-                step="0.01"
-                value={newWholesalePrice}
-                onChange={(e) => onSetNewWholesalePrice(e.target.value)}
-                className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono"
-              />
-            </div>
-            <div>
-              <label htmlFor="sku-dealer" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Dealer Rate', 'डिलर दर')}
-              </label>
-              <input
-                id="sku-dealer"
-                type="number"
-                step="0.01"
-                value={newDealerPrice}
-                onChange={(e) => onSetNewDealerPrice(e.target.value)}
-                className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono"
-              />
-            </div>
+            <TextField
+              id="sku-mrp"
+              label={tx(language, 'MRP Tier (Opt)', 'MRP दर')}
+              type="number"
+              step="0.01"
+              value={newMrpPrice}
+              onChange={(e) => onSetNewMrpPrice(e.target.value)}
+              className="font-mono"
+            />
+            <TextField
+              id="sku-wholesale"
+              label={tx(language, 'Wholesale Rate', 'थोक दर')}
+              type="number"
+              step="0.01"
+              value={newWholesalePrice}
+              onChange={(e) => onSetNewWholesalePrice(e.target.value)}
+              className="font-mono"
+            />
+            <TextField
+              id="sku-dealer"
+              label={tx(language, 'Dealer Rate', 'डिलर दर')}
+              type="number"
+              step="0.01"
+              value={newDealerPrice}
+              onChange={(e) => onSetNewDealerPrice(e.target.value)}
+              className="font-mono"
+            />
           </div>
           {invCustomFields.length > 0 && (
             <div className="grid grid-cols-2 gap-2">
               {invCustomFields.map((cf) => (
-                <div key={cf.id}>
-                  <label htmlFor={`sku-cf-${cf.id}`} className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {language === 'ne' && cf.labelNe ? cf.labelNe : cf.label}
-                  </label>
-                  <input
-                    id={`sku-cf-${cf.id}`}
-                    type="text"
-                    value={newSkuCustomFields[cf.id] ?? ''}
-                    onChange={(e) =>
-                      onSetNewSkuCustomFields({ ...newSkuCustomFields, [cf.id]: e.target.value })
-                    }
-                    placeholder={cf.placeholder ?? ''}
-                    className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
-                  />
-                </div>
+                <TextField
+                  key={cf.id}
+                  id={`sku-cf-${cf.id}`}
+                  label={language === 'ne' && cf.labelNe ? cf.labelNe : cf.label}
+                  type="text"
+                  value={newSkuCustomFields[cf.id] ?? ''}
+                  onChange={(e) =>
+                    onSetNewSkuCustomFields({ ...newSkuCustomFields, [cf.id]: e.target.value })
+                  }
+                  placeholder={cf.placeholder ?? ''}
+                />
               ))}
             </div>
           )}
@@ -367,6 +304,7 @@ export function StockModals({
               type="checkbox"
               checked={newVatExempt}
               onChange={(e) => onSetNewVatExempt(e.target.checked)}
+              className="rounded border-slate-300 dark:border-slate-700 accent-slate-900 dark:accent-slate-100"
             />
             {tx(language, 'VAT Exempt Agricultural / Basic Commodity', 'भ्याट छुट कृषि वा आधारभूत वस्तु')}
           </label>
@@ -400,141 +338,109 @@ export function StockModals({
           </div>
         )}
         <form onSubmit={onSubmitAdj} className="space-y-3">
-          <div>
-            <label htmlFor="adj-sku" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              {tx(language, 'Inventory SKU', 'सामान (SKU)')}
-            </label>
-            <select
-              id="adj-sku"
-              value={adjItemId}
-              onChange={(e) => {
-                onSetAdjItemId(e.target.value);
-                onSetAdjBatchNo('');
-              }}
-              className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-            >
-              {inventory.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.sku} · {item.name} ({item.stockQty} {item.unit})
-                </option>
-              ))}
-            </select>
-          </div>
+          <SelectField
+            id="adj-sku"
+            label={tx(language, 'Inventory SKU', 'सामान (SKU)')}
+            value={adjItemId}
+            onChange={(e) => {
+              onSetAdjItemId(e.target.value);
+              onSetAdjBatchNo('');
+            }}
+          >
+            {inventory.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.sku} · {item.name} ({item.stockQty} {item.unit})
+              </option>
+            ))}
+          </SelectField>
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="adj-dir" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Adjustment Type', 'मिलान प्रकार')}
-              </label>
-              <select
-                id="adj-dir"
-                value={adjDirection}
-                onChange={(e) => onSetAdjDirection(e.target.value as 'ADJUSTMENT_OUT' | 'ADJUSTMENT_IN')}
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-              >
-                <option value="ADJUSTMENT_OUT">{tx(language, 'Shrinkage / Expired Write-off', 'क्षति / म्याद समाप्त कटौती')}</option>
-                <option value="ADJUSTMENT_IN">{tx(language, 'Physical Count Surplus (+)', 'भौतिक गणना बचत (+)')}</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="adj-qty" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Quantity', 'परिमाण')} ({adjSelectedItem?.unit ?? tx(language, 'Unit', 'एकाइ')})
-              </label>
-              <input
-                id="adj-qty"
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={adjQty}
-                onChange={(e) => onSetAdjQty(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-              />
-            </div>
-          </div>
-          {godowns.length > 1 && onSetAdjGodownId && (
-            <div>
-              <label htmlFor="adj-godown" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Target Godown / Store', 'लक्षित गोदाम / पसल')}
-              </label>
-              <select
-                id="adj-godown"
-                value={adjGodownId}
-                onChange={(e) => onSetAdjGodownId(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-              >
-                {godowns.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                    {adjGodownStockMap ? ` (${adjGodownStockMap[g.id] ?? 0} ${adjSelectedItem?.unit ?? ''})` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          {adjDirection === 'ADJUSTMENT_IN' && onSetAdjUnitCost && (
-            <div>
-              <label htmlFor="adj-unit-cost" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(
-                  language,
-                  adjSelectedItem && adjSelectedItem.weightedAvgCost > 0
-                    ? 'Unit Cost Override (NPR, Optional)'
-                    : 'Unit Cost (NPR, Required for zero-cost SKU)',
-                  adjSelectedItem && adjSelectedItem.weightedAvgCost > 0
-                    ? 'एकाइ लागत ओभरराइड (रु., ऐच्छिक)'
-                    : 'एकाइ लागत (रु., शून्य लागत SKU को लागि अनिवार्य)'
-                )}
-              </label>
-              <input
-                id="adj-unit-cost"
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={adjUnitCost}
-                onChange={(e) => onSetAdjUnitCost(e.target.value)}
-                required={Boolean(adjSelectedItem && adjSelectedItem.weightedAvgCost <= 0)}
-                placeholder={
-                  adjSelectedItem && adjSelectedItem.weightedAvgCost > 0
-                    ? adjSelectedItem.weightedAvgCost.toFixed(2)
-                    : '0.00'
-                }
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-              />
-            </div>
-          )}
-          {adjSelectedItem?.batches && adjSelectedItem.batches.some((b) => b.qty > 0) && (
-            <div>
-              <label htmlFor="adj-batch" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Target Batch Lot (Optional)', 'ब्याच लट (ऐच्छिक)')}
-              </label>
-              <select
-                id="adj-batch"
-                value={adjBatchNo}
-                onChange={(e) => onSetAdjBatchNo(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-              >
-                <option value="">{tx(language, 'Auto (Earliest Lot)', 'स्वचालित (पुरानो ब्याच)')}</option>
-                {adjSelectedItem.batches
-                  .filter((b) => b.qty > 0)
-                  .map((b) => (
-                    <option key={b.id} value={b.batchNo}>
-                      {b.batchNo} ({b.qty} {adjSelectedItem.unit}, exp {b.expiryDateAd ?? 'N/A'})
-                    </option>
-                  ))}
-              </select>
-            </div>
-          )}
-          <div>
-            <label htmlFor="adj-reason" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              {tx(language, 'Audit Reason', 'अडिट कारण')}
-            </label>
-            <input
-              id="adj-reason"
-              type="text"
-              value={adjReason}
-              onChange={(e) => onSetAdjReason(e.target.value)}
-              placeholder={tx(language, 'e.g. Damaged packaging / physical count variance', 'उदा. प्याकेजिङ क्षति / भौतिक गणना फरक')}
-              className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+            <SelectField
+              id="adj-dir"
+              label={tx(language, 'Adjustment Type', 'मिलान प्रकार')}
+              value={adjDirection}
+              onChange={(e) => onSetAdjDirection(e.target.value as 'ADJUSTMENT_OUT' | 'ADJUSTMENT_IN')}
+            >
+              <option value="ADJUSTMENT_OUT">{tx(language, 'Shrinkage / Expired Write-off', 'क्षति / म्याद समाप्त कटौती')}</option>
+              <option value="ADJUSTMENT_IN">{tx(language, 'Physical Count Surplus (+)', 'भौतिक गणना बचत (+)')}</option>
+            </SelectField>
+            <TextField
+              id="adj-qty"
+              label={`${tx(language, 'Quantity', 'परिमाण')} (${adjSelectedItem?.unit ?? tx(language, 'Unit', 'एकाइ')})`}
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={adjQty}
+              onChange={(e) => onSetAdjQty(e.target.value)}
+              className="font-mono"
             />
           </div>
+          {godowns.length > 1 && onSetAdjGodownId && (
+            <SelectField
+              id="adj-godown"
+              label={tx(language, 'Target Godown / Store', 'लक्षित गोदाम / पसल')}
+              value={adjGodownId}
+              onChange={(e) => onSetAdjGodownId(e.target.value)}
+            >
+              {godowns.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                  {adjGodownStockMap ? ` (${adjGodownStockMap[g.id] ?? 0} ${adjSelectedItem?.unit ?? ''})` : ''}
+                </option>
+              ))}
+            </SelectField>
+          )}
+          {adjDirection === 'ADJUSTMENT_IN' && onSetAdjUnitCost && (
+            <TextField
+              id="adj-unit-cost"
+              label={tx(
+                language,
+                adjSelectedItem && adjSelectedItem.weightedAvgCost > 0
+                  ? 'Unit Cost Override (NPR, Optional)'
+                  : 'Unit Cost (NPR, Required for zero-cost SKU)',
+                adjSelectedItem && adjSelectedItem.weightedAvgCost > 0
+                  ? 'एकाइ लागत ओभरराइड (रु., ऐच्छिक)'
+                  : 'एकाइ लागत (रु., शून्य लागत SKU को लागि अनिवार्य)'
+              )}
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={adjUnitCost}
+              onChange={(e) => onSetAdjUnitCost(e.target.value)}
+              required={Boolean(adjSelectedItem && adjSelectedItem.weightedAvgCost <= 0)}
+              placeholder={
+                adjSelectedItem && adjSelectedItem.weightedAvgCost > 0
+                  ? adjSelectedItem.weightedAvgCost.toFixed(2)
+                  : '0.00'
+              }
+              className="font-mono"
+            />
+          )}
+          {adjSelectedItem?.batches && adjSelectedItem.batches.some((b) => b.qty > 0) && (
+            <SelectField
+              id="adj-batch"
+              label={tx(language, 'Target Batch Lot (Optional)', 'ब्याच लट (ऐच्छिक)')}
+              value={adjBatchNo}
+              onChange={(e) => onSetAdjBatchNo(e.target.value)}
+              className="font-mono"
+            >
+              <option value="">{tx(language, 'Auto (Earliest Lot)', 'स्वचालित (पुरानो ब्याच)')}</option>
+              {adjSelectedItem.batches
+                .filter((b) => b.qty > 0)
+                .map((b) => (
+                  <option key={b.id} value={b.batchNo}>
+                    {b.batchNo} ({b.qty} {adjSelectedItem.unit}, exp {b.expiryDateAd ?? 'N/A'})
+                  </option>
+                ))}
+            </SelectField>
+          )}
+          <TextField
+            id="adj-reason"
+            label={tx(language, 'Audit Reason', 'अडिट कारण')}
+            type="text"
+            value={adjReason}
+            onChange={(e) => onSetAdjReason(e.target.value)}
+            placeholder={tx(language, 'e.g. Damaged packaging / physical count variance', 'उदा. प्याकेजिङ क्षति / भौतिक गणना फरक')}
+          />
           <div className="flex justify-end gap-2 pt-2">
             <Button size="sm" variant="secondary" onClick={onCloseAdjModal}>
               {tx(language, 'Cancel', 'रद्द')}

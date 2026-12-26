@@ -1,3 +1,4 @@
+import { addAdDays, getTodayAdIso } from './bikramSambat';
 import { assertFiniteAmount, roundPaisa } from './doubleEntry';
 import { fromPaisa, toPaisa } from './money';
 import { InventoryItem, InvoiceLine, StockBatch, StockMovement } from './types';
@@ -9,12 +10,6 @@ export interface InventoryValuationSummary {
   lowStockItems: InventoryItem[];
   expiredBatches: Array<{ item: InventoryItem; batch: StockBatch }>;
   expiringSoonBatches: Array<{ item: InventoryItem; batch: StockBatch }>;
-}
-
-function addDaysIso(dateAd: string, days: number): string {
-  const d = new Date(`${dateAd}T00:00:00.000Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
 }
 
 /**
@@ -78,14 +73,14 @@ function syncGodownStockDelta(
 
 export function computeInventoryValuation(
   inventory: InventoryItem[],
-  referenceDateAd = new Date().toISOString().slice(0, 10)
+  referenceDateAd = getTodayAdIso()
 ): InventoryValuationSummary {
   let totalValueCents = 0;
   let totalUnits = 0;
   const lowStockItems: InventoryItem[] = [];
   const expiredBatches: Array<{ item: InventoryItem; batch: StockBatch }> = [];
   const expiringSoonBatches: Array<{ item: InventoryItem; batch: StockBatch }> = [];
-  const soonCutoff = addDaysIso(referenceDateAd, 30);
+  const soonCutoff = addAdDays(referenceDateAd, 30);
 
   for (const item of inventory) {
     totalValueCents += toPaisa(item.stockQty * item.weightedAvgCost, `Valuation for ${item.sku}`);

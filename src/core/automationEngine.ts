@@ -1,4 +1,4 @@
-import { adToBs, bsToAd, getNepalFiscalYearFromBs, getTdsDueDateBs } from './bikramSambat';
+import { addAdDays, adToBs, bsToAd, getNepalFiscalYearFromBs, getTdsDueDateBs, resolveActiveDateAd, resolveActiveDateBs } from './bikramSambat';
 import {
   assertFiniteAmount,
   computeAccountLedger,
@@ -20,12 +20,6 @@ import {
   RecurringTemplate,
   StockBatch,
 } from './types';
-
-function addDaysAd(dateAd: string, days: number): string {
-  const [y, m, d] = dateAd.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + days));
-  return dt.toISOString().slice(0, 10);
-}
 
 export function getPeriodKey(dateBs: string, cadence: RecurringCadence): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateBs.trim());
@@ -49,7 +43,7 @@ export function computeNextDueDate(
   preferredDayOfMonth?: number
 ): { dateAd: string; dateBs: string } {
   if (cadence === 'WEEKLY') {
-    const nextAd = addDaysAd(currentDateAd, 7);
+    const nextAd = addAdDays(currentDateAd, 7);
     try {
       return { dateAd: nextAd, dateBs: adToBs(nextAd).formatted };
     } catch {
@@ -60,7 +54,7 @@ export function computeNextDueDate(
   const monthStep = cadence === 'QUARTERLY' ? 3 : 1;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(currentDateBs.trim());
   if (!match) {
-    const nextAd = addDaysAd(currentDateAd, monthStep * 30);
+    const nextAd = addAdDays(currentDateAd, monthStep * 30);
     return { dateAd: nextAd, dateBs: currentDateBs };
   }
 
@@ -76,7 +70,7 @@ export function computeNextDueDate(
     const nextAd = bsToAd(candidateBs);
     return { dateAd: nextAd, dateBs: candidateBs };
   } catch {
-    const fallbackAd = addDaysAd(currentDateAd, monthStep * 30);
+    const fallbackAd = addAdDays(currentDateAd, monthStep * 30);
     try {
       return { dateAd: fallbackAd, dateBs: adToBs(fallbackAd).formatted };
     } catch {
@@ -103,7 +97,7 @@ export function getDueRecurringTemplates(
   state: KoshLedgerState,
   asOfDateAd?: string
 ): RecurringTemplate[] {
-  const refDate = asOfDateAd ?? state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const refDate = resolveActiveDateAd(asOfDateAd ?? state.company.activeDateAd);
   return (state.recurringTemplates ?? []).filter((t) => isRecurringTemplateDue(t, refDate));
 }
 
@@ -171,7 +165,7 @@ export function postRecurringTemplate(
     return { state, refNo: template.lastPostedRef ?? '', skipped: true };
   }
 
-  const postDateAd = template.nextDueDateAd || options?.asOfDateAd || state.company.activeDateAd || new Date().toISOString().slice(0, 10);
+  const postDateAd = resolveActiveDateAd(template.nextDueDateAd || options?.asOfDateAd || state.company.activeDateAd);
   const nowIso = options?.timestampIso ?? new Date().toISOString();
 
   let nextState = state;
@@ -532,7 +526,7 @@ export function getExpiryActionQueue(
   asOfDateAd?: string,
   withinDays = 30
 ): ExpiryActionItem[] {
-  const ref = asOfDateAd ?? state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const ref = resolveActiveDateAd(asOfDateAd ?? state.company.activeDateAd);
   const refMs = Date.parse(ref);
   if (!Number.isFinite(refMs)) return [];
 
@@ -609,13 +603,8 @@ export function getNextStatutoryDueSummary(state: KoshLedgerState): {
   pendingVendorTdsCount: number;
   pendingPayrollTdsCount: number;
 } {
-  const activeDateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
-  let activeBs = '2083-09-02';
-  try {
-    activeBs = adToBs(activeDateAd).formatted;
-  } catch {
-    // keep fallback
-  }
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
+  const activeBs = resolveActiveDateBs(activeDateAd);
   const pendingVendor = state.purchases.filter(
     (p) => !p.tdsDeposited && p.tdsAmount - (p.tdsReversedAmount ?? 0) > 0.005
   );

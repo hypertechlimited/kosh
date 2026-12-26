@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Package, Plus, SlidersHorizontal, Upload } from 'lucide-react';
-import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
+import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
 import { CsvImportSkippedRow, SAMPLE_SKU_CSV } from '../core/csvImport';
 import {
   getBusinessModeProfile,
@@ -226,7 +226,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
     }
   }, [activeTab]);
 
-  const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
   const valuation = useMemo(
     () => computeInventoryValuation(state.inventory, activeDateAd),
     [state.inventory, activeDateAd]
@@ -527,7 +527,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
         itemId: adjItemId,
         direction: adjDirection,
         qty: parsedAdjQty.value,
-        dateAd: state.company.activeDateAd ?? '2026-12-17',
+        dateAd: resolveActiveDateAd(state.company.activeDateAd),
         reasonDetail: adjReason,
         batchNo: adjBatchNo.trim() || undefined,
         unitCostOverride,

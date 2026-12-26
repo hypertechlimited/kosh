@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRightLeft, Building2, Plus } from 'lucide-react';
-import { formatNpr } from '../../core/bikramSambat';
+import { formatNpr, resolveActiveDateAd } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { getGodownList, getItemGodownStockMap } from '../../core/irdEngine';
 import { parseStrictAmount } from '../../core/money';
 import type { GodownKind, InventoryItem, KoshLedgerState, Language } from '../../core/types';
-import { Button, DataTable, StatusLabel, type DataTableColumn } from '../ui';
+import { Button, DataTable, SelectField, StatusLabel, TextField, type DataTableColumn } from '../ui';
 
 const GODOWN_KIND_LABELS: Record<GodownKind, { en: string; ne: string }> = {
   RETAIL_STORE: { en: 'Retail Store', ne: 'खुद्रा पसल' },
@@ -52,7 +52,7 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
   onIssueTransferChallan,
 }) => {
   const godowns = useMemo(() => getGodownList(state), [state]);
-  const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
 
   const [newName, setNewName] = useState('');
   const [newLocation, setNewLocation] = useState('');
@@ -223,7 +223,7 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
       align: 'right',
       numeric: true,
       cell: (item) => (
-        <span className="font-mono font-semibold text-teal-800 dark:text-teal-300">
+        <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
           {item.stockQty} {item.unit}
         </span>
       ),
@@ -237,7 +237,7 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
     >
       <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Building2 className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+          <Building2 className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
           <div>
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {tx(
@@ -284,7 +284,7 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
                   </p>
                 )}
                 <div className="pt-1 flex items-baseline justify-between gap-2">
-                  <p className="text-sm font-semibold font-mono tabular-nums text-teal-800 dark:text-teal-300">
+                  <p className="text-sm font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                     {st.units} {tx(language, 'units', 'एकाइ')}
                   </p>
                   <p className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
@@ -305,7 +305,7 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
                 className="lg:col-span-5 p-4 border border-slate-200 dark:border-slate-800 rounded-md space-y-3 text-xs"
               >
                 <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                  <Plus className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+                  <Plus className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                   {tx(language, 'Add New Godown / Branch Store', 'नयाँ गोदाम / शाखा थप्नुहोस्')}
                 </div>
                 {godownErr && (
@@ -315,97 +315,69 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
                   <p className="p-2 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded">{godownMsg}</p>
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label htmlFor="gd-name" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'Godown Name', 'गोदामको नाम')}
-                    </label>
-                    <input
-                      id="gd-name"
-                      type="text"
-                      value={newName}
-                      disabled={readOnlyAuditor}
-                      onChange={(e) => setNewName(e.target.value)}
-                      placeholder={tx(language, 'e.g. Kalanki Depot', 'उदा. कलंकी गोदाम')}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="gd-loc" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'Location (Optional)', 'ठेगाना (ऐच्छिक)')}
-                    </label>
-                    <input
-                      id="gd-loc"
-                      type="text"
-                      value={newLocation}
-                      disabled={readOnlyAuditor}
-                      onChange={(e) => setNewLocation(e.target.value)}
-                      placeholder={tx(language, 'Ring Road, KTM', 'रिङरोड, काठमाडौँ')}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800"
-                    />
-                  </div>
+                  <TextField
+                    id="gd-name"
+                    label={tx(language, 'Godown Name', 'गोदामको नाम')}
+                    type="text"
+                    value={newName}
+                    disabled={readOnlyAuditor}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder={tx(language, 'e.g. Kalanki Depot', 'उदा. कलंकी गोदाम')}
+                  />
+                  <TextField
+                    id="gd-loc"
+                    label={tx(language, 'Location (Optional)', 'ठेगाना (ऐच्छिक)')}
+                    type="text"
+                    value={newLocation}
+                    disabled={readOnlyAuditor}
+                    onChange={(e) => setNewLocation(e.target.value)}
+                    placeholder={tx(language, 'Ring Road, KTM', 'रिङरोड, काठमाडौँ')}
+                  />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label htmlFor="gd-kind" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'Location Type', 'प्रकार')}
-                    </label>
-                    <select
-                      id="gd-kind"
-                      value={newKind}
-                      disabled={readOnlyAuditor}
-                      onChange={(e) => setNewKind(e.target.value as GodownKind)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800"
-                    >
-                      <option value="RETAIL_STORE">Retail Store / Counter</option>
-                      <option value="MAIN_GODOWN">Main Godown / Warehouse</option>
-                      <option value="BRANCH_DEPOT">Branch Depot</option>
-                      <option value="TRANSIT_HOLD">Transit / Hold</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="gd-code" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'Short Code', 'कोड')}
-                    </label>
-                    <input
-                      id="gd-code"
-                      type="text"
-                      value={newCode}
-                      disabled={readOnlyAuditor}
-                      onChange={(e) => setNewCode(e.target.value)}
-                      placeholder="KLK-01"
-                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800"
-                    />
-                  </div>
+                  <SelectField
+                    id="gd-kind"
+                    label={tx(language, 'Location Type', 'प्रकार')}
+                    value={newKind}
+                    disabled={readOnlyAuditor}
+                    onChange={(e) => setNewKind(e.target.value as GodownKind)}
+                  >
+                    <option value="RETAIL_STORE">Retail Store / Counter</option>
+                    <option value="MAIN_GODOWN">Main Godown / Warehouse</option>
+                    <option value="BRANCH_DEPOT">Branch Depot</option>
+                    <option value="TRANSIT_HOLD">Transit / Hold</option>
+                  </SelectField>
+                  <TextField
+                    id="gd-code"
+                    label={tx(language, 'Short Code', 'कोड')}
+                    type="text"
+                    value={newCode}
+                    disabled={readOnlyAuditor}
+                    onChange={(e) => setNewCode(e.target.value)}
+                    placeholder="KLK-01"
+                    className="font-mono"
+                  />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label htmlFor="gd-mgr" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'Storekeeper (Optional)', 'स्टोरकिपर')}
-                    </label>
-                    <input
-                      id="gd-mgr"
-                      type="text"
-                      value={newManager}
-                      disabled={readOnlyAuditor}
-                      onChange={(e) => setNewManager(e.target.value)}
-                      placeholder="Sita Rai"
-                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="gd-phone" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'Phone (Optional)', 'फोन')}
-                    </label>
-                    <input
-                      id="gd-phone"
-                      type="text"
-                      value={newPhone}
-                      disabled={readOnlyAuditor}
-                      onChange={(e) => setNewPhone(e.target.value)}
-                      placeholder="9841000000"
-                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800"
-                    />
-                  </div>
+                  <TextField
+                    id="gd-mgr"
+                    label={tx(language, 'Storekeeper (Optional)', 'स्टोरकिपर')}
+                    type="text"
+                    value={newManager}
+                    disabled={readOnlyAuditor}
+                    onChange={(e) => setNewManager(e.target.value)}
+                    placeholder="Sita Rai"
+                  />
+                  <TextField
+                    id="gd-phone"
+                    label={tx(language, 'Phone (Optional)', 'फोन')}
+                    type="text"
+                    value={newPhone}
+                    disabled={readOnlyAuditor}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    placeholder="9841000000"
+                    className="font-mono"
+                  />
                 </div>
                 <Button type="submit" size="xs" variant="secondary" disabled={readOnlyAuditor}>
                   <Plus className="w-3 h-3" aria-hidden="true" />
@@ -420,7 +392,7 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
                 className="lg:col-span-7 p-4 border border-slate-200 dark:border-slate-800 rounded-md space-y-3 text-xs"
               >
                 <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                  <ArrowRightLeft className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+                  <ArrowRightLeft className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                   {tx(language, 'Transfer Stock Between Godowns', 'गोदामहरू बीच स्टक ट्रान्सफर')}
                 </div>
                 {trErr && (
@@ -443,88 +415,68 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
                   <div className="sm:col-span-2">
-                    <label htmlFor="tr-item" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'Product SKU', 'सामान (SKU)')}
-                    </label>
-                    <select
+                    <SelectField
                       id="tr-item"
+                      label={tx(language, 'Product SKU', 'सामान (SKU)')}
                       value={effectiveItemId}
                       disabled={readOnlyAuditor}
                       onChange={(e) => setTrItemId(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800"
                     >
                       {state.inventory.map((i) => (
                         <option key={i.id} value={i.id}>
                           {i.sku} · {i.name} ({i.stockQty} {i.unit})
                         </option>
                       ))}
-                    </select>
+                    </SelectField>
                   </div>
-                  <div>
-                    <label htmlFor="tr-from" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'From Godown', 'कुन गोदामबाट')}
-                    </label>
-                    <select
-                      id="tr-from"
-                      value={effectiveFromId}
-                      disabled={readOnlyAuditor}
-                      onChange={(e) => setTrFromId(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800"
-                    >
-                      {godowns.map((g) => (
-                        <option key={g.id} value={g.id}>
-                          {g.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="tr-to" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'To Godown', 'कुन गोदाममा')}
-                    </label>
-                    <select
-                      id="tr-to"
-                      value={effectiveToId}
-                      disabled={readOnlyAuditor}
-                      onChange={(e) => setTrToId(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800"
-                    >
-                      {godowns.map((g) => (
-                        <option key={g.id} value={g.id}>
-                          {g.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <SelectField
+                    id="tr-from"
+                    label={tx(language, 'From Godown', 'कुन गोदामबाट')}
+                    value={effectiveFromId}
+                    disabled={readOnlyAuditor}
+                    onChange={(e) => setTrFromId(e.target.value)}
+                  >
+                    {godowns.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </SelectField>
+                  <SelectField
+                    id="tr-to"
+                    label={tx(language, 'To Godown', 'कुन गोदाममा')}
+                    value={effectiveToId}
+                    disabled={readOnlyAuditor}
+                    onChange={(e) => setTrToId(e.target.value)}
+                  >
+                    {godowns.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </SelectField>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
-                  <div>
-                    <label htmlFor="tr-qty" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'Transfer Qty', 'परिमाण')}
-                    </label>
-                    <input
-                      id="tr-qty"
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={trQty}
-                      disabled={readOnlyAuditor}
-                      onChange={(e) => setTrQty(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800"
-                    />
-                  </div>
+                  <TextField
+                    id="tr-qty"
+                    label={tx(language, 'Transfer Qty', 'परिमाण')}
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={trQty}
+                    disabled={readOnlyAuditor}
+                    onChange={(e) => setTrQty(e.target.value)}
+                    className="font-mono"
+                  />
                   <div className="sm:col-span-2">
-                    <label htmlFor="tr-note" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {tx(language, 'Challan / Transfer Note', 'चलानी / टिप्पणी')}
-                    </label>
-                    <input
+                    <TextField
                       id="tr-note"
+                      label={tx(language, 'Challan / Transfer Note', 'चलानी / टिप्पणी')}
                       type="text"
                       value={trNote}
                       disabled={readOnlyAuditor}
                       onChange={(e) => setTrNote(e.target.value)}
                       placeholder={tx(language, 'e.g. Dispatch to counter', 'उदा. काउन्टरमा पठाइएको')}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800"
                     />
                   </div>
                   <Button

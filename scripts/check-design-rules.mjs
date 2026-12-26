@@ -2,7 +2,7 @@
 /**
  * Kosh Automated Design-System & Anti-Slop Gate
  *
- * Enforces the Phase 1 design rules:
+ * Enforces the monochrome design system & zero-slop rules:
  *  1. Zero raw hex literals (`#rgb` / `#rrggbb` / `#rrggbbaa`) in `src/**\/*.tsx`
  *  2. Zero `border-l-2` / `border-l-4` accent stripes in `src/**\/*.tsx`
  *  3. Zero sub-12px arbitrary Tailwind text sizes (`text-[...px]` < 12) outside
@@ -15,8 +15,12 @@
  *  8. Zero decorative `bg-gradient-*` / `bg-linear-*` classes in UI views
  *  9. Zero `animate-pulse` / `animate-ping` outside allowlisted skeleton/live-walkthrough surfaces
  * 10. Zero unallowlisted `rounded-full` enclosures (avatars, PIN dots, step indices only)
- * 11. Primitive-adoption ratchet: raw <input>/<select>/<textarea> counts may
- *     only decrease from their baselines (use TextField/SelectField/TextareaField)
+ * 11. Decreasing-only ratchets:
+ *     - raw `<input>` / `<select>` / `<textarea>` counts (use TextField/SelectField/TextareaField)
+ *     - `uppercase` / `tracking-wider` / `tracking-widest` shouting
+ *     - elevated `shadow-(md|lg|xl|2xl)` outside single-elevation hairline surfaces
+ *     - `rounded-2xl` (keep flat crisp radii)
+ *     - decorative `teal-*` classes (Manager.io × Linear monochrome target)
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -57,6 +61,10 @@ const OFF_NEUTRAL_RE = /\b(?:bg|text|border|ring|from|to|via|divide)-(?:gray|zin
 const GRADIENT_RE = /\bbg-(?:gradient|linear)-to-[a-z]+\b|\bbg-radial\b/g;
 const PULSE_RE = /\banimate-(?:pulse|ping)\b/g;
 const ROUNDED_FULL_RE = /\brounded-full\b/g;
+const UPPERCASE_RE = /\b(?:uppercase|tracking-widest|tracking-wider)\b/g;
+const SHADOW_ELEVATED_RE = /\bshadow-(?:md|lg|xl|2xl)\b/g;
+const ROUNDED_2XL_RE = /\brounded-2xl\b/g;
+const TEAL_DECOR_RE = /\b(?:bg|text|border|ring|outline)-teal-\d+\b/g;
 
 function walkTsx(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -84,15 +92,19 @@ let rawSelectCount = 0;
 let selectFieldCount = 0;
 let rawTextareaCount = 0;
 let textareaFieldCount = 0;
+let uppercaseCount = 0;
+let shadowElevatedCount = 0;
+let rounded2xlCount = 0;
+let tealCount = 0;
 
-// Primitive-adoption ratchet (11): raw form elements may only DECREASE.
-// Baselines are the counts measured when the ratchet was introduced; lower
-// them in the same commit whenever a view migrates to TextField/SelectField/
-// TextareaField. Raising a baseline requires justifying why a new raw element
-// cannot use the primitive instead.
-const RAW_INPUT_BASELINE = 201;
-const RAW_SELECT_BASELINE = 81;
-const RAW_TEXTAREA_BASELINE = 10;
+// Decreasing-only ratchets (never raise without explicit justification).
+const RAW_INPUT_BASELINE = 120;
+const RAW_SELECT_BASELINE = 54;
+const RAW_TEXTAREA_BASELINE = 5;
+const UPPERCASE_BASELINE = 29;
+const SHADOW_ELEVATED_BASELINE = 5;
+const ROUNDED_2XL_BASELINE = 0;
+const TEAL_BASELINE = 611;
 
 for (const file of files) {
   const rel = relative(ROOT, file).replace(/\\/g, '/');
@@ -105,8 +117,12 @@ for (const file of files) {
   selectFieldCount += (content.match(/<SelectField\b/g) ?? []).length;
   rawTextareaCount += (content.match(/<textarea\b/g) ?? []).length;
   textareaFieldCount += (content.match(/<TextareaField\b/g) ?? []).length;
+  uppercaseCount += (content.match(UPPERCASE_RE) ?? []).length;
+  shadowElevatedCount += (content.match(SHADOW_ELEVATED_RE) ?? []).length;
+  rounded2xlCount += (content.match(ROUNDED_2XL_RE) ?? []).length;
+  tealCount += (content.match(TEAL_DECOR_RE) ?? []).length;
 
-  // 1. Raw hex literals (skip URL/hash anchors like href="#section" by requiring quotes/SVG/CSS context only when valid hex length 3, 4, 6, or 8 and not preceded by href=)
+  // 1. Raw hex literals
   for (const match of content.matchAll(HEX_RE)) {
     const idx = match.index ?? 0;
     const token = match[0];
@@ -114,7 +130,6 @@ for (const file of files) {
     if (![3, 4, 6, 8].includes(hexLen)) continue;
     const before = content.slice(Math.max(0, idx - 12), idx);
     if (/href=["'`]$/.test(before) || /to=["'`]$/.test(before) || /url\($/.test(before)) continue;
-    // Skip hash fragment links and obvious JS comments mentioning issue numbers
     const lineStart = content.lastIndexOf('\n', idx) + 1;
     const lineText = content.slice(lineStart, content.indexOf('\n', idx) === -1 ? content.length : content.indexOf('\n', idx));
     if (lineText.includes(`href="${token}"`) || lineText.includes(`href='${token}'`)) continue;
@@ -152,14 +167,14 @@ for (const file of files) {
     }
   }
 
-  // 6. Off-palette utility classes (red -> rose, sky -> teal, orange -> amber)
+  // 6. Off-palette utility classes
   for (const match of content.matchAll(OFF_PALETTE_RE)) {
     violations.push(
-      `[palette] ${rel}:${lineNumberOf(content, match.index ?? 0)} "${match[0]}" (use semantic rose/teal/amber tokens instead)`
+      `[palette] ${rel}:${lineNumberOf(content, match.index ?? 0)} "${match[0]}" (use semantic rose/amber/slate tokens instead)`
     );
   }
 
-  // 7. Off-neutral gray utility classes (keep cool slate only)
+  // 7. Off-neutral gray utility classes
   for (const match of content.matchAll(OFF_NEUTRAL_RE)) {
     violations.push(
       `[neutral] ${rel}:${lineNumberOf(content, match.index ?? 0)} "${match[0]}" (use semantic slate tokens only)`
@@ -177,12 +192,12 @@ for (const file of files) {
   if (!MOTION_PULSE_ALLOWLIST.has(rel)) {
     for (const match of content.matchAll(PULSE_RE)) {
       violations.push(
-        `[motion-pulse] ${rel}:${lineNumberOf(content, match.index ?? 0)} "${match[0]}" (reserve pulse/ping for Skeleton or calm status transitions)`
+        `[motion-pulse] ${rel}:${lineNumberOf(content, match.index ?? 0)} "${match[0]}" (reserve pulse/ping for Skeleton)`
       );
     }
   }
 
-  // 10. Static pill enclosures (rounded-full outside allowlist)
+  // 10. Static pill enclosures
   if (!ROUNDED_FULL_ALLOWLIST.has(rel)) {
     for (const match of content.matchAll(ROUNDED_FULL_RE)) {
       violations.push(
@@ -198,21 +213,20 @@ if (/fonts\.googleapis\.com|fonts\.gstatic\.com/.test(indexHtml)) {
   violations.push('[offline-fonts] index.html must not reference Google Fonts CDN (self-host all fonts)');
 }
 
-// 11. Primitive-adoption ratchet: raw form-element counts may only go down.
-if (rawInputCount > RAW_INPUT_BASELINE) {
-  violations.push(
-    `[primitive-ratchet] raw <input> ${rawInputCount} exceeds baseline ${RAW_INPUT_BASELINE} (use TextField; baselines only decrease)`
-  );
-}
-if (rawSelectCount > RAW_SELECT_BASELINE) {
-  violations.push(
-    `[primitive-ratchet] raw <select> ${rawSelectCount} exceeds baseline ${RAW_SELECT_BASELINE} (use SelectField; baselines only decrease)`
-  );
-}
-if (rawTextareaCount > RAW_TEXTAREA_BASELINE) {
-  violations.push(
-    `[primitive-ratchet] raw <textarea> ${rawTextareaCount} exceeds baseline ${RAW_TEXTAREA_BASELINE} (use TextareaField; baselines only decrease)`
-  );
+// 11. Decreasing-only ratchets
+const ratchets = [
+  ['raw <input>', rawInputCount, RAW_INPUT_BASELINE, 'use TextField'],
+  ['raw <select>', rawSelectCount, RAW_SELECT_BASELINE, 'use SelectField'],
+  ['raw <textarea>', rawTextareaCount, RAW_TEXTAREA_BASELINE, 'use TextareaField'],
+  ['uppercase/wide-tracking', uppercaseCount, UPPERCASE_BASELINE, 'use natural title/sentence case'],
+  ['elevated shadow', shadowElevatedCount, SHADOW_ELEVATED_BASELINE, 'prefer hairline border or modal-only shadow'],
+  ['rounded-2xl', rounded2xlCount, ROUNDED_2XL_BASELINE, 'use flat rounded-md/rounded-lg surfaces'],
+  ['decorative teal-*', tealCount, TEAL_BASELINE, 'prefer monochrome slate ink; reserve color for status'],
+];
+for (const [label, actual, baseline, hint] of ratchets) {
+  if (actual > baseline) {
+    violations.push(`[ratchet] ${label} ${actual} exceeds baseline ${baseline} (${hint})`);
+  }
 }
 
 if (violations.length > 0) {
@@ -222,5 +236,5 @@ if (violations.length > 0) {
 }
 
 console.log(
-  `Design rules OK (${files.length} TSX files scanned, 0 violations · TextField ${textFieldCount} / raw <input> ${rawInputCount} (≤${RAW_INPUT_BASELINE}) · SelectField ${selectFieldCount} / raw <select> ${rawSelectCount} (≤${RAW_SELECT_BASELINE}) · TextareaField ${textareaFieldCount} / raw <textarea> ${rawTextareaCount} (≤${RAW_TEXTAREA_BASELINE}) · StatusLabel ${statusLabelCount}).`
+  `Design rules OK (${files.length} TSX files · 0 violations · TextField ${textFieldCount}/<input> ${rawInputCount} (≤${RAW_INPUT_BASELINE}) · SelectField ${selectFieldCount}/<select> ${rawSelectCount} (≤${RAW_SELECT_BASELINE}) · TextareaField ${textareaFieldCount}/<textarea> ${rawTextareaCount} (≤${RAW_TEXTAREA_BASELINE}) · upper ${uppercaseCount} (≤${UPPERCASE_BASELINE}) · shadow ${shadowElevatedCount} (≤${SHADOW_ELEVATED_BASELINE}) · teal ${tealCount} (≤${TEAL_BASELINE}) · StatusLabel ${statusLabelCount}).`
 );

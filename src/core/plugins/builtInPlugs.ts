@@ -1,7 +1,11 @@
+import { isValidAdIsoDate } from '../bikramSambat';
 import { parseCsv } from '../csvParser';
+import { CBMS_EARLY_WARNING_NPR, CBMS_TURNOVER_THRESHOLD_NPR } from '../dueToday';
 import { computeInventoryValuation } from '../inventoryEngine';
 import { fromPaisa, parseStrictAmount, toPaisa } from '../money';
 import type { KoshPluginDefinition, ParsedBankLineCandidate } from './types';
+
+const NINE_DIGIT_PAN_RE = /^\d{9}$/;
 
 function parseNepalQrSettlementCsv(csvText: string): ParsedBankLineCandidate[] {
   const matrix = parseCsv(csvText);
@@ -19,6 +23,8 @@ function parseNepalQrSettlementCsv(csvText: string): ParsedBankLineCandidate[] {
     const cleanedAmt = (cols[amtIdx] ?? '').replace(/^(?:NPR|Rs\.?)\s*/i, '').trim();
     const parsed = parseStrictAmount(cleanedAmt, { label: 'Settlement amount', allowEmpty: false, allowZero: false });
     if (!parsed.ok) continue;
+    const rawDate = (cols[dateIdx] ?? '').trim().slice(0, 10);
+    if (!isValidAdIsoDate(rawDate)) continue;
     const chanRaw = (cols[chanIdx] ?? '').toUpperCase();
     const channelHint = chanRaw.includes('ESEWA')
       ? 'ESEWA'
@@ -28,9 +34,9 @@ function parseNepalQrSettlementCsv(csvText: string): ParsedBankLineCandidate[] {
           ? 'CONNECTIPS'
           : 'FONEPAY_QR';
     rows.push({
-      dateAd: (cols[dateIdx] ?? '').slice(0, 10),
-      referenceId: cols[refIdx] ?? `QR-${i}`,
-      description: `${channelHint} settlement ${cols[refIdx] ?? ''}`.trim(),
+      dateAd: rawDate,
+      referenceId: (cols[refIdx] ?? '').trim() || `QR-${i}`,
+      description: `${channelHint} settlement ${(cols[refIdx] ?? '').trim()}`.trim(),
       creditAmount: fromPaisa(toPaisa(parsed.value)),
       debitAmount: 0,
       channelHint,
@@ -294,12 +300,17 @@ export const BUILT_IN_KOSH_PLUGINS: readonly KoshPluginDefinition[] = [
     },
     validateInvoiceDraft: (_snapshot, draft) => {
       const findings: Array<{ code: string; severity: 'INFO' | 'WARN' | 'BLOCK'; title: string; detail: string }> = [];
-      if (draft.vatAmount > 0 && draft.totalAmount > 10_000 && !draft.buyerPan.trim()) {
+      const trimmedPan = draft.buyerPan.trim();
+      if (draft.vatAmount > 0 && draft.totalAmount > 10_000 && !NINE_DIGIT_PAN_RE.test(trimmedPan)) {
         findings.push({
           code: 'PRE-PAN-REQ',
           severity: 'BLOCK',
-          title: 'Buyer PAN required above NPR 10,000',
-          detail: 'Tax invoices exceeding NPR 10,000 require buyer PAN/VAT entry before issuance.',
+          title: trimmedPan
+            ? 'Buyer PAN must be 9 numeric digits'
+            : 'Buyer PAN required above NPR 10,000',
+          detail: trimmedPan
+            ? `Entered PAN "${trimmedPan}" is invalid. Tax invoices above NPR 10,000 require a 9-digit IRD PAN/VAT number.`
+            : 'Tax invoices exceeding NPR 10,000 require a 9-digit buyer PAN/VAT entry before issuance.',
         });
       }
       if (draft.paymentMode === 'CASH' && draft.totalAmount >= 100_000) {
@@ -408,6 +419,201 @@ export const BUILT_IN_KOSH_PLUGINS: readonly KoshPluginDefinition[] = [
           tone: 'neutral',
         },
       ];
+    },
+  },
+  {
+    manifest: {
+      id: 'plug-crm-receivables-pulse',
+      name: 'CRM Receivables & Credit Concentration',
+      nameNe: 'CRM उधारो र ग्राहक जोखिम विश्लेषण',
+      version: '1.0.0',
+      slot: 'REPORT_EXTENSION',
+      capabilities: ['read:ledger', 'read:gl-summary', 'verify:audit'],
+      description:
+        'Tracks credit-limit utilization, active credit customer count, and single-customer receivable concentration risk using integer-paisa balances.',
+      descriptionNe:
+        'उधारो सीमा उपयोग, सक्रिय उधारो ग्राहक संख्या र एउटै ग्राहकमा निर्भरता जोखिम गणना गर्छ।',
+      sandboxed: true,
+    },
+    trustTier: 'VERIFIED_BUILTIN',
+    computeReportMetrics: (_snapshot, projection) => {
+      const active = projection.creditExposure.filter((c) => c.receivableBalance > 0.005);
+      const totalPaisa = active.reduce((sum, c) => sum + toPaisa(c.receivableBalance), 0);
+      const maxPaisa = active.reduce((max, c) => Math.max(max, toPaisa(c.receivableBalance)), 0);
+      const concentrationPct =
+        totalPaisa > 0 ? Math.round((maxPaisa / totalPaisa) * 1000) / 10 : 0;
+
+      const limited = projection.creditExposure.filter((c) => c.creditLimitNpr > 0);
+      const limitPaisa = limited.reduce((sum, c) => sum + toPaisa(c.creditLimitNpr), 0);
+      const limitedRecPaisa = limited.reduce(
+        (sum, c) => sum + toPaisa(Math.max(0, c.receivableBalance)),
+        0
+      );
+      const utilPct =
+        limitPaisa > 0 ? Math.round((limitedRecPaisa / limitPaisa) * 1000) / 10 : 0;
+
+      return [
+        {
+          id: 'crm-top-concentration',
+          label: 'Top-Customer AR Share',
+          value: concentrationPct,
+          formattedValue: `${concentrationPct.toFixed(1)}%`,
+          unit: 'PERCENT',
+          tone: active.length >= 2 && concentrationPct >= 40 ? 'caution' : 'neutral',
+        },
+        {
+          id: 'crm-credit-utilization',
+          label: 'Credit Limit Utilization',
+          value: utilPct,
+          formattedValue: `${utilPct.toFixed(1)}%`,
+          unit: 'PERCENT',
+          tone: utilPct >= 80 ? 'caution' : 'positive',
+        },
+        {
+          id: 'crm-active-debtors',
+          label: 'Active Credit Customers',
+          value: active.length,
+          formattedValue: String(active.length),
+          unit: 'COUNT',
+          tone: 'neutral',
+        },
+      ];
+    },
+    runAuditCheck: (_snapshot, projection) => {
+      const active = projection.creditExposure.filter((c) => c.receivableBalance > 0.005);
+      const totalPaisa = active.reduce((sum, c) => sum + toPaisa(c.receivableBalance), 0);
+      const top = active.reduce<{ name: string; paisa: number } | null>((best, c) => {
+        const p = toPaisa(c.receivableBalance);
+        if (!best || p > best.paisa) return { name: c.partyName, paisa: p };
+        return best;
+      }, null);
+      const pct = totalPaisa > 0 && top ? Math.round((top.paisa / totalPaisa) * 1000) / 10 : 0;
+
+      return [
+        active.length >= 2 && top && pct >= 40
+          ? {
+              code: 'CRM-CONC-WARN',
+              severity: 'WARN',
+              title: 'Receivable concentration risk',
+              detail: `${top.name} holds ${pct.toFixed(1)}% of total customer receivables (${active.length} active debtors).`,
+            }
+          : {
+              code: 'CRM-CONC-OK',
+              severity: 'PASS',
+              title: 'Receivable concentration balanced',
+              detail:
+                active.length === 0
+                  ? 'No open customer receivables.'
+                  : `${active.length} active credit customer(s) monitored.`,
+            },
+      ];
+    },
+  },
+  {
+    manifest: {
+      id: 'plug-ird-cbms-readiness',
+      name: 'IRD CBMS Readiness & Gap Guard',
+      nameNe: 'IRD CBMS तयारी र बिल क्रम जाँचक',
+      version: '1.0.0',
+      slot: 'AUDIT_CHECK',
+      capabilities: ['read:ledger', 'verify:audit'],
+      description:
+        'Detects sequential invoice number gaps per fiscal year, watches NPR 10 Cr/20 Cr CBMS turnover thresholds, and audits 9-digit buyer PAN hygiene above NPR 10,000.',
+      descriptionNe:
+        'आर्थिक वर्षअनुसार बिल क्रम छुटेको जाँच, रु १०/२० करोड CBMS सीमा निगरानी र रु १०,००० माथि पान नम्बर जाँच गर्छ।',
+      sandboxed: true,
+    },
+    trustTier: 'VERIFIED_BUILTIN',
+    runAuditCheck: (snapshot, projection) => {
+      const seqByFy = new Map<string, number[]>();
+      for (const inv of projection.invoiceSummaries) {
+        const m = /-(\d+)$/.exec(inv.billNo.trim());
+        if (!m) continue;
+        const seq = Number(m[1]);
+        if (!Number.isInteger(seq) || seq <= 0) continue;
+        const arr = seqByFy.get(inv.fiscalYear) ?? [];
+        arr.push(seq);
+        seqByFy.set(inv.fiscalYear, arr);
+      }
+
+      const gaps: string[] = [];
+      for (const [fy, seqs] of seqByFy.entries()) {
+        const sorted = Array.from(new Set(seqs)).sort((a, b) => a - b);
+        for (let i = 1; i < sorted.length; i++) {
+          const prev = sorted[i - 1];
+          const curr = sorted[i];
+          if (curr - prev > 1) {
+            const missingStart = prev + 1;
+            const missingEnd = curr - 1;
+            gaps.push(
+              missingStart === missingEnd
+                ? `${fy}#${missingStart}`
+                : `${fy}#${missingStart}-${missingEnd}`
+            );
+          }
+        }
+      }
+
+      const activeFyTurnover = fromPaisa(
+        projection.invoiceSummaries
+          .filter((i) => i.fiscalYear === snapshot.fiscalYear && i.status !== 'REVERSED')
+          .reduce((sum, i) => sum + toPaisa(i.totalAmount), 0)
+      );
+
+      const badPanInvoices = projection.invoiceSummaries.filter(
+        (i) =>
+          i.status !== 'REVERSED' &&
+          i.vatAmount > 0 &&
+          i.totalAmount > 10_000 &&
+          (!i.hasBuyerPan || i.buyerPanValid === false)
+      );
+
+      const findings: Array<{ code: string; severity: 'PASS' | 'WARN' | 'FAIL'; title: string; detail: string }> = [
+        gaps.length > 0
+          ? {
+              code: 'CBMS-SEQ-GAP',
+              severity: 'FAIL',
+              title: 'Sequential invoice numbering gap',
+              detail: `Missing invoice sequence(s): ${gaps.slice(0, 5).join(', ')}. IRD requires continuous numbering.`,
+            }
+          : {
+              code: 'CBMS-SEQ-OK',
+              severity: 'PASS',
+              title: 'Invoice sequence continuity verified',
+              detail: `Checked ${projection.invoiceSummaries.length} invoice(s) with zero numbering gaps.`,
+            },
+        activeFyTurnover >= CBMS_TURNOVER_THRESHOLD_NPR
+          ? {
+              code: 'CBMS-20CR-MANDATORY',
+              severity: 'WARN',
+              title: 'Above NPR 20 Cr mandatory CBMS threshold',
+              detail: `FY ${snapshot.fiscalYear} turnover exceeds NPR 20 crore. Real-time CBMS submission is mandatory.`,
+            }
+          : activeFyTurnover >= CBMS_EARLY_WARNING_NPR
+            ? {
+                code: 'CBMS-10CR-WATCH',
+                severity: 'WARN',
+                title: 'Above NPR 10 Cr early CBMS readiness mark',
+                detail: `FY ${snapshot.fiscalYear} turnover passed NPR 10 crore. Keep CBMS API configuration audit-ready.`,
+              }
+            : {
+                code: 'CBMS-THR-OK',
+                severity: 'PASS',
+                title: 'Below CBMS turnover threshold',
+                detail: `FY ${snapshot.fiscalYear} turnover is below the NPR 10 Cr early watch mark.`,
+              },
+      ];
+
+      if (badPanInvoices.length > 0) {
+        findings.push({
+          code: 'CBMS-PAN-HYGIENE',
+          severity: 'WARN',
+          title: 'Tax invoices > NPR 10k missing/invalid PAN',
+          detail: `${badPanInvoices.length} active VAT invoice(s) lack a valid 9-digit buyer PAN.`,
+        });
+      }
+
+      return findings;
     },
   },
 ];

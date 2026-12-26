@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { AlertTriangle, CalendarClock, CheckCircle2, ArrowUpRight } from 'lucide-react';
-import { adToBs, formatBsDisplay, formatCount, formatNpr } from '../../core/bikramSambat';
+import { adToBs, formatBsDisplay, formatCount, formatNpr, resolveActiveDateAd } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { NavSection } from '../../core/navigation';
 import { computeMonthlyNetVat, getFilingDeadlines } from '../../core/shareTemplates';
@@ -17,7 +17,7 @@ export const FilingDeadlinesPanel: React.FC<FilingDeadlinesPanelProps> = ({
   language,
   onNavigate,
 }) => {
-  const todayAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const todayAd = resolveActiveDateAd(state.company.activeDateAd);
   const todayBs = useMemo(() => adToBs(todayAd).formatted, [todayAd]);
   const deadlines = useMemo(() => getFilingDeadlines(state, todayAd), [state, todayAd]);
   const vatBreakdown = useMemo(() => computeMonthlyNetVat(state, todayBs), [state, todayBs]);
@@ -43,7 +43,7 @@ export const FilingDeadlinesPanel: React.FC<FilingDeadlinesPanelProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <CalendarClock className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+            <CalendarClock className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
             {tx(language, 'Monthly IRD Filing Deadlines & VAT Maskebari', 'मासिक IRD दाखिला म्याद र भ्याट मास्केबारी')}
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -57,7 +57,7 @@ export const FilingDeadlinesPanel: React.FC<FilingDeadlinesPanelProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('reports')}
-          className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300"
+          className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
         >
           {tx(language, 'Open Reports', 'रिपोर्ट खोल्नुहोस्')}
           <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -88,7 +88,7 @@ export const FilingDeadlinesPanel: React.FC<FilingDeadlinesPanelProps> = ({
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
               <span>{tx(language, 'Due:', 'म्याद:')} {formatBsDisplay(d.dueDateBs, language)}</span>
               {d.id === 'vat' && (d.creditCarryForwardNpr ?? 0) > 0 && (
-                <span className="text-teal-700 dark:text-teal-400 font-medium">
+                <span className="text-slate-700 dark:text-slate-300 font-medium">
                   {tx(
                     language,
                     `Credit C/F ${formatNpr(d.creditCarryForwardNpr ?? 0, true, language)}`,
@@ -123,9 +123,9 @@ export const FilingDeadlinesPanel: React.FC<FilingDeadlinesPanelProps> = ({
             <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Prior Credit', 'अघिल्लो क्रेडिट')}</p>
             <p className="font-mono font-semibold text-slate-900 dark:text-slate-100">-{formatNpr(vatBreakdown.priorCreditApplied, true, language)}</p>
           </div>
-          <div className="p-2 bg-teal-50 dark:bg-teal-950/60 rounded border border-teal-200 dark:border-teal-800">
-            <p className="text-teal-800 dark:text-teal-300">{vatBreakdown.netPayable > 0 ? tx(language, 'Net Payable', 'तिर्नुपर्ने') : tx(language, 'Carry Forward', 'अर्को महिना')}</p>
-            <p className="font-mono font-bold text-teal-900 dark:text-teal-200">
+          <div className="p-2 bg-slate-100 dark:bg-slate-800 rounded border border-slate-300 dark:border-slate-700">
+            <p className="text-slate-700 dark:text-slate-300">{vatBreakdown.netPayable > 0 ? tx(language, 'Net Payable', 'तिर्नुपर्ने') : tx(language, 'Carry Forward', 'अर्को महिना')}</p>
+            <p className="font-mono font-bold text-slate-950 dark:text-slate-50">
               {formatNpr(vatBreakdown.netPayable > 0 ? vatBreakdown.netPayable : vatBreakdown.creditCarryForwardNpr, true, language)}
             </p>
           </div>

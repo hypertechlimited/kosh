@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Plus, RotateCcw, Trash2 } from 'lucide-react';
-import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
+import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
 import { ManualJournalLineInput, PostManualJournalInput } from '../core/fiscalClosingEngine';
 import { tx } from '../core/i18n';
 import { fromPaisa, parseStrictAmount, toPaisa } from '../core/money';
@@ -51,7 +51,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
   language = 'en',
   onPostManualJournal,
 }) => {
-  const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'MANUAL' | 'CLOSING'>('ALL');
   const [showModal, setShowModal] = useState(false);
   const [modalNotice, setModalNotice] = useState('');

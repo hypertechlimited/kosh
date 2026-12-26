@@ -1,7 +1,7 @@
 import React from 'react';
 import { tx } from '../../core/i18n';
 import type { Account, Language } from '../../core/types';
-import { Button, Modal } from '../ui';
+import { Button, Modal, SelectField, TextField } from '../ui';
 
 export interface AddGlAccountModalProps {
   open: boolean;
@@ -52,64 +52,45 @@ export const AddGlAccountModal: React.FC<AddGlAccountModalProps> = ({
       )}
       <form onSubmit={onSubmit} className="space-y-3 text-xs">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="acc-code" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-              {tx(language, '4-Digit GL Code', '४-अङ्के GL कोड')}
-            </label>
-            <input
-              id="acc-code"
-              type="text"
-              maxLength={4}
-              value={accCode}
-              onChange={(e) => onChangeAccCode(e.target.value)}
-              placeholder="5120"
-              className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
-            />
-          </div>
-          <div>
-            <label htmlFor="acc-type" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-              {tx(language, 'Account Class', 'खाताको वर्ग')}
-            </label>
-            <select
-              id="acc-type"
-              value={accType}
-              onChange={(e) => onChangeAccType(e.target.value as Account['type'])}
-              className="w-full min-h-10 px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-            >
-              <option value="EXPENSE">{tx(language, 'Expense (Dr)', 'खर्च (Dr)')}</option>
-              <option value="INCOME">{tx(language, 'Income (Cr)', 'आम्दानी (Cr)')}</option>
-              <option value="ASSET">{tx(language, 'Asset (Dr)', 'सम्पत्ति (Dr)')}</option>
-              <option value="LIABILITY">{tx(language, 'Liability (Cr)', 'दायित्व (Cr)')}</option>
-              <option value="EQUITY">{tx(language, 'Equity (Cr)', 'पूँजी (Cr)')}</option>
-            </select>
-          </div>
-        </div>
-        <div>
-          <label htmlFor="acc-name" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-            {tx(language, 'Account Name (English)', 'खाताको नाम (अंग्रेजी)')}
-          </label>
-          <input
-            id="acc-name"
+          <TextField
+            id="acc-code"
             type="text"
-            value={accName}
-            onChange={(e) => onChangeAccName(e.target.value)}
-            placeholder="Electricity & Water Expense"
-            className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+            maxLength={4}
+            label={tx(language, '4-Digit GL Code', '४-अङ्के GL कोड')}
+            value={accCode}
+            onChange={(e) => onChangeAccCode(e.target.value)}
+            placeholder="5120"
+            className="font-mono"
           />
+          <SelectField
+            id="acc-type"
+            label={tx(language, 'Account Class', 'खाताको वर्ग')}
+            value={accType}
+            onChange={(e) => onChangeAccType(e.target.value as Account['type'])}
+          >
+            <option value="EXPENSE">{tx(language, 'Expense (Dr)', 'खर्च (Dr)')}</option>
+            <option value="INCOME">{tx(language, 'Income (Cr)', 'आम्दानी (Cr)')}</option>
+            <option value="ASSET">{tx(language, 'Asset (Dr)', 'सम्पत्ति (Dr)')}</option>
+            <option value="LIABILITY">{tx(language, 'Liability (Cr)', 'दायित्व (Cr)')}</option>
+            <option value="EQUITY">{tx(language, 'Equity (Cr)', 'पूँजी (Cr)')}</option>
+          </SelectField>
         </div>
-        <div>
-          <label htmlFor="acc-name-ne" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-            {tx(language, 'Nepali Label (Optional)', 'नेपाली नाम (ऐच्छिक)')}
-          </label>
-          <input
-            id="acc-name-ne"
-            type="text"
-            value={accNameNe}
-            onChange={(e) => onChangeAccNameNe(e.target.value)}
-            placeholder="बिजुली र पानी खर्च"
-            className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
-          />
-        </div>
+        <TextField
+          id="acc-name"
+          type="text"
+          label={tx(language, 'Account Name (English)', 'खाताको नाम (अंग्रेजी)')}
+          value={accName}
+          onChange={(e) => onChangeAccName(e.target.value)}
+          placeholder="Electricity & Water Expense"
+        />
+        <TextField
+          id="acc-name-ne"
+          type="text"
+          label={tx(language, 'Nepali Label (Optional)', 'नेपाली नाम (ऐच्छिक)')}
+          value={accNameNe}
+          onChange={(e) => onChangeAccNameNe(e.target.value)}
+          placeholder="बिजुली र पानी खर्च"
+        />
         <div className="flex justify-end gap-2 pt-2">
           <Button size="sm" variant="secondary" onClick={onClose}>
             {tx(language, 'Cancel', 'रद्द')}

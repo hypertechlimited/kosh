@@ -1,4 +1,5 @@
 import { parseAndBuildBulkPartyImport } from '../core/csvImport';
+import { recordCrmFollowUp, resolveCrmFollowUp, type RecordCrmFollowUpInput } from '../core/crmEngine';
 import { tx } from '../core/i18n';
 import { addParty, settleUdharo, updateCompanyProfile, updateParty } from '../core/irdEngine';
 import { reconcileCashDrawer, recordBankRecon } from '../core/nepalTaxSuite';
@@ -249,6 +250,21 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
     );
   };
 
+  const handleRecordCrmFollowUp = (input: RecordCrmFollowUpInput) => {
+    assertMutable();
+    const res = recordCrmFollowUp(withActiveActor(state), input);
+    commitState(
+      restoreCompanyOperator(res.state, state),
+      tx(language, `Logged ${res.entry.channel} follow-up for ${res.entry.partyName}`, `${res.entry.partyName} सँगको फलो-अप दर्ता भयो`)
+    );
+  };
+
+  const handleResolveCrmFollowUp = (followUpId: string) => {
+    assertMutable();
+    const next = resolveCrmFollowUp(state, followUpId, state.company.operatorName);
+    commitState(next, tx(language, 'Marked follow-up resolved', 'फलो-अप पूरा भएको चिन्ह लगाइयो'));
+  };
+
   return {
     handleAddParty,
     handleUpdateParty,
@@ -264,5 +280,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
     handleSaveMerchantEmvCo,
     handleRecordBankRecon,
     handleReconcileCashDrawer,
+    handleRecordCrmFollowUp,
+    handleResolveCrmFollowUp,
   };
 }

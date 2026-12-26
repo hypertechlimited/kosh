@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Plus, RotateCcw, Trash2, X, Landmark } from 'lucide-react';
-import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
+import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
 import { calculateTdsBreakdown, NEPAL_TDS_RULES, roundPaisa } from '../core/doubleEntry';
 import { getGodownList } from '../core/irdEngine';
 import type { PurchaseBillLineInput } from '../core/ird/purchasesAndParties';
@@ -168,7 +168,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
   );
 
   // Purchase form state
-  const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
   const [partyId, setPartyId] = useState(suppliers[0]?.id ?? '');
   const [dateAd, setDateAd] = useState(activeDateAd);
   useEffect(() => {

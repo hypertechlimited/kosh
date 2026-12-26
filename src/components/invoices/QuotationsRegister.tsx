@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { ArrowRightLeft, Plus, Printer, X } from 'lucide-react';
-import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
+import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../../core/bikramSambat';
+import { computeQuotationPipelineSummary } from '../../core/crmEngine';
 import { tx } from '../../core/i18n';
 import type {
   CompanyProfile,
@@ -8,7 +9,7 @@ import type {
   ProformaQuotation,
   TaxInvoice,
 } from '../../core/types';
-import { Button, DataTable, EmptyState, Modal, StatusLabel, useDialogA11y } from '../ui';
+import { Button, DataTable, EmptyState, Modal, SelectField, StatusLabel, useDialogA11y } from '../ui';
 
 export interface QuotationsRegisterProps {
   quotations: ProformaQuotation[];
@@ -69,8 +70,49 @@ export function QuotationsRegister({
     return <StatusLabel tone="neutral" showIcon={false}>{tx(language, 'Open Estimate', 'खुला कोटेसन')}</StatusLabel>;
   };
 
+  const pipeline = computeQuotationPipelineSummary(
+    quotations,
+    resolveActiveDateAd(company.activeDateAd)
+  );
+
   return (
     <>
+      {quotations.length > 0 && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
+          <div className="px-4 py-3">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {tx(language, 'Open Pipeline', 'खुला पाइपलाइन')} ({pipeline.openCount})
+            </p>
+            <p className="mt-0.5 text-sm font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+              {formatNpr(pipeline.openValueNpr, true, language)}
+            </p>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {tx(language, 'Expiring (7d)', 'म्याद सकिने (७ दिन)')}
+            </p>
+            <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${pipeline.expiringSoonCount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-slate-900 dark:text-slate-100'}`}>
+              {pipeline.expiringSoonCount}
+            </p>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {tx(language, 'Expired Open', 'म्याद नाघेका खुला')}
+            </p>
+            <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${pipeline.expiredOpenCount > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`}>
+              {pipeline.expiredOpenCount}
+            </p>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {tx(language, 'Conversion Rate', 'बीजक रूपान्तरण दर')}
+            </p>
+            <p className="mt-0.5 text-sm font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+              {pipeline.conversionRatePct.toFixed(1)}%
+            </p>
+          </div>
+        </div>
+      )}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
         {quotations.length === 0 ? (
           <EmptyState
@@ -229,21 +271,16 @@ export function QuotationsRegister({
           </div>
         )}
         <div className="space-y-3 text-xs">
-          <div>
-            <label htmlFor="convert-mode" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-              {tx(language, 'Select Payment Mode', 'भुक्तानी माध्यम छान्नुहोस्')}
-            </label>
-            <select
-              id="convert-mode"
-              value={convertMode}
-              onChange={(e) => onSetConvertMode(e.target.value as TaxInvoice['paymentMode'])}
-              className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-            >
-              <option value="CASH">{tx(language, 'Cash', 'नगद')}</option>
-              <option value="BANK_QR">{tx(language, 'Bank / Fonepay QR', 'बैंक / फोनपे QR')}</option>
-              <option value="UDHARO_CREDIT">{tx(language, 'Udharo Credit', 'उधारो')}</option>
-            </select>
-          </div>
+          <SelectField
+            id="convert-mode"
+            label={tx(language, 'Select Payment Mode', 'भुक्तानी माध्यम छान्नुहोस्')}
+            value={convertMode}
+            onChange={(e) => onSetConvertMode(e.target.value as TaxInvoice['paymentMode'])}
+          >
+            <option value="CASH">{tx(language, 'Cash', 'नगद')}</option>
+            <option value="BANK_QR">{tx(language, 'Bank / Fonepay QR', 'बैंक / फोनपे QR')}</option>
+            <option value="UDHARO_CREDIT">{tx(language, 'Udharo Credit', 'उधारो')}</option>
+          </SelectField>
           <div className="flex justify-end gap-2 pt-2">
             <Button size="sm" variant="secondary" onClick={onCloseConvert}>
               {tx(language, 'Cancel', 'रद्द')}

@@ -5,6 +5,7 @@ import {
   formatFiscalYear,
   formatNpr,
   getFiscalYearBsMonths,
+  resolveActiveDateAd,
 } from '../core/bikramSambat';
 import {
   buildAnnex13Summary,
@@ -157,7 +158,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   onPostManualJournal,
   onCloseFiscalYear,
 }) => {
-  const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
   const [tab, setTab] = useState<ReportsTab>(mapReportsTab(requestedSubTab));
   useEffect(() => {
     if (requestedSubTab) {

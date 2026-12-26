@@ -21,6 +21,8 @@ import {
   adToBs,
   formatBsDisplay,
   formatFiscalYear,
+  resolveActiveDateAd,
+  resolveActiveDateBs,
 } from './core/bikramSambat';
 import { computeFinancialSummary, computePartyBalances, computeTrialBalance } from './core/doubleEntry';
 import { KOSH_I18N, tx } from './core/i18n';
@@ -115,26 +117,11 @@ const AccountSettingsView = lazy(() =>
 const ArchitectureView = lazy(() =>
   import('./components/ArchitectureView').then((m) => ({ default: m.ArchitectureView }))
 );
-const WorkspaceSwitcherModal = lazy(() =>
-  import('./components/WorkspaceSwitcherModal').then((m) => ({ default: m.WorkspaceSwitcherModal }))
-);
-const DaybookClosingModal = lazy(() =>
-  import('./components/DaybookClosingModal').then((m) => ({ default: m.DaybookClosingModal }))
-);
-const DaybookOverrideModal = lazy(() =>
-  import('./components/DaybookOverrideModal').then((m) => ({ default: m.DaybookOverrideModal }))
-);
 const PinLockScreen = lazy(() =>
   import('./components/PinLockScreen').then((m) => ({ default: m.PinLockScreen }))
 );
 const CommandPalette = lazy(() =>
   import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
-);
-const ManualQuickDrawer = lazy(() =>
-  import('./components/guide/ManualQuickDrawer').then((m) => ({ default: m.ManualQuickDrawer }))
-);
-const HelpDrawer = lazy(() =>
-  import('./components/shell/HelpDrawer').then((m) => ({ default: m.HelpDrawer }))
 );
 const OnboardingWizard = lazy(() =>
   import('./components/onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard }))
@@ -142,10 +129,20 @@ const OnboardingWizard = lazy(() =>
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ErrorBoundary, Skeleton, SkeletonText } from './components/ui';
 import { WorkspaceBanners } from './components/shell/WorkspaceBanners';
-import { ShortcutsModal } from './components/shell/ShortcutsModal';
+import { WorkspaceModals } from './components/shell/WorkspaceModals';
 import { NavigationRail } from './components/shell/NavigationRail';
 import { MobileBottomNav } from './components/shell/MobileBottomNav';
 import { MobileNavDrawer } from './components/shell/MobileNavDrawer';
+import {
+  canSwitchLensFreely,
+  getLensLabel,
+  getLensMobilePrimaryIds,
+  LENS_STORAGE_KEY,
+  partitionNavByLens,
+  resolveEffectiveLens,
+  WORKSPACE_LENS_CONFIGS,
+  type WorkspaceLensSetting,
+} from './core/workspaceLens';
 
 const LANG_STORAGE_KEY = 'kosh_lang';
 const SIDEBAR_COLLAPSED_KEY = 'kosh_sidebar_collapsed';
@@ -182,6 +179,17 @@ export default function App() {
     } catch {
       return false;
     }
+  });
+  const [lensSetting, setLensSetting] = useState<WorkspaceLensSetting>(() => {
+    try {
+      const saved = window.localStorage.getItem(LENS_STORAGE_KEY);
+      if (saved === 'SHOP' || saved === 'ACCOUNTANT' || saved === 'OWNER' || saved === 'AUTO') {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'AUTO';
   });
   const [notice, setNotice] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
@@ -233,6 +241,39 @@ export default function App() {
       return all.filter((item) => canAccessNav(activeStaff?.role, item.id));
     },
     [strings, activeStaff?.role]
+  );
+
+  const effectiveLens = useMemo(
+    () => resolveEffectiveLens(lensSetting, activeStaff?.role),
+    [lensSetting, activeStaff?.role]
+  );
+
+  const lensNav = useMemo(
+    () => partitionNavByLens(navItems, effectiveLens, activeStaff?.role),
+    [navItems, effectiveLens, activeStaff?.role]
+  );
+
+  const mobilePrimaryIds = useMemo(
+    () => getLensMobilePrimaryIds(effectiveLens, activeStaff?.role),
+    [effectiveLens, activeStaff?.role]
+  );
+
+  const handleSelectLens = useCallback(
+    (nextLens: WorkspaceLensSetting) => {
+      setLensSetting(nextLens);
+      try {
+        window.localStorage.setItem(LENS_STORAGE_KEY, nextLens);
+      } catch {
+        // ignore storage errors
+      }
+      const resolved = resolveEffectiveLens(nextLens, activeStaff?.role);
+      const targetNav = WORKSPACE_LENS_CONFIGS[resolved].defaultNav;
+      if (canAccessNav(activeStaff?.role, targetNav)) {
+        setActiveNav(targetNav);
+        setNavIntent(null);
+      }
+    },
+    [activeStaff?.role]
   );
 
   const visibleCreateActions = useMemo(
@@ -624,15 +665,12 @@ export default function App() {
     }
   };
 
-  const activeDateAd = state.company.activeDateAd ?? '2026-12-17';
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
 
-  const todayBs = useMemo(() => {
-    try {
-      return formatBsDisplay(adToBs(activeDateAd).formatted, language);
-    } catch {
-      return formatBsDisplay('2083-09-02', language);
-    }
-  }, [activeDateAd, language]);
+  const todayBs = useMemo(
+    () => formatBsDisplay(resolveActiveDateBs(activeDateAd), language),
+    [activeDateAd, language]
+  );
 
   const summary = useMemo(
     () => computeFinancialSummary(state.accounts, state.journalEntries, state.purchases),
@@ -1000,6 +1038,8 @@ export default function App() {
     handleSaveMerchantEmvCo,
     handleRecordBankRecon,
     handleReconcileCashDrawer,
+    handleRecordCrmFollowUp,
+    handleResolveCrmFollowUp,
   } = useUdharoPaymentActions(ledgerActionDeps);
 
   const {
@@ -1295,10 +1335,15 @@ export default function App() {
       <NavigationRail
         brand={strings.brand}
         language={language}
-        navItems={navItems}
+        navItems={lensNav.primary}
+        secondaryNavItems={lensNav.secondary}
         activeNav={activeNav}
         dueRecurringCount={dueRecurringCount}
         collapsed={sidebarCollapsed}
+        effectiveLens={effectiveLens}
+        lensSetting={lensSetting}
+        canSwitchLens={canSwitchLensFreely(activeStaff?.role)}
+        onSelectLens={handleSelectLens}
         onToggleCollapse={handleToggleSidebar}
         onSelectNav={handleSelectNav}
         onOpenSettings={() => handleSelectNav('settings')}
@@ -1338,7 +1383,7 @@ export default function App() {
 
       {/* Main Content Shell */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
-        <header className="h-12 sm:h-16 pt-safe shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 no-print">
+        <header className="h-14 pt-safe shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between gap-4 no-print">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src={`${import.meta.env.BASE_URL}icon.svg`}
@@ -1349,7 +1394,7 @@ export default function App() {
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="text-slate-400 dark:text-slate-500 hidden sm:inline whitespace-nowrap">{strings.brand}</span>
               <span className="text-slate-300 dark:text-slate-700 hidden sm:inline" aria-hidden="true">/</span>
-              <h1 className="font-semibold text-slate-900 dark:text-slate-100 truncate">{activeTitle}</h1>
+              <h1 className="font-semibold text-slate-950 dark:text-slate-50 truncate whitespace-nowrap">{activeTitle}</h1>
             </div>
           </div>
 
@@ -1361,7 +1406,7 @@ export default function App() {
               type="button"
               onClick={() => setShowCommandPalette(true)}
               aria-label={tx(language, 'Open quick search (Ctrl+K)', 'छिटो खोज खोल्नुहोस् (Ctrl+K)')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap transition-colors duration-(--duration-fast)"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-slate-50 whitespace-nowrap transition-colors duration-(--duration-fast)"
             >
               <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
               <span className="hidden sm:inline">{tx(language, 'Search', 'खोज')}</span>
@@ -1373,16 +1418,16 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => applyNavigationIntent({ section: 'settings', subTab: 'profile', nonce: Date.now() })}
-                className="hidden md:inline-flex items-center gap-1.5 px-2 py-1.5 text-xs text-slate-700 dark:text-slate-300 rounded-md whitespace-nowrap hover:text-teal-800 dark:hover:text-teal-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 transition-colors duration-(--duration-fast)"
+                className="hidden md:inline-flex items-center gap-1.5 px-2 py-1.5 text-xs text-slate-700 dark:text-slate-300 rounded-md whitespace-nowrap hover:text-slate-950 dark:hover:text-slate-50 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors duration-(--duration-fast)"
                 title={tx(language, 'Open Account & Settings', 'खाता र सेटिङ खोल्नुहोस्')}
               >
-                <UserCheck className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+                <UserCheck className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                 <span className="font-medium">
-                  {activeStaff?.name || state.company.operatorName || tx(language, 'Owner', 'मालिक')}
+                  {activeStaff?.name || state.company.operatorName || getLensLabel(effectiveLens, language)}
                 </span>
-                <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">·</span>
+                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
                 <span className="text-slate-500 dark:text-slate-400">
-                  {getStaffRoleLabel(activeStaff?.role ?? 'OWNER', language)}
+                  {activeStaff ? getStaffRoleLabel(activeStaff.role, language) : getLensLabel(effectiveLens, language)}
                 </span>
               </button>
               {pinConfig?.enabled && (
@@ -1572,6 +1617,8 @@ export default function App() {
               onApplyAdvance={handleApplyAdvance}
               onSaveMerchantQr={handleSaveMerchantQr}
               onSaveMerchantEmvCo={handleSaveMerchantEmvCo}
+              onRecordCrmFollowUp={handleRecordCrmFollowUp}
+              onResolveCrmFollowUp={handleResolveCrmFollowUp}
             />
             </ErrorBoundary>
           )}
@@ -1748,93 +1795,51 @@ export default function App() {
         <MobileBottomNav
           language={language}
           navItems={navItems}
+          primaryIds={mobilePrimaryIds}
           activeNav={activeNav}
           onSelectNav={handleSelectNav}
           onOpenMore={() => setMobileMenuOpen(true)}
         />
       </div>
 
-      <ShortcutsModal
-        open={showShortcutsModal}
-        onClose={() => setShowShortcutsModal(false)}
-        titleLabel={strings.actions.shortcuts}
+      <WorkspaceModals
         language={language}
+        state={state}
         shortcuts={KEYBOARD_SHORTCUTS}
+        shortcutsTitleLabel={strings.actions.shortcuts}
+        activeNav={activeNav}
+        activeStaffRole={activeStaff?.role ?? null}
+        helpSetupChecks={helpSetupChecks}
+        showShortcutsModal={showShortcutsModal}
+        onCloseShortcuts={() => setShowShortcutsModal(false)}
+        showWorkspaceModal={showWorkspaceModal}
+        onCloseWorkspace={() => setShowWorkspaceModal(false)}
+        activeWorkspaceId={activeWorkspaceId}
+        workspaces={workspaces}
+        onSwitchWorkspace={handleSwitchWorkspace}
+        onCreateWorkspace={(input) => {
+          void handleCreateWorkspace(input);
+        }}
+        onDeleteWorkspace={(id) => {
+          void handleDeleteWorkspace(id);
+        }}
+        showDaybookModal={showDaybookModal}
+        onCloseDaybook={() => setShowDaybookModal(false)}
+        onConfirmCloseDaybook={(input) => {
+          void handleConfirmCloseDaybook(input);
+        }}
+        pendingOverride={pendingOverride}
+        onCloseOverride={() => setPendingOverride(null)}
+        onConfirmOverride={handleConfirmDaybookOverride}
+        showManualDrawer={showManualDrawer}
+        guideTopic={guideTopic}
+        onCloseManual={() => setShowManualDrawer(false)}
+        onOpenFullManual={handleOpenFullManual}
+        onFollowShortLink={handleFollowShortLink}
+        showHelpDrawer={showHelpDrawer}
+        onCloseHelp={() => setShowHelpDrawer(false)}
+        onOpenChapter={handleOpenGuide}
       />
-
-      <Suspense fallback={null}>
-        {showWorkspaceModal && (
-          <WorkspaceSwitcherModal
-            open={showWorkspaceModal}
-            onClose={() => setShowWorkspaceModal(false)}
-            language={language}
-            activeWorkspaceId={activeWorkspaceId}
-            workspaces={workspaces}
-            onSwitchWorkspace={handleSwitchWorkspace}
-            onCreateWorkspace={(input) => {
-              void handleCreateWorkspace(input);
-            }}
-            onDeleteWorkspace={(id) => {
-              void handleDeleteWorkspace(id);
-            }}
-          />
-        )}
-        {showDaybookModal && (
-          <DaybookClosingModal
-            open={showDaybookModal}
-            onClose={() => setShowDaybookModal(false)}
-            state={state}
-            language={language}
-            onConfirmCloseDaybook={(input) => {
-              void handleConfirmCloseDaybook(input);
-            }}
-          />
-        )}
-        {pendingOverride && (
-          <DaybookOverrideModal
-            open={Boolean(pendingOverride)}
-            onClose={() => setPendingOverride(null)}
-            language={language}
-            closedRecord={pendingOverride.closedRecord}
-            targetDateAd={pendingOverride.targetDateAd}
-            actionLabel={pendingOverride.actionLabel}
-            onConfirmOverride={handleConfirmDaybookOverride}
-          />
-        )}
-        {showManualDrawer && (
-          <ManualQuickDrawer
-            open={showManualDrawer}
-            topic={guideTopic}
-            language={language}
-            onClose={() => setShowManualDrawer(false)}
-            onOpenFullManual={handleOpenFullManual}
-            onFollowShortLink={handleFollowShortLink}
-          />
-        )}
-        {showHelpDrawer && (
-          <HelpDrawer
-            open={showHelpDrawer}
-            language={language}
-            shortcuts={KEYBOARD_SHORTCUTS}
-            activeNav={activeNav}
-            activeStaffRole={activeStaff?.role ?? null}
-            setupChecks={helpSetupChecks}
-            onClose={() => setShowHelpDrawer(false)}
-            onOpenChapter={(topic) => {
-              setShowHelpDrawer(false);
-              handleOpenGuide(topic);
-            }}
-            onOpenFullArchitecture={(topic = 'start') => {
-              setShowHelpDrawer(false);
-              handleOpenFullManual(topic);
-            }}
-            onFollowShortLink={(slug) => {
-              setShowHelpDrawer(false);
-              handleFollowShortLink(slug);
-            }}
-          />
-        )}
-      </Suspense>
     </div>
   );
 }

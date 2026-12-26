@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, RefreshCw } from 'lucide-react';
-import { adToBs, formatFiscalYear } from '../../core/bikramSambat';
+import { adToBs, formatFiscalYear, getTodayAdIso, resolveActiveDateAd } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { parseStrictAmount } from '../../core/money';
 import { canPerformAction, type StaffRole } from '../../core/security';
 import type { CompanyProfile, Language, TaxSlabScheme } from '../../core/types';
-import { Button, DualDateField, SelectField } from '../ui';
+import { Button, DualDateField, SelectField, TextField } from '../ui';
 
 export interface BusinessTaxTabProps {
   company: CompanyProfile;
@@ -42,7 +42,7 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
   const [panVatNo, setPanVatNo] = useState(company.panVatNo);
   const [address, setAddress] = useState(company.address);
   const [phone, setPhone] = useState(company.phone);
-  const [activeDateAd, setActiveDateAd] = useState(company.activeDateAd ?? '2026-12-17');
+  const [activeDateAd, setActiveDateAd] = useState(resolveActiveDateAd(company.activeDateAd));
   const [taxSlabScheme, setTaxSlabScheme] = useState<TaxSlabScheme>(
     company.taxSlabScheme ?? 'FY_2083_84_UNIFIED'
   );
@@ -59,7 +59,7 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
   const [freshAddress, setFreshAddress] = useState('Kathmandu, Nepal');
   const [freshPhone, setFreshPhone] = useState('');
   const [freshOperator, setFreshOperator] = useState(company.operatorName || 'Owner');
-  const [freshDateAd, setFreshDateAd] = useState(new Date().toISOString().slice(0, 10));
+  const [freshDateAd, setFreshDateAd] = useState(() => getTodayAdIso());
   const [freshCash, setFreshCash] = useState('0');
   const [freshBank, setFreshBank] = useState('0');
   const [freshError, setFreshError] = useState('');
@@ -70,7 +70,7 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
     setPanVatNo(company.panVatNo);
     setAddress(company.address);
     setPhone(company.phone);
-    setActiveDateAd(company.activeDateAd ?? '2026-12-17');
+    setActiveDateAd(resolveActiveDateAd(company.activeDateAd));
     setTaxSlabScheme(company.taxSlabScheme ?? 'FY_2083_84_UNIFIED');
     setIsVatRegistered(company.isVatRegistered !== false);
     setBlockOverLimit(Boolean(company.blockOverCreditLimit));
@@ -174,7 +174,7 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
     >
       <section className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
         <div className="flex items-start gap-2.5 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <Building2 className="w-4 h-4 text-teal-700 dark:text-teal-400 mt-0.5 shrink-0" aria-hidden="true" />
+          <Building2 className="w-4 h-4 text-slate-500 dark:text-slate-400 mt-0.5 shrink-0" aria-hidden="true" />
           <div>
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {tx(language, 'Business Identity & Tax Defaults', 'व्यवसाय विवरण र कर सेटिङ')}
@@ -204,92 +204,65 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
 
         <form onSubmit={handleSave} className="space-y-3 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="bt-legal" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Registered Legal Name', 'दर्ता भएको कानूनी नाम')}
-              </label>
-              <input
-                id="bt-legal"
-                type="text"
-                disabled={!canEdit}
-                value={legalName}
-                onChange={(e) => setLegalName(e.target.value)}
-                className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800"
-              />
-            </div>
-            <div>
-              <label htmlFor="bt-trade" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Shop / Trade Name', 'पसल / व्यापारिक नाम')}
-              </label>
-              <input
-                id="bt-trade"
-                type="text"
-                disabled={!canEdit}
-                value={tradeName}
-                onChange={(e) => setTradeName(e.target.value)}
-                className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800"
-              />
-            </div>
+            <TextField
+              id="bt-legal"
+              label={tx(language, 'Registered Legal Name', 'दर्ता भएको कानूनी नाम')}
+              type="text"
+              disabled={!canEdit}
+              value={legalName}
+              onChange={(e) => setLegalName(e.target.value)}
+            />
+            <TextField
+              id="bt-trade"
+              label={tx(language, 'Shop / Trade Name', 'पसल / व्यापारिक नाम')}
+              type="text"
+              disabled={!canEdit}
+              value={tradeName}
+              onChange={(e) => setTradeName(e.target.value)}
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label htmlFor="bt-pan" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, '9-Digit PAN / VAT', '९-अंकीय प्यान / भ्याट')}
-              </label>
-              <input
-                id="bt-pan"
-                type="text"
-                maxLength={9}
-                disabled={!canEdit}
-                value={panVatNo}
-                onChange={(e) => setPanVatNo(e.target.value.replace(/\D/g, '').slice(0, 9))}
-                className="w-full h-10 px-3 font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800"
-              />
-            </div>
-            <div>
-              <label htmlFor="bt-phone" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Contact Phone', 'सम्पर्क फोन')}
-              </label>
-              <input
-                id="bt-phone"
-                type="text"
-                disabled={!canEdit}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full h-10 px-3 font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800"
-              />
-            </div>
-            <div>
-              <label htmlFor="bt-terminal" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Terminal Prefix', 'टर्मिनल प्रिफिक्स')}
-              </label>
-              <input
-                id="bt-terminal"
-                type="text"
-                maxLength={6}
-                disabled={!canEdit}
-                value={terminalDraft}
-                onChange={(e) => setTerminalDraft(e.target.value.toUpperCase())}
-                placeholder={tx(language, 'e.g. T1', 'जस्तै T1')}
-                className="w-full h-10 px-3 font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="bt-addr" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-              {tx(language, 'Business Address', 'व्यवसायको ठेगाना')}
-            </label>
-            <input
-              id="bt-addr"
+            <TextField
+              id="bt-pan"
+              label={tx(language, '9-Digit PAN / VAT', '९-अंकीय प्यान / भ्याट')}
+              type="text"
+              maxLength={9}
+              disabled={!canEdit}
+              value={panVatNo}
+              onChange={(e) => setPanVatNo(e.target.value.replace(/\D/g, '').slice(0, 9))}
+              className="font-mono"
+            />
+            <TextField
+              id="bt-phone"
+              label={tx(language, 'Contact Phone', 'सम्पर्क फोन')}
               type="text"
               disabled={!canEdit}
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              className="font-mono"
+            />
+            <TextField
+              id="bt-terminal"
+              label={tx(language, 'Terminal Prefix', 'टर्मिनल प्रिफिक्स')}
+              type="text"
+              maxLength={6}
+              disabled={!canEdit}
+              value={terminalDraft}
+              onChange={(e) => setTerminalDraft(e.target.value.toUpperCase())}
+              placeholder={tx(language, 'e.g. T1', 'जस्तै T1')}
+              className="font-mono"
             />
           </div>
+
+          <TextField
+            id="bt-addr"
+            label={tx(language, 'Business Address', 'व्यवसायको ठेगाना')}
+            type="text"
+            disabled={!canEdit}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+          />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <SelectField
@@ -353,7 +326,7 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
               disabled={!canEdit}
               checked={blockOverLimit}
               onChange={(e) => setBlockOverLimit(e.target.checked)}
-              className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-teal-700"
+              className="mt-0.5 rounded border-slate-300 dark:border-slate-700 accent-slate-900 dark:accent-slate-100"
             />
             <span>
               {tx(
@@ -370,7 +343,7 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
               disabled={!canEdit}
               checked={useWalletClearing}
               onChange={(e) => setUseWalletClearing(e.target.checked)}
-              className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-teal-700"
+              className="mt-0.5 rounded border-slate-300 dark:border-slate-700 accent-slate-900 dark:accent-slate-100"
             />
             <span>
               {tx(
@@ -392,7 +365,7 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
       {/* Start Fresh Books Wizard */}
       <section className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
         <div className="flex items-start gap-2.5 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <RefreshCw className="w-4 h-4 text-teal-700 dark:text-teal-400 mt-0.5 shrink-0" aria-hidden="true" />
+          <RefreshCw className="w-4 h-4 text-slate-500 dark:text-slate-400 mt-0.5 shrink-0" aria-hidden="true" />
           <div>
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {tx(language, 'Start Fresh Business Books', 'नयाँ सफा खाता सुरु गर्नुहोस्')}
@@ -442,34 +415,25 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
                 {freshError}
               </p>
             )}
-            <div>
-              <label htmlFor="fresh-name" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Business Legal Name', 'व्यवसायको कानूनी नाम')}
-              </label>
-              <input
-                id="fresh-name"
-                type="text"
-                value={freshName}
-                onChange={(e) => setFreshName(e.target.value)}
-                placeholder="e.g. Pokhara Kirana & Suppliers Pvt. Ltd."
-                className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md"
-              />
-            </div>
+            <TextField
+              id="fresh-name"
+              label={tx(language, 'Business Legal Name', 'व्यवसायको कानूनी नाम')}
+              type="text"
+              value={freshName}
+              onChange={(e) => setFreshName(e.target.value)}
+              placeholder="e.g. Pokhara Kirana & Suppliers Pvt. Ltd."
+            />
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="fresh-pan" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, '9-Digit PAN / VAT', '९-अंकीय प्यान / भ्याट')}
-                </label>
-                <input
-                  id="fresh-pan"
-                  type="text"
-                  maxLength={9}
-                  value={freshPan}
-                  onChange={(e) => setFreshPan(e.target.value.replace(/\D/g, '').slice(0, 9))}
-                  placeholder="609876543"
-                  className="w-full h-10 px-3 font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md"
-                />
-              </div>
+              <TextField
+                id="fresh-pan"
+                label={tx(language, '9-Digit PAN / VAT', '९-अंकीय प्यान / भ्याट')}
+                type="text"
+                maxLength={9}
+                value={freshPan}
+                onChange={(e) => setFreshPan(e.target.value.replace(/\D/g, '').slice(0, 9))}
+                placeholder="609876543"
+                className="font-mono"
+              />
               <div>
                 <DualDateField
                   id="fresh-date"
@@ -481,71 +445,49 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="fresh-addr" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Address', 'ठेगाना')}
-                </label>
-                <input
-                  id="fresh-addr"
-                  type="text"
-                  value={freshAddress}
-                  onChange={(e) => setFreshAddress(e.target.value)}
-                  className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md"
-                />
-              </div>
-              <div>
-                <label htmlFor="fresh-op" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Operator Name', 'सञ्चालकको नाम')}
-                </label>
-                <input
-                  id="fresh-op"
-                  type="text"
-                  value={freshOperator}
-                  onChange={(e) => setFreshOperator(e.target.value)}
-                  className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md"
-                />
-              </div>
-            </div>
-            <div>
-              <label htmlFor="fresh-phone" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                {tx(language, 'Business Phone', 'फोन नम्बर')}
-              </label>
-              <input
-                id="fresh-phone"
+              <TextField
+                id="fresh-addr"
+                label={tx(language, 'Address', 'ठेगाना')}
                 type="text"
-                value={freshPhone}
-                onChange={(e) => setFreshPhone(e.target.value)}
-                placeholder="98XXXXXXXX"
-                className="w-full h-10 px-3 font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md"
+                value={freshAddress}
+                onChange={(e) => setFreshAddress(e.target.value)}
+              />
+              <TextField
+                id="fresh-op"
+                label={tx(language, 'Operator Name', 'सञ्चालकको नाम')}
+                type="text"
+                value={freshOperator}
+                onChange={(e) => setFreshOperator(e.target.value)}
               />
             </div>
+            <TextField
+              id="fresh-phone"
+              label={tx(language, 'Business Phone', 'फोन नम्बर')}
+              type="text"
+              value={freshPhone}
+              onChange={(e) => setFreshPhone(e.target.value)}
+              placeholder="98XXXXXXXX"
+              className="font-mono"
+            />
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="fresh-cash" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Opening Cash (GL 1010)', 'सुरुवाती नगद')}
-                </label>
-                <input
-                  id="fresh-cash"
-                  type="number"
-                  min="0"
-                  value={freshCash}
-                  onChange={(e) => setFreshCash(e.target.value)}
-                  className="w-full h-10 px-3 font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md"
-                />
-              </div>
-              <div>
-                <label htmlFor="fresh-bank" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  {tx(language, 'Opening Bank (GL 1020)', 'सुरुवाती बैंक')}
-                </label>
-                <input
-                  id="fresh-bank"
-                  type="number"
-                  min="0"
-                  value={freshBank}
-                  onChange={(e) => setFreshBank(e.target.value)}
-                  className="w-full h-10 px-3 font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-md"
-                />
-              </div>
+              <TextField
+                id="fresh-cash"
+                label={tx(language, 'Opening Cash (GL 1010)', 'सुरुवाती नगद')}
+                type="number"
+                min="0"
+                value={freshCash}
+                onChange={(e) => setFreshCash(e.target.value)}
+                className="font-mono"
+              />
+              <TextField
+                id="fresh-bank"
+                label={tx(language, 'Opening Bank (GL 1020)', 'सुरुवाती बैंक')}
+                type="number"
+                min="0"
+                value={freshBank}
+                onChange={(e) => setFreshBank(e.target.value)}
+                className="font-mono"
+              />
             </div>
             <div className="flex justify-end gap-2 pt-1">
               <Button size="sm" variant="secondary" onClick={() => setShowFreshWizard(false)}>

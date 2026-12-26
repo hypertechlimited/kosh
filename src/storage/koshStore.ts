@@ -505,13 +505,56 @@ export function entityStorageKey(
   return `${ws}::${collection}`;
 }
 
+function isKoshLedgerStateLike(value: Record<string, unknown>): value is KoshLedgerState & Record<string, unknown> {
+  return (
+    typeof value.company === 'object' &&
+    value.company !== null &&
+    Array.isArray(value.invoices) &&
+    Array.isArray(value.journalEntries)
+  );
+}
+
 export function splitStateForEntityStore(state: KoshLedgerState): {
   manifest: SplitLedgerManifestState;
   entities: Record<SplitEntityCollectionKey, unknown[]>;
 } {
-  const entities = {} as Record<SplitEntityCollectionKey, unknown[]>;
+  const entities: Record<SplitEntityCollectionKey, unknown[]> = {
+    parties: [],
+    inventory: [],
+    stockMovements: [],
+    invoices: [],
+    creditNotes: [],
+    purchases: [],
+    debitNotes: [],
+    udharoSettlements: [],
+    journalEntries: [],
+    auditLogs: [],
+    quotations: [],
+    purchaseOrders: [],
+    grnRecords: [],
+    pdcCheques: [],
+    advances: [],
+  };
   const absentKeys: SplitEntityCollectionKey[] = [];
-  const manifestRecord: Record<string, unknown> = { ...state, __splitEntities: true };
+  const manifest: SplitLedgerManifestState = {
+    ...state,
+    __splitEntities: true,
+    parties: [],
+    inventory: [],
+    stockMovements: [],
+    invoices: [],
+    creditNotes: [],
+    purchases: [],
+    debitNotes: [],
+    udharoSettlements: [],
+    journalEntries: [],
+    auditLogs: [],
+    quotations: [],
+    purchaseOrders: [],
+    grnRecords: [],
+    pdcCheques: [],
+    advances: [],
+  };
   for (const key of SPLIT_ENTITY_COLLECTIONS) {
     const val = state[key];
     if (Array.isArray(val)) {
@@ -520,15 +563,11 @@ export function splitStateForEntityStore(state: KoshLedgerState): {
       entities[key] = [];
       absentKeys.push(key);
     }
-    manifestRecord[key] = [];
   }
   if (absentKeys.length > 0) {
-    manifestRecord.__absentEntityKeys = absentKeys;
+    manifest.__absentEntityKeys = absentKeys;
   }
-  return {
-    manifest: manifestRecord as unknown as SplitLedgerManifestState,
-    entities,
-  };
+  return { manifest, entities };
 }
 
 export function reassembleStateFromEntityStore(
@@ -555,7 +594,7 @@ export function reassembleStateFromEntityStore(
       rebuilt[key] = chunk;
     }
   }
-  return rebuilt as unknown as KoshLedgerState;
+  return isKoshLedgerStateLike(rebuilt) ? rebuilt : null;
 }
 
 export async function verifyEnvelope(value: unknown): Promise<StoredEnvelope | null> {

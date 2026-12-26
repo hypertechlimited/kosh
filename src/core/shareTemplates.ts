@@ -11,7 +11,7 @@
  * No DOM, no network: safe to call from views, workers and tests alike.
  */
 
-import { adToBs, diffBsDays, formatNpr, getNepalFiscalYearFromBs, getTdsDueDateBs } from './bikramSambat';
+import { adToBs, diffBsDays, formatNpr, getNepalFiscalYearFromBs, getTdsDueDateBs, resolveActiveDateAd } from './bikramSambat';
 import { aggregateAnnex13, computePartyBalances, roundPaisa } from './doubleEntry';
 import { escapeCsvCell, withUtf8Bom } from './excelExport';
 import type { KoshLedgerState, Party, TaxInvoice } from './types';
@@ -272,7 +272,7 @@ export function buildBalanceConfirmation(state: KoshLedgerState, party: Party): 
     state.advances ?? []
   ).find((b) => b.party.id === party.id);
 
-  const generatedDateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const generatedDateAd = resolveActiveDateAd(state.company.activeDateAd);
 
   return {
     partyId: party.id,

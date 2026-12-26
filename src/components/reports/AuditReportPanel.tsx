@@ -16,6 +16,7 @@ import {
   formatCount,
   formatFiscalYear,
   formatNpr,
+  resolveActiveDateBs,
 } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { printElementIsolated } from '../../core/printEngine';
@@ -62,9 +63,9 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
     try {
       return adToBs(generatedAd).formatted;
     } catch {
-      return state.journalEntries[0]?.dateBs ?? '2083-09-02';
+      return state.journalEntries[0]?.dateBs ?? resolveActiveDateBs(state.company.activeDateAd);
     }
-  }, [generatedAd, state.journalEntries]);
+  }, [generatedAd, state.journalEntries, state.company.activeDateAd]);
 
   const passCount = report.checks.filter((c) => c.status === 'PASS').length;
   const warnCount = report.checks.filter((c) => c.status === 'WARN').length;

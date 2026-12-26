@@ -3,6 +3,7 @@ import {
   formatBsForCbms,
   formatFyForCbms,
   getNepalFiscalYearFromBs,
+  resolveActiveDateAd,
 } from '../bikramSambat';
 import {
   assertBalancedJournal,
@@ -291,7 +292,7 @@ export function updateCompanyProfile(
     nextCompany.fiscalYear = getNepalFiscalYearFromBs(bs.formatted);
   }
   const nowIso = timestampIso ?? new Date().toISOString();
-  const refBs = adToBs(nextCompany.activeDateAd ?? '2026-12-17').formatted;
+  const refBs = adToBs(resolveActiveDateAd(nextCompany.activeDateAd)).formatted;
   const auditLogs = appendAuditLog(state.auditLogs, {
     timestampIso: nowIso,
     dateBs: refBs,
@@ -341,7 +342,7 @@ export function createCustomAccount(
     isSystem: false,
   };
   const nowIso = input.timestampIso ?? new Date().toISOString();
-  const dateBs = adToBs(state.company.activeDateAd ?? '2026-12-17').formatted;
+  const dateBs = adToBs(resolveActiveDateAd(state.company.activeDateAd)).formatted;
   const auditLogs = appendAuditLog(state.auditLogs, {
     timestampIso: nowIso,
     dateBs,
@@ -538,7 +539,7 @@ export function verifyAndPrepareRestore(
     }
 
     const nowIso = timestampIso ?? new Date().toISOString();
-    const dateBs = adToBs(parsed.company.activeDateAd ?? '2026-12-17').formatted;
+    const dateBs = adToBs(resolveActiveDateAd(parsed.company.activeDateAd)).formatted;
     const restoredAuditLogs = appendAuditLog(parsed.auditLogs, {
       timestampIso: nowIso,
       dateBs,

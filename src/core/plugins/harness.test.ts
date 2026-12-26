@@ -8,15 +8,18 @@ import { verifyAuditChain } from '../irdEngine';
 import { createInitialKoshState } from '../../test-fixtures/seedData';
 import { validateAndParseTaxRulePack } from '../tax/taxRulePack';
 import { verifyTaxRulePackVectors } from '../tax/payrollTds';
+import { addAdDays, isValidAdIsoDate } from '../bikramSambat';
 import {
   buildPluginAuditProjection,
   buildPluginReadSnapshot,
   executeEnabledAuditPlugs,
   executeEnabledBankParserPlug,
+  executeEnabledReportExtensions,
   getEnabledPrintFooterLines,
   getSavedCustomBankParsers,
   removeCustomBankParserInLedger,
   runPluginConformanceSuite,
+  runPreIssueValidators,
   saveCustomBankParserInLedger,
   syncPluginsForBusinessMode,
   togglePluginInLedger,
@@ -116,6 +119,7 @@ test('Bank parser plug extracts Nepal QR & Wallet settlement rows cleanly', () =
     'Txn Date,PRN,Wallet,Amount',
     '2026-12-17,FP-88120,Fonepay QR,12500.50',
     '2026-12-17,ES-44901,eSewa,"NPR 4,200.00"',
+    '2026-13-45,BAD-DATE,eSewa,500',
     '2026-12-17,BAD-1,Khalti,not-a-number',
   ].join('\n');
   const parsed = executeEnabledBankParserPlug(state, 'plug-nepal-qr-settlements', csv);
@@ -294,10 +298,56 @@ test('Business mode sync turns on recommended vertical plugs and logs to audit c
   assert.equal(verifyAuditChain(synced.state.auditLogs).valid, true);
 });
 
+test('Pre-issue invoice validator rejects malformed 8-digit PAN above NPR 10,000', () => {
+  const seed = createInitialKoshState();
+  const findings = runPreIssueValidators(seed, {
+    fiscalYear: seed.company.fiscalYear,
+    paymentMode: 'UDHARO_CREDIT',
+    taxableAmount: 15_000,
+    vatAmount: 1_950,
+    totalAmount: 16_950,
+    buyerPan: '12345678',
+    itemCount: 1,
+  });
+  assert.ok(findings.some((f) => f.code === 'PRE-PAN-REQ' && f.severity === 'BLOCK'));
+});
+
+test('CRM receivables pulse and IRD CBMS readiness plugins detect concentration, gaps, and thresholds', () => {
+  const seed = createInitialKoshState();
+  const baseInv = seed.invoices[0];
+  const fy = seed.company.fiscalYear;
+  const gapped = {
+    ...seed,
+    invoices: [
+      { ...baseInv, id: 'g1', billNo: `INV-${fy}-0001`, fiscalYear: fy, status: 'ISSUED' as const, totalAmount: 120_000_000, vatAmount: 15_600_000, customerPan: '12345' },
+      { ...baseInv, id: 'g3', billNo: `INV-${fy}-0003`, fiscalYear: fy, status: 'ISSUED' as const, totalAmount: 5_000, vatAmount: 0, customerPan: '' },
+    ],
+  };
+
+  const auditFindings = executeEnabledAuditPlugs(gapped);
+  assert.ok(auditFindings.some((f) => f.code === 'CBMS-SEQ-GAP' && f.severity === 'FAIL'));
+  assert.ok(auditFindings.some((f) => f.code === 'CBMS-10CR-WATCH' && f.severity === 'WARN'));
+  assert.ok(auditFindings.some((f) => f.code === 'CBMS-PAN-HYGIENE' && f.severity === 'WARN'));
+
+  const metrics = executeEnabledReportExtensions(gapped);
+  assert.ok(metrics.some((m) => m.id === 'crm-top-concentration'));
+  assert.ok(metrics.some((m) => m.id === 'crm-credit-utilization'));
+  assert.ok(metrics.some((m) => m.id === 'crm-active-debtors'));
+});
+
+test('Shared addAdDays and isValidAdIsoDate handle leap years and reject invalid dates', () => {
+  assert.equal(isValidAdIsoDate('2024-02-29'), true);
+  assert.equal(isValidAdIsoDate('2026-02-29'), false);
+  assert.equal(isValidAdIsoDate('2026-13-01'), false);
+  assert.equal(addAdDays('2024-02-28', 1), '2024-02-29');
+  assert.equal(addAdDays('2026-12-30', 5), '2027-01-04');
+  assert.equal(addAdDays('invalid', 5), 'invalid');
+});
+
 test('Built-in plugin conformance suite passes with sealed core verified', () => {
   const seed = createInitialKoshState();
   const res = runPluginConformanceSuite(seed);
   assert.equal(res.sealedCoreVerified, true);
-  assert.equal(res.checkedPlugins, 7);
-  assert.ok(res.findings.length >= 3);
+  assert.equal(res.checkedPlugins, 9);
+  assert.ok(res.findings.length >= 5);
 });
