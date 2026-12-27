@@ -281,7 +281,7 @@ export function QuotationsRegister({
             <option value="BANK_QR">{tx(language, 'Bank / Fonepay QR', 'बैंक / फोनपे QR')}</option>
             <option value="UDHARO_CREDIT">{tx(language, 'Udharo Credit', 'उधारो')}</option>
           </SelectField>
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex items-center justify-end gap-2 pt-2">
             <Button size="sm" variant="secondary" onClick={onCloseConvert}>
               {tx(language, 'Cancel', 'रद्द')}
             </Button>

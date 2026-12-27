@@ -213,6 +213,28 @@ if (/fonts\.googleapis\.com|fonts\.gstatic\.com/.test(indexHtml)) {
   violations.push('[offline-fonts] index.html must not reference Google Fonts CDN (self-host all fonts)');
 }
 
+// 5b. Zero UTC NPT date-drift ratchet in production src/**/*.{ts,tsx}
+function walkSrcCode(dir, out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walkSrcCode(full, out);
+    else if ((entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) && !entry.name.endsWith('.test.ts')) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+const UTC_DATE_SLICE_RE = /\.toISOString\(\)\s*\.slice\(\s*0\s*,\s*10\s*\)/g;
+for (const file of walkSrcCode(SRC)) {
+  const rel = relative(ROOT, file).replace(/\\/g, '/');
+  const content = readFileSync(file, 'utf8');
+  for (const match of content.matchAll(UTC_DATE_SLICE_RE)) {
+    violations.push(
+      `[utc-date-drift] ${rel}:${lineNumberOf(content, match.index ?? 0)} "${match[0]}" (use getTodayAdIso() or resolveActiveDateAd() for NPT correctness)`
+    );
+  }
+}
+
 // 11. Decreasing-only ratchets
 const ratchets = [
   ['raw <input>', rawInputCount, RAW_INPUT_BASELINE, 'use TextField'],

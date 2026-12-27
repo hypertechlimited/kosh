@@ -94,9 +94,12 @@ test('sync server HTTP API enforces auth, revision concurrency, validation, hist
 
   await waitForHealth(baseUrl);
 
-  // 1. Health endpoint
+  // 1. Health endpoint & production security headers
   const healthRes = await fetch(`${baseUrl}/api/health`);
   assert.equal(healthRes.status, 200);
+  assert.equal(healthRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(healthRes.headers.get('cross-origin-opener-policy'), 'same-origin');
+  assert.match(healthRes.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
   const health = (await healthRes.json()) as { status: string; syncEnabled: boolean; historySupported: boolean };
   assert.equal(health.status, 'ok');
   assert.equal(health.syncEnabled, true);
@@ -186,7 +189,20 @@ test('sync server HTTP API enforces auth, revision concurrency, validation, hist
   assert.equal(put2Res.status, 200);
   assert.equal(put2Res.headers.get('etag'), '"2"');
 
-  // 11. History list contains rev 2 (current) and rev 1 (archived)
+  // 10b. Concurrent PUT race with same baseRevision=2: exactly 1 succeeds (rev 3), 3 return 409
+  const raceResults = await Promise.all(
+    [1, 2, 3, 4].map((idx) =>
+      fetch(`${baseUrl}/api/sync/shop_a`, {
+        method: 'PUT',
+        headers: { ...authHeaders, 'If-Match': '"2"' },
+        body: JSON.stringify({ baseRevision: 2, envelope: makeValidEnvelope(`race-${idx}`) }),
+      }).then((r) => r.status)
+    )
+  );
+  assert.equal(raceResults.filter((s) => s === 200).length, 1, `expected exactly one 200 in race, got ${raceResults.join(',')}`);
+  assert.equal(raceResults.filter((s) => s === 409).length, 3, `expected three 409 conflicts in race, got ${raceResults.join(',')}`);
+
+  // 11. History list contains rev 3 (current) and earlier archived revisions
   const histRes = await fetch(`${baseUrl}/api/sync/shop_a/history`, {
     headers: { Authorization: `Bearer ${TEST_TOKEN}` },
   });
@@ -195,12 +211,12 @@ test('sync server HTTP API enforces auth, revision concurrency, validation, hist
     currentRevision: number;
     snapshots: Array<{ serverRevision: number; isCurrent: boolean }>;
   };
-  assert.equal(hist.currentRevision, 2);
-  assert.equal(hist.snapshots.length, 2);
-  assert.equal(hist.snapshots[0].serverRevision, 2);
+  assert.equal(hist.currentRevision, 3);
+  assert.equal(hist.snapshots.length, 3);
+  assert.equal(hist.snapshots[0].serverRevision, 3);
   assert.equal(hist.snapshots[0].isCurrent, true);
-  assert.equal(hist.snapshots[1].serverRevision, 1);
-  assert.equal(hist.snapshots[1].isCurrent, false);
+  assert.equal(hist.snapshots[2].serverRevision, 1);
+  assert.equal(hist.snapshots[2].isCurrent, false);
 
   // 12. Fetch archived revision 1 directly
   const archRes = await fetch(`${baseUrl}/api/sync/shop_a/history/1`, {
@@ -210,6 +226,37 @@ test('sync server HTTP API enforces auth, revision concurrency, validation, hist
   const arch = (await archRes.json()) as { serverRevision: number; envelope: { meta: { note: string } } };
   assert.equal(arch.serverRevision, 1);
   assert.equal(arch.envelope.meta.note, 'rev1');
+
+  // 12b. Corrupt stored snapshot is quarantined (500) rather than silently reset to revision 0
+  const corruptFile = path.join(tempDir, 'shop_corrupt.enc.json');
+  fs.writeFileSync(corruptFile, '{corrupt-json-payload', 'utf8');
+  const corruptPutRes = await fetch(`${baseUrl}/api/sync/shop_corrupt`, {
+    method: 'PUT',
+    headers: authHeaders,
+    body: JSON.stringify({ baseRevision: 0, envelope: makeValidEnvelope('recover') }),
+  });
+  assert.equal(corruptPutRes.status, 500);
+  const quarantineFiles = fs
+    .readdirSync(tempDir)
+    .filter((f) => f.startsWith('shop_corrupt.enc.json.corrupt-') && f.endsWith('.bak'));
+  assert.equal(quarantineFiles.length, 1, 'expected corrupt snapshot to be quarantined to .bak');
+
+  // 12c. Failed auth flood trips auth-fail 429 without blocking a valid bearer token
+  let gotAuth429 = false;
+  for (let i = 0; i < 25; i += 1) {
+    const r = await fetch(`${baseUrl}/api/sync/shop_a`, {
+      headers: { Authorization: 'Bearer brute-force-wrong' },
+    });
+    if (r.status === 429) {
+      gotAuth429 = true;
+      break;
+    }
+  }
+  assert.equal(gotAuth429, true, 'expected auth-fail bucket to return 429 after repeated bad tokens');
+  const validAfterFlood = await fetch(`${baseUrl}/api/sync/shop_a`, {
+    headers: { Authorization: `Bearer ${TEST_TOKEN}` },
+  });
+  assert.equal(validAfterFlood.status, 200, 'valid bearer token must remain usable despite bad-token flood');
 
   // 13. Sliding-window per-IP rate limit eventually returns 429 + Retry-After
   let got429 = false;

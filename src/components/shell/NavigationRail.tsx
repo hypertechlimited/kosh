@@ -92,7 +92,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
         aria-current={active ? 'page' : undefined}
         title={item.label}
         onClick={() => onSelectNav(item.id)}
-        className={`w-full min-h-9 flex items-center gap-2.5 px-2.5 py-1.5 text-xs rounded-md whitespace-nowrap transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100 ${
+        className={`w-full min-h-10 flex items-center gap-2.5 px-2.5 py-1.5 text-xs rounded-md whitespace-nowrap transition-[background-color,color,transform] duration-(--duration-fast) active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100 ${
           collapsed ? 'justify-center' : 'justify-center lg:justify-start'
         } ${
           active
@@ -280,51 +280,29 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
 
       {/* Footer Utilities */}
       <div className="p-2.5 lg:p-3 border-t border-slate-200 dark:border-slate-800 text-xs space-y-2 shrink-0">
-        {collapsed ? (
-          <div className="flex flex-col items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onSetLanguage(language === 'en' ? 'ne' : 'en')}
-              aria-label={tx(language, 'Switch language', 'भाषा बदल्नुहोस्')}
-              title={tx(language, 'Switch language', 'भाषा बदल्नुहोस्')}
-              className="w-9 h-9 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-            >
-              {language === 'en' ? 'ने' : 'EN'}
-            </button>
-            <button
-              type="button"
-              onClick={onOpenWorkspaceModal}
-              aria-label={tx(language, 'Switch company or branch workspace', 'कम्पनी वा शाखा परिवर्तन गर्नुहोस्')}
-              title={companyLegalName}
-              className="w-9 h-9 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
-            >
-              <Building2 className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="flex lg:hidden flex-col items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onSetLanguage(language === 'en' ? 'ne' : 'en')}
-                aria-label={tx(language, 'Switch language', 'भाषा बदल्नुहोस्')}
-                title={tx(language, 'Switch language', 'भाषा बदल्नुहोस्')}
-                className="w-9 h-9 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                {language === 'en' ? 'ने' : 'EN'}
-              </button>
-              <button
-                type="button"
-                onClick={onOpenWorkspaceModal}
-                aria-label={tx(language, 'Switch company or branch workspace', 'कम्पनी वा शाखा परिवर्तन गर्नुहोस्')}
-                title={companyLegalName}
-                className="w-9 h-9 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
-              >
-                <Building2 className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
+        <div className={collapsed ? 'flex flex-col items-center gap-2' : 'flex lg:hidden flex-col items-center gap-2'}>
+          <button
+            type="button"
+            onClick={() => onSetLanguage(language === 'en' ? 'ne' : 'en')}
+            aria-label={tx(language, 'Switch language', 'भाषा बदल्नुहोस्')}
+            title={tx(language, 'Switch language', 'भाषा बदल्नुहोस्')}
+            className="w-10 h-10 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition-transform"
+          >
+            {language === 'en' ? 'ने' : 'EN'}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenWorkspaceModal}
+            aria-label={tx(language, 'Switch company or branch workspace', 'कम्पनी वा शाखा परिवर्तन गर्नुहोस्')}
+            title={companyLegalName}
+            className="w-10 h-10 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 transition-transform"
+          >
+            <Building2 className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
 
-            <div className="hidden lg:block space-y-2">
+        {!collapsed && (
+          <div className="hidden lg:block space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div
                   className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
@@ -383,8 +361,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
                   )}
                 </p>
               </button>
-            </div>
-          </>
+          </div>
         )}
       </div>
     </aside>

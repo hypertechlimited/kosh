@@ -85,6 +85,65 @@ export function sanitizePrintFileTitle(raw: string): string {
     .slice(0, 80) || 'kosh-document';
 }
 
+export function escapePrintHtmlText(raw: string): string {
+  return String(raw)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Strips executable markup and dangerous URL schemes from captured print DOM HTML
+ * before injecting into the isolated print iframe. Pure string sanitizer so it is
+ * directly unit- and fuzz-testable in Node without jsdom.
+ */
+export function sanitizePrintHtmlFragment(rawHtml: string): string {
+  const activeTagRe =
+    /<\s*(script|iframe|object|embed|applet|base|link|meta|template|noscript|foreignobject|animate|animatemotion|animatetransform|set|handler)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi;
+  const activeOpenTagRe =
+    /<\s*(script|iframe|object|embed|applet|base|link|meta|template|noscript|foreignobject|animate|animatemotion|animatetransform|set|handler)\b[^>]*\/?\s*>/gi;
+  const eventAttrRe = /\s+on[a-z0-9_-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+  const dangerousSchemeAttrRe =
+    /\s+(href|src|xlink:href|action|formaction|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+  const srcdocAttrRe = /\s+srcdoc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+
+  const isDangerousUrl = (rawUrl: string): boolean => {
+    const entityDecoded = rawUrl
+      .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+      .replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)));
+    let decoded = '';
+    for (let i = 0; i < entityDecoded.length; i += 1) {
+      const ch = entityDecoded.charCodeAt(i);
+      if (ch > 0x20) decoded += entityDecoded[i];
+    }
+    const lower = decoded.toLowerCase();
+    return (
+      lower.startsWith('javascript:') ||
+      lower.startsWith('vbscript:') ||
+      lower.startsWith('data:text/html') ||
+      lower.startsWith('data:image/svg+xml')
+    );
+  };
+
+  let clean = String(rawHtml ?? '');
+  for (let pass = 0; pass < 4; pass += 1) {
+    const before = clean;
+    clean = clean
+      .replace(activeTagRe, '')
+      .replace(activeOpenTagRe, '')
+      .replace(eventAttrRe, '')
+      .replace(srcdocAttrRe, '')
+      .replace(dangerousSchemeAttrRe, (full, _attr, dq, sq, bare) => {
+        const val = dq ?? sq ?? bare ?? '';
+        return isDangerousUrl(val) ? '' : full;
+      });
+    if (clean === before) break;
+  }
+  return clean;
+}
+
 /**
  * Prints the given DOM element inside a dedicated hidden iframe using the exact
  * `@page` geometry for the chosen paper size (A4, A5, 2-up A5 on A4, 80mm, 58mm).
@@ -98,7 +157,8 @@ export function printElementIsolated(params: {
   if (typeof document === 'undefined' || typeof window === 'undefined') return false;
 
   const spec = getPrintPageSpec(params.format);
-  const safeTitle = sanitizePrintFileTitle(params.title);
+  const safeTitle = escapePrintHtmlText(sanitizePrintFileTitle(params.title));
+  const safeBodyHtml = sanitizePrintHtmlFragment(params.element.innerHTML);
 
   // Clone stylesheets from the host document so Tailwind classes & self-hosted Devanagari fonts carry into the print frame
   const styleNodes = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
@@ -107,6 +167,8 @@ export function printElementIsolated(params: {
 
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
+  // Disallow script execution inside the isolated print document as defense in depth
+  iframe.setAttribute('sandbox', 'allow-same-origin allow-modals');
   iframe.style.position = 'fixed';
   iframe.style.right = '0';
   iframe.style.bottom = '0';
@@ -126,7 +188,7 @@ export function printElementIsolated(params: {
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>${safeTitle.replace(/</g, '&lt;')}</title>
+  <title>${safeTitle}</title>
   ${styleNodes}
   <style>
     ${spec.pageCss}
@@ -183,7 +245,7 @@ export function printElementIsolated(params: {
   </style>
 </head>
 <body>
-  <div class="kosh-print-root">${params.element.innerHTML}</div>
+  <div class="kosh-print-root">${safeBodyHtml}</div>
 </body>
 </html>`);
   frameDoc.close();

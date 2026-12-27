@@ -35,7 +35,7 @@ export function applyThemeToDocument(mode: ThemeMode): ResolvedTheme {
     }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', resolved === 'dark' ? '#0F172A' : '#0F766E');
+      meta.setAttribute('content', resolved === 'dark' ? '#020617' : '#0F172A');
     }
   }
   return resolved;

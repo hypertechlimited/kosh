@@ -21,6 +21,7 @@ import {
   adToBs,
   formatBsDisplay,
   formatFiscalYear,
+  getTodayAdIso,
   resolveActiveDateAd,
   resolveActiveDateBs,
 } from './core/bikramSambat';
@@ -206,6 +207,8 @@ export default function App() {
   const [firstSeenIso] = useState<string>(() => ensureFirstSeenIso());
   const [lastBackupIso, setLastBackupIso] = useState<string | null>(() => getLastBackupIso());
   const [dismissedBackupBanner, setDismissedBackupBanner] = useState(false);
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+  const applyUpdateRef = useRef<(() => void) | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const revisionRef = useRef<number>(0);
   const lastSnapshotDayRef = useRef<string>('');
@@ -219,6 +222,64 @@ export default function App() {
   });
   const isOnline = useOnlineStatus();
   const { themeMode, setThemeMode } = useTheme();
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  useEffect(() => {
+    const onPreloadError = (event: Event) => {
+      event.preventDefault();
+      applyUpdateRef.current = () => window.location.reload();
+      setUpdateAvailable(true);
+    };
+    window.addEventListener('vite:preloadError', onPreloadError);
+
+    let active = true;
+    let onControllerChange: (() => void) | null = null;
+    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+      const promptWithWaiting = (waiting: ServiceWorker) => {
+        if (!active) return;
+        applyUpdateRef.current = () => {
+          if (!onControllerChange) {
+            onControllerChange = () => window.location.reload();
+            navigator.serviceWorker.addEventListener('controllerchange', onControllerChange, { once: true });
+          }
+          waiting.postMessage({ type: 'SKIP_WAITING' });
+        };
+        setUpdateAvailable(true);
+      };
+
+      navigator.serviceWorker
+        .register(`${import.meta.env.BASE_URL}sw.js`)
+        .then((reg) => {
+          if (!active) return;
+          if (reg.waiting && navigator.serviceWorker.controller) {
+            promptWithWaiting(reg.waiting);
+          }
+          reg.addEventListener('updatefound', () => {
+            const installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                promptWithWaiting(installing);
+              }
+            });
+          });
+        })
+        .catch(() => {
+          // ignore SW registration failure in restricted environments
+        });
+    }
+
+    return () => {
+      active = false;
+      window.removeEventListener('vite:preloadError', onPreloadError);
+      if (onControllerChange) {
+        navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      }
+    };
+  }, []);
 
   const strings = KOSH_I18N[language];
   const backupStatus = useMemo(
@@ -644,7 +705,7 @@ export default function App() {
 
     const policy = next.autoBackupPolicy;
     if (policy && policy.schedule !== 'MANUAL') {
-      const todayKey = new Date().toISOString().slice(0, 10);
+      const todayKey = getTodayAdIso();
       const shouldDaily = policy.schedule === 'DAILY' && lastSnapshotDayRef.current !== todayKey;
       const threshold = Math.max(1, policy.everyNVouchers ?? 10);
       const shouldVoucher =
@@ -775,7 +836,7 @@ export default function App() {
     ) => {
       setState((prev) => {
         if (isLedgerUnregistered(prev)) return prev;
-        const dateAd = prev.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+        const dateAd = resolveActiveDateAd(prev.company.activeDateAd);
         const dateBs = adToBs(dateAd).formatted;
         const next: KoshLedgerState = {
           ...prev,
@@ -1464,6 +1525,12 @@ export default function App() {
           backToEncyclopediaLabel={strings.actions.backToEncyclopedia}
           onBackToGuide={() => handleOpenGuide(guideTopic)}
           onDismissGuideReturn={() => setNavIntent(null)}
+          updateAvailable={updateAvailable}
+          onApplyUpdate={() => {
+            if (applyUpdateRef.current) applyUpdateRef.current();
+            else window.location.reload();
+          }}
+          onDismissUpdate={() => setUpdateAvailable(false)}
         />
 
         <main
@@ -1483,6 +1550,7 @@ export default function App() {
               </div>
             }
           >
+          <div key={activeNav} className="kosh-view-enter">
           {activeNav === 'overview' && (
             <ErrorBoundary sectionLabel="Overview">
             <OverviewView
@@ -1543,7 +1611,7 @@ export default function App() {
                 const dest = (state.godowns ?? []).find((g) => g.id === input.toGodownId);
                 if (!item) return undefined;
                 return handleIssueChallan({
-                  dateAd: state.company.activeDateAd ?? new Date().toISOString().slice(0, 10),
+                  dateAd: resolveActiveDateAd(state.company.activeDateAd),
                   purpose: 'STOCK_TRANSFER',
                   partyName: dest ? dest.name : input.toGodownId,
                   partyAddress: dest?.location,
@@ -1773,6 +1841,7 @@ export default function App() {
             />
             </ErrorBoundary>
           )}
+          </div>
             {showCommandPalette && (
           <CommandPalette
             open={showCommandPalette}

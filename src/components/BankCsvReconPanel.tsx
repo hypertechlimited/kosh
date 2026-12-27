@@ -8,7 +8,7 @@ import {
   STATEMENT_PRESET_META,
   StatementPreset,
 } from '../core/bankCsvImport';
-import { formatNpr } from '../core/bikramSambat';
+import { formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
 import { tx } from '../core/i18n';
 import { fromPaisa, parseStrictAmount, toPaisa } from '../core/money';
 import { getSavedCustomBankParsers } from '../core/plugins/harness';
@@ -54,7 +54,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [feeOverrides, setFeeOverrides] = useState<Record<number, string>>({});
 
-  const fallbackDateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const fallbackDateAd = resolveActiveDateAd(state.company.activeDateAd);
 
   const applyMatchResult = (rows: ReturnType<typeof parseBankStatementCsv>['rows']) => {
     const result = matchStatementRowsToLedger(rows, state);

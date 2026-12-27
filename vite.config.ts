@@ -19,7 +19,8 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
+        injectRegister: false,
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
           id: basePath,
@@ -56,6 +57,8 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,webp,svg,woff,woff2}'],
           cleanupOutdatedCaches: true,
+          navigateFallback: `${basePath}index.html`,
+          navigateFallbackDenylist: [/^\/api\//],
         },
         // Dev SW registration relies on Vite HMR (import.meta.hot.send), which throws
         // SendBeforeConnectError in Vite 8 when HMR is disabled (server.ts / DISABLE_HMR).

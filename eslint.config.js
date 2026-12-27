@@ -37,11 +37,11 @@ const koshPlugin = {
 
 export default [
   {
-    ignores: ['dist/', 'node_modules/', 'server.ts', 'src/service-worker.ts', 'scripts/'],
+    ignores: ['dist/', 'node_modules/'],
   },
   js.configs.recommended,
   {
-    files: ['**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx}'],
     languageOptions: {
       parser: babelParser,
       parserOptions: {
@@ -66,6 +66,43 @@ export default [
       'kosh/require-catch-justification': 'error',
       'no-undef': 'off',
       'no-unused-vars': 'off',
+    },
+  },
+  {
+    files: ['server.ts'],
+    languageOptions: {
+      parser: babelParser,
+      parserOptions: {
+        requireConfigFile: false,
+        babelOptions: {
+          plugins: [['@babel/plugin-syntax-typescript', { isTSX: false, allExtensions: true }]],
+        },
+        sourceType: 'module',
+      },
+      globals: { ...globals.node },
+    },
+    plugins: {
+      kosh: koshPlugin,
+    },
+    rules: {
+      'no-empty': ['error', { allowEmptyCatch: false }],
+      'kosh/require-catch-justification': 'error',
+      'no-undef': 'off',
+      'no-unused-vars': 'off',
+    },
+  },
+  {
+    files: ['scripts/**/*.{js,mjs}'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: { ...globals.node },
+    },
+    plugins: {
+      kosh: koshPlugin,
+    },
+    rules: {
+      'no-empty': ['error', { allowEmptyCatch: false }],
+      'kosh/require-catch-justification': 'error',
     },
   },
 ];

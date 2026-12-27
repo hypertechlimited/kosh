@@ -42,6 +42,23 @@ import { Button, DataTable, StatusLabel } from './ui';
 
 export type { NavSection };
 
+const MENU_ITEM_CLASS =
+  'w-full min-h-10 px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 active:bg-slate-100 dark:active:bg-slate-700/70 transition-colors';
+const MENU_ICON_CLASS = 'w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0';
+const KPI_CELL_CLASS =
+  'group relative text-left p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 active:bg-slate-100/70 dark:active:bg-slate-800/70 active:scale-[0.99] transition-[background-color,transform] duration-(--duration-fast) ease-(--ease-kosh)';
+const KPI_LABEL_CLASS = 'text-xs font-medium text-slate-500 dark:text-slate-400 pr-5';
+const KPI_VALUE_CLASS =
+  'mt-2 font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50 tabular-nums tracking-tight leading-none';
+const KPI_META_CLASS =
+  'mt-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate';
+const KPI_ARROW_CLASS =
+  'w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute top-4 right-4 opacity-0 -translate-x-0.5 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 group-focus-visible:translate-x-0 transition-[opacity,transform] duration-150';
+const QUICKSTART_CARD_CLASS =
+  'p-3 rounded-md border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600 active:scale-[0.99] text-left transition-[border-color,transform] duration-(--duration-fast)';
+const SECTION_LINK_CLASS =
+  'text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white whitespace-nowrap transition-colors';
+
 interface OverviewViewProps {
   state: KoshLedgerState;
   strings: KoshStrings;
@@ -219,7 +236,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 mt-1.5 w-60 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm py-1 z-30 text-xs"
+                className="kosh-badge-settle absolute right-0 mt-1.5 w-60 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm py-1 z-30 text-xs"
               >
                 {createActions && onQuickAction && createActions.length > 0 && (
                   <>
@@ -237,9 +254,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             setMenuOpen(false);
                             onQuickAction(action.slug);
                           }}
-                          className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                          className={MENU_ITEM_CLASS}
                         >
-                          <Icon className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
+                          <Icon className={MENU_ICON_CLASS} aria-hidden="true" />
                           <span>{tx(language, action.en, action.ne)}</span>
                         </button>
                       );
@@ -255,9 +272,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       setMenuOpen(false);
                       onVerifyHealth();
                     }}
-                    className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className={MENU_ITEM_CLASS}
                   >
-                    <ShieldCheck className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
+                    <ShieldCheck className={MENU_ICON_CLASS} aria-hidden="true" />
                     <span>{tx(language, 'Check Ledger Health', 'स्वास्थ्य जाँच')}</span>
                   </button>
                 )}
@@ -269,9 +286,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       setMenuOpen(false);
                       onExportBackup();
                     }}
-                    className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className={MENU_ITEM_CLASS}
                   >
-                    <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
+                    <Download className={MENU_ICON_CLASS} aria-hidden="true" />
                     <span>{tx(language, 'Export Backup JSON', 'ब्याकअप JSON')}</span>
                   </button>
                 )}
@@ -283,9 +300,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       setMenuOpen(false);
                       onOpenAuditReport();
                     }}
-                    className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className={MENU_ITEM_CLASS}
                   >
-                    <FileCheck2 className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
+                    <FileCheck2 className={MENU_ICON_CLASS} aria-hidden="true" />
                     <span>{tx(language, 'CA Audit Report', 'CA अडिट रिपोर्ट')}</span>
                   </button>
                 )}
@@ -297,9 +314,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       setMenuOpen(false);
                       onFollowShortLink('setup-company');
                     }}
-                    className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className={MENU_ITEM_CLASS}
                   >
-                    <Building2 className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
+                    <Building2 className={MENU_ICON_CLASS} aria-hidden="true" />
                     <span>
                       {pinLockEnabled
                         ? strings.actions.businessSetup
@@ -315,9 +332,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       setMenuOpen(false);
                       onOpenGuide('start');
                     }}
-                    className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className={MENU_ITEM_CLASS}
                   >
-                    <BookOpen className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
+                    <BookOpen className={MENU_ICON_CLASS} aria-hidden="true" />
                     <span>{strings.actions.openGuide}</span>
                   </button>
                 )}
@@ -329,7 +346,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     setMenuOpen(false);
                     onNavigate('compliance');
                   }}
-                  className="w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className={`${MENU_ITEM_CLASS} justify-between`}
                 >
                   <span>{strings.actions.materializedView}</span>
                   <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
@@ -348,15 +365,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('invoices')}
-          className="group text-left p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors duration-150"
+          className={KPI_CELL_CLASS}
         >
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <ArrowUpRight className={KPI_ARROW_CLASS} aria-hidden="true" />
+          <p className={KPI_LABEL_CLASS}>
             {strings.kpi.netSales} ({formatFiscalYear(state.company.fiscalYear, language)})
           </p>
-          <p className="mt-2 font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50 tabular-nums tracking-tight leading-none">
+          <p className={KPI_VALUE_CLASS}>
             {formatNpr(summary.netSales, true, language)}
           </p>
-          <p className="mt-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate">
+          <p className={KPI_META_CLASS}>
             {strings.kpi.gross} {formatNpr(summary.totalRevenue, false, language)} · {strings.kpi.returns} {formatNpr(summary.salesReturns, false, language)}
           </p>
         </button>
@@ -364,13 +382,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('reports')}
-          className="group text-left p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors duration-150 sm:border-l border-slate-200 dark:border-slate-800 lg:border-l-0"
+          className={`${KPI_CELL_CLASS} sm:border-l border-slate-200 dark:border-slate-800 lg:border-l-0`}
         >
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{strings.kpi.netVat}</p>
-          <p className="mt-2 font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50 tabular-nums tracking-tight leading-none">
+          <ArrowUpRight className={KPI_ARROW_CLASS} aria-hidden="true" />
+          <p className={KPI_LABEL_CLASS}>{strings.kpi.netVat}</p>
+          <p className={KPI_VALUE_CLASS}>
             {formatNpr(summary.netVatPayable, true, language)}
           </p>
-          <p className="mt-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate">
+          <p className={KPI_META_CLASS}>
             {strings.kpi.output} {formatNpr(summary.outputVat, false, language)} · {strings.kpi.input} {formatNpr(summary.inputVat, false, language)}
           </p>
         </button>
@@ -378,13 +397,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('udharo')}
-          className="group text-left p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors duration-150 sm:border-t lg:border-t-0 border-slate-200 dark:border-slate-800"
+          className={`${KPI_CELL_CLASS} sm:border-t lg:border-t-0 border-slate-200 dark:border-slate-800`}
         >
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{strings.kpi.udharoReceivable}</p>
-          <p className="mt-2 font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50 tabular-nums tracking-tight leading-none">
+          <ArrowUpRight className={KPI_ARROW_CLASS} aria-hidden="true" />
+          <p className={KPI_LABEL_CLASS}>{strings.kpi.udharoReceivable}</p>
+          <p className={KPI_VALUE_CLASS}>
             {formatNpr(summary.receivablesUdharo, true, language)}
           </p>
-          <p className="mt-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate">
+          <p className={KPI_META_CLASS}>
             {strings.kpi.cashBank} {formatNpr(summary.cashAndBank, false, language)}
           </p>
         </button>
@@ -392,13 +412,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('purchases')}
-          className="group text-left p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors duration-150 sm:border-t sm:border-l lg:border-t-0 lg:border-l-0 border-slate-200 dark:border-slate-800"
+          className={`${KPI_CELL_CLASS} sm:border-t sm:border-l lg:border-t-0 lg:border-l-0 border-slate-200 dark:border-slate-800`}
         >
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{strings.kpi.pendingTds}</p>
-          <p className="mt-2 font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50 tabular-nums tracking-tight leading-none">
+          <ArrowUpRight className={KPI_ARROW_CLASS} aria-hidden="true" />
+          <p className={KPI_LABEL_CLASS}>{strings.kpi.pendingTds}</p>
+          <p className={KPI_VALUE_CLASS}>
             {formatNpr(summary.tdsPayable + summary.ssfPayable, true, language)}
           </p>
-          <p className="mt-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate">
+          <p className={KPI_META_CLASS}>
             {formatCount(pendingDepositCount, language)} {strings.kpi.pendingDeposits}
           </p>
         </button>
@@ -416,7 +437,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('pos')}
-              className="p-3 rounded-md border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600 text-left transition-colors"
+              className={QUICKSTART_CARD_CLASS}
             >
               <span className="font-semibold text-slate-900 dark:text-slate-100">
                 1. {tx(language, 'Add product or service', 'सामान वा सेवा थप्नुहोस्')}
@@ -428,7 +449,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('udharo')}
-              className="p-3 rounded-md border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600 text-left transition-colors"
+              className={QUICKSTART_CARD_CLASS}
             >
               <span className="font-semibold text-slate-900 dark:text-slate-100">
                 2. {tx(language, 'Add customer or supplier', 'ग्राहक वा सप्लायर थप्नुहोस्')}
@@ -440,7 +461,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               onClick={onOpenNewInvoice}
-              className="p-3 rounded-md border border-slate-900/20 dark:border-slate-100/20 bg-slate-100/70 dark:bg-slate-800/60 hover:border-slate-900/40 dark:hover:border-slate-100/40 text-left transition-colors"
+              className="p-3 rounded-md border border-slate-900/20 dark:border-slate-100/20 bg-slate-100/70 dark:bg-slate-800/60 hover:border-slate-900/40 dark:hover:border-slate-100/40 active:scale-[0.99] text-left transition-[border-color,transform] duration-(--duration-fast)"
             >
               <span className="font-semibold text-slate-950 dark:text-slate-50">
                 3. {tx(language, 'Issue first tax invoice', 'पहिलो कर बीजक जारी गर्नुहोस्')}
@@ -463,7 +484,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('invoices')}
-              className="text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white whitespace-nowrap"
+              className={SECTION_LINK_CLASS}
             >
               {strings.actions.viewAllInvoices}
             </button>
@@ -556,7 +577,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('udharo')}
-              className="text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white whitespace-nowrap"
+              className={SECTION_LINK_CLASS}
             >
               {strings.actions.openKhata}
             </button>
@@ -573,7 +594,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   key={row.party.id}
                   type="button"
                   onClick={() => onNavigate('udharo')}
-                  className="w-full text-left px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                  className="w-full text-left px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 active:bg-slate-100/70 dark:active:bg-slate-800/70 transition-colors"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
@@ -618,7 +639,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           type="button"
           aria-expanded={detailsOpen}
           onClick={() => setDetailsOpen((prev) => !prev)}
-          className="w-full px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+          className="w-full px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/40 active:bg-slate-100/70 dark:active:bg-slate-800/70 transition-colors"
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs min-w-0">
             <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">

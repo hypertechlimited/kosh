@@ -308,7 +308,7 @@ export function StockModals({
             />
             {tx(language, 'VAT Exempt Agricultural / Basic Commodity', 'भ्याट छुट कृषि वा आधारभूत वस्तु')}
           </label>
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex items-center justify-end gap-2 pt-2">
             <Button size="sm" variant="secondary" onClick={onCloseAddSku}>
               {tx(language, 'Cancel', 'रद्द')}
             </Button>
@@ -441,7 +441,7 @@ export function StockModals({
             onChange={(e) => onSetAdjReason(e.target.value)}
             placeholder={tx(language, 'e.g. Damaged packaging / physical count variance', 'उदा. प्याकेजिङ क्षति / भौतिक गणना फरक')}
           />
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex items-center justify-end gap-2 pt-2">
             <Button size="sm" variant="secondary" onClick={onCloseAdjModal}>
               {tx(language, 'Cancel', 'रद्द')}
             </Button>

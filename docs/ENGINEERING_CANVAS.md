@@ -48,12 +48,12 @@ or show a white screen. Every architectural decision is judged against these fou
 
 | Layer | Metric | Value | Assessment |
 |---|---|---|---|
-| Correctness | Engine properties tested (DR=CR, TB balance, GL-1300 parity, FEFO, TDS, net VAT, Annex 13, storage locks, HTTP sync API, CSV/FY/Excel, workspace lens, active date, CBMS threshold, CRM/CBMS plugins, PAN/date validation, landed-cost/FX/BOM, CRM follow-ups & pipeline) | 225 tests (36 files), all green | Strong |
+| Correctness | Engine properties tested (DR=CR, TB balance, GL-1300 parity, FEFO, TDS, net VAT, Annex 13, storage locks, HTTP sync API, CSV/FY/Excel, workspace lens, active date, CBMS threshold, CRM/CBMS plugins, PAN/date validation, landed-cost/FX/BOM, CRM follow-ups & pipeline, multi-seed VOPR raw-journal oracle, closed-FY exhaustion, BigInt FX, print XSS/CSV fuzz) | 229 tests (37 files), all green | Strong |
 | Hygiene | `console.log` / unjustified empty catch / `any` / `parseFloat` money | 0 / 0 / 0 / 0 | Enforced by ESLint (`kosh/require-catch-justification`) + design ratchet |
 | i18n | `tx()` call sites · string keys | 906 · 173 | Bilingual by construction |
-| Tests | Unit + integration suites including `src/serverSyncApi.test.ts` and `src/core/coreModules.test.ts` | 225 tests, all green | Full offline + sync HTTP coverage |
-| Bundle | Largest JS chunk (`NODE_ENV=production`, lazy-loaded views) | 378 KB (budget 420 KB) | Passes `npm run budget` |
-| Weight | JS total · Fonts · Images · CSS (`NODE_ENV=production`) | 1746 KB · 236 KB · 0 KB · 90 KB | Under budget (Devanagari 400-weight subset only to stay ≤250 KB) |
+| Tests | Unit + integration + VOPR fuzz suites including `src/core/voprFuzz.test.ts`, `src/serverSyncApi.test.ts`, and `src/core/coreModules.test.ts` | 229 tests, all green | Full offline + sync HTTP coverage |
+| Bundle | Largest JS chunk (`NODE_ENV=production`, lazy-loaded views) | 379 KB (budget 420 KB) | Passes `npm run budget` |
+| Weight | JS total · Fonts · Images · CSS (`NODE_ENV=production`) | 1746 KB · 238 KB · 0 KB · 89 KB | Under budget (Devanagari 400-weight subset only to stay ≤250 KB) |
 | Dependencies | runtime / devDeps | 9 / 19 | Lean |
 | CI | PR gate + Pages deploy (`lint`, `lint:eslint`, `design`, `check:docs`, `test`, `build`, `budget`) | aligned | Enforced |
 | Structure | Largest non-test files | `App.tsx` 1,846 (`WorkspaceModals` extracted) · `ReportsView` 1,466 · `UdharoView` 1,401 · `PurchasesTdsView` 1,391 · `ird/salesInvoicing.ts` 1,267 · `koshStore.ts` 1,239 · `types.ts` 1,167 · `InvoicePrintModal` 1,109 | Active decomposition target |

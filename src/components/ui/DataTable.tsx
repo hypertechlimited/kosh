@@ -97,13 +97,13 @@ export function DataTable<T>({
       <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           {caption ? <caption className="sr-only">{caption}</caption> : null}
-          <thead>
+          <thead className="sticky top-0 z-10">
             <tr className={`${HEAD_CLASSES[size]} font-medium text-slate-500 dark:text-slate-400`}>
               {columns.map((column) => (
                 <th
                   key={column.key}
                   scope="col"
-                  className={`${HEAD_CLASSES[size]} ${column.align === 'right' ? 'text-right' : 'text-left'}`}
+                  className={`${HEAD_CLASSES[size]} whitespace-nowrap ${column.align === 'right' ? 'text-right' : 'text-left'}`}
                 >
                   {column.header}
                 </th>
@@ -128,7 +128,7 @@ export function DataTable<T>({
                 }
                 className={
                   onRowClick
-                    ? 'cursor-pointer transition-colors duration-150 hover:bg-slate-50 dark:hover:bg-slate-800/60 focus-visible:bg-teal-50/50 dark:focus-visible:bg-teal-950/50 focus-visible:outline-none'
+                    ? 'cursor-pointer transition-colors duration-150 hover:bg-slate-50 dark:hover:bg-slate-800/60 focus-visible:bg-slate-100/90 dark:focus-visible:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-slate-400 dark:focus-visible:ring-slate-500'
                     : 'transition-colors duration-150 hover:bg-slate-50/60 dark:hover:bg-slate-800/40'
                 }
               >
@@ -169,16 +169,16 @@ export function DataTable<T>({
                   }
                 : undefined
             }
-            className={`rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 ${
-              onRowClick ? 'cursor-pointer active:bg-slate-50 dark:active:bg-slate-800' : ''
+            className={`rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 transition-[background-color,transform] duration-150 ${
+              onRowClick ? 'cursor-pointer active:scale-[0.99] active:bg-slate-50 dark:active:bg-slate-800' : ''
             }`}
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-3 pb-2 border-b border-slate-100 dark:border-slate-800/80">
               <div className="text-sm font-medium text-slate-900 dark:text-slate-100 min-w-0">
                 {primaryColumn.cell(row)}
               </div>
             </div>
-            <dl className="mt-2 space-y-1.5">
+            <dl className="mt-2.5 space-y-1.5">
               {cardColumns.map((column) => (
                 <div key={column.key} className="flex items-baseline justify-between gap-3 text-xs">
                   <dt className="text-slate-500 dark:text-slate-400">{column.header}</dt>

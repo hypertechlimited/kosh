@@ -6,7 +6,7 @@ import {
   getExpiryActionQueue,
   ReorderDraftLine,
 } from '../core/automationEngine';
-import { formatNpr } from '../core/bikramSambat';
+import { formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
 import { buildReorderDraftCsv, downloadTextFile } from '../core/excelExport';
 import { tx } from '../core/i18n';
 import { KoshLedgerState, Language } from '../core/types';
@@ -36,7 +36,7 @@ export const ReorderExpiryPanel: React.FC<ReorderExpiryPanelProps> = ({
 
   const drafts = useMemo(() => computeReorderDrafts(state), [state]);
   const expiryItems = useMemo(() => getExpiryActionQueue(state), [state]);
-  const activeDateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
 
   const flatReorderRows = useMemo(
     () =>

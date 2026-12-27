@@ -26,12 +26,26 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install dependencies
+      - name: Setup Bun (when bun.lock is present)
+        if: hashFiles('bun.lock') != ''
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies (locked)
         run: |
           if [ -f package-lock.json ]; then
             npm ci
+          elif [ -f bun.lock ]; then
+            bun install --frozen-lockfile
           else
-            npm install --no-audit --no-fund
+            npm install --no-fund
+          fi
+
+      - name: Dependency vulnerability check
+        run: |
+          if [ -f package-lock.json ]; then
+            npm audit --omit=dev --audit-level=high
+          elif [ -f bun.lock ]; then
+            bun audit --prod --audit-level=high || echo "Advisory: review bun audit output above"
           fi
 
       - name: Run accounting, IRD & sync API test suite
@@ -40,7 +54,7 @@ jobs:
       - name: TypeScript check
         run: npm run lint
 
-      - name: ESLint (hooks + a11y)
+      - name: ESLint (src, server, scripts)
         run: npm run lint:eslint
 
       - name: Design system anti-slop rules

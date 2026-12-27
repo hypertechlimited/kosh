@@ -114,7 +114,50 @@ export interface FxConversionResult {
 }
 
 /**
+ * Multiplies two finite non-negative decimal numbers to exact integer paisa (×100)
+ * using BigInt decimal scaling (half away from zero) — zero IEEE-754 float drift.
+ */
+function parseDecimalToBigInt(value: number): { int: bigint; scale: number } {
+  const s = String(value);
+  const expMatch = /^(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/.exec(s);
+  if (expMatch) {
+    const intPart = expMatch[1];
+    const fracPart = expMatch[2] ?? '';
+    const exp = Number(expMatch[3]);
+    const digits = BigInt(intPart + fracPart);
+    const netScale = fracPart.length - exp;
+    if (netScale >= 0) return { int: digits, scale: netScale };
+    return { int: digits * 10n ** BigInt(-netScale), scale: 0 };
+  }
+  const [intPart, fracPart = ''] = s.split('.');
+  return { int: BigInt(intPart + fracPart), scale: fracPart.length };
+}
+
+function mulNonNegativeDecimalToPaisa(a: number, b: number): number {
+  const da = parseDecimalToBigInt(a);
+  const db = parseDecimalToBigInt(b);
+  const numerator = da.int * db.int * 100n;
+  const totalScale = da.scale + db.scale;
+  if (totalScale === 0) {
+    const asNum = Number(numerator);
+    if (!Number.isSafeInteger(asNum)) {
+      throw new Error('Converted NPR amount exceeds safe integer paisa range.');
+    }
+    return asNum;
+  }
+  const denom = 10n ** BigInt(totalScale);
+  const half = denom / 2n;
+  const rounded = (numerator + half) / denom;
+  const asNum = Number(rounded);
+  if (!Number.isSafeInteger(asNum)) {
+    throw new Error('Converted NPR amount exceeds safe integer paisa range.');
+  }
+  return asNum;
+}
+
+/**
  * Offline integer-paisa foreign-currency to NPR converter using an operator-supplied rate.
+ * Uses exact BigInt decimal scaling to eliminate IEEE-754 rounding drift.
  */
 export function convertForeignToNpr(
   foreignAmount: number,
@@ -129,7 +172,7 @@ export function convertForeignToNpr(
   if (!/^[A-Z]{3}$/.test(code)) {
     throw new Error(`Invalid ISO currency code "${currencyCode}".`);
   }
-  const nprPaisa = Math.round(safeForeign * safeRate * 100);
+  const nprPaisa = mulNonNegativeDecimalToPaisa(safeForeign, safeRate);
   return {
     currencyCode: code,
     foreignAmount: roundPaisa(safeForeign),

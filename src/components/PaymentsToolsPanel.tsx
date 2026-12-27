@@ -9,7 +9,7 @@ import {
   Upload,
   XCircle,
 } from 'lucide-react';
-import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
+import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
 import { tx } from '../core/i18n';
 import { parseStrictAmount } from '../core/money';
 import {
@@ -82,7 +82,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
   onSaveMerchantQr,
   onSaveMerchantEmvCo,
 }) => {
-  const defaultDateAd = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const defaultDateAd = resolveActiveDateAd(state.company.activeDateAd);
   const [section, setSection] = useState<ToolSection>('pdc');
   const [errorMsg, setErrorMsg] = useState('');
 

@@ -571,7 +571,7 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex items-center justify-end gap-2 pt-2">
             <Button type="button" size="sm" variant="secondary" onClick={() => setShowNewChallan(false)}>
               {tx(language, 'Cancel', 'रद्द')}
             </Button>
@@ -607,7 +607,7 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
             onChange={(e) => setReceiverNote(e.target.value)}
             placeholder="Received intact"
           />
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex items-center justify-end gap-2 pt-1">
             <Button size="sm" variant="secondary" onClick={() => setDeliverTarget(null)}>
               {tx(language, 'Cancel', 'रद्द')}
             </Button>

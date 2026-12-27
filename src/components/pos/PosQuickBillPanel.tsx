@@ -18,6 +18,12 @@ import type {
 import { DynamicPaymentQr } from '../DynamicPaymentQr';
 import { Button, Modal } from '../ui';
 
+const POS_LABEL_CLASS = 'block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1';
+const POS_SELECT_CLASS =
+  'w-full min-h-10 pl-3 pr-9 py-2 text-xs leading-normal bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100';
+const POS_INPUT_CLASS =
+  'w-full min-h-10 px-3 py-2 text-xs leading-normal bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100';
+
 export interface PosQuickBillPanelProps {
   state: KoshLedgerState;
   language: Language;
@@ -129,7 +135,7 @@ export function PosQuickBillPanel({
             </div>
             <div className="relative w-full sm:w-64">
               <ScanBarcode
-                className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 absolute left-2.5 top-2.5 pointer-events-none"
+                className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -148,13 +154,13 @@ export function PosQuickBillPanel({
                 }}
                 placeholder={tx(language, 'Scan barcode / SKU + Enter...', 'बारकोड / SKU स्क्यान + Enter...')}
                 aria-label={tx(language, 'Scan barcode or filter POS items', 'बारकोड स्क्यान वा सामान खोज्नुहोस्')}
-                className="pl-8 pr-10 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md w-full focus:border-teal-700 dark:focus:border-teal-500 focus:outline-none"
+                className="w-full min-h-10 pl-9 pr-11 py-2 text-xs leading-normal bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100"
               />
               <button
                 type="button"
                 onClick={onOpenCameraScan}
                 aria-label={tx(language, 'Scan with camera', 'क्यामेराले स्क्यान गर्नुहोस्')}
-                className="absolute right-1 top-0.5 inline-flex items-center justify-center w-8 h-8 rounded-md text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/50 transition-colors duration-(--duration-fast)"
+                className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white transition-colors duration-(--duration-fast)"
               >
                 <Camera className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -282,14 +288,14 @@ export function PosQuickBillPanel({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="pos-party" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+              <label htmlFor="pos-party" className={POS_LABEL_CLASS}>
                 {tx(language, 'Customer', 'ग्राहक')}
               </label>
               <select
                 id="pos-party"
                 value={partyId}
                 onChange={(e) => onSetPartyId(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
+                className={POS_SELECT_CLASS}
               >
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -299,14 +305,14 @@ export function PosQuickBillPanel({
               </select>
             </div>
             <div>
-              <label htmlFor="pos-mode" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+              <label htmlFor="pos-mode" className={POS_LABEL_CLASS}>
                 {tx(language, 'Payment Mode', 'भुक्तानी माध्यम')}
               </label>
               <select
                 id="pos-mode"
                 value={paymentMode}
                 onChange={(e) => onSetPaymentMode(e.target.value as TaxInvoice['paymentMode'])}
-                className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
+                className={POS_SELECT_CLASS}
               >
                 <option value="CASH">{tx(language, 'Cash', 'नगद')}</option>
                 <option value="BANK_QR">{tx(language, 'QR / Wallet / Bank', 'QR / वालेट / बैंक')}</option>
@@ -317,14 +323,14 @@ export function PosQuickBillPanel({
 
           {godowns.length > 1 && onSetDispatchGodownId && (
             <div>
-              <label htmlFor="pos-godown" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+              <label htmlFor="pos-godown" className={POS_LABEL_CLASS}>
                 {tx(language, 'Dispatch Godown / Store', 'सामान निकासा गोदाम / पसल')}
               </label>
               <select
                 id="pos-godown"
                 value={dispatchGodownId}
                 onChange={(e) => onSetDispatchGodownId(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
+                className={POS_SELECT_CLASS}
               >
                 {godowns.map((g) => (
                   <option key={g.id} value={g.id}>
@@ -343,16 +349,16 @@ export function PosQuickBillPanel({
 
           {paymentMode === 'BANK_QR' && (
             <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md space-y-2">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label htmlFor="pos-channel" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  <label htmlFor="pos-channel" className={POS_LABEL_CLASS}>
                     {tx(language, 'Sub-Channel', 'भुक्तानी च्यानल')}
                   </label>
                   <select
                     id="pos-channel"
                     value={paymentChannel}
                     onChange={(e) => onSetPaymentChannel(e.target.value as PaymentChannel)}
-                    className="w-full px-2 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
+                    className={POS_SELECT_CLASS}
                   >
                     {PAYMENT_CHANNELS.filter((c) => c.settlementAccountCode === '1020').map((c) => (
                       <option key={c.code} value={c.code}>
@@ -362,7 +368,7 @@ export function PosQuickBillPanel({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="pos-prn" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  <label htmlFor="pos-prn" className={POS_LABEL_CLASS}>
                     {tx(language, 'PRN / Txn ID', 'PRN / कारोबार नं.')}
                   </label>
                   <input
@@ -371,7 +377,7 @@ export function PosQuickBillPanel({
                     value={paymentReferenceId}
                     onChange={(e) => onSetPaymentReferenceId(e.target.value)}
                     placeholder={getPaymentChannelMeta(paymentChannel).referencePlaceholder || 'Ref ID'}
-                    className="w-full px-2 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono"
+                    className={POS_INPUT_CLASS}
                   />
                 </div>
               </div>
@@ -432,6 +438,7 @@ export function PosQuickBillPanel({
                     <div className="flex items-center gap-1.5 shrink-0">
                       {invItem?.altUnit && invItem.conversionFactor && (
                         <select
+                          data-compact-select="true"
                           aria-label={`Unit for ${line.description}`}
                           value={line.unit}
                           onChange={(e) => {
@@ -441,7 +448,7 @@ export function PosQuickBillPanel({
                             next[idx] = { ...line, unit: nextUnit, unitPrice: nextPrice };
                             onSetCart(next);
                           }}
-                          className="px-1.5 py-1 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
+                          className="h-8 pl-2 pr-7 text-xs leading-normal bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
                         >
                           <option value={invItem.unit}>{invItem.unit}</option>
                           <option value={invItem.altUnit}>{invItem.altUnit}</option>
@@ -458,16 +465,16 @@ export function PosQuickBillPanel({
                           next[idx] = { ...line, quantity: qty };
                           onSetCart(next);
                         }}
-                        className="w-14 px-2 py-1 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
+                        className="w-16 h-8 px-2 text-xs leading-normal bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono tabular-nums text-right"
                       />
                       <Button
                         size="xs"
                         variant="ghost"
                         onClick={() => onSetCart(cart.filter((_, i) => i !== idx))}
                         aria-label={`Remove ${line.description}`}
-                        className="px-1.5 text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400"
+                        className="w-8 h-8 p-0 text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </Button>
                     </div>
                   </div>

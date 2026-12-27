@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileCheck2, ShieldCheck, Truck, X } from 'lucide-react';
 import { useDialogA11y } from '../ui';
 import { amountToWordsNpr } from '../../core/amountInWords';
-import { adToBs, formatBsDisplay, formatNpr } from '../../core/bikramSambat';
+import { adToBs, formatBsDisplay, formatNpr, getTodayAdIso } from '../../core/bikramSambat';
 import {
   getCustomFieldsForEntity,
   getInvoiceAccentTokens,
@@ -167,7 +167,7 @@ export const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
     invoice.status !== 'REVERSED' &&
     Boolean(emvCoPayload || staticQrUrl);
 
-  const nowAd = new Date().toISOString().slice(0, 10);
+  const nowAd = getTodayAdIso();
   const printedBs = adToBs(nowAd).formatted;
 
   if (isThermal) {

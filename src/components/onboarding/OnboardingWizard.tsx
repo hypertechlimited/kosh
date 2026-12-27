@@ -15,7 +15,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import { adToBs, fromDevanagariDigits, getNepalFiscalYearFromBs } from '../../core/bikramSambat';
+import { adToBs, fromDevanagariDigits, getNepalFiscalYearFromBs, getTodayAdIso } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { verifyAndPrepareRestore } from '../../core/irdEngine';
 import { parseStrictAmount } from '../../core/money';
@@ -97,7 +97,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [businessMode, setBusinessMode] = useState<BusinessModePreset>('ALL');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
-  const [activeDateAd, setActiveDateAd] = useState(() => new Date().toISOString().slice(0, 10));
+  const [activeDateAd, setActiveDateAd] = useState(() => getTodayAdIso());
 
   // Step 2: Fiscal Year & Opening Balances
   const [taxSlabScheme, setTaxSlabScheme] = useState<TaxSlabScheme>('FY_2083_84_UNIFIED');
@@ -562,17 +562,19 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <button
                   type="button"
                   onClick={handlePickRestoreFile}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-800 dark:text-teal-300 hover:underline"
+                  className="inline-flex items-center gap-2 text-left leading-snug text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:underline"
                 >
-                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                  {tx(
-                    language,
-                    'Already have a Kosh backup? Restore .json or .kosh.enc.json',
-                    'पहिलेको कोष ब्याकअप छ? .json वा .kosh.enc.json रिस्टोर गर्नुहोस्'
-                  )}
+                  <Upload className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {tx(
+                      language,
+                      'Already have a Kosh backup? Restore .json or .kosh.enc.json',
+                      'पहिलेको कोष ब्याकअप छ? .json वा .kosh.enc.json रिस्टोर गर्नुहोस्'
+                    )}
+                  </span>
                 </button>
                 {restoreMsg && (
-                  <p className="text-xs text-teal-800 dark:text-teal-300">{restoreMsg}</p>
+                  <p className="text-xs text-slate-700 dark:text-slate-300">{restoreMsg}</p>
                 )}
                 {pendingEncrypted && (
                   <form onSubmit={handleDecryptAndRestore} className="flex flex-col sm:flex-row sm:items-end gap-2 pt-1">

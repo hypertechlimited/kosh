@@ -150,14 +150,21 @@ export function validateSyncServerUrl(
     return { ok: false, error: 'Sync server URL must not contain embedded credentials.' };
   }
 
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   const isLoopback = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  const mappedIpv4Match = /^::ffff:([0-9a-f:.]+)$/.exec(host);
+  const isMappedMetadataOrLoopback = Boolean(
+    mappedIpv4Match &&
+      (/^(?:0\.0\.0\.0|127\.|169\.254\.)/.test(mappedIpv4Match[1]) ||
+        /^(?:0:0|7f[0-9a-f]{2}:|a9fe:)/.test(mappedIpv4Match[1]))
+  );
   const isMetadataOrUnspecified =
     host === '0.0.0.0' ||
     host === '::' ||
     host === '169.254.169.254' ||
     host.startsWith('169.254.') ||
-    host.startsWith('fe80:');
+    host.startsWith('fe80:') ||
+    isMappedMetadataOrLoopback;
 
   if (isMetadataOrUnspecified) {
     return { ok: false, error: 'Link-local metadata and unspecified addresses are not allowed.' };

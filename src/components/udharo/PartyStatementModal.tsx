@@ -1,6 +1,6 @@
 import React, { useMemo, useRef } from 'react';
 import { MessageCircle, Printer, X } from 'lucide-react';
-import { adToBs, diffBsDays, formatBsDisplay, formatNpr } from '../../core/bikramSambat';
+import { adToBs, diffBsDays, formatBsDisplay, formatNpr, resolveActiveDateAd } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { roundPaisa } from '../../core/doubleEntry';
 import {
@@ -37,7 +37,7 @@ export const PartyStatementModal: React.FC<PartyStatementModalProps> = ({
   const aging = useMemo(() => {
     const empty = { d0_30: 0, d31_60: 0, d61_90: 0, d90p: 0 };
     if (!party) return empty;
-    const todayBs = adToBs(state.company.activeDateAd ?? new Date().toISOString().slice(0, 10)).formatted;
+    const todayBs = adToBs(resolveActiveDateAd(state.company.activeDateAd)).formatted;
     const buckets = { ...empty };
     const addAge = (dateBs: string, amt: number) => {
       if (amt <= 0) return;

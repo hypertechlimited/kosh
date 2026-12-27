@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useState } from 'react';
 import { Download, RotateCcw, ShieldCheck } from 'lucide-react';
 import { createSignedAuditCheckpoint } from '../../core/auditCheckpoint';
-import { fromDevanagariDigits } from '../../core/bikramSambat';
+import { fromDevanagariDigits, getTodayAdIso } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { verifyAuditChain } from '../../core/irdEngine';
 import { type PinLockConfig, type StaffRole, verifyPinAttempt } from '../../core/security';
@@ -72,7 +72,7 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `kosh-audit-checkpoint-${state.company.panVatNo || 'ledger'}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `kosh-audit-checkpoint-${state.company.panVatNo || 'ledger'}-${getTodayAdIso()}.json`;
       a.click();
       URL.revokeObjectURL(url);
       setChainReport(

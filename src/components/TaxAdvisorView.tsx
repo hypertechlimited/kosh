@@ -19,7 +19,7 @@ import {
   getExpiryActionQueue,
   getNextStatutoryDueSummary,
 } from '../core/automationEngine';
-import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
+import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
 import { NEPAL_TDS_RULES } from '../core/doubleEntry';
 import { tx } from '../core/i18n';
 import { GuideTopicId, NavSection } from '../core/navigation';
@@ -129,7 +129,7 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
   const [tplCadence, setTplCadence] = useState<RecurringCadence>('MONTHLY');
   const [tplDay, setTplDay] = useState('1');
   const [tplNextDateAd, setTplNextDateAd] = useState(
-    state.company.activeDateAd ?? new Date().toISOString().slice(0, 10)
+    resolveActiveDateAd(state.company.activeDateAd)
   );
   const [tplPartyId, setTplPartyId] = useState(state.parties[0]?.id ?? '');
   const [tplExpenseCode, setTplExpenseCode] = useState('5030');

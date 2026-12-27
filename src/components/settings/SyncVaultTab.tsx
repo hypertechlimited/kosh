@@ -8,6 +8,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { computeRetentionStatus } from '../../core/automationEngine';
+import { getTodayAdIso } from '../../core/bikramSambat';
 import {
   encryptFiscalYearArchive,
   formatFyArchiveFilename,
@@ -86,7 +87,7 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `kosh-backup-${state.company.panVatNo}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `kosh-backup-${state.company.panVatNo}-${getTodayAdIso()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     onBackupExported();
@@ -134,7 +135,7 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `kosh-backup-${state.company.panVatNo}-${new Date().toISOString().slice(0, 10)}.kosh.enc.json`;
+        a.download = `kosh-backup-${state.company.panVatNo}-${getTodayAdIso()}.kosh.enc.json`;
         a.click();
         URL.revokeObjectURL(url);
         setRestoreStatus(

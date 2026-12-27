@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Printer, X } from 'lucide-react';
-import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
+import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { computeCashierShiftSummary } from '../../core/shiftReport';
 import type { KoshLedgerState, Language } from '../../core/types';
@@ -21,7 +21,7 @@ export const CashierZReportModal: React.FC<CashierZReportModalProps> = ({
   operatorName,
   onClose,
 }) => {
-  const defaultDate = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const defaultDate = resolveActiveDateAd(state.company.activeDateAd);
   const [dateAd, setDateAd] = useState(defaultDate);
   const [format, setFormat] = useState<'80mm' | 'a4'>('80mm');
   const panelRef = useRef<HTMLDivElement>(null);

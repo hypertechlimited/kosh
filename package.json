@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "lint:eslint": "eslint src",
+    "lint:eslint": "eslint src server.ts scripts",
     "test": "tsx --test \"src/**/*.test.ts\"",
     "verify": "npm run lint && npm run lint:eslint && npm run design && npm run check:docs && npm test && npm run build && npm run budget",
     "design": "node scripts/check-design-rules.mjs",

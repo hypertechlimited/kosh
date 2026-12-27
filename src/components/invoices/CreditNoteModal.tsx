@@ -140,7 +140,7 @@ export function CreditNoteModal({
                       [line.id]: Math.min(maxRem, parsed.value),
                     });
                   }}
-                  className="w-20 px-2 py-1 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
+                  className="w-20 h-9 px-2.5 text-xs leading-normal bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono tabular-nums text-right shrink-0"
                 />
               </div>
             );
@@ -189,7 +189,7 @@ export function CreditNoteModal({
             id="cn-reason-code"
             value={cnReasonCode}
             onChange={(e) => onSetCnReasonCode(e.target.value as CreditNote['reasonCode'])}
-            className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+            className="w-full min-h-10 pl-3 pr-9 py-2 text-xs leading-normal bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100"
           >
             <option value="DAMAGED_GOODS">{tx(language, 'Damaged Goods Returned', 'बिग्रिएको सामान फिर्ता')}</option>
             <option value="GOODS_RETURNED">{tx(language, 'Customer Sales Return', 'ग्राहक बिक्री फिर्ता')}</option>
@@ -212,11 +212,11 @@ export function CreditNoteModal({
               'Specify exact reason for IRD audit trail...',
               'IRD अडिटको लागि स्पष्ट कारण लेख्नुहोस्...'
             )}
-            className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+            className="w-full px-3 py-2 text-xs leading-relaxed bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100"
           />
         </div>
 
-        <div className="flex justify-end gap-2">
+        <div className="flex items-center justify-end gap-2">
           <Button size="sm" variant="secondary" onClick={onClose}>
             {tx(language, 'Cancel', 'रद्द')}
           </Button>

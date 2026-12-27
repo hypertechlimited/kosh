@@ -478,7 +478,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="relative flex-1 min-w-[220px] max-w-sm">
             <Search
-              className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"
+              className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -489,7 +489,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               placeholder={tx(language, 'Search bill no, party, PAN...', 'बिल नं., ग्राहक वा PAN खोज्नुहोस्...')}
               aria-label={tx(language, 'Search tax invoices', 'कर बीजक खोज्नुहोस्')}
-              className="pl-8 pr-3 py-1.5 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700 w-full"
+              className="w-full min-h-9 pl-9 pr-3 py-1.5 text-xs leading-normal bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100"
             />
           </div>
           {!readOnlyAuditor && (

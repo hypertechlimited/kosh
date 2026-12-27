@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { computeDaybookSummary } from '../core/automationEngine';
-import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
+import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
 import { tx } from '../core/i18n';
 import { parseStrictAmount } from '../core/money';
 import { KoshLedgerState, Language } from '../core/types';
@@ -28,7 +28,7 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
   language,
   onConfirmCloseDaybook,
 }) => {
-  const defaultDate = state.company.activeDateAd ?? new Date().toISOString().slice(0, 10);
+  const defaultDate = resolveActiveDateAd(state.company.activeDateAd);
   const [dateAd, setDateAd] = useState(defaultDate);
   const [useDenoms, setUseDenoms] = useState(false);
   const [denomCounts, setDenomCounts] = useState<Record<number, string>>({});

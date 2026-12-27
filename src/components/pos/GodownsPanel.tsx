@@ -481,11 +481,12 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
                   </div>
                   <Button
                     type="submit"
-                    size="xs"
+                    size="sm"
                     variant="primary"
                     disabled={readOnlyAuditor || godowns.length < 2 || state.inventory.length === 0}
+                    className="min-h-11 w-full whitespace-nowrap"
                   >
-                    <ArrowRightLeft className="w-3 h-3" aria-hidden="true" />
+                    <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" />
                     {tx(language, 'Transfer Stock', 'स्टक सार्नुहोस्')}
                   </Button>
                 </div>

@@ -20,11 +20,57 @@ const MAX_HISTORY_REVISIONS = 10;
 const MAX_META_JSON_BYTES = 16 * 1024;
 const SYNC_RATE_LIMIT_WINDOW_MS = 60_000;
 const SYNC_RATE_LIMIT_MAX_REQ = 60;
+const AUTH_FAIL_LIMIT_MAX_REQ = 20;
 const MAX_RATE_BUCKETS = 2_000;
+const rawMaxWorkspaces = process.env.KOSH_MAX_SYNC_WORKSPACES
+  ? Number(process.env.KOSH_MAX_SYNC_WORKSPACES)
+  : 200;
+const MAX_SYNC_WORKSPACES =
+  Number.isInteger(rawMaxWorkspaces) && rawMaxWorkspaces >= 1 ? rawMaxWorkspaces : 200;
+const TRUST_PROXY_ENABLED = process.env.KOSH_TRUST_PROXY === 'true' || process.env.KOSH_TRUST_PROXY === '1';
 const SYNC_DATA_DIR = path.resolve(
   process.env.KOSH_SYNC_DATA_DIR?.trim() || path.join(__dirname, '.kosh-sync-data')
 );
 const SYNC_HISTORY_DIR = path.resolve(SYNC_DATA_DIR, 'history');
+
+// Per-workspace in-process async mutex so read-check-archive-write PUTs never race
+const workspaceLocks = new Map<string, Promise<void>>();
+async function withWorkspaceSyncLock<T>(workspaceId: string, fn: () => Promise<T> | T): Promise<T> {
+  const prev = workspaceLocks.get(workspaceId) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  workspaceLocks.set(workspaceId, prev.then(() => gate));
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (workspaceLocks.get(workspaceId) === gate) {
+      workspaceLocks.delete(workspaceId);
+    }
+  }
+}
+
+function quarantineCorruptSyncFile(filePath: string): string | null {
+  try {
+    const dest = `${filePath}.corrupt-${Date.now()}.bak`;
+    fs.renameSync(filePath, dest);
+    return path.basename(dest);
+  } catch {
+    return null;
+  }
+}
+
+function countStoredWorkspaces(): number {
+  if (!fs.existsSync(SYNC_DATA_DIR)) return 0;
+  try {
+    return fs.readdirSync(SYNC_DATA_DIR).filter((name) => name.endsWith('.enc.json')).length;
+  } catch {
+    return 0;
+  }
+}
 
 function timingSafeBearerMatch(headerValue: string | undefined, expectedSecret: string): boolean {
   if (!headerValue || !expectedSecret) return false;
@@ -128,50 +174,71 @@ function isValidEncryptedEnvelope(value: unknown): boolean {
 }
 
 const syncRateBuckets = new Map<string, {count: number; resetAtMs: number}>();
+const authFailBuckets = new Map<string, {count: number; resetAtMs: number}>();
 
-function checkSyncRateLimit(clientKey: string, nowMs = Date.now()): {allowed: boolean; retryAfterSec: number} {
-  if (syncRateBuckets.size > MAX_RATE_BUCKETS) {
-    for (const [k, bucket] of syncRateBuckets) {
-      if (bucket.resetAtMs <= nowMs) syncRateBuckets.delete(k);
+function checkRateBucket(
+  buckets: Map<string, {count: number; resetAtMs: number}>,
+  clientKey: string,
+  maxReq: number,
+  nowMs = Date.now()
+): {allowed: boolean; retryAfterSec: number} {
+  if (buckets.size > MAX_RATE_BUCKETS) {
+    for (const [k, bucket] of buckets) {
+      if (bucket.resetAtMs <= nowMs) buckets.delete(k);
     }
-    if (syncRateBuckets.size > MAX_RATE_BUCKETS) syncRateBuckets.clear();
+    if (buckets.size > MAX_RATE_BUCKETS) buckets.clear();
   }
-  const existing = syncRateBuckets.get(clientKey);
+  const existing = buckets.get(clientKey);
   if (!existing || existing.resetAtMs <= nowMs) {
-    syncRateBuckets.set(clientKey, {count: 1, resetAtMs: nowMs + SYNC_RATE_LIMIT_WINDOW_MS});
+    buckets.set(clientKey, {count: 1, resetAtMs: nowMs + SYNC_RATE_LIMIT_WINDOW_MS});
     return {allowed: true, retryAfterSec: 0};
   }
-  if (existing.count >= SYNC_RATE_LIMIT_MAX_REQ) {
+  if (existing.count >= maxReq) {
     return {allowed: false, retryAfterSec: Math.max(1, Math.ceil((existing.resetAtMs - nowMs) / 1000))};
   }
   existing.count += 1;
   return {allowed: true, retryAfterSec: 0};
 }
 
+function checkSyncRateLimit(clientKey: string, nowMs = Date.now()): {allowed: boolean; retryAfterSec: number} {
+  return checkRateBucket(syncRateBuckets, clientKey, SYNC_RATE_LIMIT_MAX_REQ, nowMs);
+}
+
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
 
+  if (TRUST_PROXY_ENABLED) {
+    app.set('trust proxy', 1);
+  }
   app.disable('x-powered-by');
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
-    res.setHeader(
-      'Content-Security-Policy',
-      [
-        "default-src 'self'",
-        isProduction ? "script-src 'self'" : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-        "style-src 'self' 'unsafe-inline'",
-        "font-src 'self' data:",
-        "img-src 'self' data: blob:",
-        "connect-src 'self' https:",
-        "worker-src 'self' blob:",
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'self'",
-      ].join('; ')
-    );
+    if (isProduction) {
+      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+      const proto = req.headers['x-forwarded-proto'];
+      if (req.secure || proto === 'https') {
+        res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+      }
+    }
+    const cspDirectives = [
+      "default-src 'self'",
+      isProduction ? "script-src 'self'" : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      "style-src 'self' 'unsafe-inline'",
+      "font-src 'self' data:",
+      "img-src 'self' data: blob:",
+      "connect-src 'self' https:",
+      "worker-src 'self' blob:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ];
+    if (isProduction) {
+      cspDirectives.push("frame-ancestors 'none'");
+    }
+    res.setHeader('Content-Security-Policy', cspDirectives.join('; '));
     next();
   });
 
@@ -187,13 +254,9 @@ async function startServer() {
   });
 
   const requireSyncAuth: express.RequestHandler = (req, res, next) => {
-    const clientKey = req.socket.remoteAddress || req.ip || 'unknown';
-    const rate = checkSyncRateLimit(clientKey);
-    if (!rate.allowed) {
-      res.setHeader('Retry-After', String(rate.retryAfterSec));
-      res.status(429).json({error: 'Too many sync requests. Please wait before retrying.'});
-      return;
-    }
+    const clientKey = TRUST_PROXY_ENABLED
+      ? req.ip || req.socket.remoteAddress || 'unknown'
+      : req.socket.remoteAddress || req.ip || 'unknown';
     const token = process.env.KOSH_SYNC_TOKEN?.trim();
     if (!token) {
       res.status(503).json({
@@ -202,15 +265,28 @@ async function startServer() {
       return;
     }
     if (!timingSafeBearerMatch(req.headers.authorization, token)) {
+      const authRate = checkRateBucket(authFailBuckets, clientKey, AUTH_FAIL_LIMIT_MAX_REQ);
+      if (!authRate.allowed) {
+        res.setHeader('Retry-After', String(authRate.retryAfterSec));
+        res.status(429).json({error: 'Too many failed auth attempts. Please wait before retrying.'});
+        return;
+      }
       res.status(401).json({error: 'Invalid or missing sync Bearer token.'});
+      return;
+    }
+    const rate = checkSyncRateLimit(clientKey);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({error: 'Too many sync requests. Please wait before retrying.'});
       return;
     }
     next();
   };
 
   app.get('/api/sync/:workspaceId/history', requireSyncAuth, (req, res) => {
-    const filePath = resolveWorkspaceSyncFile(req.params.workspaceId);
-    const histDir = resolveWorkspaceHistoryDir(req.params.workspaceId);
+    const workspaceId = req.params.workspaceId ?? '';
+    const filePath = resolveWorkspaceSyncFile(workspaceId);
+    const histDir = resolveWorkspaceHistoryDir(workspaceId);
     if (!filePath || !histDir) {
       res.status(400).json({error: 'Invalid workspace identifier.'});
       return;
@@ -269,13 +345,15 @@ async function startServer() {
   });
 
   app.get('/api/sync/:workspaceId/history/:revision', requireSyncAuth, (req, res) => {
-    const filePath = resolveWorkspaceSyncFile(req.params.workspaceId);
-    const histDir = resolveWorkspaceHistoryDir(req.params.workspaceId);
-    if (!filePath || !histDir || !REVISION_NUM_RE.test(req.params.revision)) {
+    const workspaceId = req.params.workspaceId ?? '';
+    const revisionParam = req.params.revision ?? '';
+    const filePath = resolveWorkspaceSyncFile(workspaceId);
+    const histDir = resolveWorkspaceHistoryDir(workspaceId);
+    if (!filePath || !histDir || !REVISION_NUM_RE.test(revisionParam)) {
       res.status(400).json({error: 'Invalid workspace identifier or revision number.'});
       return;
     }
-    const targetRev = Number(req.params.revision);
+    const targetRev = Number(revisionParam);
 
     // Check current file first in case user selects latest revision
     if (fs.existsSync(filePath)) {
@@ -315,7 +393,8 @@ async function startServer() {
   });
 
   app.get('/api/sync/:workspaceId', requireSyncAuth, (req, res) => {
-    const filePath = resolveWorkspaceSyncFile(req.params.workspaceId);
+    const workspaceId = req.params.workspaceId ?? '';
+    const filePath = resolveWorkspaceSyncFile(workspaceId);
     if (!filePath) {
       res.status(400).json({error: 'Invalid workspace identifier.'});
       return;
@@ -342,8 +421,9 @@ async function startServer() {
     '/api/sync/:workspaceId',
     requireSyncAuth,
     express.json({limit: '10mb'}),
-    (req, res) => {
-      const filePath = resolveWorkspaceSyncFile(req.params.workspaceId);
+    async (req, res) => {
+      const workspaceId = req.params.workspaceId ?? '';
+      const filePath = resolveWorkspaceSyncFile(workspaceId);
       if (!filePath) {
         res.status(400).json({error: 'Invalid workspace identifier.'});
         return;
@@ -356,77 +436,101 @@ async function startServer() {
         return;
       }
 
-      fs.mkdirSync(SYNC_DATA_DIR, {recursive: true});
+      await withWorkspaceSyncLock(workspaceId, () => {
+        fs.mkdirSync(SYNC_DATA_DIR, {recursive: true});
 
-      let currentRevision = 0;
-      let existingRecord: {serverRevision: number; updatedAtIso: string; envelope: unknown} | null =
-        null;
-      if (fs.existsSync(filePath)) {
-        try {
-          existingRecord = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
-            serverRevision: number;
-            updatedAtIso: string;
-            envelope: unknown;
-          };
-          currentRevision =
-            typeof existingRecord.serverRevision === 'number' ? existingRecord.serverRevision : 0;
-        } catch {
-          currentRevision = 0;
+        const fileExists = fs.existsSync(filePath);
+        if (!fileExists && countStoredWorkspaces() >= MAX_SYNC_WORKSPACES) {
+          res.status(507).json({
+            error: `Sync server workspace limit (${MAX_SYNC_WORKSPACES}) reached.`,
+          });
+          return;
         }
-      }
 
-      const force = req.query.force === 'true';
-      const ifMatchHeader = req.headers['if-match'];
-      const parsedIfMatch =
-        typeof ifMatchHeader === 'string'
-          ? Number(ifMatchHeader.replace(/^"|"$/g, ''))
-          : undefined;
-      const requestedBase = Number.isInteger(parsedIfMatch)
-        ? parsedIfMatch
-        : typeof body.baseRevision === 'number'
-          ? body.baseRevision
-          : 0;
+        const force = req.query.force === 'true';
+        let currentRevision = 0;
+        let existingRecord: {serverRevision: number; updatedAtIso: string; envelope: unknown} | null =
+          null;
+        if (fileExists) {
+          try {
+            existingRecord = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
+              serverRevision: number;
+              updatedAtIso: string;
+              envelope: unknown;
+            };
+            currentRevision =
+              typeof existingRecord.serverRevision === 'number' &&
+              Number.isInteger(existingRecord.serverRevision) &&
+              existingRecord.serverRevision >= 0
+                ? existingRecord.serverRevision
+                : 0;
+          } catch {
+            const quarantined = quarantineCorruptSyncFile(filePath);
+            if (!force) {
+              res.status(500).json({
+                error: quarantined
+                  ? `Stored snapshot was corrupt and quarantined (${quarantined}). Retry with force=true after review.`
+                  : 'Stored snapshot is corrupt and could not be read. Manual recovery required.',
+              });
+              return;
+            }
+            currentRevision = 0;
+            existingRecord = null;
+          }
+        }
 
-      if (!force && existingRecord && requestedBase !== currentRevision) {
-        res.status(409).json({
-          error: `Revision conflict: server is at revision ${currentRevision}, client sent base ${requestedBase}.`,
-          serverRevision: currentRevision,
-          updatedAtIso: existingRecord.updatedAtIso,
-          envelope: existingRecord.envelope,
+        const ifMatchHeader = req.headers['if-match'];
+        const parsedIfMatch =
+          typeof ifMatchHeader === 'string'
+            ? Number(ifMatchHeader.replace(/^"|"$/g, ''))
+            : undefined;
+        const requestedBase = Number.isInteger(parsedIfMatch)
+          ? parsedIfMatch
+          : typeof body.baseRevision === 'number'
+            ? body.baseRevision
+            : 0;
+
+        if (!force && existingRecord && requestedBase !== currentRevision) {
+          res.status(409).json({
+            error: `Revision conflict: server is at revision ${currentRevision}, client sent base ${requestedBase}.`,
+            serverRevision: currentRevision,
+            updatedAtIso: existingRecord.updatedAtIso,
+            envelope: existingRecord.envelope,
+          });
+          return;
+        }
+
+        if (existingRecord) {
+          archivePreviousSnapshot(workspaceId, existingRecord);
+        }
+
+        const nextRevision = currentRevision + 1;
+        const updatedAtIso = new Date().toISOString();
+        const record = {
+          serverRevision: nextRevision,
+          updatedAtIso,
+          envelope: body.envelope,
+        };
+        const tmpPath = `${filePath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+        try {
+          fs.writeFileSync(tmpPath, JSON.stringify(record), 'utf8');
+          fs.renameSync(tmpPath, filePath);
+        } catch (err) {
+          try {
+            if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+          } catch {
+            // ignore cleanup failure
+          }
+          console.error('Failed to persist encrypted sync snapshot:', err);
+          res.status(500).json({error: 'Unable to persist encrypted snapshot.'});
+          return;
+        }
+
+        res.setHeader('ETag', `"${nextRevision}"`);
+        res.status(200).json({
+          serverRevision: nextRevision,
+          updatedAtIso,
         });
-        return;
-      }
-
-      if (existingRecord) {
-        archivePreviousSnapshot(req.params.workspaceId, existingRecord);
-      }
-
-      const nextRevision = currentRevision + 1;
-      const updatedAtIso = new Date().toISOString();
-      const record = {
-        serverRevision: nextRevision,
-        updatedAtIso,
-        envelope: body.envelope,
-      };
-      const tmpPath = `${filePath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
-      try {
-        fs.writeFileSync(tmpPath, JSON.stringify(record), 'utf8');
-        fs.renameSync(tmpPath, filePath);
-      } catch (err) {
-        try {
-          if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
-        } catch {
-          // ignore cleanup failure
-        }
-        console.error('Failed to persist encrypted sync snapshot:', err);
-        res.status(500).json({error: 'Unable to persist encrypted snapshot.'});
-        return;
-      }
-
-      res.setHeader('ETag', `"${nextRevision}"`);
-      res.status(200).json({
-        serverRevision: nextRevision,
-        updatedAtIso,
       });
     }
   );
@@ -488,6 +592,19 @@ async function startServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
+
+  const shutdown = (signal: string) => {
+    httpServer.close(() => {
+      process.exit(0);
+    });
+    const timer = setTimeout(() => {
+      console.error(`Forced exit after ${signal} shutdown timeout.`);
+      process.exit(1);
+    }, 5_000);
+    timer.unref();
+  };
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Kosh offline-first workspace listening on http://0.0.0.0:${PORT}`);

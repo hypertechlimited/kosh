@@ -7,6 +7,7 @@ import {
   writeOffExpiredBatch,
 } from '../core/automationEngine';
 import { postMatchedBankReconBatch } from '../core/bankCsvImport';
+import { getTodayAdIso } from '../core/bikramSambat';
 import { computeTrialBalance } from '../core/doubleEntry';
 import { tx } from '../core/i18n';
 import { createFreshBusinessLedger, updateCompanyProfile, verifyAuditChain } from '../core/irdEngine';
@@ -185,7 +186,7 @@ export function useWorkspaceActions(deps: WorkspaceActionDeps) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `kosh-backup-${state.company.panVatNo}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `kosh-backup-${state.company.panVatNo}-${getTodayAdIso()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     handleBackupExported();
