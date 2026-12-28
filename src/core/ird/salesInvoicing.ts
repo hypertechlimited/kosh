@@ -1,6 +1,6 @@
 import {
   adToBs,
-  getNepalFiscalYearFromBs,
+  resolvePostingFiscalYear,
 } from '../bikramSambat';
 import {
   assertBalancedJournal,
@@ -254,7 +254,7 @@ export function issueTaxInvoice(
   }
 
   const bsParts = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const isPanOnly = state.company.isVatRegistered === false;
   const calc = calculateInvoiceLines(input.lines, { panOnly: isPanOnly });
@@ -610,7 +610,7 @@ export function issueCreditNote(
   }
 
   const bsParts = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const priorCns = state.creditNotes.filter((cn) => cn.originalInvoiceId === original.id);
   const remainingByLine = getInvoiceRemainingLineQuantities(original, state.creditNotes);
@@ -1076,7 +1076,7 @@ export function createQuotation(
     throw new Error('Selected customer party does not exist.');
   }
   const bsParts = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const calc = calculateInvoiceLines(input.lines);
   if (calc.totalAmount <= 0) {

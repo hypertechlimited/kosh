@@ -1,6 +1,8 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Calendar } from 'lucide-react';
 import {
+  BS_MAX_YEAR,
+  BS_MIN_YEAR,
   BS_MONTH_DAYS,
   BS_MONTH_NAMES,
   BS_MONTH_NAMES_NE,
@@ -8,6 +10,8 @@ import {
   bsToAd,
   formatAdDisplay,
   formatBsDisplay,
+  getBsYearMeta,
+  getBsYearWarningText,
   getTodayAdIso,
   toDevanagariDigits,
 } from '../../core/bikramSambat';
@@ -91,28 +95,34 @@ export function DualDateField({
 
   const monthNames = language === 'ne' ? BS_MONTH_NAMES_NE : BS_MONTH_NAMES;
   const heightCls = compact ? 'h-9 text-xs leading-normal' : 'min-h-10 text-sm leading-normal';
-  const selectBaseCls = `w-full min-w-0 ${heightCls} pl-2.5 pr-7 bg-white dark:bg-slate-950 text-ink-primary border ${
-    error ? 'border-rose-400 dark:border-rose-500' : 'border-slate-300 dark:border-slate-700'
-  } rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100 disabled:cursor-not-allowed disabled:bg-slate-50 dark:disabled:bg-slate-900`;
+  const selectBaseCls = `w-full min-w-0 ${heightCls} pl-2.5 pr-7 bg-surface-panel text-ink-primary border ${
+    error ? 'border-rose-400 dark:border-rose-500' : 'border-border-strong'
+  } rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring disabled:cursor-not-allowed disabled:bg-slate-50 dark:disabled:bg-slate-900`;
 
   const describedBy = error ? `${id}-error` : `${id}-meta`;
+
+  const yearMeta = useMemo(() => (bsParts ? getBsYearMeta(bsParts.year) : null), [bsParts]);
+  const yearNote = useMemo(
+    () => (yearMeta && yearMeta.status !== 'CONSENSUS' ? getBsYearWarningText(yearMeta, bsParts?.month, language) : null),
+    [yearMeta, bsParts?.month, language]
+  );
 
   const syncedPreview = bsParts
     ? mode === 'BS'
       ? `${tx(language, 'AD', 'ई.सं.')}: ${formatAdDisplay(value, language)}`
       : `${tx(language, 'BS', 'वि.सं.')}: ${formatBsDisplay(bsParts.formatted, language)}`
     : value
-      ? tx(language, 'Date outside 2070–2100 BS range', 'मिति २०७०–२१०० वि.सं. बाहिर छ')
+      ? tx(language, `Date outside ${BS_MIN_YEAR}–${BS_MAX_YEAR} BS range`, 'मिति १९७५–२१०० वि.सं. बाहिर छ')
       : allowEmpty
-        ? tx(language, 'Optional — no date set', 'ऐच्छिक — मिति राखिएको छैन')
+        ? tx(language, 'Optional', 'ऐच्छिक')
         : tx(language, 'Select date', 'मिति छान्नुहोस्');
 
   return (
     <div className={`space-y-1 ${className}`}>
       <div className="flex items-center justify-between gap-2 min-h-4">
-        <label htmlFor={id} className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+        <label htmlFor={id} className="block text-xs font-medium text-ink-secondary">
           {label}
-          {required ? <span className="ml-0.5 text-rose-600 dark:text-rose-400">*</span> : null}
+          {required ? <span className="ml-0.5 text-status-critical">*</span> : null}
         </label>
         <div className="flex items-center gap-1.5 shrink-0">
           {allowEmpty && value && !disabled ? (
@@ -133,7 +143,7 @@ export function DualDateField({
               `Switch ${label} to ${mode === 'BS' ? 'AD' : 'BS'} calendar`,
               `${label} लाई ${mode === 'BS' ? 'ई.सं.' : 'वि.सं.'} पात्रोमा बदल्नुहोस्`
             )}
-            className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary hover:text-ink-primary disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{mode === 'BS' ? tx(language, 'Use AD', 'ई.सं.') : tx(language, 'Use BS', 'वि.सं.')}</span>
@@ -218,19 +228,29 @@ export function DualDateField({
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           onChange={(e) => onChange(e.target.value)}
-          className={`w-full ${heightCls} px-2.5 bg-white dark:bg-slate-950 text-ink-primary border ${
-            error ? 'border-rose-400 dark:border-rose-500' : 'border-slate-300 dark:border-slate-700'
-          } rounded-md font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100 disabled:cursor-not-allowed disabled:bg-slate-50 dark:disabled:bg-slate-900`}
+          className={`w-full ${heightCls} px-2.5 bg-surface-panel text-ink-primary border ${
+            error ? 'border-rose-400 dark:border-rose-500' : 'border-border-strong'
+          } rounded-md font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring disabled:cursor-not-allowed disabled:bg-slate-50 dark:disabled:bg-slate-900`}
         />
       )}
 
       {error ? (
-        <p id={`${id}-error`} role="alert" className="text-xs text-rose-700 dark:text-rose-400">
+        <p id={`${id}-error`} role="alert" className="text-xs text-status-critical">
           {error}
         </p>
       ) : (
         <p id={`${id}-meta`} className="text-xs text-ink-muted font-mono tabular-nums">
           {syncedPreview}
+          {yearNote ? (
+            <span className="font-sans text-status-caution" title={yearNote}>
+              {' · '}
+              {yearMeta?.status === 'PATCHED'
+                ? tx(language, 'Patched', 'सुधारिएको')
+                : yearMeta?.status === 'PROVISIONAL'
+                  ? tx(language, 'Provisional', 'अस्थायी')
+                  : tx(language, 'Historical', 'ऐतिहासिक')}
+            </span>
+          ) : null}
           {hint ? <span className="font-sans"> · {hint}</span> : null}
         </p>
       )}

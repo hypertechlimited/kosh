@@ -20,19 +20,19 @@ const STATUS_META: Record<
   ready: {
     labelEn: 'Ready',
     labelNe: 'तयार',
-    colorClass: 'text-emerald-700 dark:text-emerald-400',
+    colorClass: 'text-status-positive',
     Icon: CheckCircle2,
   },
   attention: {
     labelEn: 'Review',
     labelNe: 'समीक्षा',
-    colorClass: 'text-amber-700 dark:text-amber-400',
+    colorClass: 'text-status-caution',
     Icon: AlertTriangle,
   },
   blocker: {
     labelEn: 'Blocker',
     labelNe: 'रोक',
-    colorClass: 'text-rose-700 dark:text-rose-400',
+    colorClass: 'text-status-critical',
     Icon: XCircle,
   },
 };
@@ -71,19 +71,19 @@ export const MonthEndClosePanel: React.FC<MonthEndClosePanelProps> = ({
           </p>
         </div>
         <div className="flex items-center gap-4 text-xs font-mono tabular-nums">
-          <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+          <span className="text-status-positive font-semibold">
             {summary.readyCount} {tx(language, 'ready', 'तयार')}
           </span>
-          <span className="text-amber-700 dark:text-amber-400 font-semibold">
+          <span className="text-status-caution font-semibold">
             {summary.attentionCount} {tx(language, 'review', 'समीक्षा')}
           </span>
-          <span className="text-rose-700 dark:text-rose-400 font-semibold">
+          <span className="text-status-critical font-semibold">
             {summary.blockerCount} {tx(language, 'blockers', 'रोक')}
           </span>
         </div>
       </div>
 
-      <div className="bg-surface-panel border border-border-hairline rounded-xl divide-y divide-slate-200 dark:divide-slate-800">
+      <div className="bg-surface-panel border border-border-hairline rounded-xl divide-y divide-border-hairline">
         {summary.items.map((item) => {
           const meta = STATUS_META[item.status];
           const StatusIcon = meta.Icon;

@@ -1,4 +1,4 @@
-import { adToBs, getNepalFiscalYearFromBs } from '../bikramSambat';
+import { adToBs, resolvePostingFiscalYear } from '../bikramSambat';
 import { assertBalancedJournal, assertFiniteAmount, assertFiscalYearOpen, roundPaisa } from '../doubleEntry';
 import { appendAuditLog, nextSeq } from '../irdEngine';
 import type {
@@ -284,7 +284,7 @@ export function postPayrollRecord(
     throw new Error('Employee name is required.');
   }
   const bsParts = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
 
   const effectiveScheme: TaxSlabScheme =
@@ -445,7 +445,7 @@ export function depositPayrollStatutory(
   }
 
   const bsParts = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const vchSeqResult = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
   const voucherNo = `JV-${fiscalYear}-${String(vchSeqResult.seq).padStart(4, '0')}`;

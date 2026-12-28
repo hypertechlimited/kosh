@@ -43,7 +43,7 @@ import { Button, DataTable, StatusLabel } from './ui';
 export type { NavSection };
 
 const MENU_ITEM_CLASS =
-  'w-full min-h-10 px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 active:bg-slate-100 dark:active:bg-slate-700/70 transition-colors';
+  'w-full min-h-10 px-3 py-2 text-left flex items-center gap-2 text-ink-secondary hover:bg-surface-muted active:bg-slate-100 dark:active:bg-slate-700/70 transition-colors';
 const MENU_ICON_CLASS = 'w-3.5 h-3.5 text-ink-muted shrink-0';
 const KPI_CELL_CLASS =
   'group relative text-left p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 active:bg-slate-100/70 dark:active:bg-slate-800/70 active:scale-[0.99] transition-[background-color,transform] duration-(--duration-fast) ease-(--ease-kosh)';
@@ -53,11 +53,11 @@ const KPI_VALUE_CLASS =
 const KPI_META_CLASS =
   'mt-2 text-xs font-mono tabular-nums text-ink-muted truncate';
 const KPI_ARROW_CLASS =
-  'w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute top-4 right-4 opacity-0 -translate-x-0.5 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 group-focus-visible:translate-x-0 transition-[opacity,transform] duration-150';
+  'w-3.5 h-3.5 text-ink-muted absolute top-4 right-4 opacity-0 -translate-x-0.5 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 group-focus-visible:translate-x-0 transition-[opacity,transform] duration-150';
 const QUICKSTART_CARD_CLASS =
   'p-3 rounded-md border border-border-hairline hover:border-slate-400 dark:hover:border-slate-600 active:scale-[0.99] text-left transition-[border-color,transform] duration-(--duration-fast)';
 const SECTION_LINK_CLASS =
-  'text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white whitespace-nowrap transition-colors';
+  'text-xs font-medium text-ink-secondary hover:text-ink-primary whitespace-nowrap transition-colors';
 
 interface OverviewViewProps {
   state: KoshLedgerState;
@@ -195,10 +195,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <span className="font-mono tabular-nums font-medium text-ink-primary">
             {formatBsDisplay(systemTodayBsIso, language)}
           </span>
-          <span className="text-slate-400 dark:text-slate-500" aria-hidden="true">·</span>
+          <span className="text-ink-muted" aria-hidden="true">·</span>
           <span className="font-mono tabular-nums">{formatAdDisplay(systemTodayAd, language)}</span>
           {activeDateAd !== systemTodayAd && (
-            <span className="font-mono text-amber-700 dark:text-amber-400">
+            <span className="font-mono text-status-caution">
               ({tx(language, 'Posting', 'मिति')}: {formatBsDisplay(activeBsIso, language)})
             </span>
           )}
@@ -206,13 +206,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {pendingCbmsCount > 0 && (
-            <Button size="sm" variant="ghost" onClick={onSyncCbms} className="whitespace-nowrap text-amber-700 dark:text-amber-400 hover:text-amber-800">
+            <Button size="sm" variant="ghost" onClick={onSyncCbms} className="whitespace-nowrap text-status-caution hover:text-amber-800">
               <RefreshCw className="w-3.5 h-3.5 kosh-status-pulse" aria-hidden="true" />
               {strings.actions.syncCbms} ({formatCount(pendingCbmsCount, language)})
             </Button>
           )}
           <Button size="sm" variant="secondary" onClick={() => onNavigate('pos')} className="whitespace-nowrap">
-            <ShoppingBag className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" aria-hidden="true" />
+            <ShoppingBag className="w-3.5 h-3.5 text-ink-secondary" aria-hidden="true" />
             {strings.actions.quickPos}
           </Button>
           <Button size="sm" variant="primary" onClick={onOpenNewInvoice} className="whitespace-nowrap">
@@ -236,11 +236,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             {menuOpen && (
               <div
                 role="menu"
-                className="kosh-badge-settle absolute right-0 mt-1.5 w-60 rounded-lg border border-slate-200 dark:border-slate-700 bg-surface-panel shadow-sm py-1 z-30 text-xs"
+                className="kosh-badge-settle absolute right-0 mt-1.5 w-60 rounded-lg border border-border-hairline bg-surface-panel shadow-sm py-1 z-30 text-xs"
               >
                 {createActions && onQuickAction && createActions.length > 0 && (
                   <>
-                    <p className="px-3 pt-1.5 pb-1 text-xs font-medium text-slate-400 dark:text-slate-500">
+                    <p className="px-3 pt-1.5 pb-1 text-xs font-medium text-ink-muted">
                       {tx(language, 'Quick create', 'द्रुत सर्टकट')}
                     </p>
                     {createActions.map((action) => {
@@ -261,7 +261,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         </button>
                       );
                     })}
-                    <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                    <div className="my-1 border-t border-border-hairline" />
                   </>
                 )}
                 {onVerifyHealth && (
@@ -338,7 +338,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     <span>{strings.actions.openGuide}</span>
                   </button>
                 )}
-                <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                <div className="my-1 border-t border-border-hairline" />
                 <button
                   type="button"
                   role="menuitem"
@@ -360,7 +360,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {/* Single Unified 4-Metric Financial Strip (1 calm broadsheet surface with crisp hairline rules) */}
       <section
         aria-label={tx(language, 'Key financial figures', 'प्रमुख वित्तीय तथ्यांक')}
-        className="bg-surface-panel border border-border-hairline rounded-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden"
+        className="bg-surface-panel border border-border-hairline rounded-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-border-hairline overflow-hidden"
       >
         <button
           type="button"
@@ -463,10 +463,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               onClick={onOpenNewInvoice}
               className="p-3 rounded-md border border-slate-900/20 dark:border-slate-100/20 bg-slate-100/70 dark:bg-slate-800/60 hover:border-slate-900/40 dark:hover:border-slate-100/40 active:scale-[0.99] text-left transition-[border-color,transform] duration-(--duration-fast)"
             >
-              <span className="font-semibold text-slate-950 dark:text-slate-50">
+              <span className="font-semibold text-ink-primary">
                 3. {tx(language, 'Issue first tax invoice', 'पहिलो कर बीजक जारी गर्नुहोस्')}
               </span>
-              <span className="block text-slate-600 dark:text-slate-300 mt-0.5">
+              <span className="block text-ink-secondary mt-0.5">
                 {tx(language, 'Ready for IRD Annex 13', 'IRD अनुसूची १३ को लागि तयार')}
               </span>
             </button>
@@ -529,7 +529,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     key: 'customer',
                     header: tx(language, 'Customer', 'ग्राहक'),
                     cell: (inv) => (
-                      <span className="text-slate-800 dark:text-slate-200 max-w-[200px] truncate block">
+                      <span className="text-ink-primary max-w-[200px] truncate block">
                         {inv.customerName}
                       </span>
                     ),
@@ -583,7 +583,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </button>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-border-hairline">
             {topUdharo.length === 0 ? (
               <div className="p-6 text-xs text-ink-muted">
                 {tx(language, 'All customer Udharo balances are settled.', 'सबै ग्राहकको उधारो हिसाब फर्स्योट भइसकेको छ।')}
@@ -673,20 +673,20 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </span>
 
             {backupStatus && (backupStatus.isOverdue || backupStatus.neverExported) && (
-              <span className="hidden md:inline text-amber-700 dark:text-amber-400 font-medium">
+              <span className="hidden md:inline text-status-caution font-medium">
                 {tx(language, 'Backup due', 'ब्याकअप बाँकी')}
               </span>
             )}
           </div>
 
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0">
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary whitespace-nowrap shrink-0">
             {detailsOpen ? tx(language, 'Hide', 'लुकाउनुहोस्') : tx(language, 'Inspect', 'हेर्नुहोस्')}
             {detailsOpen ? <ChevronUp className="w-4 h-4" aria-hidden="true" /> : <ChevronDown className="w-4 h-4" aria-hidden="true" />}
           </span>
         </button>
 
         {detailsOpen && (
-          <div className="px-5 pb-5 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-5">
+          <div className="px-5 pb-5 pt-4 border-t border-border-hairline space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -696,19 +696,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('advisor')}
-                    className="font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:underline"
+                    className="font-medium text-ink-secondary hover:text-ink-primary hover:underline"
                   >
                     {tx(language, 'Open Checklist', 'सूची खोल्नुहोस्')}
                   </button>
                 </div>
                 <p className="font-mono tabular-nums flex flex-wrap gap-x-3 gap-y-1">
-                  <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                  <span className="text-status-positive font-semibold">
                     {formatCount(closeSummary.readyCount, language)} {tx(language, 'ready', 'तयार')}
                   </span>
-                  <span className="text-amber-700 dark:text-amber-400 font-semibold">
+                  <span className="text-status-caution font-semibold">
                     {formatCount(closeSummary.attentionCount, language)} {tx(language, 'review', 'समीक्षा')}
                   </span>
-                  <span className="text-rose-700 dark:text-rose-400 font-semibold">
+                  <span className="text-status-critical font-semibold">
                     {formatCount(closeSummary.blockerCount, language)} {tx(language, 'blockers', 'रोक')}
                   </span>
                 </p>
@@ -722,7 +722,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('udharo')}
-                    className="font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:underline"
+                    className="font-medium text-ink-secondary hover:text-ink-primary hover:underline"
                   >
                     {tx(language, 'Open Khata', 'खाता')}
                   </button>
@@ -742,13 +742,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   </div>
                   <div>
                     <p className="text-ink-muted">{tx(language, '61–90d', '६१–९०')}</p>
-                    <p className="font-mono tabular-nums font-medium text-amber-700 dark:text-amber-400 truncate">
+                    <p className="font-mono tabular-nums font-medium text-status-caution truncate">
                       {formatNpr(agingTotals.d61to90, false, language)}
                     </p>
                   </div>
                   <div>
                     <p className="text-ink-muted">{tx(language, '90+d', '९०+')}</p>
-                    <p className="font-mono tabular-nums font-medium text-rose-700 dark:text-rose-400 truncate">
+                    <p className="font-mono tabular-nums font-medium text-status-critical truncate">
                       {formatNpr(agingTotals.d90Plus, false, language)}
                     </p>
                   </div>
@@ -756,7 +756,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+            <div className="pt-4 border-t border-border-hairline">
               <FilingDeadlinesPanel state={state} language={language} onNavigate={onNavigate} />
             </div>
 
@@ -767,7 +767,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               onNavigate={onNavigate}
             />
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border-hairline text-xs">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-secondary">
                 <span>
                   {strings.status.cbmsQueue}:{' '}

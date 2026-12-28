@@ -60,31 +60,31 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
           </div>
 
           {/* Pre-Close Readiness Checklist */}
-          <div className="border border-border-hairline rounded-md divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+          <div className="border border-border-hairline rounded-md divide-y divide-border-hairline text-xs">
             <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-              <span className="text-slate-700 dark:text-slate-300">{tx(language, 'Double-Entry Trial Balance', 'दोहोरो-प्रविष्टि सन्तुलन परीक्षण')}</span>
-              <span className={`inline-flex items-center gap-1 font-medium ${preview.trialBalanceBalanced ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
+              <span className="text-ink-secondary">{tx(language, 'Double-Entry Trial Balance', 'दोहोरो-प्रविष्टि सन्तुलन परीक्षण')}</span>
+              <span className={`inline-flex items-center gap-1 font-medium ${preview.trialBalanceBalanced ? 'text-status-positive' : 'text-status-critical'}`}>
                 {preview.trialBalanceBalanced ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
                 {preview.trialBalanceBalanced ? tx(language, 'Balanced (Dr = Cr)', 'सन्तुलित (Dr = Cr)') : tx(language, 'Unbalanced', 'असन्तुलित')}
               </span>
             </div>
             <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-              <span className="text-slate-700 dark:text-slate-300">{tx(language, 'Balance Sheet Equality (Assets = L + E)', 'वासलात समता (सम्पत्ति = दायित्व + पूँजी)')}</span>
-              <span className={`inline-flex items-center gap-1 font-medium ${preview.balanceSheetBalanced ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
+              <span className="text-ink-secondary">{tx(language, 'Balance Sheet Equality (Assets = L + E)', 'वासलात समता (सम्पत्ति = दायित्व + पूँजी)')}</span>
+              <span className={`inline-flex items-center gap-1 font-medium ${preview.balanceSheetBalanced ? 'text-status-positive' : 'text-status-critical'}`}>
                 {preview.balanceSheetBalanced ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
                 {preview.balanceSheetBalanced ? tx(language, 'Verified', 'प्रमाणित') : tx(language, 'Variance Found', 'फरक भेटियो')}
               </span>
             </div>
             <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-              <span className="text-slate-700 dark:text-slate-300">{tx(language, 'SHA-256 Audit Chain Integrity', 'SHA-256 अडिट चेन शुद्धता')}</span>
-              <span className={`inline-flex items-center gap-1 font-medium ${preview.auditChainValid ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
+              <span className="text-ink-secondary">{tx(language, 'SHA-256 Audit Chain Integrity', 'SHA-256 अडिट चेन शुद्धता')}</span>
+              <span className={`inline-flex items-center gap-1 font-medium ${preview.auditChainValid ? 'text-status-positive' : 'text-status-critical'}`}>
                 {preview.auditChainValid ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
                 {preview.auditChainValid ? tx(language, 'Intact', 'अखण्ड') : tx(language, 'Broken', 'त्रुटिपूर्ण')}
               </span>
             </div>
             <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-              <span className="text-slate-700 dark:text-slate-300">{tx(language, 'Offline CBMS Sync Queue', 'अफलाइन CBMS सिंक लाम')}</span>
-              <span className={`font-medium ${preview.pendingCbmsCount === 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
+              <span className="text-ink-secondary">{tx(language, 'Offline CBMS Sync Queue', 'अफलाइन CBMS सिंक लाम')}</span>
+              <span className={`font-medium ${preview.pendingCbmsCount === 0 ? 'text-status-positive' : 'text-amber-700 dark:text-amber-300'}`}>
                 {preview.pendingCbmsCount === 0
                   ? tx(language, 'All documents synced', 'सबै कागजात सिंक भएका छन्')
                   : tx(language, `${preview.pendingCbmsCount} offline bill(s) queued`, `${preview.pendingCbmsCount} बिल सिंक हुन बाँकी`)}
@@ -94,7 +94,7 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
 
           {/* Rollover Numbers Preview */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md space-y-1.5">
+            <div className="p-3.5 bg-surface-muted border border-border-hairline rounded-md space-y-1.5">
               <p className="text-ink-muted font-medium">
                 {tx(language, `Closing Summary (${preview.closingFiscalYear})`, `बन्द सारांश (${preview.closingFiscalYear})`)}
               </p>
@@ -110,15 +110,15 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
                 <span className="text-ink-secondary">{tx(language, 'Total Expenses', 'जम्मा खर्च')}</span>
                 <span className="font-mono tabular-nums text-ink-primary shrink-0">{formatNpr(preview.totalExpenses, true, language)}</span>
               </div>
-              <div className="flex justify-between gap-2 font-semibold border-t border-slate-200 dark:border-slate-700 pt-1.5">
+              <div className="flex justify-between gap-2 font-semibold border-t border-border-hairline pt-1.5">
                 <span className="text-ink-primary">{tx(language, 'To 3020 Retained', '३०२० संचित नाफामा')}</span>
-                <span className={`font-mono tabular-nums shrink-0 ${preview.netProfitToTransfer >= 0 ? 'text-teal-800 dark:text-teal-300' : 'text-rose-700 dark:text-rose-300'}`}>
+                <span className={`font-mono tabular-nums shrink-0 ${preview.netProfitToTransfer >= 0 ? 'text-teal-800 dark:text-teal-300' : 'text-status-critical'}`}>
                   {formatNpr(preview.netProfitToTransfer, true, language)}
                 </span>
               </div>
             </div>
 
-            <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md space-y-1.5">
+            <div className="p-3.5 bg-surface-muted border border-border-hairline rounded-md space-y-1.5">
               <p className="text-ink-muted font-medium">
                 {tx(language, `Opening Carry-Forward (${preview.nextFiscalYear})`, `प्रारम्भिक सरुवा (${preview.nextFiscalYear})`)}
               </p>
@@ -134,7 +134,7 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
                 <span className="text-ink-secondary">{tx(language, 'Total Liabilities', 'कुल दायित्व')}</span>
                 <span className="font-mono tabular-nums text-ink-primary shrink-0">{formatNpr(preview.totalLiabilities, true, language)}</span>
               </div>
-              <div className="flex justify-between gap-2 font-semibold border-t border-slate-200 dark:border-slate-700 pt-1.5">
+              <div className="flex justify-between gap-2 font-semibold border-t border-border-hairline pt-1.5">
                 <span className="text-ink-primary">{tx(language, 'Equity & Reserves', 'पूँजी र जगेडा')}</span>
                 <span className="font-mono tabular-nums text-ink-primary shrink-0">{formatNpr(preview.totalEquity, true, language)}</span>
               </div>
@@ -142,7 +142,7 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
           </div>
 
           {preview.pendingCbmsCount > 0 && (
-            <label className="flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md text-xs text-amber-900 dark:text-amber-200 cursor-pointer">
+            <label className="flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-950/40 border border-status-caution-border rounded-md text-xs text-status-caution cursor-pointer">
               <input
                 type="checkbox"
                 checked={ackPendingCbms}
@@ -160,7 +160,7 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
           )}
 
           {closeError && (
-            <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded">
+            <div className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border rounded">
               {closeError}
             </div>
           )}
@@ -182,7 +182,7 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
               )}
             </button>
           ) : (
-            <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md space-y-3 text-xs">
+            <div className="p-3.5 bg-surface-muted border border-border-strong rounded-md space-y-3 text-xs">
               <p className="font-medium text-ink-primary">
                 {tx(
                   language,
@@ -194,7 +194,7 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmReady(false)}
-                  className="px-3.5 py-1.5 font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-md"
+                  className="px-3.5 py-1.5 font-medium text-ink-secondary bg-surface-panel border border-slate-300 dark:border-slate-600 rounded-md"
                 >
                   {tx(language, 'Cancel', 'रद्द')}
                 </button>
@@ -221,24 +221,24 @@ export const YearEndClosingSection: React.FC<YearEndClosingSectionProps> = ({
                 {tx(language, 'Locked periods & retained earnings transfers', 'लक गरिएका अवधि र नाफा सरुवा विवरण')}
               </p>
             </div>
-            <Lock className="w-4 h-4 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+            <Lock className="w-4 h-4 text-ink-muted" aria-hidden="true" />
           </div>
 
           {closedYears.length === 0 ? (
             <div className="p-6 text-xs text-ink-muted">
               {tx(language, 'No fiscal years closed yet. Active period:', 'अझै कुनै आर्थिक वर्ष बन्द भएको छैन। सक्रिय अवधि:')}{' '}
-              <span className="font-mono font-medium text-slate-800 dark:text-slate-200">FY {state.company.fiscalYear}</span>.
+              <span className="font-mono font-medium text-ink-primary">FY {state.company.fiscalYear}</span>.
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+            <div className="divide-y divide-border-hairline text-xs">
               {closedYears.map((rec) => (
                 <div key={rec.fiscalYear} className="p-4 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="font-mono font-semibold text-ink-primary">FY {rec.fiscalYear}</span>
-                    <span className="text-emerald-700 dark:text-emerald-300 font-medium">{tx(language, 'Closed & Locked', 'बन्द र लक')}</span>
+                    <span className="text-status-positive font-medium">{tx(language, 'Closed & Locked', 'बन्द र लक')}</span>
                   </div>
                   <p className="text-ink-secondary">
-                    {tx(language, 'Closing Voucher:', 'बन्द भौचर:')} <span className="font-mono text-slate-800 dark:text-slate-200">{rec.closingVoucherNo}</span> · {formatBsDisplay(rec.closedDateBs, language)}
+                    {tx(language, 'Closing Voucher:', 'बन्द भौचर:')} <span className="font-mono text-ink-primary">{rec.closingVoucherNo}</span> · {formatBsDisplay(rec.closedDateBs, language)}
                   </p>
                   <div className="grid grid-cols-2 gap-2 pt-1 text-xs text-ink-secondary">
                     <div>

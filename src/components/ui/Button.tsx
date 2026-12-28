@@ -7,11 +7,11 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
     'bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white disabled:bg-slate-400 dark:disabled:bg-slate-700 dark:disabled:text-slate-400',
   secondary:
-    'bg-surface-panel text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:text-slate-400',
+    'bg-surface-panel text-ink-primary border border-border-strong hover:bg-surface-muted disabled:text-slate-400',
   subtle:
-    'bg-surface-panel text-ink-primary border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:text-slate-400 disabled:border-slate-200',
+    'bg-surface-panel text-ink-primary border border-border-hairline hover:bg-surface-muted disabled:text-slate-400 disabled:border-slate-200',
   ghost:
-    'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 disabled:text-slate-400',
+    'text-ink-secondary hover:bg-surface-muted hover:text-ink-primary disabled:text-slate-400',
   danger: 'bg-rose-600 text-white hover:bg-rose-700 disabled:bg-rose-600/50',
 };
 
@@ -35,7 +35,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     <button
       ref={ref}
       type={type}
-      className={`inline-flex items-center justify-center rounded-md font-medium [&_svg]:shrink-0 transition-[background-color,color,border-color,transform] duration-(--duration-fast) ease-(--ease-kosh) active:scale-[0.985] disabled:active:scale-100 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center justify-center rounded-md font-medium [&_svg]:shrink-0 transition-[background-color,color,border-color,transform] duration-(--duration-fast) ease-(--ease-kosh) active:scale-[0.985] disabled:active:scale-100 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ring ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...rest}
     />
   );

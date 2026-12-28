@@ -64,21 +64,21 @@ export const BrandingSettingsPanel: React.FC<BrandingSettingsPanelProps> = ({
       </div>
 
       {error && (
-        <p className="text-xs text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded px-3 py-2">{error}</p>
+        <p className="text-xs text-rose-700 dark:text-rose-200 bg-status-critical-soft border border-status-critical-border rounded px-3 py-2">{error}</p>
       )}
       {savedMsg && (
-        <p className="text-xs text-emerald-700 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded px-3 py-2">{savedMsg}</p>
+        <p className="text-xs text-emerald-700 dark:text-emerald-200 bg-status-positive-soft border border-status-positive-border rounded px-3 py-2">{savedMsg}</p>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
         <div className="border border-border-hairline bg-white dark:bg-slate-900/50 rounded-md p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="font-medium text-slate-800 dark:text-slate-200">{tx(language, 'Business Logo', 'व्यवसायको लोगो')}</span>
+            <span className="font-medium text-ink-primary">{tx(language, 'Business Logo', 'व्यवसायको लोगो')}</span>
             {company.logoDataUrl && !disabled && (
               <button
                 type="button"
                 onClick={() => onUpdateCompany({ logoDataUrl: undefined })}
-                className="inline-flex items-center gap-1 text-xs text-rose-700 dark:text-rose-400 hover:underline"
+                className="inline-flex items-center gap-1 text-xs text-status-critical hover:underline"
               >
                 <Trash2 className="w-3 h-3" aria-hidden="true" />
                 {tx(language, 'Remove', 'हटाउनुहोस्')}
@@ -89,14 +89,14 @@ export const BrandingSettingsPanel: React.FC<BrandingSettingsPanelProps> = ({
             <img
               src={company.logoDataUrl}
               alt="Business logo"
-              className="h-16 w-auto max-w-[180px] object-contain border border-slate-200 dark:border-slate-700 rounded p-1 bg-white"
+              className="h-16 w-auto max-w-[180px] object-contain border border-border-hairline rounded p-1 bg-white"
             />
           ) : (
-            <div className="h-16 flex items-center justify-center border border-dashed border-slate-300 dark:border-slate-700 rounded text-slate-400 dark:text-slate-500">
+            <div className="h-16 flex items-center justify-center border border-dashed border-border-strong rounded text-ink-muted">
               {tx(language, 'No logo uploaded', 'लोगो राखिएको छैन')}
             </div>
           )}
-          <label className={`inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer font-medium text-slate-700 dark:text-slate-200 ${disabled ? 'opacity-50 pointer-events-none' : ''}`}>
+          <label className={`inline-flex items-center gap-1.5 px-3 py-1.5 border border-border-strong rounded-md bg-surface-panel hover:bg-surface-muted cursor-pointer font-medium text-ink-secondary ${disabled ? 'opacity-50 pointer-events-none' : ''}`}>
             <ImagePlus className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
             {tx(language, 'Upload Logo', 'लोगो अपलोड')}
             <input
@@ -111,12 +111,12 @@ export const BrandingSettingsPanel: React.FC<BrandingSettingsPanelProps> = ({
 
         <div className="border border-border-hairline bg-white dark:bg-slate-900/50 rounded-md p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="font-medium text-slate-800 dark:text-slate-200">{tx(language, 'Authorized Signature & Stamp', 'अधिकृत हस्ताक्षर र छाप')}</span>
+            <span className="font-medium text-ink-primary">{tx(language, 'Authorized Signature & Stamp', 'अधिकृत हस्ताक्षर र छाप')}</span>
             {company.stampSignatureDataUrl && !disabled && (
               <button
                 type="button"
                 onClick={() => onUpdateCompany({ stampSignatureDataUrl: undefined })}
-                className="inline-flex items-center gap-1 text-xs text-rose-700 dark:text-rose-400 hover:underline"
+                className="inline-flex items-center gap-1 text-xs text-status-critical hover:underline"
               >
                 <Trash2 className="w-3 h-3" aria-hidden="true" />
                 {tx(language, 'Remove', 'हटाउनुहोस्')}
@@ -127,14 +127,14 @@ export const BrandingSettingsPanel: React.FC<BrandingSettingsPanelProps> = ({
             <img
               src={company.stampSignatureDataUrl}
               alt="Signature and stamp"
-              className="h-16 w-auto max-w-[180px] object-contain border border-slate-200 dark:border-slate-700 rounded p-1 bg-white"
+              className="h-16 w-auto max-w-[180px] object-contain border border-border-hairline rounded p-1 bg-white"
             />
           ) : (
-            <div className="h-16 flex items-center justify-center border border-dashed border-slate-300 dark:border-slate-700 rounded text-slate-400 dark:text-slate-500">
+            <div className="h-16 flex items-center justify-center border border-dashed border-border-strong rounded text-ink-muted">
               {tx(language, 'No stamp/signature uploaded', 'छाप/हस्ताक्षर राखिएको छैन')}
             </div>
           )}
-          <label className={`inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer font-medium text-slate-700 dark:text-slate-200 ${disabled ? 'opacity-50 pointer-events-none' : ''}`}>
+          <label className={`inline-flex items-center gap-1.5 px-3 py-1.5 border border-border-strong rounded-md bg-surface-panel hover:bg-surface-muted cursor-pointer font-medium text-ink-secondary ${disabled ? 'opacity-50 pointer-events-none' : ''}`}>
             <ImagePlus className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
             {tx(language, 'Upload Stamp/Sign', 'छाप अपलोड')}
             <input
@@ -150,7 +150,7 @@ export const BrandingSettingsPanel: React.FC<BrandingSettingsPanelProps> = ({
 
       <div className="flex flex-col sm:flex-row sm:items-end gap-2 text-xs">
         <div className="flex-1">
-          <label htmlFor="branding-bank-text" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <label htmlFor="branding-bank-text" className="block font-medium text-ink-secondary mb-1">
             {tx(language, 'Bank / QR Details Line (printed & shared via WhatsApp)', 'बैंक / QR विवरण (प्रिन्ट र WhatsApp को लागि)')}
           </label>
           <input
@@ -160,7 +160,7 @@ export const BrandingSettingsPanel: React.FC<BrandingSettingsPanelProps> = ({
             value={bankText}
             onChange={(e) => setBankText(e.target.value)}
             placeholder="e.g. Nabil Bank 01234567890 · Fonepay ID: KOSH-KTM"
-            className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
+            className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md"
           />
         </div>
         <button

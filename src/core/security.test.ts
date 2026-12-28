@@ -249,9 +249,19 @@ test('normalizeAutoLockMinutes clamps bounds and createPinLockConfig persists lo
   assert.equal(cfgStrict.lockOnHide, true);
 });
 
-test('settings navigation and tab RBAC matrix match all four roles', () => {
-  for (const role of ['OWNER', 'ACCOUNTANT', 'CASHIER', 'AUDITOR'] as const) {
-    assert.equal(canAccessNav(role, 'settings'), true);
+test('settings navigation and tab RBAC matrix restrict Settings strictly to OWNER', () => {
+  assert.equal(canAccessNav('OWNER', 'settings'), true);
+  for (const role of [
+    'ACCOUNTANT',
+    'CASHIER',
+    'AUDITOR',
+    'GATEKEEPER',
+    'STOREKEEPER',
+    'DISPATCH_MANAGER',
+    'PURCHASE_OFFICER',
+  ] as const) {
+    assert.equal(canAccessNav(role, 'settings'), false, `${role} must not access settings`);
+    assert.deepEqual(getAllowedSettingsTabs(role), []);
   }
 
   assert.deepEqual(getAllowedSettingsTabs('OWNER'), [
@@ -262,20 +272,12 @@ test('settings navigation and tab RBAC matrix match all four roles', () => {
     'sync',
     'system',
   ]);
-  assert.deepEqual(getAllowedSettingsTabs('ACCOUNTANT'), [
-    'profile',
-    'business',
-    'print',
-    'sync',
-  ]);
-  assert.deepEqual(getAllowedSettingsTabs('CASHIER'), ['profile']);
-  assert.deepEqual(getAllowedSettingsTabs('AUDITOR'), ['profile', 'sync']);
 
   assert.equal(canAccessSettingsTab('CASHIER', 'security'), false);
   assert.equal(canAccessSettingsTab('CASHIER', 'sync'), false);
   assert.equal(canAccessSettingsTab('ACCOUNTANT', 'security'), false);
   assert.equal(canAccessSettingsTab('AUDITOR', 'business'), false);
-  assert.equal(canAccessSettingsTab('AUDITOR', 'sync'), true);
+  assert.equal(canAccessSettingsTab('AUDITOR', 'sync'), false);
   assert.equal(canAccessSettingsTab('OWNER', 'system'), true);
   assert.equal(canAccessSettingsTab(null, 'security'), true);
 });

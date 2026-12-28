@@ -1,7 +1,7 @@
 import {
   adToBs,
-  getNepalFiscalYearFromBs,
   getTdsDueDateBs,
+  resolvePostingFiscalYear,
 } from '../bikramSambat';
 import {
   assertBalancedJournal,
@@ -90,7 +90,7 @@ export function recordPurchaseWithTds(
   }
 
   const bsParts = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const cleanSupplierInv = input.supplierInvoiceNo.trim().toLowerCase();
   const duplicatePurchase = state.purchases.find(
@@ -441,7 +441,7 @@ export function issuePurchaseDebitNote(
   }
 
   const bsParts = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const dnSeqResult = nextSeq(state.nextDebitNoteSeqByFy ?? {}, fiscalYear);
   const vchSeqResult = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
@@ -681,7 +681,7 @@ export function markTdsDeposited(
     throw new Error('No pending TDS found for this bill.');
   }
   const bsParts = adToBs(dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const vchSeqResult = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
   const voucherNo = `JV-${fiscalYear}-${String(vchSeqResult.seq).padStart(4, '0')}`;
@@ -752,7 +752,7 @@ export function settleUdharo(
   if (amount <= 0) throw new Error('Settlement amount must be greater than 0.');
 
   const bsParts = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const vchSeqResult = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
   const udhSeqResult = nextSeq(

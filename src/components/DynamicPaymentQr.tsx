@@ -29,7 +29,7 @@ export const DynamicPaymentQr: React.FC<DynamicPaymentQrProps> = ({
   alt,
   language,
   compact = false,
-  className = 'w-60 h-60 object-contain border border-slate-200 dark:border-slate-700 rounded-md bg-white p-2',
+  className = 'w-60 h-60 object-contain border border-border-hairline rounded-md bg-white p-2',
 }) => {
   const dynamicResult = useMemo(() => {
     if (!baseEmvCoPayload?.trim() || !amountNpr || amountNpr <= 0) return null;

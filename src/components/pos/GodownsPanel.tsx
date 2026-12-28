@@ -210,7 +210,7 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
           const map = getItemGodownStockMap(item, godowns);
           const qty = map[g.id] ?? 0;
           return (
-            <span className={qty > 0 ? 'font-mono font-medium text-ink-primary' : 'font-mono text-slate-400 dark:text-slate-500'}>
+            <span className={qty > 0 ? 'font-mono font-medium text-ink-primary' : 'font-mono text-ink-muted'}>
               {qty}
             </span>
           );
@@ -267,7 +267,7 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
             const st = statsByGodown[g.id] ?? { units: 0, value: 0, skuCount: 0 };
             const kindMeta = g.kind ? GODOWN_KIND_LABELS[g.kind] : null;
             return (
-              <div key={g.id} className="p-3 border border-slate-200 dark:border-slate-700 rounded-md bg-slate-50 dark:bg-slate-800/60 space-y-1">
+              <div key={g.id} className="p-3 border border-border-hairline rounded-md bg-surface-muted space-y-1">
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-xs font-semibold text-ink-primary truncate">{g.name}</p>
                   {g.code && <span className="text-xs font-mono text-ink-muted shrink-0">{g.code}</span>}
@@ -309,10 +309,10 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
                   {tx(language, 'Add New Godown / Branch Store', 'नयाँ गोदाम / शाखा थप्नुहोस्')}
                 </div>
                 {godownErr && (
-                  <p className="p-2 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 rounded">{godownErr}</p>
+                  <p className="p-2 bg-status-critical-soft border border-status-critical-border text-status-critical rounded">{godownErr}</p>
                 )}
                 {godownMsg && (
-                  <p className="p-2 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded">{godownMsg}</p>
+                  <p className="p-2 bg-status-positive-soft border border-status-positive-border text-status-positive rounded">{godownMsg}</p>
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <TextField
@@ -396,10 +396,10 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
                   {tx(language, 'Transfer Stock Between Godowns', 'गोदामहरू बीच स्टक ट्रान्सफर')}
                 </div>
                 {trErr && (
-                  <p className="p-2 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 rounded">{trErr}</p>
+                  <p className="p-2 bg-status-critical-soft border border-status-critical-border text-status-critical rounded">{trErr}</p>
                 )}
                 {trMsg && (
-                  <div className="p-2 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded flex flex-wrap items-center justify-between gap-2">
+                  <div className="p-2 bg-status-positive-soft border border-status-positive-border text-status-positive rounded flex flex-wrap items-center justify-between gap-2">
                     <span>{trMsg}</span>
                     {onIssueTransferChallan && lastTransfer && (
                       <Button

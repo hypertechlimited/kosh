@@ -32,7 +32,7 @@ export const Annex13Section: React.FC<Annex13SectionProps> = ({
           )}
         </p>
       </div>
-      <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer min-h-11 md:min-h-0">
+      <label className="inline-flex items-center gap-2 text-xs text-ink-secondary cursor-pointer min-h-11 md:min-h-0">
         <input
           type="checkbox"
           checked={annexThresholdOnly}
@@ -51,7 +51,7 @@ export const Annex13Section: React.FC<Annex13SectionProps> = ({
           {
             key: 'pan',
             header: tx(language, 'PAN / VAT No', 'PAN / VAT नं.'),
-            cell: (row) => <span className="font-mono text-slate-700 dark:text-slate-300">{row.panVatNo}</span>,
+            cell: (row) => <span className="font-mono text-ink-secondary">{row.panVatNo}</span>,
           },
           {
             key: 'party',

@@ -726,7 +726,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                     align: 'right',
                     numeric: true,
                     cell: (row) => (
-                      <span className={row.d90Plus > 0 ? 'text-rose-700 dark:text-rose-400 font-semibold' : ''}>
+                      <span className={row.d90Plus > 0 ? 'text-status-critical font-semibold' : ''}>
                         {formatNpr(row.d90Plus, false, language)}
                       </span>
                     ),
@@ -748,7 +748,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
             className={`bg-surface-panel border border-border-hairline rounded-lg overflow-hidden ${focusTarget === 'udharo-settlement-card' ? 'kosh-focus-highlight' : ''}`}
           >
             {/* Compact Mobile Card View */}
-            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="md:hidden divide-y divide-border-hairline">
               {partyBalances.map((row) => (
                 <div key={row.party.id} className="p-4 space-y-2 text-xs">
                   <div className="flex items-start justify-between gap-2">
@@ -854,10 +854,10 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                       const overLimit =
                         row.party.creditLimitNpr > 0 && row.receivableBalance > row.party.creditLimitNpr;
                       return (
-                        <div className="text-slate-600 dark:text-slate-300 font-mono">
+                        <div className="text-ink-secondary font-mono">
                           <div>{row.party.panVatNo || tx(language, 'Unregistered', 'गैर-भ्याट')} · {row.party.role}</div>
                           {row.party.creditLimitNpr > 0 ? (
-                            <div className={`text-xs ${overLimit ? 'text-rose-700 dark:text-rose-400 font-medium' : 'text-ink-muted'}`}>
+                            <div className={`text-xs ${overLimit ? 'text-status-critical font-medium' : 'text-ink-muted'}`}>
                               {tx(language, 'Limit', 'सीमा')} {formatNpr(row.party.creditLimitNpr, false, language)}{' '}
                               {overLimit ? tx(language, '(Over)', '(नाघेको)') : ''}
                             </div>
@@ -939,7 +939,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                                 rel="noopener noreferrer"
                                 title={tx(language, 'Send Udharo reminder on WhatsApp', 'WhatsApp मा उधारो रिमाइन्डर पठाउनुहोस्')}
                                 aria-label={tx(language, `WhatsApp reminder to ${row.party.name}`, `${row.party.name} लाई WhatsApp सन्देश`)}
-                                className="inline-flex items-center justify-center min-h-7 px-2 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-surface-panel border border-emerald-200 dark:border-emerald-800/60 rounded-md hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors duration-(--duration-fast)"
+                                className="inline-flex items-center justify-center min-h-7 px-2 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-surface-panel border border-status-positive-border/60 rounded-md hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors duration-(--duration-fast)"
                               >
                                 <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
                               </a>
@@ -1002,7 +1002,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                     {
                       key: 'party',
                       header: tx(language, 'Party', 'असामी'),
-                      cell: (s) => <span className="text-slate-800 dark:text-slate-200">{s.partyName}</span>,
+                      cell: (s) => <span className="text-ink-primary">{s.partyName}</span>,
                     },
                     {
                       key: 'method',
@@ -1136,7 +1136,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
         }
       >
         {partyError && (
-          <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded">
+          <div className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border/60 rounded">
             {partyError}
           </div>
         )}
@@ -1303,7 +1303,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
           )}
         </p>
         {reconError && (
-          <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded">
+          <div className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border/60 rounded">
             {reconError}
           </div>
         )}
@@ -1375,12 +1375,12 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
             />
           </div>
           {reconChannel !== 'BANK_DEPOSIT' && (
-            <label className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
+            <label className="flex items-start gap-2 text-xs text-ink-secondary cursor-pointer pt-1">
               <input
                 type="checkbox"
                 checked={reconSettleClearing}
                 onChange={(e) => setReconSettleClearing(e.target.checked)}
-                className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-ink-primary"
+                className="mt-0.5 rounded border-border-strong text-ink-primary"
               />
               <span>
                 {tx(

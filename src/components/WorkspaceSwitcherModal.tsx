@@ -108,7 +108,7 @@ export const WorkspaceSwitcherModal: React.FC<WorkspaceSwitcherModalProps> = ({
             )}
           </p>
 
-          <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-border-hairline rounded-lg overflow-hidden">
+          <div className="divide-y divide-border-hairline border border-border-hairline rounded-lg overflow-hidden">
             {workspaces.map((ws) => {
               const isActive = ws.id === activeWorkspaceId;
               return (
@@ -127,7 +127,7 @@ export const WorkspaceSwitcherModal: React.FC<WorkspaceSwitcherModalProps> = ({
                     className="flex items-start gap-3 text-left min-w-0 flex-1"
                   >
                     <Building2
-                      className={`w-4 h-4 shrink-0 mt-0.5 ${isActive ? 'text-teal-700 dark:text-teal-400' : 'text-slate-400 dark:text-slate-500'}`}
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${isActive ? 'text-teal-700 dark:text-teal-400' : 'text-ink-muted'}`}
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
@@ -154,7 +154,7 @@ export const WorkspaceSwitcherModal: React.FC<WorkspaceSwitcherModalProps> = ({
                         onClick={() => onDeleteWorkspace(ws.id)}
                         aria-label={`Delete workspace ${ws.label}`}
                       >
-                        <Trash2 className="w-3.5 h-3.5 text-rose-700 dark:text-rose-400" aria-hidden="true" />
+                        <Trash2 className="w-3.5 h-3.5 text-status-critical" aria-hidden="true" />
                       </Button>
                     )}
                   </div>
@@ -238,7 +238,7 @@ export const WorkspaceSwitcherModal: React.FC<WorkspaceSwitcherModalProps> = ({
               onChange={(e) => setOpeningBank(e.target.value)}
               className="font-mono tabular-nums"
             />
-            <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 sm:col-span-2">
+            <label className="flex items-center gap-2 text-xs text-ink-secondary sm:col-span-2">
               <input
                 type="checkbox"
                 checked={cloneChartOnly}
@@ -251,7 +251,7 @@ export const WorkspaceSwitcherModal: React.FC<WorkspaceSwitcherModalProps> = ({
               )}
             </label>
           </div>
-          {error && <p className="text-xs text-rose-700 dark:text-rose-400">{error}</p>}
+          {error && <p className="text-xs text-status-critical">{error}</p>}
           <div className="flex justify-end gap-2 pt-2 border-t border-border-hairline">
             <Button type="button" variant="secondary" onClick={() => setCreating(false)}>
               {tx(language, 'Back', 'पछाडि')}

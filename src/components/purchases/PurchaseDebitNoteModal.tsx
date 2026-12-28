@@ -63,14 +63,14 @@ export const PurchaseDebitNoteModal: React.FC<PurchaseDebitNoteModalProps> = ({
       {dnError && (
         <div
           role="alert"
-          className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-md"
+          className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border rounded-md"
         >
           {dnError}
         </div>
       )}
       <form onSubmit={onSubmit} className="space-y-3 text-xs">
         <div>
-          <label htmlFor="dn-base" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <label htmlFor="dn-base" className="block font-medium text-ink-secondary mb-1">
             {tx(language, 'Return Base Amount', 'फिर्ता आधार रकम')} ({tx(language, 'Max', 'अधिकतम')}{' '}
             {formatNpr((dnTarget?.baseAmount ?? 0) - (dnTarget?.returnedAmount ?? 0), true, language)})
           </label>
@@ -80,13 +80,13 @@ export const PurchaseDebitNoteModal: React.FC<PurchaseDebitNoteModalProps> = ({
             step="0.01"
             value={dnBaseAmount}
             onChange={(e) => onChangeBaseAmount(e.target.value)}
-            className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono"
+            className="w-full min-h-10 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono"
           />
         </div>
         {dnTarget?.inventoryItemId && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="dn-qty" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="dn-qty" className="block font-medium text-ink-secondary mb-1">
                 {tx(language, 'Inventory Qty Returned', 'फिर्ता हुने स्टक परिमाण')}
               </label>
               <input
@@ -97,7 +97,7 @@ export const PurchaseDebitNoteModal: React.FC<PurchaseDebitNoteModalProps> = ({
                 step="0.01"
                 value={dnQtyReturned}
                 onChange={(e) => onChangeQtyReturned(e.target.value)}
-                className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono"
+                className="w-full min-h-10 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono"
               />
               <p className="text-xs text-ink-muted mt-1 font-mono tabular-nums">
                 {tx(
@@ -109,14 +109,14 @@ export const PurchaseDebitNoteModal: React.FC<PurchaseDebitNoteModalProps> = ({
             </div>
             {godowns.length > 1 && (
               <div>
-                <label htmlFor="dn-godown" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="dn-godown" className="block font-medium text-ink-secondary mb-1">
                   {tx(language, 'Return from Godown', 'फिर्ता हुने गोदाम')}
                 </label>
                 <select
                   id="dn-godown"
                   value={dnGodownId}
                   onChange={(e) => onChangeGodownId(e.target.value)}
-                  className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
+                  className="w-full min-h-10 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md"
                 >
                   {godowns.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -129,7 +129,7 @@ export const PurchaseDebitNoteModal: React.FC<PurchaseDebitNoteModalProps> = ({
           </div>
         )}
         <div>
-          <label htmlFor="dn-reason" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <label htmlFor="dn-reason" className="block font-medium text-ink-secondary mb-1">
             {tx(language, 'Return Reason', 'फिर्ता कारण')}
           </label>
           <input
@@ -142,7 +142,7 @@ export const PurchaseDebitNoteModal: React.FC<PurchaseDebitNoteModalProps> = ({
               'e.g. Defective batch returned to supplier',
               'जस्तै बिग्रिएको सामान साहुलाई फिर्ता'
             )}
-            className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
+            className="w-full min-h-10 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md"
           />
         </div>
         <div className="flex justify-end gap-2 pt-2">

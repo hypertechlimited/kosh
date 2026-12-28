@@ -86,7 +86,7 @@ export const TagProfitabilitySection: React.FC<TagProfitabilitySectionProps> = (
       numeric: true,
       hideOnMobile: true,
       footer: formatNpr(totals.cogs, false, language),
-      cell: (r) => <span className="font-mono text-slate-700 dark:text-slate-300">{formatNpr(r.cogsAmount, false, language)}</span>,
+      cell: (r) => <span className="font-mono text-ink-secondary">{formatNpr(r.cogsAmount, false, language)}</span>,
     },
     {
       key: 'grossProfit',
@@ -95,7 +95,7 @@ export const TagProfitabilitySection: React.FC<TagProfitabilitySectionProps> = (
       numeric: true,
       footer: formatNpr(totals.grossProfit, false, language),
       cell: (r) => (
-        <span className={`font-mono font-semibold ${r.grossProfit >= 0 ? 'text-teal-800 dark:text-teal-300' : 'text-rose-700 dark:text-rose-400'}`}>
+        <span className={`font-mono font-semibold ${r.grossProfit >= 0 ? 'text-teal-800 dark:text-teal-300' : 'text-status-critical'}`}>
           {formatNpr(r.grossProfit, false, language)}
         </span>
       ),
@@ -158,21 +158,21 @@ export const TagProfitabilitySection: React.FC<TagProfitabilitySectionProps> = (
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md">
+          <div className="p-3 bg-surface-muted border border-border-hairline rounded-md">
             <p className="text-ink-muted">{tx(language, 'Net Revenue (Excl. Tax)', 'खुद बिक्री (कर बाहेक)')}</p>
             <p className="mt-1 text-lg font-semibold font-mono tabular-nums text-ink-primary">
               {formatNpr(totals.netSales, true, language)}
             </p>
           </div>
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md">
+          <div className="p-3 bg-surface-muted border border-border-hairline rounded-md">
             <p className="text-ink-muted">{tx(language, 'Net COGS', 'खुद बिक्री लागत (COGS)')}</p>
             <p className="mt-1 text-lg font-semibold font-mono tabular-nums text-ink-primary">
               {formatNpr(totals.cogs, true, language)}
             </p>
           </div>
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md">
+          <div className="p-3 bg-surface-muted border border-border-hairline rounded-md">
             <p className="text-ink-muted">{tx(language, 'Gross Profit & Margin', 'कुल नाफा र मार्जिन')}</p>
-            <p className={`mt-1 text-lg font-semibold font-mono tabular-nums ${totals.grossProfit >= 0 ? 'text-teal-800 dark:text-teal-300' : 'text-rose-700 dark:text-rose-400'}`}>
+            <p className={`mt-1 text-lg font-semibold font-mono tabular-nums ${totals.grossProfit >= 0 ? 'text-teal-800 dark:text-teal-300' : 'text-status-critical'}`}>
               {formatNpr(totals.grossProfit, true, language)} · {totals.marginPercent.toFixed(1)}%
             </p>
           </div>

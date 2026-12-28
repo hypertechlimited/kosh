@@ -1,4 +1,4 @@
-import { adToBs, getNepalFiscalYearFromBs } from '../bikramSambat';
+import { adToBs, getNepalFiscalYearFromBs, resolvePostingFiscalYear } from '../bikramSambat';
 import { assertBalancedJournal, assertFiniteAmount, assertFiscalYearOpen, roundPaisa } from '../doubleEntry';
 import { appendAuditLog, nextSeq } from '../irdEngine';
 import { fromPaisa, toPaisa } from '../money';
@@ -116,7 +116,7 @@ export function addFixedAsset(
     throw new Error('Asset name and positive cost basis are required.');
   }
   const bsParts = adToBs(input.acquiredDateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const vchSeqResult = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
   const voucherNo = `JV-${fiscalYear}-${String(vchSeqResult.seq).padStart(4, '0')}`;
@@ -204,7 +204,7 @@ export function runSchedule2Depreciation(
     throw new Error('No active Fixed Assets registered to depreciate.');
   }
   const bsParts = adToBs(dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
 
   if (
@@ -325,7 +325,7 @@ export function disposeFixedAsset(
   }
 
   const bsParts = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const vchSeqResult = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
   const voucherNo = `JV-${fiscalYear}-${String(vchSeqResult.seq).padStart(4, '0')}`;

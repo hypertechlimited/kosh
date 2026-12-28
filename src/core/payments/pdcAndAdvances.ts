@@ -1,4 +1,4 @@
-import { adToBs, diffBsDays, getNepalFiscalYearFromBs } from '../bikramSambat';
+import { adToBs, diffBsDays, resolvePostingFiscalYear } from '../bikramSambat';
 import {
   assertBalancedJournal,
   assertFiniteAmount,
@@ -46,7 +46,7 @@ export function recordPdcCheque(
 
   const issueBs = adToBs(input.issueDateAd);
   const maturityBs = adToBs(input.maturityDateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(issueBs.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, issueBs.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
 
   const vchSeq = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
@@ -143,7 +143,7 @@ export function depositPdcCheque(
     throw new Error(`Only IN_HAND cheques can be deposited (current status: ${target.status}).`);
   }
   const bs = adToBs(dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bs.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bs.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const nowIso = timestampIso ?? new Date().toISOString();
   const updated: ChequePdcRecord = { ...target, status: 'DEPOSITED', updatedAtIso: nowIso };
@@ -182,7 +182,7 @@ export function clearPdcCheque(
     throw new Error(`Cannot clear cheque in status ${target.status}.`);
   }
   const bs = adToBs(dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bs.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bs.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
 
   const vchSeq = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
@@ -261,7 +261,7 @@ export function bouncePdcCheque(
   if (penalty < 0) throw new Error('Bounce penalty cannot be negative.');
 
   const bs = adToBs(dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bs.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bs.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
 
   const vchSeq = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
@@ -421,7 +421,7 @@ export function recordAdvanceDeposit(
   if (!party) throw new Error('Selected party does not exist.');
 
   const bs = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bs.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bs.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
 
   const advSeq = nextSeq(state.nextAdvanceSeqByFy, fiscalYear);
@@ -527,7 +527,7 @@ export function applyAdvanceDeposit(
   }
   const actualApply = Math.min(applyAmount, target.remainingAmount);
   const bs = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bs.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bs.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
 
   const vchSeq = nextSeq(state.nextVoucherSeqByFy, fiscalYear);

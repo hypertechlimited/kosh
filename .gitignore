@@ -5,9 +5,17 @@ dev-dist/
 coverage/
 .DS_Store
 *.log
+*.bak
+*.corrupt-*
+*.tmp
+*.tsbuildinfo
 .env*
 !.env.example
 bun.lock
 .kosh-sync-data/
 *.enc.json
+.vscode/
+.idea/
+test-results/
+playwright-report/
 public/assets/aistudio/

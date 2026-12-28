@@ -307,6 +307,75 @@ export interface StaffGuardrailsConfig {
 
 export type DeliveryStatus = 'PENDING' | 'DISPATCHED' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED';
 
+export type FiscalYearMode = 'AUTO' | 'MANUAL';
+
+export type VctsDocumentType =
+  | 'TAX_INVOICE'
+  | 'DELIVERY_CHALLAN'
+  | 'STOCK_TRANSFER'
+  | 'CUSTOMS_DECLARATION';
+
+export type VctsStatus = 'DRAFT' | 'VCTS_READY' | 'IN_TRANSIT' | 'DELIVERED' | 'CLOSED';
+
+export interface VctsMeta {
+  docType: VctsDocumentType;
+  trackingCode?: string;
+  status: VctsStatus;
+  transporterName?: string;
+  transporterPan?: string;
+  originAddress?: string;
+  /** DRI multi-drop rule: list final destination FIRST, then preceding stops. */
+  destinations: string[];
+  vehicleType?: string;
+  driverLicenseNo?: string;
+  customsRefNo?: string;
+  submittedAtIso?: string;
+  closedAtIso?: string;
+}
+
+export type VehicleDirection = 'INWARD' | 'OUTWARD';
+
+export type VehicleEntryStatus = 'INSIDE' | 'EXITED' | 'CANCELLED';
+
+export interface VehicleEntry {
+  id: string;
+  entryNo: string; // e.g. VE-2083/84-0001
+  fiscalYear: string;
+  dateAd: string;
+  dateBs: string;
+  direction: VehicleDirection;
+  status: VehicleEntryStatus;
+  vehicleNo: string;
+  vehicleType?: string;
+  driverName?: string;
+  driverPhone?: string;
+  driverLicenseNo?: string;
+  transporterName?: string;
+  transporterPan?: string;
+  partyId?: string;
+  partyName: string;
+  purpose: string;
+  grossWeightKg?: number;
+  tareWeightKg?: number;
+  netWeightKg?: number;
+  packageCount?: number;
+  entryTimeIso: string;
+  exitTimeIso?: string;
+  linkedPoId?: string;
+  linkedPoNo?: string;
+  linkedGrnId?: string;
+  linkedGrnNo?: string;
+  linkedChallanId?: string;
+  linkedChallanNo?: string;
+  linkedGatePassId?: string;
+  linkedGatePassNo?: string;
+  linkedInvoiceId?: string;
+  linkedBillNo?: string;
+  remarks?: string;
+  recordedBy: string;
+  createdAtIso: string;
+}
+
 export interface DeliveryInfo {
   dispatchDateAd?: string;
   dispatchDateBs?: string;
@@ -369,6 +438,9 @@ export interface DeliveryChallan {
   deliveredDateBs?: string;
   gatePassId?: string;
   gatePassNo?: string;
+  vehicleEntryId?: string;
+  vehicleEntryNo?: string;
+  vcts?: VctsMeta;
   issuedBy: string;
   createdAtIso: string;
 }
@@ -380,6 +452,9 @@ export interface GatePass {
   dateAd: string;
   dateBs: string;
   exitTime?: string;
+  exitTimeIso?: string;
+  returnedAtIso?: string;
+  receivedBackBy?: string;
   purpose: ChallanPurpose;
   returnable: boolean;
   expectedReturnDateBs?: string;
@@ -387,6 +462,8 @@ export interface GatePass {
   linkedBillNo?: string;
   linkedChallanId?: string;
   linkedChallanNo?: string;
+  vehicleEntryId?: string;
+  vehicleEntryNo?: string;
   partyName: string;
   fromGodownId?: string;
   fromGodownName?: string;
@@ -790,6 +867,12 @@ export type AuditAction =
   | 'UPDATE_CHALLAN_STATUS'
   | 'ISSUE_GATEPASS'
   | 'UPDATE_GATEPASS_STATUS'
+  | 'LOG_VEHICLE_ENTRY'
+  | 'LOG_VEHICLE_EXIT'
+  | 'UPDATE_VCTS_STATUS'
+  | 'CONVERT_CHALLAN_TO_INVOICE'
+  | 'UPDATE_ROLE_MATRIX'
+  | 'OVERRIDE_FISCAL_YEAR'
   | 'UPDATE_TAX_RULE_PACK'
   | 'PLUGIN_TOGGLED'
   | 'PLUGIN_SAVED'
@@ -822,6 +905,7 @@ export interface AuditLogEntry {
     | 'QUOTATION'
     | 'CHALLAN'
     | 'GATEPASS'
+    | 'VEHICLE_ENTRY'
     | 'PURCHASE_BILL'
     | 'UDHARO'
     | 'PDC'
@@ -897,6 +981,8 @@ export interface CompanyProfile {
   address: string;
   phone: string;
   fiscalYear: string;
+  fiscalYearMode?: FiscalYearMode;
+  manualFiscalYear?: string;
   activeDateAd?: string;
   irdAuthorizationRef: string;
   operatorName: string;
@@ -1185,6 +1271,7 @@ export interface KoshLedgerState {
   quotations?: ProformaQuotation[];
   challans?: DeliveryChallan[];
   gatePasses?: GatePass[];
+  vehicleEntries?: VehicleEntry[];
   creditNotes: CreditNote[];
   purchases: PurchaseBill[];
   purchaseOrders?: PurchaseOrder[];
@@ -1208,6 +1295,7 @@ export interface KoshLedgerState {
   nextQuotationSeqByFy?: Record<string, number>;
   nextChallanSeqByFy?: Record<string, number>;
   nextGatePassSeqByFy?: Record<string, number>;
+  nextVehicleEntrySeqByFy?: Record<string, number>;
   nextCreditNoteSeqByFy: Record<string, number>;
   nextDebitNoteSeqByFy: Record<string, number>;
   nextVoucherSeqByFy: Record<string, number>;

@@ -1,4 +1,4 @@
-import { adToBs, getNepalFiscalYearFromBs, resolveActiveDateAd } from './bikramSambat';
+import { adToBs, resolveActiveDateAd, resolvePostingFiscalYear } from './bikramSambat';
 import { assertFiniteAmount, assertFiscalYearOpen, roundPaisa } from './doubleEntry';
 import { appendAuditLog, nextSeq, recordPurchaseWithTds } from './irdEngine';
 import { fromPaisa, mulQtyPricePaisa, mulRatePaisa } from './money';
@@ -39,7 +39,7 @@ export function createPurchaseOrder(
   if (!input.lines.length) throw new Error('Add at least one line item to the Purchase Order.');
 
   const bs = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bs.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bs.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
 
   const poSeq = nextSeq(state.nextPoSeqByFy, fiscalYear);
@@ -132,7 +132,7 @@ export function receiveGrnForPo(
   }
 
   const bs = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bs.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bs.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
 
   const grnLines: GrnLine[] = [];

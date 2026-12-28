@@ -138,7 +138,7 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
               type="button"
               onClick={onClose}
               aria-label={tx(language, 'Close', 'बन्द')}
-              className="touch-target inline-flex items-center justify-center rounded-md text-ink-muted hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="touch-target inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink-primary hover:bg-surface-muted"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -146,7 +146,7 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
         </div>
 
         {/* Summary strip */}
-        <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-800 border-b border-border-hairline bg-slate-50 dark:bg-slate-800/60 text-xs shrink-0">
+        <div className="grid grid-cols-3 divide-x divide-border-hairline border-b border-border-hairline bg-surface-muted text-xs shrink-0">
           <div className="px-4 py-3">
             <p className="text-ink-muted">{tx(language, 'Total Debit', 'कुल डेबिट')}</p>
             <p className="font-mono tabular-nums font-semibold text-ink-primary mt-0.5">
@@ -168,10 +168,10 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
         </div>
 
         {/* Search filter */}
-        <div className="px-4 sm:px-6 py-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
+        <div className="px-4 sm:px-6 py-3 border-b border-border-hairline shrink-0">
           <div className="relative">
             <Search
-              className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -184,7 +184,7 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
                 'भौचर नं., मिति वा विवरण खोज्नुहोस्…'
               )}
               aria-label={tx(language, 'Filter account ledger rows', 'लेजर प्रविष्टि खोज्नुहोस्')}
-              className="w-full h-10 pl-9 pr-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-ink-primary focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+              className="w-full h-10 pl-9 pr-3 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
             />
           </div>
         </div>

@@ -336,7 +336,7 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
         <div>
           <label
             htmlFor="sync-endpoint-url"
-            className="block font-medium text-slate-700 dark:text-slate-300 mb-1"
+            className="block font-medium text-ink-secondary mb-1"
           >
             {tx(language, 'Server Sync Endpoint', 'सर्भर सिङ्क ठेगाना')}
           </label>
@@ -346,13 +346,13 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
             value={endpointDraft}
             onChange={(e) => setEndpointDraft(e.target.value)}
             placeholder="/api/sync or https://sync.example.com/api/sync"
-            className="w-full h-10 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-ink-primary placeholder:text-slate-400 dark:placeholder:text-slate-500"
+            className="w-full h-10 px-3 rounded-md border border-border-strong bg-surface-panel text-ink-primary placeholder:text-ink-muted"
           />
         </div>
         <div>
           <label
             htmlFor="sync-passphrase"
-            className="block font-medium text-slate-700 dark:text-slate-300 mb-1"
+            className="block font-medium text-ink-secondary mb-1"
           >
             {tx(language, 'Encryption Passphrase (Client-Only)', 'इन्क्रिप्सन पासफ्रेज')}
           </label>
@@ -362,13 +362,13 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
             value={passphrase}
             onChange={(e) => setPassphrase(e.target.value)}
             placeholder={tx(language, 'Min 8 chars (never sent to server)', 'कम्तीमा ८ अक्षर')}
-            className="w-full h-10 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-ink-primary placeholder:text-slate-400 dark:placeholder:text-slate-500"
+            className="w-full h-10 px-3 rounded-md border border-border-strong bg-surface-panel text-ink-primary placeholder:text-ink-muted"
           />
         </div>
         <div>
           <label
             htmlFor="sync-bearer-token"
-            className="block font-medium text-slate-700 dark:text-slate-300 mb-1"
+            className="block font-medium text-ink-secondary mb-1"
           >
             {tx(language, 'Server Bearer Token (Session Memory)', 'सर्भर Bearer टोकन')}
           </label>
@@ -378,7 +378,7 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
             value={bearerToken}
             onChange={(e) => setBearerToken(e.target.value)}
             placeholder={tx(language, 'Matches KOSH_SYNC_TOKEN on server', 'सर्भरको KOSH_SYNC_TOKEN')}
-            className="w-full h-10 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-ink-primary placeholder:text-slate-400 dark:placeholder:text-slate-500"
+            className="w-full h-10 px-3 rounded-md border border-border-strong bg-surface-panel text-ink-primary placeholder:text-ink-muted"
           />
         </div>
       </div>
@@ -389,7 +389,7 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
             type="checkbox"
             checked={allowLanHttp}
             onChange={(e) => setAllowLanHttp(e.target.checked)}
-            className="rounded border-slate-300 dark:border-slate-700 text-teal-700"
+            className="rounded border-border-strong text-teal-700"
           />
           <span>
             {tx(
@@ -454,13 +454,13 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
           className={`p-3 rounded-md border text-xs flex items-center gap-2 ${
             healthResult.ok
               ? 'bg-teal-50 dark:bg-teal-950/50 border-teal-200 dark:border-teal-800 text-teal-900 dark:text-teal-200'
-              : 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-900 text-rose-900 dark:text-rose-200'
+              : 'bg-status-critical-soft border-rose-200 dark:border-rose-900 text-status-critical'
           }`}
         >
           {healthResult.ok ? (
             <Activity className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
           ) : (
-            <AlertTriangle className="w-4 h-4 text-rose-700 dark:text-rose-400 shrink-0" aria-hidden="true" />
+            <AlertTriangle className="w-4 h-4 text-status-critical shrink-0" aria-hidden="true" />
           )}
           <span>{healthResult.message}</span>
         </div>
@@ -469,9 +469,9 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
       {statusMsg && (
         <div
           role="status"
-          className="p-3 rounded-md bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-900 dark:text-emerald-200 flex items-center gap-2"
+          className="p-3 rounded-md bg-status-positive-soft border border-emerald-200 dark:border-emerald-900 text-xs text-status-positive flex items-center gap-2"
         >
-          <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+          <CheckCircle2 className="w-4 h-4 text-status-positive shrink-0" aria-hidden="true" />
           <span>{statusMsg}</span>
         </div>
       )}
@@ -479,9 +479,9 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
       {errorMsg && (
         <div
           role="alert"
-          className="p-3 rounded-md bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-xs text-rose-900 dark:text-rose-200 flex items-center gap-2"
+          className="p-3 rounded-md bg-status-critical-soft border border-rose-200 dark:border-rose-900 text-xs text-status-critical flex items-center gap-2"
         >
-          <AlertTriangle className="w-4 h-4 text-rose-700 dark:text-rose-400 shrink-0" aria-hidden="true" />
+          <AlertTriangle className="w-4 h-4 text-status-critical shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       )}
@@ -496,7 +496,7 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
             <button
               type="button"
               onClick={() => setHistoryOpen(false)}
-              className="text-ink-muted hover:text-slate-900 dark:hover:text-slate-100 font-medium"
+              className="text-ink-muted hover:text-ink-primary font-medium"
             >
               {tx(language, 'Hide', 'लुकाउनुहोस्')}
             </button>
@@ -506,7 +506,7 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
               {tx(language, 'No snapshots stored yet for this workspace.', 'यस कार्यक्षेत्रको लागि अझै स्न्यापसट छैन।')}
             </p>
           ) : (
-            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            <div className="divide-y divide-border-hairline">
               {historyItems.map((snap) => (
                 <div
                   key={snap.serverRevision}
@@ -551,7 +551,7 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
           className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-xs space-y-3"
         >
           <div className="flex items-start gap-2 text-amber-950 dark:text-amber-100">
-            <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <AlertTriangle className="w-4 h-4 text-status-caution shrink-0 mt-0.5" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-semibold">
                 {tx(
@@ -560,7 +560,7 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
                   `संस्करण द्वन्द्व भेटियो (सर्भर संस्करण ${conflictInfo.serverRevision})`
                 )}
               </p>
-              <p className="text-amber-900 dark:text-amber-200">{conflictInfo.message}</p>
+              <p className="text-status-caution">{conflictInfo.message}</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -589,7 +589,7 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
       {pendingPull && pendingPull.restore.valid && comparison && (
         <div className="p-4 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 text-xs space-y-3">
           <div className="flex items-start gap-2 text-emerald-950 dark:text-emerald-100">
-            <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <CheckCircle2 className="w-4 h-4 text-status-positive shrink-0 mt-0.5" aria-hidden="true" />
             <div className="space-y-0.5 min-w-0">
               <p className="font-semibold">
                 {pendingPull.fromHistory
@@ -604,7 +604,7 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
                       `सर्भर स्न्यापसट प्रमाणित भयो (संस्करण ${pendingPull.serverRevision}) — तुलना गर्नुहोस्`
                     )}
               </p>
-              <p className="text-emerald-900 dark:text-emerald-200">
+              <p className="text-status-positive">
                 {tx(
                   language,
                   'A timestamped local safety backup JSON will download automatically before replacing this device.',
@@ -614,15 +614,15 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
             </div>
           </div>
 
-          <div className="rounded-md border border-emerald-200 dark:border-emerald-800 bg-surface-panel overflow-hidden">
-            <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800/70 font-semibold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+          <div className="rounded-md border border-status-positive-border bg-surface-panel overflow-hidden">
+            <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-surface-muted font-semibold text-ink-secondary border-b border-border-hairline">
               <span className="col-span-5">{tx(language, 'Metric', 'विवरण')}</span>
               <span className="col-span-3 text-right">{tx(language, 'Local', 'स्थानीय')}</span>
               <span className="col-span-2 text-right">{tx(language, 'Server', 'सर्भर')}</span>
               <span className="col-span-2 text-right">{tx(language, 'Delta', 'फरक')}</span>
             </div>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              <div className="grid grid-cols-12 gap-2 px-3 py-1.5 text-slate-700 dark:text-slate-300">
+            <div className="divide-y divide-border-hairline">
+              <div className="grid grid-cols-12 gap-2 px-3 py-1.5 text-ink-secondary">
                 <span className="col-span-5 font-medium">{tx(language, 'Latest Entry (BS)', 'पछिल्लो मिति (वि.सं.)')}</span>
                 <span className="col-span-3 text-right font-mono">{comparison.localLatestBs}</span>
                 <span className="col-span-2 text-right font-mono">{comparison.remoteLatestBs}</span>
@@ -641,12 +641,12 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
                       : formatVal(row.delta);
                 const deltaClass =
                   row.delta > 0
-                    ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                    ? 'text-status-positive font-semibold'
                     : row.delta < 0
-                      ? 'text-amber-700 dark:text-amber-400 font-semibold'
-                      : 'text-slate-400 dark:text-slate-500';
+                      ? 'text-status-caution font-semibold'
+                      : 'text-ink-muted';
                 return (
-                  <div key={row.key} className="grid grid-cols-12 gap-2 px-3 py-1.5 text-slate-700 dark:text-slate-300">
+                  <div key={row.key} className="grid grid-cols-12 gap-2 px-3 py-1.5 text-ink-secondary">
                     <span className="col-span-5 font-medium truncate">
                       {tx(language, row.labelEn, row.labelNe)}
                     </span>

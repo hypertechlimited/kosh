@@ -78,7 +78,7 @@ export function QuotationsRegister({
   return (
     <>
       {quotations.length > 0 && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 border border-border-hairline rounded-lg bg-surface-panel divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
+        <div className="grid grid-cols-2 lg:grid-cols-4 border border-border-hairline rounded-lg bg-surface-panel divide-y lg:divide-y-0 lg:divide-x divide-border-hairline">
           <div className="px-4 py-3">
             <p className="text-xs text-ink-muted">
               {tx(language, 'Open Pipeline', 'खुला पाइपलाइन')} ({pipeline.openCount})
@@ -91,7 +91,7 @@ export function QuotationsRegister({
             <p className="text-xs text-ink-muted">
               {tx(language, 'Expiring (7d)', 'म्याद सकिने (७ दिन)')}
             </p>
-            <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${pipeline.expiringSoonCount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-ink-primary'}`}>
+            <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${pipeline.expiringSoonCount > 0 ? 'text-status-caution' : 'text-ink-primary'}`}>
               {pipeline.expiringSoonCount}
             </p>
           </div>
@@ -99,7 +99,7 @@ export function QuotationsRegister({
             <p className="text-xs text-ink-muted">
               {tx(language, 'Expired Open', 'म्याद नाघेका खुला')}
             </p>
-            <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${pipeline.expiredOpenCount > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-ink-primary'}`}>
+            <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${pipeline.expiredOpenCount > 0 ? 'text-status-critical' : 'text-ink-primary'}`}>
               {pipeline.expiredOpenCount}
             </p>
           </div>
@@ -250,7 +250,7 @@ export function QuotationsRegister({
           `${convertTarget?.quotationNo} लाई कर बीजक बनाउनुहोस्`
         )}
       >
-        <div className="p-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded text-xs space-y-1">
+        <div className="p-3 bg-surface-muted border border-border-hairline rounded text-xs space-y-1">
           <p className="font-semibold text-ink-primary">{convertTarget?.customerName}</p>
           <p className="text-ink-secondary font-mono">
             {convertTarget?.lines.length} {tx(language, 'item(s)', 'सामान')} ·{' '}
@@ -258,12 +258,12 @@ export function QuotationsRegister({
           </p>
         </div>
         {convertError && (
-          <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 rounded">
+          <div className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border rounded">
             {convertError}
           </div>
         )}
         {convertCreditWarn && (
-          <div className="p-3 text-xs text-amber-950 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 rounded space-y-2">
+          <div className="p-3 text-xs text-amber-950 dark:text-amber-200 bg-status-caution-soft border border-amber-300 dark:border-amber-800 rounded space-y-2">
             <p>{convertCreditWarn}</p>
             <Button size="xs" variant="danger" onClick={() => onConfirmConvert(true)}>
               {tx(language, 'Override Limit & Issue Invoice', 'सीमा नाघेर पनि बीजक जारी गर्नुहोस्')}

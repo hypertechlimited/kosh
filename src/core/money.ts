@@ -13,14 +13,45 @@ export function assertFiniteNumber(value: number, label: string): number {
   return value;
 }
 
-/** Converts an NPR floating amount to rounded integer paisa. */
+function decimalToScaledBigInt(value: number): { digits: bigint; scale: number } {
+  // Handle scientific notation (e.g., 1e-7) cleanly without losing digits
+  const raw = String(value).trim();
+  const neg = raw.startsWith('-');
+  const unsigned = neg || raw.startsWith('+') ? raw.slice(1) : raw;
+  const [mantissa, expPart] = unsigned.toLowerCase().split('e');
+  const exp = expPart ? Number(expPart) : 0;
+  const dotIdx = mantissa.indexOf('.');
+  const fracLen = dotIdx === -1 ? 0 : mantissa.length - dotIdx - 1;
+  const digitsStr = (dotIdx === -1 ? mantissa : mantissa.slice(0, dotIdx) + mantissa.slice(dotIdx + 1)) || '0';
+  const signedBig = BigInt(digitsStr) * (neg ? -1n : 1n);
+  const netScale = fracLen - exp;
+  if (netScale < 0) {
+    return { digits: signedBig * 10n ** BigInt(-netScale), scale: 0 };
+  }
+  return { digits: signedBig, scale: netScale };
+}
+
+function divRoundHalfAwayFromZero(numerator: bigint, denominator: bigint): bigint {
+  if (numerator === 0n) return 0n;
+  const neg = numerator < 0n;
+  const absNum = neg ? -numerator : numerator;
+  const q = absNum / denominator;
+  const r = absNum % denominator;
+  const rounded = r * 2n >= denominator ? q + 1n : q;
+  return neg ? -rounded : rounded;
+}
+
+/** Converts an NPR floating amount to exact rounded integer paisa. */
 export function toPaisa(npr: number, label = 'Amount'): Paisa {
   assertFiniteNumber(npr, label);
-  const sign = npr < 0 ? -1 : 1;
-  const absScaled = Math.abs(npr) * 100;
-  // Add tiny tolerance against binary float boundary (e.g. 1.005 * 100 = 100.49999999999999)
-  const rounded = Math.round(absScaled + 1e-9);
-  const result = sign * rounded;
+  const { digits, scale } = decimalToScaledBigInt(npr);
+  let scaled: bigint;
+  if (scale <= 2) {
+    scaled = digits * 10n ** BigInt(2 - scale);
+  } else {
+    scaled = divRoundHalfAwayFromZero(digits, 10n ** BigInt(scale - 2));
+  }
+  const result = Number(scaled);
   if (!Number.isSafeInteger(result)) {
     throw new Error(`${label} exceeds safe integer paisa range.`);
   }
@@ -42,9 +73,15 @@ export function roundNpr(npr: number): number {
 export function mulQtyPricePaisa(qty: number, unitPriceNpr: number): Paisa {
   assertFiniteNumber(qty, 'Quantity');
   assertFiniteNumber(unitPriceNpr, 'Unit price');
-  const scaled = qty * unitPriceNpr * 100;
-  const sign = scaled < 0 ? -1 : 1;
-  const res = sign * Math.round(Math.abs(scaled) + 1e-9);
+  const a = decimalToScaledBigInt(qty);
+  const b = decimalToScaledBigInt(unitPriceNpr);
+  const prod = a.digits * b.digits;
+  const totalScale = a.scale + b.scale;
+  const scaled =
+    totalScale <= 2
+      ? prod * 10n ** BigInt(2 - totalScale)
+      : divRoundHalfAwayFromZero(prod, 10n ** BigInt(totalScale - 2));
+  const res = Number(scaled);
   if (!Number.isSafeInteger(res)) {
     throw new Error('Line amount exceeds safe integer paisa range.');
   }
@@ -54,9 +91,14 @@ export function mulQtyPricePaisa(qty: number, unitPriceNpr: number): Paisa {
 export function mulRatePaisa(basePaisa: Paisa, ratePercent: number): Paisa {
   assertFiniteNumber(basePaisa, 'Base paisa');
   assertFiniteNumber(ratePercent, 'Rate percent');
-  const raw = (basePaisa * ratePercent) / 100;
-  const sign = raw < 0 ? -1 : 1;
-  const res = sign * Math.round(Math.abs(raw) + 1e-9);
+  const baseBig = BigInt(Math.round(basePaisa));
+  const rate = decimalToScaledBigInt(ratePercent);
+  const prod = baseBig * rate.digits;
+  const denom = 10n ** BigInt(rate.scale + 2);
+  const res = Number(divRoundHalfAwayFromZero(prod, denom));
+  if (!Number.isSafeInteger(res)) {
+    throw new Error('Tax/rate calculation exceeds safe integer paisa range.');
+  }
   return Object.is(res, -0) ? 0 : res;
 }
 

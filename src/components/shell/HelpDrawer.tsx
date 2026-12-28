@@ -148,10 +148,10 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({
               onClose();
               onOpenFullArchitecture('start');
             }}
-            className="w-full text-left p-3 rounded-lg border border-border-hairline bg-slate-50 dark:bg-slate-800/50 hover:border-slate-300 dark:hover:border-slate-700 transition-colors flex items-center justify-between gap-3"
+            className="w-full text-left p-3 rounded-lg border border-border-hairline bg-surface-muted/50 hover:border-slate-300 dark:hover:border-slate-700 transition-colors flex items-center justify-between gap-3"
           >
             <div className="flex items-start gap-2 min-w-0">
-              <Compass className="w-4 h-4 text-slate-700 dark:text-slate-300 mt-0.5 shrink-0" aria-hidden="true" />
+              <Compass className="w-4 h-4 text-ink-secondary mt-0.5 shrink-0" aria-hidden="true" />
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-ink-primary">
                   {tx(language, 'Open Architecture & Interactive Walkthrough', 'संरचना र एनिमेटेड डेमो खोल्नुहोस्')}
@@ -195,7 +195,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({
       }
     >
       {tab === 'guides' && (
-        <div className="divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="divide-y divide-border-hairline">
           {filteredChapters.map((ch) => {
             const Icon = ch.icon;
             return (
@@ -206,7 +206,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({
                   onClose();
                   onOpenChapter(ch.id);
                 }}
-                className="w-full py-3 text-left flex items-start justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 -mx-2 px-2 rounded-md transition-colors"
+                className="w-full py-3 text-left flex items-start justify-between gap-3 hover:bg-surface-muted/40 -mx-2 px-2 rounded-md transition-colors"
               >
                 <div className="flex items-start gap-2.5 min-w-0">
                   <Icon className="w-4 h-4 text-ink-secondary mt-0.5 shrink-0" aria-hidden="true" />
@@ -232,7 +232,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({
       )}
 
       {tab === 'setup' && (
-        <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+        <div className="divide-y divide-border-hairline text-xs">
           {visibleSetupChecks.map((check) => (
             <div key={check.id} className="py-3 flex items-start justify-between gap-3">
               <div className="flex items-start gap-2.5 min-w-0">
@@ -275,7 +275,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({
       )}
 
       {tab === 'glossary' && (
-        <dl className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+        <dl className="divide-y divide-border-hairline text-xs">
           {filteredGlossary.map((g) => (
             <div key={g.term} className="py-2.5 space-y-0.5">
               <dt className="font-semibold text-ink-primary">{g.term}</dt>
@@ -291,7 +291,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({
       )}
 
       {tab === 'links' && (
-        <div className="divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="divide-y divide-border-hairline">
           {filteredLinks.map((target) => (
             <button
               key={target.slug}
@@ -300,7 +300,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({
                 onClose();
                 onFollowShortLink(target.slug);
               }}
-              className="w-full py-2.5 text-left flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 -mx-2 px-2 rounded-md transition-colors"
+              className="w-full py-2.5 text-left flex items-center justify-between gap-3 hover:bg-surface-muted/40 -mx-2 px-2 rounded-md transition-colors"
             >
               <div className="min-w-0">
                 <p className="text-xs font-medium text-ink-primary truncate">
@@ -322,13 +322,13 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({
       )}
 
       {tab === 'shortcuts' && (
-        <div className="divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="divide-y divide-border-hairline">
           {shortcuts.map((s) => (
             <div key={s.key} className="py-3 flex items-center justify-between gap-3 text-xs">
-              <span className="text-slate-700 dark:text-slate-300">
+              <span className="text-ink-secondary">
                 {tx(language, s.en, s.ne)}
               </span>
-              <kbd className="px-2 py-1 font-mono text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded shrink-0 whitespace-nowrap">
+              <kbd className="px-2 py-1 font-mono text-xs bg-surface-muted border border-border-hairline text-ink-secondary rounded shrink-0 whitespace-nowrap">
                 {s.key}
               </kbd>
             </div>

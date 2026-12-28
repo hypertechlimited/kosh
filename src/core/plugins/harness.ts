@@ -11,6 +11,7 @@ import type {
   TrustedPublisherKeyRecord,
 } from '../types';
 import { BUILT_IN_KOSH_PLUGINS } from './builtInPlugs';
+import { HYBRID_ERP_PLUGINS } from './hybridErpPlugs';
 import { evaluateDeclarativeRulesCore } from './ruleSandbox';
 import {
   classifyPackTrust,
@@ -25,7 +26,10 @@ import {
   MAX_PRINT_FOOTER_LINES,
   type CustomBankParserSpec,
   type DeclarativeValidatorRule,
+  type ErpImportPreview,
   type KoshPluginDefinition,
+  type LabelSpec,
+  type LabelSpecInput,
   type ParsedBankLineCandidate,
   type PluginAuditFinding,
   type PluginAuditProjection,
@@ -34,6 +38,10 @@ import {
   type PluginReportMetric,
   type PreIssueDraft,
   type PreIssueFinding,
+  type ThermalReceiptInput,
+  type ThermalReceiptLine,
+  type WebhookEnvelope,
+  type WebhookEnvelopeInput,
 } from './types';
 
 export const MAX_INSTALLED_SIGNED_PACKS = 12;
@@ -46,6 +54,9 @@ export const DEFAULT_ENABLED_PLUGIN_IDS: readonly string[] = [
   'plug-ird-cbms-readiness',
   'plug-crm-receivables-pulse',
   'plug-management-ratios',
+  'plug-bs-calendar-integrity',
+  'plug-thermal-label-50x25',
+  'plug-thermal-receipt-80mm',
 ];
 
 function sortByManifestId(plugins: readonly KoshPluginDefinition[]): KoshPluginDefinition[] {
@@ -131,6 +142,7 @@ export function getRegisteredPlugins(
   const combined: KoshPluginDefinition[] = [];
   const sources = [
     BUILT_IN_KOSH_PLUGINS,
+    HYBRID_ERP_PLUGINS,
     company ? compileInstalledSignedPlugins(company) : [],
     extraPlugins,
   ];
@@ -880,4 +892,52 @@ export function runPluginConformanceSuite(
     findings,
     sealedCoreVerified,
   };
+}
+
+export function renderLabelFromPlugin(
+  state: Readonly<KoshLedgerState>,
+  input: LabelSpecInput,
+  pluginId = 'plug-thermal-label-50x25'
+): LabelSpec | null {
+  const plug = getRegisteredPlugins([], state.company).find((p) => p.manifest.id === pluginId);
+  if (!plug || !plug.manifest.capabilities.includes('render:label') || !plug.renderLabelSpec) {
+    return null;
+  }
+  return plug.renderLabelSpec(buildPluginReadSnapshot(state), input);
+}
+
+export function renderThermalReceiptFromPlugin(
+  state: Readonly<KoshLedgerState>,
+  input: ThermalReceiptInput,
+  pluginId = 'plug-thermal-receipt-80mm'
+): ThermalReceiptLine[] {
+  const plug = getRegisteredPlugins([], state.company).find((p) => p.manifest.id === pluginId);
+  if (!plug || !plug.manifest.capabilities.includes('render:thermal-receipt') || !plug.renderThermalReceipt) {
+    return [];
+  }
+  return plug.renderThermalReceipt(buildPluginReadSnapshot(state), input);
+}
+
+export function buildWebhookFromPlugin(
+  state: Readonly<KoshLedgerState>,
+  input: WebhookEnvelopeInput,
+  pluginId = 'plug-webhook-erp-connector'
+): WebhookEnvelope {
+  const plug = getRegisteredPlugins([], state.company).find((p) => p.manifest.id === pluginId);
+  if (!plug || !plug.manifest.capabilities.includes('dispatch:webhook') || !plug.buildWebhookEnvelope) {
+    throw new Error(`Webhook plugin "${pluginId}" is unavailable.`);
+  }
+  return plug.buildWebhookEnvelope(buildPluginReadSnapshot(state), input);
+}
+
+export function previewErpImportFromPlugin(
+  state: Readonly<KoshLedgerState>,
+  rawText: string,
+  pluginId = 'plug-erp-canonical-importer'
+): ErpImportPreview {
+  const plug = getRegisteredPlugins([], state.company).find((p) => p.manifest.id === pluginId);
+  if (!plug || !plug.manifest.capabilities.includes('import:erp-data') || !plug.parseErpImport) {
+    return { format: 'UNKNOWN', validCount: 0, rejectedCount: 0, records: [], errors: ['ERP importer plugin unavailable.'] };
+  }
+  return plug.parseErpImport(rawText);
 }

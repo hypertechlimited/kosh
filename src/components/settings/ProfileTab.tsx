@@ -169,12 +169,12 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             </Button>
           </div>
           {savedNotice && (
-            <p className="text-xs text-emerald-700 dark:text-emerald-400" role="status">
+            <p className="text-xs text-status-positive" role="status">
               {savedNotice}
             </p>
           )}
           {!canEditOperator && (
-            <p className="text-xs text-amber-800 dark:text-amber-300">
+            <p className="text-xs text-status-caution">
               {tx(
                 language,
                 'Your active role cannot modify the workspace operator name.',
@@ -242,12 +242,12 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   : tx(language, 'Update My PIN', 'पिन अपडेट गर्नुहोस्')}
               </Button>
               {pinErr && (
-                <p role="alert" className="text-xs text-rose-700 dark:text-rose-400">
+                <p role="alert" className="text-xs text-status-critical">
                   {pinErr}
                 </p>
               )}
               {pinMsg && (
-                <p role="status" className="text-xs text-emerald-700 dark:text-emerald-400">
+                <p role="status" className="text-xs text-status-positive">
                   {pinMsg}
                 </p>
               )}
@@ -297,12 +297,12 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         </div>
 
         <div className="space-y-2">
-          <p className="font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+          <p className="font-medium text-ink-secondary flex items-center gap-1.5">
             <Globe className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
             {tx(language, 'Interface Language', 'इन्टरफेस भाषा')}
           </p>
           <div
-            className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
+            className="grid grid-cols-2 gap-1 p-1 bg-surface-muted border border-border-hairline rounded-md"
             role="group"
             aria-label={tx(language, 'Interface language', 'इन्टरफेस भाषा')}
           >
@@ -313,7 +313,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               className={`min-h-10 rounded font-medium whitespace-nowrap transition-colors ${
                 language === 'en'
                   ? 'bg-surface-panel text-ink-primary shadow-xs'
-                  : 'text-ink-secondary hover:text-slate-900 dark:hover:text-slate-100'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
               English (EN)
@@ -325,7 +325,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               className={`min-h-10 rounded font-medium whitespace-nowrap transition-colors ${
                 language === 'ne'
                   ? 'bg-surface-panel text-ink-primary shadow-xs'
-                  : 'text-ink-secondary hover:text-slate-900 dark:hover:text-slate-100'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
               नेपाली (ने)
@@ -334,11 +334,11 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         </div>
 
         <div className="space-y-2">
-          <p className="font-medium text-slate-700 dark:text-slate-300">
+          <p className="font-medium text-ink-secondary">
             {tx(language, 'Color Theme', 'थिम छनोट')}
           </p>
           <div
-            className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
+            className="grid grid-cols-3 gap-1 p-1 bg-surface-muted border border-border-hairline rounded-md"
             role="group"
             aria-label={tx(language, 'Color theme', 'थिम छनोट')}
           >
@@ -357,7 +357,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 className={`min-h-10 inline-flex items-center justify-center gap-1.5 rounded font-medium whitespace-nowrap transition-colors ${
                   themeMode === id
                     ? 'bg-surface-panel text-ink-primary shadow-xs'
-                    : 'text-ink-secondary hover:text-slate-900 dark:hover:text-slate-100'
+                    : 'text-ink-secondary hover:text-ink-primary'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

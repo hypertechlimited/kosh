@@ -5,6 +5,7 @@ export interface KoshStrings {
   nav: {
     overview: string;
     invoices: string;
+    gates: string;
     pos: string;
     udharo: string;
     purchases: string;
@@ -73,6 +74,7 @@ export const KOSH_I18N: Record<Language, KoshStrings> = {
     nav: {
       overview: 'Overview',
       invoices: 'Tax Invoices',
+      gates: 'Gates & Dispatch',
       pos: 'Inventory & POS',
       udharo: 'Udharo & Parties',
       purchases: 'Purchases & TDS',
@@ -139,6 +141,7 @@ export const KOSH_I18N: Record<Language, KoshStrings> = {
     nav: {
       overview: 'मुख्य विवरण',
       invoices: 'कर बीजक (VAT)',
+      gates: 'गेट र चलानी',
       pos: 'स्टक र POS बिलिङ',
       udharo: 'उधारो र असामी',
       purchases: 'खरिद र TDS',

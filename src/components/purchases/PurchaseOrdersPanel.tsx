@@ -161,11 +161,11 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
   };
 
   const statusBadge = (status: PurchaseOrder['status']) => {
-    if (status === 'BILLED') return 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
+    if (status === 'BILLED') return 'bg-status-positive-soft text-emerald-800 dark:text-emerald-300 border-status-positive-border';
     if (status === 'RECEIVED') return 'bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800';
-    if (status === 'PARTIAL_GRN') return 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800';
-    if (status === 'CANCELLED') return 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800';
-    return 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+    if (status === 'PARTIAL_GRN') return 'bg-status-caution-soft text-status-caution border-status-caution-border';
+    if (status === 'CANCELLED') return 'bg-status-critical-soft text-rose-800 dark:text-rose-300 border-status-critical-border';
+    return 'bg-surface-muted text-ink-secondary border-border-hairline';
   };
 
   return (
@@ -257,7 +257,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => onCancelPo(po.id)}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-xs text-rose-700 dark:text-rose-400 hover:underline"
+                        className="inline-flex items-center gap-1 px-2 py-1 text-xs text-status-critical hover:underline"
                       >
                         <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
                         {tx(language, 'Cancel', 'रद्द')}
@@ -314,7 +314,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                 key: 'bill',
                 header: tx(language, 'Purchase Bill', 'खरिद बिल'),
                 cell: (g) => (
-                  <span className="font-mono text-emerald-700 dark:text-emerald-400">
+                  <span className="font-mono text-status-positive">
                     {g.billedRefNo || tx(language, 'Pending Bill', 'बिल बाँकी')}
                   </span>
                 ),
@@ -354,7 +354,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
         maxWidthClass="max-w-2xl"
       >
         <form onSubmit={handleSubmitPo} className="space-y-4 text-xs">
-          {formError && <p className="text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded p-2">{formError}</p>}
+          {formError && <p className="text-rose-700 dark:text-rose-200 bg-status-critical-soft border border-status-critical-border rounded p-2">{formError}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <SelectField
               id="po-supplier"
@@ -404,7 +404,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                       )
                     );
                   }}
-                  className="col-span-3 px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded bg-surface-panel text-ink-primary"
+                  className="col-span-3 px-2 py-1.5 border border-border-strong rounded bg-surface-panel text-ink-primary"
                 >
                   <option value="">{tx(language, 'Custom Item', 'अन्य सामान')}</option>
                   {state.inventory.map((i) => (
@@ -418,7 +418,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                   onChange={(e) =>
                     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, description: e.target.value } : l)))
                   }
-                  className="col-span-4 px-2 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded"
+                  className="col-span-4 px-2 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded"
                 />
                 <input
                   type="number"
@@ -428,7 +428,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                   onChange={(e) =>
                     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, orderedQty: Number(e.target.value) } : l)))
                   }
-                  className="col-span-2 px-2 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
+                  className="col-span-2 px-2 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono text-right"
                 />
                 <input
                   type="number"
@@ -438,13 +438,13 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                   onChange={(e) =>
                     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, unitCost: Number(e.target.value) } : l)))
                   }
-                  className="col-span-2 px-2 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
+                  className="col-span-2 px-2 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono text-right"
                 />
                 <button
                   type="button"
                   disabled={lines.length === 1}
                   onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
-                  className="col-span-1 flex justify-center text-rose-600 dark:text-rose-400 disabled:opacity-30"
+                  className="col-span-1 flex justify-center text-status-critical disabled:opacity-30"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -487,7 +487,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
         maxWidthClass="max-w-lg"
       >
         <form onSubmit={handleSubmitGrn} className="space-y-3 text-xs">
-          {formError && <p className="text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded p-2">{formError}</p>}
+          {formError && <p className="text-rose-700 dark:text-rose-200 bg-status-critical-soft border border-status-critical-border rounded p-2">{formError}</p>}
           <DualDateField
             label={tx(language, 'GRN Date', 'GRN मिति')}
             value={grnDateAd}
@@ -495,7 +495,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
             language={language}
             compact
           />
-          <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-border-hairline rounded">
+          <div className="divide-y divide-border-hairline border border-border-hairline rounded">
             {(grnTarget?.lines ?? []).map((l) => {
               const rem = Math.max(0, l.orderedQty - l.receivedQty);
               return (
@@ -513,7 +513,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                     step="any"
                     value={grnQtys[l.id] ?? 0}
                     onChange={(e) => setGrnQtys((prev) => ({ ...prev, [l.id]: Number(e.target.value) }))}
-                    className="w-24 px-2 py-1 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
+                    className="w-24 px-2 py-1 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono text-right"
                   />
                 </div>
               );
@@ -538,7 +538,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
         maxWidthClass="max-w-md"
       >
         <form onSubmit={handleSubmitBill} className="space-y-3 text-xs">
-          {formError && <p className="text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded p-2">{formError}</p>}
+          {formError && <p className="text-rose-700 dark:text-rose-200 bg-status-critical-soft border border-status-critical-border rounded p-2">{formError}</p>}
           <TextField
             id="grn-bill-no"
             type="text"
@@ -549,7 +549,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
             placeholder="e.g. SUP-2083-105"
             className="font-mono"
           />
-          <label className="flex items-center gap-2 text-slate-800 dark:text-slate-200">
+          <label className="flex items-center gap-2 text-ink-primary">
             <input type="checkbox" checked={billVat} onChange={(e) => setBillVat(e.target.checked)} />
             <span>{tx(language, 'Has 13% VAT Tax Invoice', '१३% भ्याट कर बीजक हो')}</span>
           </label>

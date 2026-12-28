@@ -10,3 +10,4 @@ export { Skeleton, SkeletonText } from './Skeleton';
 export { StatusLabel, type StatusLabelProps, type StatusTone } from './StatusLabel';
 export { TextareaField, type TextareaFieldProps } from './TextareaField';
 export { TextField, type TextFieldProps } from './TextField';
+export { Tooltip, type TooltipProps } from './Tooltip';

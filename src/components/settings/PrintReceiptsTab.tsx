@@ -109,7 +109,7 @@ export const PrintReceiptsTab: React.FC<PrintReceiptsTabProps> = ({
                 className={`text-left p-3 rounded-md border transition-colors ${
                   active
                     ? 'border-teal-600 dark:border-teal-500 bg-teal-50/70 dark:bg-teal-950/50 text-teal-950 dark:text-teal-100'
-                    : 'border-border-hairline bg-slate-50/40 dark:bg-slate-900/40 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
+                    : 'border-border-hairline bg-slate-50/40 dark:bg-slate-900/40 text-ink-secondary hover:border-slate-300 dark:hover:border-slate-700'
                 } disabled:opacity-60`}
               >
                 <p className="font-semibold">{tx(language, preset.labelEn, preset.labelNe)}</p>
@@ -124,7 +124,7 @@ export const PrintReceiptsTab: React.FC<PrintReceiptsTabProps> = ({
             {tx(language, 'Save Default Layout', 'प्रिन्ट साइज सुरक्षित')}
           </Button>
           {savedMsg && (
-            <span className="text-xs text-emerald-700 dark:text-emerald-400" role="status">
+            <span className="text-xs text-status-positive" role="status">
               {savedMsg}
             </span>
           )}

@@ -549,7 +549,7 @@ export const AnimatedWalkthroughPlayer: React.FC<AnimatedWalkthroughPlayerProps>
   const targetInfo = SHORT_LINK_REGISTRY[frame.shortLink];
 
   return (
-    <div className="border border-border-hairline rounded-lg overflow-hidden bg-slate-50 dark:bg-slate-900 flex flex-col">
+    <div className="border border-border-hairline rounded-lg overflow-hidden bg-surface-muted flex flex-col">
       {/* Top Player Toolbar */}
       <div className="px-4 py-2.5 bg-surface-panel border-b border-border-hairline flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -557,7 +557,7 @@ export const AnimatedWalkthroughPlayer: React.FC<AnimatedWalkthroughPlayerProps>
             {isNe ? 'अन्तरक्रियात्मक गाइड' : 'Animated Guide'}
           </span>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-          <span className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate">
+          <span className="text-xs font-medium text-ink-secondary truncate">
             {isNe ? frame.stepLabelNe : frame.stepLabelEn}
           </span>
         </div>
@@ -567,7 +567,7 @@ export const AnimatedWalkthroughPlayer: React.FC<AnimatedWalkthroughPlayerProps>
             type="button"
             onClick={() => setIsPlaying((p) => !p)}
             aria-label={isPlaying ? 'Pause walkthrough animation' : 'Play walkthrough animation'}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-ink-secondary bg-surface-muted hover:bg-slate-200 dark:hover:bg-slate-700 rounded transition-colors whitespace-nowrap"
           >
             {isPlaying ? (
               <>
@@ -584,7 +584,7 @@ export const AnimatedWalkthroughPlayer: React.FC<AnimatedWalkthroughPlayerProps>
           <button
             type="button"
             onClick={() => setSlowMode((s) => !s)}
-            className="px-2 py-1 text-xs font-mono text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-700 whitespace-nowrap"
+            className="px-2 py-1 text-xs font-mono text-ink-secondary bg-surface-panel border border-border-hairline rounded hover:bg-surface-muted whitespace-nowrap"
             title={isNe ? 'गति बदल्नुहोस्' : 'Toggle playback speed'}
           >
             {slowMode ? '0.6x' : '1x'}
@@ -618,7 +618,7 @@ export const AnimatedWalkthroughPlayer: React.FC<AnimatedWalkthroughPlayerProps>
                 className={`px-3 py-2 rounded border text-xs flex items-center justify-between gap-3 transition-colors duration-300 ${
                   field.active
                     ? 'border-teal-600 dark:border-teal-500 bg-teal-50/60 dark:bg-teal-950/50'
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/60'
+                    : 'border-border-hairline bg-slate-50/60 dark:bg-slate-800/60'
                 }`}
               >
                 <span className="text-xs text-ink-muted shrink-0">{field.label}</span>
@@ -629,8 +629,8 @@ export const AnimatedWalkthroughPlayer: React.FC<AnimatedWalkthroughPlayerProps>
             ))}
 
             {frame.resultToastEn ? (
-              <div className="px-3 py-2 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+              <div className="px-3 py-2 rounded bg-status-positive-soft border border-status-positive-border text-xs text-status-positive flex items-center gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 text-status-positive shrink-0" aria-hidden="true" />
                 <span>{isNe ? frame.resultToastNe : frame.resultToastEn}</span>
               </div>
             ) : (
@@ -670,7 +670,7 @@ export const AnimatedWalkthroughPlayer: React.FC<AnimatedWalkthroughPlayerProps>
 
       {/* Caption & Interactive Step Scrubber */}
       <div className="px-4 py-3 bg-surface-panel border-t border-border-hairline space-y-2.5">
-        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+        <p className="text-xs text-ink-secondary leading-relaxed">
           {isNe ? frame.captionNe : frame.captionEn}
         </p>
 
@@ -689,7 +689,7 @@ export const AnimatedWalkthroughPlayer: React.FC<AnimatedWalkthroughPlayerProps>
                 className={`px-2.5 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
                   idx === frameIndex
                     ? 'bg-teal-700 text-white border-teal-700'
-                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+                    : 'bg-surface-panel text-ink-secondary border-border-hairline hover:bg-surface-muted'
                 }`}
               >
                 {idx + 1} / {frames.length}

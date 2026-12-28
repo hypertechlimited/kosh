@@ -292,14 +292,14 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
           <p
             className={`text-xs font-medium ${
               m.status === 'AUTO_MATCHED'
-                ? 'text-emerald-700 dark:text-emerald-400'
+                ? 'text-status-positive'
                 : m.status === 'REVIEW'
-                  ? 'text-amber-700 dark:text-amber-400'
+                  ? 'text-status-caution'
                   : m.status === 'SUGGESTED'
                     ? 'text-teal-700 dark:text-teal-400'
                     : m.status === 'DUPLICATE'
-                      ? 'text-slate-400 dark:text-slate-500'
-                      : 'text-slate-700 dark:text-slate-300'
+                      ? 'text-ink-muted'
+                      : 'text-ink-secondary'
             }`}
           >
             {m.status === 'AUTO_MATCHED'
@@ -350,7 +350,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
             }}
             aria-label={`MDR fee for ${m.row.referenceId}`}
             className={`w-24 text-right font-mono tabular-nums text-xs px-2 py-1 bg-surface-panel text-ink-primary border rounded disabled:bg-slate-50 dark:disabled:bg-slate-800 ${
-              isInvalid ? 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30' : 'border-slate-300 dark:border-slate-700'
+              isInvalid ? 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30' : 'border-border-strong'
             }`}
           />
         );
@@ -396,7 +396,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
             id="csv-preset"
             value={preset}
             onChange={(e) => setPreset(e.target.value)}
-            className="h-11 px-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-surface-panel text-ink-primary"
+            className="h-11 px-3 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary"
           >
             {STATEMENT_PRESET_META.map((meta) => (
               <option key={meta.code} value={meta.code}>
@@ -411,7 +411,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
           </select>
         </div>
 
-        <label className="inline-flex items-center gap-2 h-11 px-4 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
+        <label className="inline-flex items-center gap-2 h-11 px-4 text-xs font-medium text-ink-secondary bg-surface-muted border border-border-strong rounded-md cursor-pointer hover:bg-surface-muted">
           <Upload className="w-3.5 h-3.5" aria-hidden="true" />
           <span>{tx(language, 'Choose Statement CSV', 'CSV फाइल छान्नुहोस्')}</span>
           <input type="file" accept=".csv,text/csv" onChange={handleFile} className="sr-only" />
@@ -435,7 +435,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
       </div>
 
       {error && (
-        <p role="alert" className="text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded px-3 py-2">
+        <p role="alert" className="text-xs text-status-critical bg-status-critical-soft border border-status-critical-border rounded px-3 py-2">
           {error}
         </p>
       )}

@@ -39,6 +39,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         return tx(language, 'Home', 'मुख्य');
       case 'invoices':
         return tx(language, 'Bills', 'बीजक');
+      case 'gates':
+        return tx(language, 'Gates', 'गेट');
       case 'udharo':
         return tx(language, 'Udharo', 'उधारो');
       case 'purchases':
@@ -69,8 +71,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               onClick={() => onSelectNav(item.id)}
               className={`flex-1 min-w-0 min-h-11 flex flex-col items-center justify-center gap-0.5 px-1 border-t-2 -mt-px transition-[color,border-color,transform] duration-(--duration-fast) active:scale-95 ${
                 active
-                  ? 'border-slate-950 dark:border-slate-100 text-slate-950 dark:text-slate-50 font-semibold'
-                  : 'border-transparent text-ink-muted hover:text-slate-900 dark:hover:text-slate-100'
+                  ? 'border-slate-950 dark:border-slate-100 text-ink-primary font-semibold'
+                  : 'border-transparent text-ink-muted hover:text-ink-primary'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" aria-hidden={true} />
@@ -87,8 +89,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           aria-label={tx(language, 'More sections and settings', 'थप खण्ड र सेटिङ')}
           className={`flex-1 min-w-0 min-h-11 flex flex-col items-center justify-center gap-0.5 px-1 border-t-2 -mt-px transition-[color,border-color,transform] duration-(--duration-fast) active:scale-95 ${
             moreActive
-              ? 'border-slate-950 dark:border-slate-100 text-slate-950 dark:text-slate-50 font-semibold'
-              : 'border-transparent text-ink-muted hover:text-slate-900 dark:hover:text-slate-100'
+              ? 'border-slate-950 dark:border-slate-100 text-ink-primary font-semibold'
+              : 'border-transparent text-ink-muted hover:text-ink-primary'
           }`}
         >
           <Menu className="w-4 h-4 shrink-0" aria-hidden={true} />

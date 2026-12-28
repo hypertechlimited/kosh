@@ -3,6 +3,7 @@ import { Check, Pencil, ShieldCheck, Trash2, UserPlus, Users, X } from 'lucide-r
 import { fromDevanagariDigits } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import {
+  ALL_STAFF_ROLES,
   countOwners,
   getStaffRoleLabel,
   getStaffRoleSummary,
@@ -16,8 +17,9 @@ import {
 } from '../../core/security';
 import { AuditAction, Language } from '../../core/types';
 import { Button, SelectField, StatusLabel, TextField } from '../ui';
+import { RolePermissionMatrixPanel } from './RolePermissionMatrixPanel';
 
-const ALL_ROLES: readonly StaffRole[] = ['OWNER', 'ACCOUNTANT', 'CASHIER', 'AUDITOR'];
+const ALL_ROLES: readonly StaffRole[] = ALL_STAFF_ROLES;
 
 interface StaffRolesPanelProps {
   pinConfig: PinLockConfig;
@@ -194,7 +196,7 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
       </div>
 
       {/* Staff list */}
-      <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-border-hairline rounded-lg overflow-hidden">
+      <div className="divide-y divide-border-hairline border border-border-hairline rounded-lg overflow-hidden">
         {users.map((u) => {
           const isEditing = editingId === u.id;
           const isCurrent = Boolean(activeStaffId && u.id === activeStaffId);
@@ -317,7 +319,7 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
                           ? tx(language, 'Cannot remove the currently active session.', 'हालको सक्रिय खाता हटाउन मिल्दैन।')
                           : tx(language, `Remove ${u.name}`, `${u.name} हटाउनुहोस्`)
                     }
-                    className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-rose-700 dark:hover:text-rose-400 disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-slate-400 rounded hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                    className="p-1.5 text-ink-muted hover:text-rose-700 dark:hover:text-rose-400 disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-slate-400 rounded hover:bg-rose-50 dark:hover:bg-rose-950/40"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -377,7 +379,7 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
           </div>
         </form>
       ) : (
-        <p className="text-xs text-amber-800 dark:text-amber-300">
+        <p className="text-xs text-status-caution">
           {tx(
             language,
             'Only an Owner account can add, edit, reset PINs, or remove staff.',
@@ -387,19 +389,19 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
       )}
 
       {error && (
-        <p role="alert" className="p-2 rounded border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 text-xs text-rose-800 dark:text-rose-200">
+        <p role="alert" className="p-2 rounded border border-status-critical-border bg-status-critical-soft text-xs text-status-critical">
           {error}
         </p>
       )}
       {msg && (
-        <p role="status" className="p-2 rounded border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-xs text-emerald-800 dark:text-emerald-200">
+        <p role="status" className="p-2 rounded border border-status-positive-border bg-status-positive-soft text-xs text-status-positive">
           {msg}
         </p>
       )}
 
       {/* Role permissions reference */}
       <div className="pt-3 border-t border-border-hairline space-y-2">
-        <p className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+        <p className="font-semibold text-ink-secondary flex items-center gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
           {tx(language, 'Role Permissions Reference', 'भूमिका अधिकार विवरण')}
         </p>
@@ -419,6 +421,14 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
           ))}
         </div>
       </div>
+      {isOwner && (
+        <RolePermissionMatrixPanel
+          pinConfig={pinConfig}
+          language={language}
+          onUpdateConfig={onUpdateConfig}
+          onAuditStaffEvent={onAuditStaffEvent}
+        />
+      )}
     </div>
   );
 };

@@ -34,6 +34,9 @@ import { Button, Modal, SelectField, Skeleton, StatusLabel, TextField } from '..
 const ServerSyncPanel = lazy(() =>
   import('../compliance/ServerSyncPanel').then((m) => ({ default: m.ServerSyncPanel }))
 );
+const SyncStatusMonitor = lazy(() =>
+  import('../compliance/SyncStatusMonitor').then((m) => ({ default: m.SyncStatusMonitor }))
+);
 
 export interface SyncVaultTabProps {
   state: KoshLedgerState;
@@ -279,17 +282,17 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
         {restoreStatus && (
           <div
             role="status"
-            className="p-3 text-xs bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 rounded-md flex items-center gap-2"
+            className="p-3 text-xs bg-status-positive-soft border border-status-positive-border text-status-positive rounded-md flex items-center gap-2"
           >
-            <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="w-4 h-4 text-status-positive shrink-0" aria-hidden="true" />
             <span>{restoreStatus}</span>
           </div>
         )}
 
-        <div className="p-4 border border-dashed border-slate-300 dark:border-slate-700 rounded-lg bg-slate-50 dark:bg-slate-800/50 space-y-2.5 text-xs">
+        <div className="p-4 border border-dashed border-border-strong rounded-lg bg-surface-muted/50 space-y-2.5 text-xs">
           <label
             htmlFor="settings-restore-file"
-            className="inline-flex items-center gap-2 font-medium text-slate-800 dark:text-slate-200 cursor-pointer"
+            className="inline-flex items-center gap-2 font-medium text-ink-primary cursor-pointer"
           >
             <Upload className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
             <span>
@@ -312,9 +315,9 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
         {pendingEncrypted && (
           <form
             onSubmit={handleDecryptRestore}
-            className="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-lg space-y-3 text-xs"
+            className="p-4 bg-surface-muted border border-border-strong rounded-lg space-y-3 text-xs"
           >
-            <div className="flex items-start gap-2 text-slate-800 dark:text-slate-200">
+            <div className="flex items-start gap-2 text-ink-primary">
               <KeyRound className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0 mt-0.5" aria-hidden="true" />
               <div>
                 <p className="font-semibold">
@@ -340,7 +343,7 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
                 {tx(language, 'Decrypt & Verify', 'खोल्नुहोस् र जाँच्नुहोस्')}
               </Button>
             </div>
-            {decryptError && <p className="text-rose-700 dark:text-rose-400">{decryptError}</p>}
+            {decryptError && <p className="text-status-critical">{decryptError}</p>}
           </form>
         )}
 
@@ -349,11 +352,11 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
             className={`p-4 rounded-lg border text-xs space-y-3 ${
               restoreCandidate.valid
                 ? 'bg-emerald-50/50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
-                : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800'
+                : 'bg-status-critical-soft border-status-critical-border'
             }`}
           >
             {!restoreCandidate.valid ? (
-              <div className="flex items-start gap-2 text-rose-800 dark:text-rose-200">
+              <div className="flex items-start gap-2 text-status-critical">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
                   <p className="font-semibold">
@@ -364,9 +367,9 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
               </div>
             ) : (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-emerald-900 dark:text-emerald-200">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-status-positive">
                   <p className="font-semibold flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                    <CheckCircle2 className="w-4 h-4 text-status-positive shrink-0" aria-hidden="true" />
                     {tx(language, 'SHA-256 Chain, Trial Balance & Balance Sheet Verified', 'ब्याकअप प्रमाणीकरण सफल')}
                   </p>
                   {restoreCandidate.summary?.panVatNo &&
@@ -380,7 +383,7 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
                     </StatusLabel>
                   )}
                 </div>
-                <p className="font-mono text-slate-700 dark:text-slate-300">
+                <p className="font-mono text-ink-secondary">
                   {restoreCandidate.summary?.companyName} · PAN {restoreCandidate.summary?.panVatNo} ·{' '}
                   {restoreCandidate.summary?.invoiceCount ?? 0} bills · {restoreCandidate.summary?.voucherCount ?? 0} JV
                 </p>
@@ -392,7 +395,7 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
                     {tx(language, 'Discard', 'हटाउनुहोस्')}
                   </Button>
                   {!canRestore && (
-                    <span className="text-amber-700 dark:text-amber-400">
+                    <span className="text-status-caution">
                       {tx(language, 'Owner PIN required to restore.', 'रिस्टोर गर्न मालिकको पिन चाहिन्छ।')}
                     </span>
                   )}
@@ -418,6 +421,14 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
                 )
               );
             }}
+          />
+        </Suspense>
+
+        <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+          <SyncStatusMonitor
+            state={state}
+            workspaceId={workspaceId}
+            language={language}
           />
         </Suspense>
       </section>
@@ -479,7 +490,7 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
             value={encryptPassConfirm}
             onChange={(e) => setEncryptPassConfirm(e.target.value)}
           />
-          {encryptError && <p className="text-rose-700 dark:text-rose-400">{encryptError}</p>}
+          {encryptError && <p className="text-status-critical">{encryptError}</p>}
           <div className="flex justify-end gap-2 pt-1">
             <Button
               type="button"

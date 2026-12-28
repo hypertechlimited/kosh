@@ -260,7 +260,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
           <div className="flex items-center gap-2 shrink-0 w-full md:w-auto">
             <div className="relative flex-1 md:w-64">
               <Search
-                className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2"
+                className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
@@ -270,7 +270,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={tx(language, 'Search VAT, Udharo, TDS...', 'भ्याट, उधारो, TDS खोज्नुहोस्...')}
-                className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-600 dark:focus:border-teal-500"
+                className="w-full pl-9 pr-3 py-2 text-xs bg-surface-muted text-ink-primary border border-border-strong rounded-md focus:outline-none focus:border-teal-600 dark:focus:border-teal-500"
               />
             </div>
             <button
@@ -279,7 +279,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md border text-xs font-medium whitespace-nowrap transition-colors ${
                 showWalkthrough
                   ? 'bg-teal-700 border-teal-700 text-white'
-                  : 'bg-surface-panel border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-teal-600 hover:text-teal-700 dark:hover:text-teal-400'
+                  : 'bg-surface-panel border-border-hairline text-ink-secondary hover:border-teal-600 hover:text-teal-700 dark:hover:text-teal-400'
               }`}
             >
               <PlayCircle className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
@@ -289,7 +289,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
         </div>
 
         {/* Direct Short-Link Quick Strip */}
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="pt-3 border-t border-border-hairline">
           <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted mb-2">
             {tx(language, 'Quick-Jump Short Links', 'प्रत्यक्ष सर्ट लिङ्कहरू')}
           </p>
@@ -297,7 +297,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
             {filteredLinks.slice(0, searchQuery.trim() ? 18 : 6).map((target) => (
               <div
                 key={target.slug}
-                className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md hover:border-teal-600 dark:hover:border-teal-500 transition-colors"
+                className="flex items-center justify-between gap-2 px-3 py-2 bg-surface-muted border border-border-hairline rounded-md hover:border-teal-600 dark:hover:border-teal-500 transition-colors"
               >
                 <button
                   type="button"
@@ -307,7 +307,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   <span className="block font-mono text-xs font-semibold text-teal-700 dark:text-teal-400 truncate">
                     {target.code}
                   </span>
-                  <span className="block text-xs text-slate-700 dark:text-slate-300 truncate">
+                  <span className="block text-xs text-ink-secondary truncate">
                     {getShortLinkLabel(target, language)}
                   </span>
                 </button>
@@ -315,10 +315,10 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   type="button"
                   onClick={() => handleCopyShortLink(target)}
                   aria-label={tx(language, `Copy ${target.code}`, `${target.code} कपी गर्नुहोस्`)}
-                  className="p-1.5 rounded text-slate-400 dark:text-slate-500 hover:text-teal-700 dark:hover:text-teal-400 hover:bg-white dark:hover:bg-slate-800 shrink-0"
+                  className="p-1.5 rounded text-ink-muted hover:text-teal-700 dark:hover:text-teal-400 hover:bg-white dark:hover:bg-slate-800 shrink-0"
                 >
                   {copiedSlug === target.slug ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" strokeWidth={2} aria-hidden="true" />
+                    <Check className="w-3.5 h-3.5 text-status-positive" strokeWidth={2} aria-hidden="true" />
                   ) : (
                     <Copy className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
                   )}
@@ -360,11 +360,11 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   className={`w-full text-left px-3 py-2.5 rounded-lg border flex items-center gap-2.5 transition-colors ${
                     isActive
                       ? 'bg-teal-50 dark:bg-teal-950/60 border-teal-300 dark:border-teal-700 text-teal-900 dark:text-teal-200'
-                      : 'bg-surface-panel border-border-hairline text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                      : 'bg-surface-panel border-border-hairline text-ink-secondary hover:border-slate-300 dark:hover:border-slate-700 hover:bg-surface-muted/60'
                   }`}
                 >
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${isActive ? 'text-teal-700 dark:text-teal-400' : 'text-slate-400 dark:text-slate-500'}`}
+                    className={`w-4 h-4 shrink-0 ${isActive ? 'text-teal-700 dark:text-teal-400' : 'text-ink-muted'}`}
                     strokeWidth={1.75}
                     aria-hidden="true"
                   />
@@ -373,7 +373,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   </span>
                   <span
                     className={`text-xs font-mono tabular-nums shrink-0 ${
-                      doneCount === ch.steps.length ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-slate-400 dark:text-slate-500'
+                      doneCount === ch.steps.length ? 'text-status-positive font-semibold' : 'text-ink-muted'
                     }`}
                   >
                     {doneCount}/{ch.steps.length}
@@ -420,7 +420,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                     className={`px-3 py-1.5 rounded-md border text-xs font-medium transition-colors ${
                       demoScenario === key
                         ? 'bg-teal-700 border-teal-700 text-white'
-                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-teal-600 dark:hover:border-teal-500'
+                        : 'bg-surface-muted border-border-hairline text-ink-secondary hover:border-teal-600 dark:hover:border-teal-500'
                     }`}
                   >
                     {tx(language, DEMO_SCENARIOS[key].titleEn, DEMO_SCENARIOS[key].titleNe)}
@@ -429,7 +429,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
               )}
             </div>
 
-            <p className="text-xs text-slate-700 dark:text-slate-300">
+            <p className="text-xs text-ink-secondary">
               {tx(language, activeDemo.exampleEn, activeDemo.exampleNe)}
             </p>
 
@@ -452,7 +452,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                     cell: (m) => (
                       <span
                         className={`font-mono font-semibold whitespace-nowrap ${
-                          m.effect === 'DR' ? 'text-teal-700 dark:text-teal-400' : 'text-slate-700 dark:text-slate-300'
+                          m.effect === 'DR' ? 'text-teal-700 dark:text-teal-400' : 'text-ink-secondary'
                         }`}
                       >
                         {m.effect === 'DR' ? 'DEBIT' : 'CREDIT'}

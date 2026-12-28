@@ -158,7 +158,7 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
       {/* Printable A4 Audit Report Sheet */}
       <div
         ref={printTargetRef}
-        className="print-a4-invoice bg-white border border-slate-200 dark:border-slate-700 rounded-lg p-6 space-y-6 text-xs text-slate-800"
+        className="print-a4-invoice bg-white border border-border-hairline rounded-lg p-6 space-y-6 text-xs text-slate-800"
       >
         {/* Letterhead & Audit Metadata */}
         <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 border-b-2 border-slate-800 pb-4">

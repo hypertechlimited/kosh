@@ -5,6 +5,7 @@ import {
   Package,
   Receipt,
   ShoppingBag,
+  Truck,
   Users,
 } from 'lucide-react';
 import type { QuickAction } from '../components/QuickActions';
@@ -18,6 +19,7 @@ export const CREATE_ACTIONS: (QuickAction & { section: NavSection })[] = [
   { slug: 'bill-tds', icon: Receipt, en: 'Record Purchase', ne: 'खरिद राख्नुहोस्', section: 'purchases' },
   { slug: 'payroll-run', icon: Banknote, en: 'Run Payroll', ne: 'तलब चलाउनुहोस्', section: 'purchases' },
   { slug: 'bank-recon', icon: Landmark, en: 'Bank Recon', ne: 'बैंक मिलान', section: 'udharo' },
+  { slug: 'vehicle-log', icon: Truck, en: 'Vehicle & Gates', ne: 'सवारी र गेट', section: 'gates' },
 ];
 
 export const KEYBOARD_SHORTCUTS: { key: string; en: string; ne: string }[] = [

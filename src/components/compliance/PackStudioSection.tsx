@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
-import { Download, KeyRound, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { Download, KeyRound, Play, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { tx } from '../../core/i18n';
+import {
+  MOCK_CBMS_PAYLOADS,
+  runCbmsPluginSandboxTest,
+  type CbmsSandboxTestResult,
+  type MockCbmsPayload,
+} from '../../core/plugins/sandboxConnectors';
 import {
   generatePublisherKeyPair,
   signPluginPack,
@@ -11,7 +17,7 @@ import {
 } from '../../core/plugins/signedPacks';
 import type { DeclarativeValidatorRule } from '../../core/plugins/types';
 import type { InstalledSignedPackRecord, Language, TrustedPublisherKeyRecord } from '../../core/types';
-import { Button, SelectField, StatusLabel, TextField } from '../ui';
+import { Button, SegmentedTabs, SelectField, StatusLabel, TextareaField, TextField } from '../ui';
 
 export interface PackStudioSectionProps {
   language: Language;
@@ -102,6 +108,13 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
   const [signedEnvelope, setSignedEnvelope] = useState<SignedPluginPackEnvelope | null>(null);
   const [verifiedResult, setVerifiedResult] = useState<VerifyPluginPackResult | null>(null);
 
+  const [studioTab, setStudioTab] = useState<'BUILDER' | 'RUNNER'>('BUILDER');
+  const [selectedFixtureId, setSelectedFixtureId] = useState(MOCK_CBMS_PAYLOADS[0].id);
+  const [payloadJson, setPayloadJson] = useState(() => JSON.stringify(MOCK_CBMS_PAYLOADS[0], null, 2));
+  const [runnerBusy, setRunnerBusy] = useState(false);
+  const [runnerError, setRunnerError] = useState('');
+  const [runnerResult, setRunnerResult] = useState<CbmsSandboxTestResult | null>(null);
+
   const trustedKeyMap = new Set(trustedKeys.map((k) => `${k.keyId}::${k.publicKeySpkiBase64}`));
 
   const updateRule = (uid: string, patch: Partial<DraftRuleRow>) => {
@@ -175,8 +188,155 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
     }
   };
 
+  const handleSelectFixture = (fixtureId: string) => {
+    setSelectedFixtureId(fixtureId);
+    const found = MOCK_CBMS_PAYLOADS.find((p) => p.id === fixtureId);
+    if (found) {
+      setPayloadJson(JSON.stringify(found, null, 2));
+      setRunnerError('');
+      setRunnerResult(null);
+    }
+  };
+
+  const handleRunSandboxTest = async () => {
+    setRunnerError('');
+    setRunnerBusy(true);
+    try {
+      const parsed = JSON.parse(payloadJson) as MockCbmsPayload;
+      if (!parsed || typeof parsed !== 'object') {
+        throw new Error(tx(language, 'Payload must be a JSON object.', 'पेलोड JSON अब्जेक्ट हुनुपर्छ।'));
+      }
+      const res = await runCbmsPluginSandboxTest(
+        parsed,
+        rules.map(buildDeclarativeRule),
+        packId.trim() || 'studio-sandbox'
+      );
+      setRunnerResult(res);
+    } catch (err) {
+      setRunnerResult(null);
+      setRunnerError(err instanceof Error ? err.message : tx(language, 'Invalid JSON payload.', 'अमान्य JSON पेलोड।'));
+    } finally {
+      setRunnerBusy(false);
+    }
+  };
+
   return (
     <div className="p-5 space-y-5 text-xs">
+      <SegmentedTabs
+        value={studioTab}
+        onChange={setStudioTab}
+        size="xs"
+        variant="segmented"
+        ariaLabel={tx(language, 'Pack Studio sections', 'प्याक स्टुडियो खण्ड')}
+        items={[
+          { id: 'BUILDER', label: tx(language, 'Rule Builder', 'नियम निर्माता') },
+          { id: 'RUNNER', label: tx(language, 'CBMS Sandbox Runner', 'CBMS स्यान्डबक्स रनर') },
+        ]}
+      />
+
+      {studioTab === 'RUNNER' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div className="sm:col-span-2">
+              <SelectField
+                id="cbms-fixture-select"
+                label={tx(language, 'Mock IRD CBMS Payload', 'नमुना IRD CBMS पेलोड')}
+                value={selectedFixtureId}
+                onChange={(e) => handleSelectFixture(e.target.value)}
+              >
+                {MOCK_CBMS_PAYLOADS.map((fx) => (
+                  <option key={fx.id} value={fx.id}>
+                    {language === 'ne' ? fx.labelNe : fx.label}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={runnerBusy}
+              onClick={() => void handleRunSandboxTest()}
+              className="w-full"
+            >
+              <Play className="w-3.5 h-3.5" aria-hidden="true" />
+              {runnerBusy
+                ? tx(language, 'Running...', 'चल्दैछ...')
+                : tx(language, 'Run Wasm + Worker Test', 'Wasm + Worker जाँच')}
+            </Button>
+          </div>
+
+          <TextareaField
+            id="cbms-payload-json"
+            label={tx(language, 'CBMS JSON Input (editable)', 'CBMS JSON इनपुट')}
+            value={payloadJson}
+            rows={8}
+            onChange={(e) => setPayloadJson(e.target.value)}
+            className="font-mono text-xs"
+          />
+
+          {runnerError && (
+            <p role="alert" className="p-2.5 bg-status-critical-soft border border-status-critical-border text-status-critical rounded">
+              {runnerError}
+            </p>
+          )}
+
+          {runnerResult && (
+            <div className="p-3.5 bg-surface-muted border border-border-hairline rounded-md space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusLabel tone={runnerResult.passed ? 'positive' : 'critical'} showIcon={false}>
+                    {runnerResult.passed
+                      ? tx(language, 'PASSED', 'सफल')
+                      : tx(language, 'BLOCKED', 'रोकियो')}
+                  </StatusLabel>
+                  <StatusLabel tone={runnerResult.wasmSupported ? 'neutral' : 'caution'} showIcon={false}>
+                    {`Wasm: ${runnerResult.wasmLabel} (${runnerResult.wasmCode})`}
+                  </StatusLabel>
+                  <StatusLabel tone={runnerResult.workerExecuted ? 'positive' : 'caution'} showIcon={false}>
+                    {runnerResult.workerExecuted
+                      ? tx(language, 'Isolated Worker', 'अलग Worker')
+                      : tx(language, 'Sync Fallback', 'सिंक फलब्याक')}
+                  </StatusLabel>
+                </div>
+                <span className="font-mono text-ink-muted">{runnerResult.durationMs} ms</span>
+              </div>
+
+              {runnerResult.findings.length === 0 ? (
+                <p className="text-ink-secondary">
+                  {tx(
+                    language,
+                    'Zero findings — payload cleared the Wasm kernel and all current studio rules.',
+                    'कुनै त्रुटि भेटिएन — पेलोड Wasm र सबै नियमबाट सफल भयो।'
+                  )}
+                </p>
+              ) : (
+                <div className="divide-y divide-border-hairline border border-border-hairline rounded bg-surface-panel">
+                  {runnerResult.findings.map((f, idx) => (
+                    <div key={`${f.pluginId}-${f.code}-${idx}`} className="p-2.5 flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="font-medium text-ink-primary">
+                          <span className="font-mono mr-1.5">{f.code}</span>
+                          {f.title}
+                        </p>
+                        <p className="text-ink-muted">{f.detail}</p>
+                      </div>
+                      <StatusLabel
+                        tone={f.severity === 'BLOCK' ? 'critical' : 'caution'}
+                        showIcon={false}
+                      >
+                        {f.severity}
+                      </StatusLabel>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {studioTab === 'BUILDER' && (
+      <div className="space-y-5">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <TextField
           id="studio-pack-id"
@@ -335,12 +495,12 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
       </div>
 
       {error && (
-        <p role="alert" className="p-2.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 rounded">
+        <p role="alert" className="p-2.5 bg-status-critical-soft border border-status-critical-border text-status-critical rounded">
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="p-2.5 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded">
+        <p role="status" className="p-2.5 bg-status-positive-soft border border-status-positive-border text-status-positive rounded">
           {notice}
         </p>
       )}
@@ -403,6 +563,8 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
             })}
           </div>
         </div>
+      )}
+      </div>
       )}
     </div>
   );

@@ -72,7 +72,7 @@ export const PreFilingValidationPanel: React.FC<PreFilingValidationPanelProps> =
       <div className="px-4 sm:px-5 py-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div className="flex items-start sm:items-center gap-3 min-w-0">
           {report.blockerCount > 0 ? (
-            <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+            <AlertCircle className="w-5 h-5 text-status-critical shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
           ) : report.warningCount > 0 ? (
             <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
           ) : (
@@ -137,7 +137,7 @@ export const PreFilingValidationPanel: React.FC<PreFilingValidationPanelProps> =
       </div>
 
       {/* Per-Annex Summary Strip */}
-      <div className="px-4 sm:px-5 py-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 flex flex-wrap items-center gap-2">
+      <div className="px-4 sm:px-5 py-2.5 border-t border-border-hairline bg-slate-50/70 dark:bg-slate-950/40 flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => {
@@ -147,7 +147,7 @@ export const PreFilingValidationPanel: React.FC<PreFilingValidationPanelProps> =
           className={`min-h-8 px-2.5 rounded-md text-xs font-medium border transition-colors ${
             selectedAnnex === 'ALL'
               ? 'border-teal-700 dark:border-teal-400 bg-teal-50 dark:bg-teal-950/50 text-teal-900 dark:text-teal-200'
-              : 'border-slate-200 dark:border-slate-700 bg-surface-panel text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+              : 'border-border-hairline bg-surface-panel text-ink-secondary hover:bg-surface-muted'
           }`}
         >
           {tx(language, `All (${report.totalCount})`, `सबै (${report.totalCount})`)}
@@ -157,7 +157,7 @@ export const PreFilingValidationPanel: React.FC<PreFilingValidationPanelProps> =
           const active = selectedAnnex === sum.annex;
           const dotColor =
             sum.status === 'blocker'
-              ? 'text-rose-600 dark:text-rose-400'
+              ? 'text-status-critical'
               : sum.status === 'attention'
                 ? 'text-amber-600 dark:text-amber-400'
                 : 'text-emerald-600 dark:text-emerald-400';
@@ -172,7 +172,7 @@ export const PreFilingValidationPanel: React.FC<PreFilingValidationPanelProps> =
               className={`min-h-8 px-2.5 rounded-md text-xs font-medium border inline-flex items-center gap-1.5 transition-colors ${
                 active
                   ? 'border-teal-700 dark:border-teal-400 bg-teal-50 dark:bg-teal-950/50 text-teal-900 dark:text-teal-200'
-                  : 'border-slate-200 dark:border-slate-700 bg-surface-panel text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  : 'border-border-hairline bg-surface-panel text-ink-secondary hover:bg-surface-muted'
               }`}
             >
               <span className={dotColor} aria-hidden="true">●</span>
@@ -187,9 +187,9 @@ export const PreFilingValidationPanel: React.FC<PreFilingValidationPanelProps> =
 
       {/* Expandable Issue Drill-Down */}
       {expanded && (
-        <div className="border-t border-border-hairline divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="border-t border-border-hairline divide-y divide-border-hairline">
           {filteredIssues.length === 0 ? (
-            <div className="px-5 py-6 text-center text-xs text-emerald-700 dark:text-emerald-400 flex items-center justify-center gap-2">
+            <div className="px-5 py-6 text-center text-xs text-status-positive flex items-center justify-center gap-2">
               <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
               {tx(
                 language,

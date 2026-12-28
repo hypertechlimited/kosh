@@ -703,7 +703,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                     cell: (p) => (
                       <div className="whitespace-nowrap">
                         <div>{formatNpr(p.baseAmount, false, language)}</div>
-                        <div className="text-xs text-slate-400 dark:text-slate-500">
+                        <div className="text-xs text-ink-muted">
                           {tx(language, 'VAT:', 'भ्याट:')} {formatNpr(p.vatAmount, false, language)}
                         </div>
                       </div>
@@ -721,7 +721,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                           <div className="text-xs text-ink-muted">{p.tdsRatePercent}%</div>
                         </div>
                       ) : (
-                        <span className="text-slate-400 dark:text-slate-500">0.00</span>
+                        <span className="text-ink-muted">0.00</span>
                       ),
                   },
                   {
@@ -744,7 +744,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                       return (
                         <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
                           {p.tdsAmount === 0 ? (
-                            <span className="text-xs text-slate-400 dark:text-slate-500 px-1">
+                            <span className="text-xs text-ink-muted px-1">
                               {tx(language, 'No TDS', 'TDS छैन')}
                             </span>
                           ) : p.tdsDeposited ? (
@@ -804,7 +804,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                     {
                       key: 'original',
                       header: tx(language, 'Original Bill', 'मूल बिल'),
-                      cell: (dn) => <span className="font-mono text-slate-700 dark:text-slate-300">{dn.originalBillRefNo}</span>,
+                      cell: (dn) => <span className="font-mono text-ink-secondary">{dn.originalBillRefNo}</span>,
                     },
                     {
                       key: 'date',
@@ -816,15 +816,15 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                       key: 'reason',
                       header: tx(language, 'Supplier & Reason', 'आपूर्तिकर्ता र कारण'),
                       cell: (dn) => (
-                        <div className="text-slate-700 dark:text-slate-300">
+                        <div className="text-ink-secondary">
                           <span className="font-medium text-ink-primary">{dn.supplierName}</span> — {dn.reasonDetail}
                           {dn.reversedTdsAmount ? (
-                            <span className="block text-xs text-emerald-700 dark:text-emerald-400 font-mono">
+                            <span className="block text-xs text-status-positive font-mono">
                               Reversed undeposited TDS: {formatNpr(dn.reversedTdsAmount, true, language)}
                             </span>
                           ) : null}
                           {dn.tdsCreditAdjustmentNote ? (
-                            <span className="block text-xs text-amber-700 dark:text-amber-400">{dn.tdsCreditAdjustmentNote}</span>
+                            <span className="block text-xs text-status-caution">{dn.tdsCreditAdjustmentNote}</span>
                           ) : null}
                         </div>
                       ),
@@ -928,7 +928,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
         </div>
 
             {formError && (
-              <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded">{formError}</div>
+              <div className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border rounded">{formError}</div>
             )}
 
             {scannedBill && (
@@ -964,26 +964,26 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
             <form onSubmit={handleSubmitPurchase} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="pur-supplier" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  <label htmlFor="pur-supplier" className="block text-xs font-medium text-ink-secondary mb-1">
                     {tx(language, 'Supplier / Vendor', 'आपूर्तिकर्ता / साहु')}
                   </label>
-                  <select id="pur-supplier" value={partyId} onChange={(e) => setPartyId(e.target.value)} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md">
+                  <select id="pur-supplier" value={partyId} onChange={(e) => setPartyId(e.target.value)} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md">
                     {suppliers.map((s) => (
                       <option key={s.id} value={s.id}>{s.name}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="pur-billno" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  <label htmlFor="pur-billno" className="block text-xs font-medium text-ink-secondary mb-1">
                     {tx(language, 'Supplier Invoice No', 'आपूर्तिकर्ता बिल नं')}
                   </label>
-                  <input id="pur-billno" type="text" value={supplierInvoiceNo} onChange={(e) => setSupplierInvoiceNo(e.target.value)} placeholder="e.g. RENT-POUSH-83" className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono" />
+                  <input id="pur-billno" type="text" value={supplierInvoiceNo} onChange={(e) => setSupplierInvoiceNo(e.target.value)} placeholder="e.g. RENT-POUSH-83" className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono" />
                 </div>
               </div>
 
               {multiLineMode ? (
-                <div className="space-y-2.5 border border-slate-200 dark:border-slate-700 rounded-md p-3 bg-slate-50/70 dark:bg-slate-800/40">
-                  <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                <div className="space-y-2.5 border border-border-hairline rounded-md p-3 bg-surface-muted">
+                  <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink-secondary">
                     <span>{tx(language, 'Bill Line Items (SKU or Expense)', 'बिल लाइन विवरण (सामान वा खर्च)')}</span>
                     <button
                       type="button"
@@ -1015,7 +1015,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                             prev.map((l, i) => (i === idx ? { ...l, itemId: e.target.value } : l))
                           )
                         }
-                        className="col-span-4 px-2 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded"
+                        className="col-span-4 px-2 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded"
                       >
                         <option value="">{tx(language, 'Expense Head', 'खर्च शीर्षक')}</option>
                         {state.inventory.map((it) => (
@@ -1037,7 +1037,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                             )
                           }
                           placeholder={tx(language, 'Qty', 'परिमाण')}
-                          className="col-span-2 px-2 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
+                          className="col-span-2 px-2 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono text-right"
                         />
                       ) : (
                         <select
@@ -1050,7 +1050,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                               )
                             )
                           }
-                          className="col-span-2 px-2 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded"
+                          className="col-span-2 px-2 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded"
                         >
                           {expenseAccounts.map((acc) => (
                             <option key={acc.code} value={acc.code}>
@@ -1071,9 +1071,9 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                           )
                         }
                         placeholder={tx(language, 'Amount', 'रकम')}
-                        className="col-span-3 px-2 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
+                        className="col-span-3 px-2 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono text-right"
                       />
-                      <label className="col-span-2 inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                      <label className="col-span-2 inline-flex items-center gap-1 text-ink-secondary whitespace-nowrap">
                         <input
                           type="checkbox"
                           disabled={!hasVatInvoice}
@@ -1093,24 +1093,24 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                         disabled={purchaseLines.length === 1}
                         onClick={() => setPurchaseLines((prev) => prev.filter((_, i) => i !== idx))}
                         aria-label={tx(language, 'Remove line', 'लाइन हटाउनुहोस्')}
-                        className="col-span-1 flex justify-center text-rose-600 dark:text-rose-400 disabled:opacity-30"
+                        className="col-span-1 flex justify-center text-status-critical disabled:opacity-30"
                       >
                         <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                   ))}
                   {purchaseLines.some((l) => Boolean(l.itemId)) && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-200 dark:border-slate-700">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-border-hairline">
                       {godowns.length > 1 && (
                         <div>
-                          <label htmlFor="pur-ml-godown" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          <label htmlFor="pur-ml-godown" className="block text-xs font-medium text-ink-secondary mb-1">
                             {tx(language, 'Destination Godown', 'प्राप्त हुने गोदाम')}
                           </label>
                           <select
                             id="pur-ml-godown"
                             value={purchaseGodownId}
                             onChange={(e) => setPurchaseGodownId(e.target.value)}
-                            className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded"
+                            className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded"
                           >
                             {godowns.map((g) => (
                               <option key={g.id} value={g.id}>
@@ -1121,7 +1121,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                         </div>
                       )}
                       <div>
-                        <label htmlFor="pur-ml-landed" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        <label htmlFor="pur-ml-landed" className="block text-xs font-medium text-ink-secondary mb-1">
                           {tx(language, 'Landed Freight (NPR)', 'ढुवानी खर्च (रु.)')}
                         </label>
                         <input
@@ -1131,19 +1131,19 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                           step="0.01"
                           value={landedCostAmount}
                           onChange={(e) => setLandedCostAmount(e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono"
+                          className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded font-mono"
                         />
                       </div>
                       {Number(landedCostAmount) > 0 && (
                         <div>
-                          <label htmlFor="pur-ml-landed-acc" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          <label htmlFor="pur-ml-landed-acc" className="block text-xs font-medium text-ink-secondary mb-1">
                             {tx(language, 'Freight Paid From', 'ढुवानी भुक्तान खाता')}
                           </label>
                           <select
                             id="pur-ml-landed-acc"
                             value={landedCostAccountCode}
                             onChange={(e) => setLandedCostAccountCode(e.target.value as '1010' | '1020')}
-                            className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded"
+                            className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded"
                           >
                             <option value="1020">{tx(language, 'Bank (GL 1020)', 'बैंक (GL 1020)')}</option>
                             <option value="1010">{tx(language, 'Cash (GL 1010)', 'नगद (GL 1010)')}</option>
@@ -1157,7 +1157,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label htmlFor="pur-sku" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      <label htmlFor="pur-sku" className="block text-xs font-medium text-ink-secondary mb-1">
                         {tx(language, 'Inventory Stock Restock (Optional)', 'स्टक सामान थप (ऐच्छिक)')}
                       </label>
                       <select
@@ -1169,7 +1169,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                           const skuObj = state.inventory.find((i) => i.id === nextId);
                           setPurchaseUnit(skuObj?.unit ?? '');
                         }}
-                        className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
+                        className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md"
                       >
                         <option value="">{tx(language, 'Expense / Non-Inventory Bill', 'सामान्य खर्च / गैर-स्टक बिल')}</option>
                         {state.inventory.map((item) => (
@@ -1180,16 +1180,16 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                     {inventoryItemId ? (
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label htmlFor="pur-qty" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          <label htmlFor="pur-qty" className="block text-xs font-medium text-ink-secondary mb-1">
                             {tx(language, 'Restock Qty', 'थप परिमाण')}
                           </label>
-                          <input id="pur-qty" type="number" min="1" step="1" value={inventoryQty} onChange={(e) => setInventoryQty(e.target.value)} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono" />
+                          <input id="pur-qty" type="number" min="1" step="1" value={inventoryQty} onChange={(e) => setInventoryQty(e.target.value)} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono" />
                         </div>
                         <div>
-                          <label htmlFor="pur-unit" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          <label htmlFor="pur-unit" className="block text-xs font-medium text-ink-secondary mb-1">
                             {tx(language, 'Unit', 'इकाइ')}
                           </label>
-                          <select id="pur-unit" value={purchaseUnit} onChange={(e) => setPurchaseUnit(e.target.value)} className="w-full px-2.5 py-2 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md">
+                          <select id="pur-unit" value={purchaseUnit} onChange={(e) => setPurchaseUnit(e.target.value)} className="w-full px-2.5 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md">
                             {selectedRestockSku && <option value={selectedRestockSku.unit}>{selectedRestockSku.unit}</option>}
                             {selectedRestockSku?.altUnit && (
                               <option value={selectedRestockSku.altUnit}>{selectedRestockSku.altUnit}</option>
@@ -1199,10 +1199,10 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                       </div>
                     ) : (
                       <div>
-                        <label htmlFor="pur-expense" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        <label htmlFor="pur-expense" className="block text-xs font-medium text-ink-secondary mb-1">
                           {tx(language, 'Expense / Purchase Head', 'खर्च / खरिद शीर्षक')}
                         </label>
-                        <select id="pur-expense" value={expenseAccountCode} onChange={(e) => setExpenseAccountCode(e.target.value)} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md">
+                        <select id="pur-expense" value={expenseAccountCode} onChange={(e) => setExpenseAccountCode(e.target.value)} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md">
                           {expenseAccounts.map((acc) => (
                             <option key={acc.code} value={acc.code}>{acc.code} · {acc.name}</option>
                           ))}
@@ -1212,18 +1212,18 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                   </div>
 
                   {inventoryItemId && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-surface-muted border border-border-hairline rounded-md">
                       <div>
-                        <label htmlFor="pur-landed" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        <label htmlFor="pur-landed" className="block text-xs font-medium text-ink-secondary mb-1">
                           {tx(language, 'Landed Freight (NPR)', 'ढुवानी खर्च (रु.)')}
                         </label>
-                        <input id="pur-landed" type="number" min="0" step="0.01" value={landedCostAmount} onChange={(e) => setLandedCostAmount(e.target.value)} className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono" />
+                        <input id="pur-landed" type="number" min="0" step="0.01" value={landedCostAmount} onChange={(e) => setLandedCostAmount(e.target.value)} className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded font-mono" />
                       </div>
                       <div>
-                        <label htmlFor="pur-batch" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        <label htmlFor="pur-batch" className="block text-xs font-medium text-ink-secondary mb-1">
                           {tx(language, 'Batch / Lot No', 'ब्याच / लट नं')}
                         </label>
-                        <input id="pur-batch" type="text" value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="LOT-83" className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono" />
+                        <input id="pur-batch" type="text" value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="LOT-83" className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded font-mono" />
                       </div>
                       <div className="sm:col-span-2">
                         <DualDateField
@@ -1238,10 +1238,10 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                       </div>
                       {godowns.length > 1 && (
                         <div>
-                          <label htmlFor="pur-godown" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          <label htmlFor="pur-godown" className="block text-xs font-medium text-ink-secondary mb-1">
                             {tx(language, 'Destination Godown', 'प्राप्त हुने गोदाम')}
                           </label>
-                          <select id="pur-godown" value={purchaseGodownId} onChange={(e) => setPurchaseGodownId(e.target.value)} className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded">
+                          <select id="pur-godown" value={purchaseGodownId} onChange={(e) => setPurchaseGodownId(e.target.value)} className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded">
                             {godowns.map((g) => (
                               <option key={g.id} value={g.id}>{g.name}</option>
                             ))}
@@ -1250,10 +1250,10 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                       )}
                       {Number(landedCostAmount) > 0 && (
                         <div>
-                          <label htmlFor="pur-landed-acc" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          <label htmlFor="pur-landed-acc" className="block text-xs font-medium text-ink-secondary mb-1">
                             {tx(language, 'Freight Paid From', 'ढुवानी भुक्तान खाता')}
                           </label>
-                          <select id="pur-landed-acc" value={landedCostAccountCode} onChange={(e) => setLandedCostAccountCode(e.target.value as '1010' | '1020')} className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded">
+                          <select id="pur-landed-acc" value={landedCostAccountCode} onChange={(e) => setLandedCostAccountCode(e.target.value as '1010' | '1020')} className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded">
                             <option value="1020">{tx(language, 'Bank (GL 1020)', 'बैंक (GL 1020)')}</option>
                             <option value="1010">{tx(language, 'Cash (GL 1010)', 'नगद (GL 1010)')}</option>
                           </select>
@@ -1277,19 +1277,19 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                 </div>
                 {!multiLineMode && (
                   <div>
-                    <label htmlFor="pur-amount" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    <label htmlFor="pur-amount" className="block text-xs font-medium text-ink-secondary mb-1">
                       {tx(language, 'Base Amount (Excl. VAT)', 'आधार रकम (भ्याट बाहेक)')}
                     </label>
-                    <input id="pur-amount" type="number" min="1" step="0.01" value={baseAmount} onChange={(e) => setBaseAmount(e.target.value)} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono" />
+                    <input id="pur-amount" type="number" min="1" step="0.01" value={baseAmount} onChange={(e) => setBaseAmount(e.target.value)} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono" />
                   </div>
                 )}
               </div>
 
               <div>
-                <label htmlFor="pur-tds" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="pur-tds" className="block text-xs font-medium text-ink-secondary mb-1">
                   {tx(language, 'Nepal TDS Category', 'नेपाल TDS वर्ग')}
                 </label>
-                <select id="pur-tds" value={tdsCategory} onChange={(e) => setTdsCategory(e.target.value as TdsCategoryCode | 'NONE')} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md">
+                <select id="pur-tds" value={tdsCategory} onChange={(e) => setTdsCategory(e.target.value as TdsCategoryCode | 'NONE')} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md">
                   <option value="NONE">{tx(language, 'No TDS Applicable (0%)', 'TDS नलाग्ने (०%)')}</option>
                   {Object.values(NEPAL_TDS_RULES).map((rule) => (
                     <option key={rule.code} value={rule.code}>{rule.label}</option>
@@ -1298,7 +1298,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
                   <input type="checkbox" checked={hasVatInvoice} onChange={(e) => setHasVatInvoice(e.target.checked)} />
                   {tx(language, 'Supplier issued 13% VAT Tax Invoice', 'आपूर्तिकर्ताले १३% भ्याट बिल दिएको छ')}
                 </label>
@@ -1307,7 +1307,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
                   aria-label={tx(language, 'Payment method', 'भुक्तानी विधि')}
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value as 'PAYABLE' | 'CASH' | 'BANK')}
-                  className="px-3 py-1.5 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
+                  className="px-3 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md"
                 >
                   <option value="PAYABLE">{tx(language, 'Credit (Payable)', 'उधारो (तिर्न बाँकी)')}</option>
                   <option value="CASH">{tx(language, 'Paid via Cash (GL 1010)', 'नगद भुक्तान (GL 1010)')}</option>
@@ -1316,16 +1316,16 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               </div>
 
               {liveBreakdown && (
-                <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md space-y-1 text-xs">
+                <div className="p-3 bg-surface-muted border border-border-hairline rounded-md space-y-1 text-xs">
                   <div className="flex justify-between text-ink-secondary">
                     <span>{tx(language, 'Gross Bill (Base + 13% Input VAT)', 'कुल बिल (आधार + १३% खरिद भ्याट)')}</span>
                     <span className="font-mono tabular-nums">{formatNpr(liveBreakdown.grossAmount, true, language)}</span>
                   </div>
-                  <div className="flex justify-between text-amber-800 dark:text-amber-300">
+                  <div className="flex justify-between text-status-caution">
                     <span>{tx(language, `TDS Deduction (${liveBreakdown.tdsRatePercent}% on Base)`, `TDS कट्टी (${liveBreakdown.tdsRatePercent}%)`)}</span>
                     <span className="font-mono tabular-nums">-{formatNpr(liveBreakdown.tdsAmount, true, language)}</span>
                   </div>
-                  <div className="flex justify-between font-semibold text-ink-primary border-t border-slate-200 dark:border-slate-700 pt-1">
+                  <div className="flex justify-between font-semibold text-ink-primary border-t border-border-hairline pt-1">
                     <span>{tx(language, 'Net Payable to Supplier', 'आपूर्तिकर्तालाई तिर्नुपर्ने खुद')}</span>
                     <span className="font-mono tabular-nums">{formatNpr(liveBreakdown.netPayable, true, language)}</span>
                   </div>

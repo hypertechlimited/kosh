@@ -47,6 +47,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     activeDateAd,
     activeActorName,
     activeStaffRole,
+    roleMatrix,
     commitState,
     withActiveActor,
     restoreCompanyOperator,
@@ -55,7 +56,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
 
   const actorName = activeActorName ?? state.company.operatorName;
 
-  const assertAction = (action: RestrictedAction) => assertHookMutable(activeStaffRole, language, action);
+  const assertAction = (action: RestrictedAction) => assertHookMutable(activeStaffRole, language, action, roleMatrix);
 
   const handleRecordPurchase = (input: {
     dateAd: string;

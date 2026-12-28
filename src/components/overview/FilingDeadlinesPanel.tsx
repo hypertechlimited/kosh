@@ -23,10 +23,10 @@ export const FilingDeadlinesPanel: React.FC<FilingDeadlinesPanelProps> = ({
   const vatBreakdown = useMemo(() => computeMonthlyNetVat(state, todayBs), [state, todayBs]);
 
   const statusStyle = (status: string) => {
-    if (status === 'OVERDUE') return 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border-rose-200 dark:border-rose-800';
-    if (status === 'DUE_SOON') return 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800';
-    if (status === 'CLEAR') return 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800';
-    return 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+    if (status === 'OVERDUE') return 'bg-status-critical-soft text-status-critical border-status-critical-border';
+    if (status === 'DUE_SOON') return 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-status-caution-border';
+    if (status === 'CLEAR') return 'bg-status-positive-soft text-status-positive border-status-positive-border';
+    return 'bg-surface-muted text-ink-secondary border-border-hairline';
   };
 
   const statusText = (status: string, days: number) => {
@@ -57,7 +57,7 @@ export const FilingDeadlinesPanel: React.FC<FilingDeadlinesPanelProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('reports')}
-          className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
+          className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary hover:text-ink-primary"
         >
           {tx(language, 'Open Reports', 'रिपोर्ट खोल्नुहोस्')}
           <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -68,7 +68,7 @@ export const FilingDeadlinesPanel: React.FC<FilingDeadlinesPanelProps> = ({
         {deadlines.map((d) => (
           <div key={d.id} className="border border-border-hairline rounded-md p-3.5 space-y-2">
             <div className="flex items-start justify-between gap-2">
-              <p className="text-xs font-medium text-slate-800 dark:text-slate-200 leading-snug">
+              <p className="text-xs font-medium text-ink-primary leading-snug">
                 {language === 'ne' ? d.labelNe : d.label}
               </p>
               <span
@@ -88,7 +88,7 @@ export const FilingDeadlinesPanel: React.FC<FilingDeadlinesPanelProps> = ({
             <div className="flex items-center justify-between text-xs text-ink-muted">
               <span>{tx(language, 'Due:', 'म्याद:')} {formatBsDisplay(d.dueDateBs, language)}</span>
               {d.id === 'vat' && (d.creditCarryForwardNpr ?? 0) > 0 && (
-                <span className="text-slate-700 dark:text-slate-300 font-medium">
+                <span className="text-ink-secondary font-medium">
                   {tx(
                     language,
                     `Credit C/F ${formatNpr(d.creditCarryForwardNpr ?? 0, true, language)}`,
@@ -102,30 +102,30 @@ export const FilingDeadlinesPanel: React.FC<FilingDeadlinesPanelProps> = ({
       </div>
 
       {state.company.isVatRegistered !== false && (
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
-          <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded">
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-3 border-t border-border-hairline text-xs">
+          <div className="p-2 bg-surface-muted rounded">
             <p className="text-ink-muted">{tx(language, 'Output VAT', 'बिक्री भ्याट')}</p>
             <p className="font-mono font-semibold text-ink-primary">{formatNpr(vatBreakdown.outputVat, true, language)}</p>
           </div>
-          <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded">
+          <div className="p-2 bg-surface-muted rounded">
             <p className="text-ink-muted">{tx(language, 'Credit Notes', 'बिक्री फिर्ता')}</p>
             <p className="font-mono font-semibold text-ink-primary">-{formatNpr(vatBreakdown.creditNoteVat, true, language)}</p>
           </div>
-          <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded">
+          <div className="p-2 bg-surface-muted rounded">
             <p className="text-ink-muted">{tx(language, 'Input VAT', 'खरिद भ्याट')}</p>
             <p className="font-mono font-semibold text-ink-primary">-{formatNpr(vatBreakdown.inputVat, true, language)}</p>
           </div>
-          <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded">
+          <div className="p-2 bg-surface-muted rounded">
             <p className="text-ink-muted">{tx(language, 'Debit Notes', 'खरिद फिर्ता')}</p>
             <p className="font-mono font-semibold text-ink-primary">+{formatNpr(vatBreakdown.debitNoteVat, true, language)}</p>
           </div>
-          <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded">
+          <div className="p-2 bg-surface-muted rounded">
             <p className="text-ink-muted">{tx(language, 'Prior Credit', 'अघिल्लो क्रेडिट')}</p>
             <p className="font-mono font-semibold text-ink-primary">-{formatNpr(vatBreakdown.priorCreditApplied, true, language)}</p>
           </div>
-          <div className="p-2 bg-slate-100 dark:bg-slate-800 rounded border border-slate-300 dark:border-slate-700">
-            <p className="text-slate-700 dark:text-slate-300">{vatBreakdown.netPayable > 0 ? tx(language, 'Net Payable', 'तिर्नुपर्ने') : tx(language, 'Carry Forward', 'अर्को महिना')}</p>
-            <p className="font-mono font-bold text-slate-950 dark:text-slate-50">
+          <div className="p-2 bg-surface-muted rounded border border-border-strong">
+            <p className="text-ink-secondary">{vatBreakdown.netPayable > 0 ? tx(language, 'Net Payable', 'तिर्नुपर्ने') : tx(language, 'Carry Forward', 'अर्को महिना')}</p>
+            <p className="font-mono font-bold text-ink-primary">
               {formatNpr(vatBreakdown.netPayable > 0 ? vatBreakdown.netPayable : vatBreakdown.creditCarryForwardNpr, true, language)}
             </p>
           </div>

@@ -1,6 +1,6 @@
 import {
   adToBs,
-  getNepalFiscalYearFromBs,
+  resolvePostingFiscalYear,
 } from '../bikramSambat';
 import {
   assertBalancedJournal,
@@ -34,7 +34,7 @@ export function postStockAdjustment(
     throw new Error('Mandatory reason is required for stock adjustments.');
   }
   const bsParts = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const vchSeqResult = nextSeq(state.nextVoucherSeqByFy, fiscalYear);
   const adjSeqResult = nextSeq(state.nextStockAdjSeqByFy, fiscalYear);
@@ -193,7 +193,7 @@ export function addInventorySku(
   const nowIso = input.timestampIso ?? new Date().toISOString();
   const activeDateAd = state.company.activeDateAd ?? nowIso.slice(0, 10);
   const activeBsParts = adToBs(activeDateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(activeBsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, activeBsParts.formatted);
   const cleanAltUnit = input.altUnit?.trim();
   const factor = input.conversionFactor && input.conversionFactor > 1 ? input.conversionFactor : undefined;
 
@@ -462,7 +462,7 @@ export function transferStockBetweenGodowns(
   byGodown[toGodown.id] = roundPaisa((byGodown[toGodown.id] ?? 0) + qty);
 
   const bsParts = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
   const nowIso = input.timestampIso ?? new Date().toISOString();
   const trSeqResult = nextSeq(

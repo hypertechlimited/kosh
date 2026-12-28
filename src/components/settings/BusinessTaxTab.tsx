@@ -1,11 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, RefreshCw } from 'lucide-react';
-import { adToBs, formatFiscalYear, getTodayAdIso, resolveActiveDateAd } from '../../core/bikramSambat';
+import {
+  adToBs,
+  formatFiscalYear,
+  getFiscalYearRuleNote,
+  getNepalFiscalYearFromAdSafe,
+  getSelectableFiscalYears,
+  getTodayAdIso,
+  inferTaxSlabSchemeForFy,
+  isValidFiscalYearFormat,
+  resolveActiveDateAd,
+} from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { parseStrictAmount } from '../../core/money';
 import { canPerformAction, type StaffRole } from '../../core/security';
-import type { CompanyProfile, Language, TaxSlabScheme } from '../../core/types';
-import { Button, DualDateField, SelectField, TextField } from '../ui';
+import type { CompanyProfile, FiscalYearMode, Language, TaxSlabScheme } from '../../core/types';
+import { Button, DualDateField, SelectField, StatusLabel, TextField, Tooltip } from '../ui';
 
 export interface BusinessTaxTabProps {
   company: CompanyProfile;
@@ -43,8 +53,10 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
   const [address, setAddress] = useState(company.address);
   const [phone, setPhone] = useState(company.phone);
   const [activeDateAd, setActiveDateAd] = useState(resolveActiveDateAd(company.activeDateAd));
+  const [fiscalYearMode, setFiscalYearMode] = useState<FiscalYearMode>(company.fiscalYearMode ?? 'AUTO');
+  const [manualFiscalYear, setManualFiscalYear] = useState(company.manualFiscalYear ?? company.fiscalYear);
   const [taxSlabScheme, setTaxSlabScheme] = useState<TaxSlabScheme>(
-    company.taxSlabScheme ?? 'FY_2083_84_UNIFIED'
+    company.taxSlabScheme ?? inferTaxSlabSchemeForFy(company.fiscalYear)
   );
   const [isVatRegistered, setIsVatRegistered] = useState(company.isVatRegistered !== false);
   const [blockOverLimit, setBlockOverLimit] = useState(Boolean(company.blockOverCreditLimit));
@@ -71,7 +83,9 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
     setAddress(company.address);
     setPhone(company.phone);
     setActiveDateAd(resolveActiveDateAd(company.activeDateAd));
-    setTaxSlabScheme(company.taxSlabScheme ?? 'FY_2083_84_UNIFIED');
+    setFiscalYearMode(company.fiscalYearMode ?? 'AUTO');
+    setManualFiscalYear(company.manualFiscalYear ?? company.fiscalYear);
+    setTaxSlabScheme(company.taxSlabScheme ?? inferTaxSlabSchemeForFy(company.fiscalYear));
     setIsVatRegistered(company.isVatRegistered !== false);
     setBlockOverLimit(Boolean(company.blockOverCreditLimit));
     setUseWalletClearing(Boolean(company.useWalletClearingAccount));
@@ -80,6 +94,12 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
 
   const canEdit = canPerformAction(activeStaffRole, 'EDIT_COMPANY');
   const canStartFresh = canPerformAction(activeStaffRole, 'START_FRESH');
+  const liveFyCheck = getNepalFiscalYearFromAdSafe(activeDateAd);
+  const effectivePreviewFy =
+    fiscalYearMode === 'MANUAL' && isValidFiscalYearFormat(manualFiscalYear)
+      ? manualFiscalYear.trim()
+      : liveFyCheck.fiscalYear || company.fiscalYear;
+  const selectableFys = getSelectableFiscalYears(liveFyCheck.bs?.year);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,6 +112,17 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
       });
       return;
     }
+    if (fiscalYearMode === 'MANUAL' && !isValidFiscalYearFormat(manualFiscalYear)) {
+      setMsg({
+        ok: false,
+        text: tx(
+          language,
+          'Manual Fiscal Year must use YYYY/YY format (for example 2084/85).',
+          'म्यानुअल आर्थिक वर्ष YYYY/YY ढाँचामा हुनुपर्छ (जस्तै २०८४/८५)।'
+        ),
+      });
+      return;
+    }
     try {
       adToBs(activeDateAd);
       onUpdateCompany({
@@ -101,6 +132,8 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
         address: address.trim(),
         phone: phone.trim(),
         activeDateAd,
+        fiscalYearMode,
+        manualFiscalYear: fiscalYearMode === 'MANUAL' ? manualFiscalYear.trim() : undefined,
         terminalId: terminalDraft.trim().toUpperCase(),
         taxSlabScheme,
         blockOverCreditLimit: blockOverLimit,
@@ -111,8 +144,8 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
         ok: true,
         text: tx(
           language,
-          'Business identity, fiscal defaults, and tax rules saved.',
-          'व्यवसाय विवरण, आर्थिक वर्ष र कर नियम सुरक्षित भयो।'
+          `Business identity saved · Active FY ${effectivePreviewFy} (${fiscalYearMode === 'MANUAL' ? 'Manual override' : 'Auto-detected from BS date'}).`,
+          `व्यवसाय विवरण सुरक्षित भयो · सक्रिय आ.व. ${formatFiscalYear(effectivePreviewFy, language)} (${fiscalYearMode === 'MANUAL' ? 'म्यानुअल' : 'स्वतः पहिचान'})।`
         ),
       });
     } catch (err) {
@@ -173,20 +206,19 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
       }`}
     >
       <section className="lg:col-span-7 bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
-        <div className="flex items-start gap-2.5 border-b border-border-hairline pb-3">
-          <Building2 className="w-4 h-4 text-ink-muted mt-0.5 shrink-0" aria-hidden="true" />
-          <div>
-            <h3 className="text-sm font-semibold text-ink-primary">
-              {tx(language, 'Business Identity & Tax Defaults', 'व्यवसाय विवरण र कर सेटिङ')}
-            </h3>
-            <p className="text-xs text-ink-muted mt-0.5">
-              {tx(
-                language,
-                `Active FY ${formatFiscalYear(company.fiscalYear, language)} · Printed on IRD Tax Invoices, Party Statements, and CBMS payloads.`,
-                `सक्रिय आ.व. ${formatFiscalYear(company.fiscalYear, language)} · सबै कर बीजक, स्टेटमेन्ट र CBMS मा प्रयोग हुन्छ।`
-              )}
-            </p>
-          </div>
+        <div className="flex items-center gap-2 border-b border-border-hairline pb-3">
+          <Building2 className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
+          <h3 className="text-sm font-semibold text-ink-primary">
+            {tx(language, 'Business Identity & Tax Defaults', 'व्यवसाय विवरण र कर सेटिङ')}
+          </h3>
+          <Tooltip
+            label={tx(language, 'Business identity usage', 'व्यवसाय विवरण प्रयोग')}
+            text={tx(
+              language,
+              `Active FY ${formatFiscalYear(company.fiscalYear, language)}. Used on tax invoices, party statements, and CBMS payloads.`,
+              `सक्रिय आ.व. ${formatFiscalYear(company.fiscalYear, language)}। कर बीजक, स्टेटमेन्ट र CBMS मा प्रयोग हुन्छ।`
+            )}
+          />
         </div>
 
         {msg && (
@@ -194,8 +226,8 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
             role={msg.ok ? 'status' : 'alert'}
             className={`p-2.5 text-xs rounded border ${
               msg.ok
-                ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
-                : 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                ? 'bg-status-positive-soft border-status-positive-border text-status-positive'
+                : 'bg-status-critical-soft border-status-critical-border text-status-critical'
             }`}
           >
             {msg.text}
@@ -320,13 +352,71 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
             </div>
           </div>
 
-          <label className="flex items-start gap-2.5 pt-2 text-slate-700 dark:text-slate-300 cursor-pointer">
+          <div className="p-3.5 rounded-lg border border-border-hairline bg-surface-muted space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-semibold text-ink-primary font-mono tabular-nums">
+                  {tx(language, 'Active FY', 'सक्रिय आ.व.')} {formatFiscalYear(effectivePreviewFy, language)}
+                </p>
+                <p className="text-ink-muted mt-0.5">
+                  {liveFyCheck.bs
+                    ? getFiscalYearRuleNote(liveFyCheck.bs, liveFyCheck.fiscalYear, language)
+                    : tx(language, 'Enter a valid BS/AD date to auto-detect fiscal year.', 'आर्थिक वर्ष स्वतः पहिचान गर्न मान्य मिति राख्नुहोस्।')}
+                </p>
+              </div>
+              <StatusLabel tone={fiscalYearMode === 'MANUAL' ? 'caution' : 'positive'} showIcon={false}>
+                {fiscalYearMode === 'MANUAL'
+                  ? tx(language, 'Manual Override', 'म्यानुअल छनोट')
+                  : tx(language, 'Auto-Detected', 'स्वतः पहिचान')}
+              </StatusLabel>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <SelectField
+                id="bt-fy-mode"
+                label={tx(language, 'Fiscal Year Detection Mode', 'आर्थिक वर्ष मोड')}
+                disabled={!canEdit}
+                value={fiscalYearMode}
+                onChange={(e) => {
+                  const next = e.target.value as FiscalYearMode;
+                  setFiscalYearMode(next);
+                  if (next === 'MANUAL' && !isValidFiscalYearFormat(manualFiscalYear)) {
+                    setManualFiscalYear(liveFyCheck.fiscalYear || company.fiscalYear);
+                  }
+                }}
+              >
+                <option value="AUTO">
+                  {tx(language, 'Auto-Detect from Business Date', 'कारोबार मितिबाट स्वतः पहिचान')}
+                </option>
+                <option value="MANUAL">
+                  {tx(language, 'Manual Override (Audited)', 'म्यानुअल अपडेट (अडिटसहित)')}
+                </option>
+              </SelectField>
+              {fiscalYearMode === 'MANUAL' && (
+                <SelectField
+                  id="bt-fy-manual"
+                  label={tx(language, 'Select Fiscal Year', 'आर्थिक वर्ष छान्नुहोस्')}
+                  disabled={!canEdit}
+                  value={manualFiscalYear}
+                  onChange={(e) => setManualFiscalYear(e.target.value)}
+                  className="font-mono tabular-nums"
+                >
+                  {selectableFys.map((fy) => (
+                    <option key={fy} value={fy}>
+                      FY {formatFiscalYear(fy, language)}
+                    </option>
+                  ))}
+                </SelectField>
+              )}
+            </div>
+          </div>
+
+          <label className="flex items-start gap-2.5 pt-2 text-ink-secondary cursor-pointer">
             <input
               type="checkbox"
               disabled={!canEdit}
               checked={blockOverLimit}
               onChange={(e) => setBlockOverLimit(e.target.checked)}
-              className="mt-0.5 rounded border-slate-300 dark:border-slate-700 accent-slate-900 dark:accent-slate-100"
+              className="mt-0.5 rounded border-border-strong accent-slate-900 dark:accent-slate-100"
             />
             <span>
               {tx(
@@ -337,21 +427,23 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
             </span>
           </label>
 
-          <label className="flex items-start gap-2.5 text-slate-700 dark:text-slate-300 cursor-pointer">
+          <label className="flex items-center gap-2.5 text-ink-secondary cursor-pointer">
             <input
               type="checkbox"
               disabled={!canEdit}
               checked={useWalletClearing}
               onChange={(e) => setUseWalletClearing(e.target.checked)}
-              className="mt-0.5 rounded border-slate-300 dark:border-slate-700 accent-slate-900 dark:accent-slate-100"
+              className="rounded border-border-strong accent-slate-900 dark:accent-slate-100"
             />
-            <span>
-              {tx(
+            <span>{tx(language, 'Use GL 1025 Wallet Clearing', 'GL 1025 वालेट क्लियरिङ प्रयोग')}</span>
+            <Tooltip
+              label={tx(language, 'About wallet clearing', 'वालेट क्लियरिङ जानकारी')}
+              text={tx(
                 language,
-                'Hold Digital Wallet / QR sales (Fonepay, eSewa, Khalti, IME Pay, connectIPS, Card) in GL 1025 clearing until settled to Bank (GL 1020) net of MDR fees.',
-                'डिजिटल वालेट / QR बिक्री (फोनपे, इसेवा, खल्ती, आइएमई पे, कनेक्टIPS, कार्ड) बैंक (GL 1020) मा राफसाफ नभएसम्म GL 1025 क्लियरिङ खातामा राख्नुहोस्।'
+                'Holds QR/wallet sales (Fonepay, eSewa, Khalti, connectIPS, Card) in GL 1025 until settled to Bank (GL 1020) net of MDR fees.',
+                'डिजिटल वालेट / QR बिक्री बैंक (GL 1020) मा राफसाफ नभएसम्म GL 1025 मा राख्दछ।'
               )}
-            </span>
+            />
           </label>
 
           <div className="pt-2">
@@ -403,7 +495,7 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
               </Button>
             )}
             {!canStartFresh && (
-              <p className="text-amber-700 dark:text-amber-400">
+              <p className="text-status-caution">
                 {tx(language, 'Owner PIN required to start fresh books.', 'नयाँ खाता सुरु गर्न मालिकको पिन चाहिन्छ।')}
               </p>
             )}
@@ -411,7 +503,7 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
         ) : (
           <form onSubmit={handleSubmitFreshBooks} className="space-y-3 text-xs">
             {freshError && (
-              <p className="p-2.5 text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 rounded">
+              <p className="p-2.5 text-status-critical bg-status-critical-soft border border-status-critical-border rounded">
                 {freshError}
               </p>
             )}

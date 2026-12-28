@@ -45,7 +45,7 @@ export const AddGlAccountModal: React.FC<AddGlAccountModalProps> = ({
       {accError && (
         <div
           role="alert"
-          className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-md"
+          className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border rounded-md"
         >
           {accError}
         </div>

@@ -16,7 +16,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
 
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+      <label htmlFor={id} className="block text-xs font-medium text-ink-secondary">
         {label}
       </label>
       <select
@@ -24,15 +24,15 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={`w-full min-h-11 rounded-md border bg-white dark:bg-slate-950 pl-3 pr-9 py-2 leading-normal text-sm text-ink-primary transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100 disabled:cursor-not-allowed disabled:bg-slate-50 dark:disabled:bg-slate-900 ${
-          error ? 'border-rose-400 dark:border-rose-500' : 'border-slate-300 dark:border-slate-700'
+        className={`w-full min-h-11 rounded-md border bg-surface-panel pl-3 pr-9 py-2 leading-normal text-sm text-ink-primary transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring disabled:cursor-not-allowed disabled:bg-slate-50 dark:disabled:bg-slate-900 ${
+          error ? 'border-rose-400 dark:border-rose-500' : 'border-border-strong'
         } ${className}`}
         {...rest}
       >
         {children}
       </select>
       {error ? (
-        <p id={`${id}-error`} role="alert" className="text-xs text-rose-700 dark:text-rose-400">
+        <p id={`${id}-error`} role="alert" className="text-xs text-status-critical">
           {error}
         </p>
       ) : hint ? (

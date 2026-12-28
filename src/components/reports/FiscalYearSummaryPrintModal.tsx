@@ -101,7 +101,7 @@ export function FiscalYearSummaryPrintModal({
           </Button>
         </div>
 
-        <article className="print-a4-invoice bg-white border border-slate-200 dark:border-slate-700 rounded-md p-6 space-y-5 text-xs text-slate-800">
+        <article className="print-a4-invoice bg-white border border-border-hairline rounded-md p-6 space-y-5 text-xs text-slate-800">
           {/* Header */}
           <header className="flex items-start justify-between gap-4 border-b-2 border-slate-800 pb-4">
             <div className="space-y-0.5">

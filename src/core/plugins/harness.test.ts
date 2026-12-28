@@ -348,6 +348,6 @@ test('Built-in plugin conformance suite passes with sealed core verified', () =>
   const seed = createInitialKoshState();
   const res = runPluginConformanceSuite(seed);
   assert.equal(res.sealedCoreVerified, true);
-  assert.equal(res.checkedPlugins, 9);
+  assert.equal(res.checkedPlugins, 14);
   assert.ok(res.findings.length >= 5);
 });

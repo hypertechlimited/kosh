@@ -66,7 +66,7 @@ export const PartyDirectoryPanel: React.FC<PartyDirectoryPanelProps> = ({
               key: 'pan',
               header: 'PAN/VAT',
               cell: (p) => (
-                <span className="font-mono text-slate-700 dark:text-slate-300">
+                <span className="font-mono text-ink-secondary">
                   {p.panVatNo || tx(language, 'Unregistered', 'दर्ता नभएको')}
                 </span>
               ),

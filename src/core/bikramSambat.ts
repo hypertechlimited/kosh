@@ -44,82 +44,58 @@ export function fromDevanagariDigits(value: string): string {
   return value.replace(/[०-९]/g, (ch) => String(ch.charCodeAt(0) - 0x0966));
 }
 
-export const BS_MONTH_DAYS: Record<number, readonly number[]> = {
-  2070: [31, 31, 31, 32, 31, 31, 29, 30, 30, 29, 30, 30], // 365
-  2071: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
-  2072: [31, 32, 31, 32, 31, 30, 30, 29, 30, 29, 30, 30], // 365
-  2073: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31], // 366
-  2074: [31, 31, 31, 32, 31, 31, 30, 29, 30, 29, 30, 30], // 365
-  2075: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
-  2076: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30], // 365
-  2077: [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31], // 366
-  2078: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
-  2079: [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30], // 365
-  2080: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30], // 365
-  2081: [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31], // 366
-  2082: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
-  2083: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
-  2084: [31, 31, 32, 31, 31, 30, 30, 30, 29, 30, 30, 30], // 365
-  2085: [31, 32, 31, 32, 30, 31, 30, 29, 30, 29, 30, 30], // 365
-  2086: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30], // 365
-  2087: [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31], // 366
-  2088: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
-  2089: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
-  2090: [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30], // 365
-  2091: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31], // 366
-  2092: [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31], // 365
-  2093: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
-  2094: [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30], // 365
-  2095: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31], // 366
-  2096: [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31], // 365
-  2097: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 365
-  2098: [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30], // 365
-  2099: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31], // 366
-  2100: [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31], // 365
+import {
+  BS_MAX_YEAR,
+  BS_MIN_YEAR,
+  BS_MONTH_DAYS_1975_2100,
+  epochDayToAdIso,
+  getBsYearMeta,
+  getBsYearWarningText,
+  PATCHED_BS_BY_YEAR,
+  parseStrictIsoEpochDay,
+} from './bsCalendarData';
+
+export {
+  BS_MAX_YEAR,
+  BS_MIN_YEAR,
+  getBsYearMeta,
+  getBsYearWarningText,
 };
 
-const ANCHOR_BS_YEAR = 2083;
-const ANCHOR_AD_UTC_MS = Date.UTC(2026, 3, 14); // 2026-04-14 (month is 0-indexed)
+export const BS_MONTH_DAYS: Record<number, readonly number[]> = BS_MONTH_DAYS_1975_2100 as Record<
+  number,
+  readonly number[]
+>;
+
 const MS_PER_DAY = 86_400_000;
 
 function parseAdDate(adDate: string): number {
   const clean = fromDevanagariDigits(adDate.trim());
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
-  if (!match) {
-    throw new Error(`Invalid AD date format: ${adDate}`);
+  const epochDay = parseStrictIsoEpochDay(clean);
+  if (epochDay === null) {
+    throw new Error(`Invalid AD calendar date: ${adDate}`);
   }
-  const [, y, m, d] = match;
-  return Date.UTC(Number(y), Number(m) - 1, Number(d));
+  return epochDay * MS_PER_DAY;
 }
 
 function formatUtcMsToAd(utcMs: number): string {
-  const d = new Date(utcMs);
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return epochDayToAdIso(Math.floor(utcMs / MS_PER_DAY));
 }
 
 function getYearTotalDays(bsYear: number): number {
-  const months = BS_MONTH_DAYS[bsYear];
-  if (!months) {
-    throw new Error(`BS year ${bsYear} outside supported lookup range (2070-2100)`);
+  const rec = PATCHED_BS_BY_YEAR.get(bsYear);
+  if (!rec) {
+    throw new Error(`BS year ${bsYear} outside supported lookup range (${BS_MIN_YEAR}-${BS_MAX_YEAR})`);
   }
-  return months.reduce((acc, days) => acc + days, 0);
+  return rec.totalDays;
 }
 
 function getBsYearStartUtcMs(bsYear: number): number {
-  let utcMs = ANCHOR_AD_UTC_MS;
-  if (bsYear > ANCHOR_BS_YEAR) {
-    for (let y = ANCHOR_BS_YEAR; y < bsYear; y++) {
-      utcMs += getYearTotalDays(y) * MS_PER_DAY;
-    }
-  } else if (bsYear < ANCHOR_BS_YEAR) {
-    for (let y = ANCHOR_BS_YEAR - 1; y >= bsYear; y--) {
-      utcMs -= getYearTotalDays(y) * MS_PER_DAY;
-    }
+  const rec = PATCHED_BS_BY_YEAR.get(bsYear);
+  if (!rec) {
+    throw new Error(`BS year ${bsYear} outside supported lookup range (${BS_MIN_YEAR}-${BS_MAX_YEAR})`);
   }
-  return utcMs;
+  return rec.startEpochDay * MS_PER_DAY;
 }
 
 export interface BsDateParts {
@@ -164,7 +140,7 @@ export function adToBs(adDate: string): BsDateParts {
     }
   }
 
-  throw new Error(`AD date ${adDate} is outside supported BS range (2070-2100 BS)`);
+  throw new Error(`AD date ${adDate} is outside supported BS range (${BS_MIN_YEAR}-${BS_MAX_YEAR} BS)`);
 }
 
 export function bsToAd(bsDate: string): string {
@@ -179,7 +155,7 @@ export function bsToAd(bsDate: string): string {
 
   const monthDays = BS_MONTH_DAYS[year];
   if (!monthDays) {
-    throw new Error(`BS year ${year} outside supported lookup range (2070-2100)`);
+    throw new Error(`BS year ${year} outside supported lookup range (${BS_MIN_YEAR}-${BS_MAX_YEAR})`);
   }
   if (month < 1 || month > 12) {
     throw new Error(`Invalid BS month: ${month}`);
@@ -288,6 +264,108 @@ export function getNepalFiscalYearFromBs(bsDate: string): string {
   return `${prevYear}/${currShort}`;
 }
 
+const FY_FORMAT_RE = /^(\d{4})\/(\d{2})$/;
+
+export function isValidFiscalYearFormat(fy: string): boolean {
+  const match = FY_FORMAT_RE.exec(fy.trim());
+  if (!match) return false;
+  const start = Number(match[1]);
+  const endShort = Number(match[2]);
+  return endShort === (start + 1) % 100;
+}
+
+export function getNepalFiscalYearFromAdSafe(adDate?: string | null): {
+  valid: boolean;
+  bs: BsDateParts | null;
+  fiscalYear: string;
+} {
+  const clean = adDate?.trim() ?? '';
+  if (!isValidAdIsoDate(clean)) {
+    return { valid: false, bs: null, fiscalYear: '' };
+  }
+  try {
+    const bs = adToBs(clean);
+    return { valid: true, bs, fiscalYear: getNepalFiscalYearFromBs(bs.formatted) };
+  } catch {
+    return { valid: false, bs: null, fiscalYear: '' };
+  }
+}
+
+export function resolveEffectiveFiscalYear(input: {
+  activeDateAd?: string | null;
+  fiscalYearMode?: 'AUTO' | 'MANUAL';
+  manualFiscalYear?: string | null;
+  fallbackFiscalYear?: string | null;
+}): {
+  fiscalYear: string;
+  detectedFiscalYear: string;
+  mode: 'AUTO' | 'MANUAL';
+  bs: BsDateParts | null;
+} {
+  const safe = getNepalFiscalYearFromAdSafe(resolveActiveDateAd(input.activeDateAd));
+  const detectedFiscalYear = safe.fiscalYear || input.fallbackFiscalYear?.trim() || '2083/84';
+  const manual = input.manualFiscalYear?.trim() ?? '';
+  if (input.fiscalYearMode === 'MANUAL' && isValidFiscalYearFormat(manual)) {
+    return {
+      fiscalYear: manual,
+      detectedFiscalYear,
+      mode: 'MANUAL',
+      bs: safe.bs,
+    };
+  }
+  return {
+    fiscalYear: detectedFiscalYear,
+    detectedFiscalYear,
+    mode: 'AUTO',
+    bs: safe.bs,
+  };
+}
+
+export function inferTaxSlabSchemeForFy(fiscalYear: string): 'FY_2083_84_UNIFIED' | 'FY_2082_83_CLASSIC' {
+  const match = FY_FORMAT_RE.exec(fiscalYear.trim());
+  const startYear = match ? Number(match[1]) : 2083;
+  return startYear <= 2082 ? 'FY_2082_83_CLASSIC' : 'FY_2083_84_UNIFIED';
+}
+
+/**
+ * Single authoritative fiscal-year resolver for ALL accounting posting engines.
+ * Respects company MANUAL fiscal year override when valid; otherwise computes
+ * strictly from the posting BS date using the Nepal Shrawan 1 rule.
+ */
+export function resolvePostingFiscalYear(
+  company: { fiscalYearMode?: 'AUTO' | 'MANUAL'; manualFiscalYear?: string | null; fiscalYear?: string | null },
+  bsDateFormatted: string
+): string {
+  const manual = company.manualFiscalYear?.trim() ?? '';
+  if (company.fiscalYearMode === 'MANUAL' && isValidFiscalYearFormat(manual)) {
+    return manual;
+  }
+  return getNepalFiscalYearFromBs(bsDateFormatted);
+}
+
+export function getSelectableFiscalYears(aroundBsYear?: number): string[] {
+  const base = typeof aroundBsYear === 'number' && Number.isFinite(aroundBsYear) ? aroundBsYear : 2083;
+  const years: string[] = [];
+  for (let y = Math.max(BS_MIN_YEAR, base - 4); y <= Math.min(BS_MAX_YEAR - 1, base + 4); y += 1) {
+    years.push(`${y}/${String((y + 1) % 100).padStart(2, '0')}`);
+  }
+  return years;
+}
+
+export function getFiscalYearRuleNote(bs: BsDateParts, fiscalYear: string, language: Language = 'en'): string {
+  const isBeforeShrawan = bs.month < 4;
+  if (language === 'ne') {
+    const fyNe = formatFiscalYear(fiscalYear, 'ne');
+    const disp = formatBsDisplay(bs.formatted, 'ne');
+    return isBeforeShrawan
+      ? `${disp} श्रावण १ भन्दा अघि पर्ने भएकाले नेपाल नियमअनुसार आ.व. ${fyNe} लागू हुन्छ (वैशाख–असार अघिल्लो वर्षको आ.व. मा पर्छ)।`
+      : `${disp} श्रावण १ वा पछि पर्ने भएकाले नेपाल नियमअनुसार आ.व. ${fyNe} लागू हुन्छ।`;
+  }
+  return isBeforeShrawan
+    ? `${bs.display} is before Shrawan 1, so under Nepal's calendar it belongs to FY ${fiscalYear} (Baisakh–Ashadh stay in the previous start year).`
+    : `${bs.display} is on or after Shrawan 1, so under Nepal's calendar it belongs to FY ${fiscalYear}.`;
+}
+
 export function getNextNepalFiscalYear(fiscalYear: string): string {
   const match = /^(\d{4})\/(\d{2})$/.exec(fiscalYear.trim());
   if (!match) {
@@ -305,7 +383,7 @@ export function getFiscalYearStartBsDate(fiscalYear: string): string {
   }
   const startYear = Number(match[1]);
   if (!BS_MONTH_DAYS[startYear]) {
-    throw new Error(`BS year ${startYear} outside supported lookup range (2070-2100)`);
+    throw new Error(`BS year ${startYear} outside supported lookup range (${BS_MIN_YEAR}-${BS_MAX_YEAR})`);
   }
   return `${startYear}-04-01`;
 }
@@ -318,7 +396,7 @@ export function getFiscalYearEndBsDate(fiscalYear: string): string {
   const endYear = Number(match[1]) + 1;
   const monthDays = BS_MONTH_DAYS[endYear];
   if (!monthDays) {
-    throw new Error(`BS year ${endYear} outside supported lookup range (2070-2100)`);
+    throw new Error(`BS year ${endYear} outside supported lookup range (${BS_MIN_YEAR}-${BS_MAX_YEAR})`);
   }
   const ashadhDays = monthDays[2]; // month index 2 = Ashadh
   return `${endYear}-03-${String(ashadhDays).padStart(2, '0')}`;

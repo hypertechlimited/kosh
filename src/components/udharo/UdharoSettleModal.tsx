@@ -1,9 +1,14 @@
-import React from 'react';
+import React, { lazy, Suspense, useState } from 'react';
+import { FlaskConical } from 'lucide-react';
 import type { PartyUdharoBalance } from '../../core/doubleEntry';
 import { tx } from '../../core/i18n';
 import { PAYMENT_CHANNELS } from '../../core/paymentsEngine';
 import type { Language, PaymentChannel, UdharoSettlement } from '../../core/types';
 import { Button, Modal, SelectField, TextField } from '../ui';
+
+const QrSandboxSimulator = lazy(() =>
+  import('../pos/QrSandboxSimulator').then((m) => ({ default: m.QrSandboxSimulator }))
+);
 
 export interface UdharoSettleModalProps {
   settleTarget: PartyUdharoBalance | null;
@@ -42,6 +47,7 @@ export const UdharoSettleModal: React.FC<UdharoSettleModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const [showQrSandbox, setShowQrSandbox] = useState(false);
   return (
     <Modal
       open={Boolean(settleTarget)}
@@ -60,7 +66,7 @@ export const UdharoSettleModal: React.FC<UdharoSettleModalProps> = ({
       {settleError && (
         <div
           role="alert"
-          className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-md"
+          className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border/60 rounded-md"
         >
           {settleError}
         </div>
@@ -86,28 +92,39 @@ export const UdharoSettleModal: React.FC<UdharoSettleModalProps> = ({
           <option value="CHEQUE">{tx(language, 'Cheque', 'चेक')}</option>
         </SelectField>
         {settleMethod === 'BANK_QR' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <SelectField
-              id="settle-channel"
-              label={tx(language, 'Nepal Payment Channel', 'भुक्तानी च्यानल')}
-              value={settleChannel}
-              onChange={(e) => onChangeChannel(e.target.value as PaymentChannel)}
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <SelectField
+                id="settle-channel"
+                label={tx(language, 'Nepal Payment Channel', 'भुक्तानी च्यानल')}
+                value={settleChannel}
+                onChange={(e) => onChangeChannel(e.target.value as PaymentChannel)}
+              >
+                {PAYMENT_CHANNELS.filter((c) => c.settlementAccountCode === '1020').map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {language === 'ne' ? c.labelNe : c.labelEn}
+                  </option>
+                ))}
+              </SelectField>
+              <TextField
+                id="settle-ref-id"
+                type="text"
+                label={tx(language, 'PRN / Txn ID (Optional)', 'PRN / कारोबार नं. (ऐच्छिक)')}
+                value={settleRefId}
+                onChange={(e) => onChangeRefId(e.target.value)}
+                placeholder="e.g. FP-830912-04"
+                className="font-mono"
+              />
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setShowQrSandbox(true)}
+              className="w-full"
             >
-              {PAYMENT_CHANNELS.filter((c) => c.settlementAccountCode === '1020').map((c) => (
-                <option key={c.code} value={c.code}>
-                  {language === 'ne' ? c.labelNe : c.labelEn}
-                </option>
-              ))}
-            </SelectField>
-            <TextField
-              id="settle-ref-id"
-              type="text"
-              label={tx(language, 'PRN / Txn ID (Optional)', 'PRN / कारोबार नं. (ऐच्छिक)')}
-              value={settleRefId}
-              onChange={(e) => onChangeRefId(e.target.value)}
-              placeholder="e.g. FP-830912-04"
-              className="font-mono"
-            />
+              <FlaskConical className="w-3.5 h-3.5" aria-hidden="true" />
+              {tx(language, 'Simulate QR (Sandbox)', 'QR सिमुलेसन (स्यान्डबक्स)')}
+            </Button>
           </div>
         )}
         <TextField
@@ -127,6 +144,22 @@ export const UdharoSettleModal: React.FC<UdharoSettleModalProps> = ({
           </Button>
         </div>
       </form>
+      {showQrSandbox && (
+        <Suspense fallback={null}>
+          <QrSandboxSimulator
+            open={showQrSandbox}
+            onClose={() => setShowQrSandbox(false)}
+            language={language}
+            initialChannel={settleChannel}
+            amountNpr={Number(settleAmount) || 0}
+            onApply={({ channel, referenceId, note }) => {
+              onChangeChannel(channel);
+              onChangeRefId(referenceId);
+              onChangeNote(settleNote.trim() ? `${settleNote.trim()} · ${note}` : note);
+            }}
+          />
+        </Suspense>
+      )}
     </Modal>
   );
 };

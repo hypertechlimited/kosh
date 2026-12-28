@@ -148,7 +148,7 @@ export const ReorderExpiryPanel: React.FC<ReorderExpiryPanelProps> = ({
       key: 'expiry',
       header: tx(language, 'Expiry Status', 'म्याद अवस्था'),
       cell: (r) => (
-        <span className={r.status === 'EXPIRED' ? 'text-rose-700 dark:text-rose-400 font-semibold' : 'text-amber-700 dark:text-amber-400 font-medium'}>
+        <span className={r.status === 'EXPIRED' ? 'text-status-critical font-semibold' : 'text-status-caution font-medium'}>
           {r.batch.expiryDateAd} ·{' '}
           {r.status === 'EXPIRED'
             ? tx(language, `Expired ${Math.abs(r.daysToExpiry)}d ago`, `${Math.abs(r.daysToExpiry)} दिन नाघ्यो`)
@@ -228,7 +228,7 @@ export const ReorderExpiryPanel: React.FC<ReorderExpiryPanelProps> = ({
 
       <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
         <div className="px-5 py-3.5 border-b border-border-hairline flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+          <AlertTriangle className="w-4 h-4 text-status-caution" aria-hidden="true" />
           <div>
             <h3 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'FEFO Expiry Action Queue (Next 30 Days)', 'म्याद सकिन लागेका ब्याचहरू (३० दिन)')}
@@ -266,7 +266,7 @@ export const ReorderExpiryPanel: React.FC<ReorderExpiryPanelProps> = ({
       >
         {writeOffTarget && (
           <form onSubmit={handleConfirmWriteOff} className="space-y-4">
-            <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1">
+            <div className="text-xs text-ink-secondary space-y-1">
               <p>
                 <strong className="text-ink-primary">{writeOffTarget.itemName}</strong> · Batch{' '}
                 <span className="font-mono">{writeOffTarget.batch.batchNo}</span>
@@ -276,7 +276,7 @@ export const ReorderExpiryPanel: React.FC<ReorderExpiryPanelProps> = ({
               </p>
             </div>
             <div>
-              <label htmlFor="wo-reason" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="wo-reason" className="block text-xs font-medium text-ink-secondary mb-1">
                 {tx(language, 'Reason / Audit Note', 'कारण / कैफियत')}
               </label>
               <input
@@ -285,7 +285,7 @@ export const ReorderExpiryPanel: React.FC<ReorderExpiryPanelProps> = ({
                 value={writeOffReason}
                 onChange={(e) => setWriteOffReason(e.target.value)}
                 placeholder={`Expired batch ${writeOffTarget.batch.batchNo} disposal`}
-                className="w-full h-11 px-3 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
+                className="w-full h-11 px-3 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md"
               />
             </div>
             <div className="flex justify-end gap-2">

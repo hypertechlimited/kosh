@@ -33,7 +33,7 @@ const CELL_PADDING = {
 
 const HEAD_CLASSES = {
   sm: 'py-2.5 px-4 border-b border-border-hairline bg-slate-50/70 dark:bg-slate-900/70',
-  xs: 'py-2 px-3 border-b border-border-hairline bg-slate-50 dark:bg-slate-900',
+  xs: 'py-2 px-3 border-b border-border-hairline bg-surface-muted',
 };
 
 export function DataTable<T>({
@@ -68,7 +68,7 @@ export function DataTable<T>({
     const numeric = column.numeric ? 'font-mono tabular-nums' : '';
     const muted = column.muted
       ? 'text-ink-muted'
-      : 'text-slate-700 dark:text-slate-200';
+      : 'text-ink-secondary';
     return `${pad} ${alignment} ${numeric} ${muted}`;
   };
 
@@ -110,7 +110,7 @@ export function DataTable<T>({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
+          <tbody className="divide-y divide-border-hairline/80 text-xs">
             {rows.map((row, index) => (
               <tr
                 key={rowKey(row, index)}
@@ -128,7 +128,7 @@ export function DataTable<T>({
                 }
                 className={
                   onRowClick
-                    ? 'cursor-pointer transition-colors duration-150 hover:bg-slate-50 dark:hover:bg-slate-800/60 focus-visible:bg-slate-100/90 dark:focus-visible:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-slate-400 dark:focus-visible:ring-slate-500'
+                    ? 'cursor-pointer transition-colors duration-150 hover:bg-surface-muted/60 focus-visible:bg-slate-100/90 dark:focus-visible:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-slate-400 dark:focus-visible:ring-slate-500'
                     : 'transition-colors duration-150 hover:bg-slate-50/60 dark:hover:bg-slate-800/40'
                 }
               >
@@ -142,7 +142,7 @@ export function DataTable<T>({
           </tbody>
           {hasFooter ? (
             <tfoot>
-              <tr className="border-t-2 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold text-ink-primary">
+              <tr className="border-t-2 border-border-strong bg-surface-muted text-xs font-semibold text-ink-primary">
                 {renderFooterCells()}
               </tr>
             </tfoot>
@@ -173,7 +173,7 @@ export function DataTable<T>({
               onRowClick ? 'cursor-pointer active:scale-[0.99] active:bg-slate-50 dark:active:bg-slate-800' : ''
             }`}
           >
-            <div className="flex items-start justify-between gap-3 pb-2 border-b border-slate-100 dark:border-slate-800/80">
+            <div className="flex items-start justify-between gap-3 pb-2 border-b border-border-hairline/80">
               <div className="text-sm font-medium text-ink-primary min-w-0">
                 {primaryColumn.cell(row)}
               </div>
@@ -186,7 +186,7 @@ export function DataTable<T>({
                     className={`${
                       column.align === 'right' || column.numeric
                         ? 'text-right font-mono tabular-nums'
-                        : 'text-right text-slate-700 dark:text-slate-300'
+                        : 'text-right text-ink-secondary'
                     } ${column.muted ? 'text-ink-muted' : 'text-ink-primary'}`}
                   >
                     {column.cell(row)}
@@ -197,7 +197,7 @@ export function DataTable<T>({
           </div>
         ))}
         {hasFooter ? (
-          <div className="rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 text-xs font-semibold text-ink-primary">
+          <div className="rounded-lg border-2 border-border-strong bg-surface-muted p-3 text-xs font-semibold text-ink-primary">
             {columns
               .filter((c) => c.footer !== undefined && !c.hideOnMobile)
               .map((c) => (

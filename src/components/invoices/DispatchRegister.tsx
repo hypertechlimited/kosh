@@ -288,7 +288,7 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
                     hideOnMobile: true,
                     cell: (dc) => (
                       <div className="text-xs">
-                        <p className="font-mono text-slate-800 dark:text-slate-200">{dc.deliveryInfo.vehicleNo || '-'}</p>
+                        <p className="font-mono text-ink-primary">{dc.deliveryInfo.vehicleNo || '-'}</p>
                         <p className="text-ink-muted">{dc.deliveryInfo.driverName || '-'}</p>
                       </div>
                     ),
@@ -406,7 +406,7 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
                     header: tx(language, 'Type', 'प्रकार'),
                     hideOnMobile: true,
                     cell: (gp) => (
-                      <span className="text-xs text-slate-700 dark:text-slate-300">
+                      <span className="text-xs text-ink-secondary">
                         {gp.returnable ? tx(language, 'Returnable', 'फिर्ता हुने') : tx(language, 'Non-Returnable', 'फिर्ता नहुने')}
                       </span>
                     ),
@@ -459,7 +459,7 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
       >
         <form onSubmit={handleSubmitChallan} className="space-y-3 text-xs">
           {formErr && (
-            <p className="p-2 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 rounded">{formErr}</p>
+            <p className="p-2 bg-status-critical-soft border border-status-critical-border text-status-critical rounded">{formErr}</p>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <SelectField

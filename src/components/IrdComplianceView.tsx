@@ -166,8 +166,8 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               <span
                 className={
                   auditCheck.valid
-                    ? 'text-emerald-700 dark:text-emerald-400 font-medium'
-                    : 'text-rose-700 dark:text-rose-400 font-medium'
+                    ? 'text-status-positive font-medium'
+                    : 'text-status-critical font-medium'
                 }
               >
                 {auditCheck.valid ? tx(language, 'Intact', 'सुरक्षित') : tx(language, 'Broken', 'बिग्रिएको')}
@@ -203,7 +203,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
 
         {/* Clean shortcut links to consolidated Settings tabs */}
         {onOpenSettingsTab && (
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="pt-3 border-t border-border-hairline flex flex-wrap items-center justify-between gap-3 text-xs">
             <p className="text-ink-muted">
               {tx(
                 language,
@@ -330,7 +330,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   cell: (row) => (
                     <span>
                       <span className="text-ink-primary">{row.customerName}</span>
-                      <span className="text-slate-400 dark:text-slate-500 font-mono ml-1.5">({row.customerPan})</span>
+                      <span className="text-ink-muted font-mono ml-1.5">({row.customerPan})</span>
                     </span>
                   ),
                 },
@@ -449,7 +449,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   cell: (log: AuditLogEntry) => (
                     <div>
                       <div>{formatBsDisplay(log.dateBs, language)}</div>
-                      <div className="font-mono text-xs text-slate-400 dark:text-slate-500">
+                      <div className="font-mono text-xs text-ink-muted">
                         {log.timestampIso.slice(0, 19).replace('T', ' ')}
                       </div>
                     </div>
@@ -458,7 +458,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 {
                   key: 'summary',
                   header: tx(language, 'Summary', 'विवरण'),
-                  cell: (log: AuditLogEntry) => <span className="text-slate-700 dark:text-slate-300">{log.summary}</span>,
+                  cell: (log: AuditLogEntry) => <span className="text-ink-secondary">{log.summary}</span>,
                 },
                 {
                   key: 'hash',

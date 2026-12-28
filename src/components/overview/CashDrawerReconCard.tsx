@@ -105,7 +105,7 @@ export const CashDrawerReconCard: React.FC<CashDrawerReconCardProps> = ({
       </div>
 
       {/* Expected GL cash + Daybook cash movement breakdown */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs pt-1 border-t border-slate-100 dark:border-slate-800">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs pt-1 border-t border-border-hairline">
         <div>
           <p className="text-ink-muted">
             {tx(language, 'Expected GL 1010', 'अपेक्षित नगद (GL 1010)')}
@@ -118,7 +118,7 @@ export const CashDrawerReconCard: React.FC<CashDrawerReconCardProps> = ({
           <p className="text-ink-muted">
             {tx(language, 'Cash Sales', 'नगद बिक्री')}
           </p>
-          <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${summary.cashSales > 0 ? 'text-ink-primary' : 'text-slate-400 dark:text-slate-500'}`}>
+          <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${summary.cashSales > 0 ? 'text-ink-primary' : 'text-ink-muted'}`}>
             {summary.cashSales > 0 ? '+' : ''}
             {formatNpr(summary.cashSales, language === 'ne', language)}
           </p>
@@ -127,7 +127,7 @@ export const CashDrawerReconCard: React.FC<CashDrawerReconCardProps> = ({
           <p className="text-ink-muted">
             {tx(language, 'Cash Udharo In', 'नगद उधारो असुली')}
           </p>
-          <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${summary.udharoReceipts > 0 ? 'text-ink-primary' : 'text-slate-400 dark:text-slate-500'}`}>
+          <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${summary.udharoReceipts > 0 ? 'text-ink-primary' : 'text-ink-muted'}`}>
             {summary.udharoReceipts > 0 ? '+' : ''}
             {formatNpr(summary.udharoReceipts, language === 'ne', language)}
           </p>
@@ -139,7 +139,7 @@ export const CashDrawerReconCard: React.FC<CashDrawerReconCardProps> = ({
           {(() => {
             const cashOut = summary.cashPurchases + summary.udharoPayments;
             return (
-              <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${cashOut > 0 ? 'text-ink-primary' : 'text-slate-400 dark:text-slate-500'}`}>
+              <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${cashOut > 0 ? 'text-ink-primary' : 'text-ink-muted'}`}>
                 {cashOut > 0 ? '-' : ''}
                 {formatNpr(cashOut, language === 'ne', language)}
               </p>
@@ -150,18 +150,18 @@ export const CashDrawerReconCard: React.FC<CashDrawerReconCardProps> = ({
           <p className="text-ink-muted">
             {tx(language, 'Bank / QR Today', 'बैंक / QR आज')}
           </p>
-          <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${summary.qrCollections > 0 ? 'text-slate-700 dark:text-slate-300' : 'text-slate-400 dark:text-slate-500'}`}>
+          <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${summary.qrCollections > 0 ? 'text-ink-secondary' : 'text-ink-muted'}`}>
             {formatNpr(summary.qrCollections, language === 'ne', language)}
           </p>
         </div>
       </div>
 
       {/* Quick physical cash check row */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-3 border-t border-border-hairline text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <label
             htmlFor="overview-drawer-count"
-            className="font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap"
+            className="font-medium text-ink-secondary whitespace-nowrap"
           >
             {tx(language, 'Physical Count (NPR):', 'वास्तविक नगद (रु):')}
           </label>
@@ -173,16 +173,16 @@ export const CashDrawerReconCard: React.FC<CashDrawerReconCardProps> = ({
             onChange={(e) => setPhysicalInput(e.target.value)}
             placeholder={summary.glCashBalance.toFixed(2)}
             aria-invalid={physicalInput.trim() !== '' && !parsedCount.ok}
-            className={`w-36 h-9 px-2.5 font-mono tabular-nums text-xs bg-white dark:bg-slate-950 text-ink-primary border rounded-md transition-colors ${
+            className={`w-36 h-9 px-2.5 font-mono tabular-nums text-xs bg-surface-panel text-ink-primary border rounded-md transition-colors ${
               physicalInput.trim() !== '' && !parsedCount.ok
                 ? 'border-rose-500'
-                : 'border-slate-300 dark:border-slate-700'
+                : 'border-border-strong'
             }`}
           />
           <button
             type="button"
             onClick={() => setPhysicalInput(summary.glCashBalance.toFixed(2))}
-            className="text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:underline whitespace-nowrap"
+            className="text-xs font-medium text-ink-secondary hover:text-ink-primary hover:underline whitespace-nowrap"
           >
             {tx(language, 'Match GL', 'GL बराबर')}
           </button>
@@ -199,13 +199,13 @@ export const CashDrawerReconCard: React.FC<CashDrawerReconCardProps> = ({
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {physicalInput.trim() !== '' && !parsedCount.ok ? (
-            <span className="inline-flex items-center gap-1 text-rose-700 dark:text-rose-400 font-medium">
+            <span className="inline-flex items-center gap-1 text-status-critical font-medium">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               {tx(language, 'Enter a valid non-negative amount.', 'सही रकम लेख्नुहोस्।')}
             </span>
           ) : hasTypedCount ? (
             isMatched ? (
-              <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-semibold kosh-badge-settle">
+              <span className="inline-flex items-center gap-1.5 text-status-positive font-semibold kosh-badge-settle">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 {tx(language, 'Matched · Variance Rs 0.00', 'मिलान भयो · फरक रु ०.००')}
               </span>
@@ -213,8 +213,8 @@ export const CashDrawerReconCard: React.FC<CashDrawerReconCardProps> = ({
               <span
                 className={`inline-flex items-center gap-1.5 font-semibold font-mono tabular-nums kosh-badge-settle ${
                   isOver
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-rose-700 dark:text-rose-400'
+                    ? 'text-status-caution'
+                    : 'text-status-critical'
                 }`}
               >
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -232,8 +232,8 @@ export const CashDrawerReconCard: React.FC<CashDrawerReconCardProps> = ({
               <span
                 className={
                   Math.abs(lastClosing.variance) < 0.01
-                    ? 'text-emerald-700 dark:text-emerald-400 font-medium'
-                    : 'text-amber-700 dark:text-amber-400 font-medium'
+                    ? 'text-status-positive font-medium'
+                    : 'text-status-caution font-medium'
                 }
               >
                 {formatNpr(lastClosing.variance, language === 'ne', language)}

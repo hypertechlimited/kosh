@@ -1,5 +1,6 @@
 import type React from 'react';
-import { Camera, Printer, QrCode, RotateCcw, ScanBarcode, ShoppingBag, Trash2 } from 'lucide-react';
+import { lazy, Suspense, useState } from 'react';
+import { Camera, FlaskConical, Printer, QrCode, RotateCcw, ScanBarcode, ShoppingBag, Trash2 } from 'lucide-react';
 import { formatNpr } from '../../core/bikramSambat';
 import { getBusinessModeProfile, resolveItemPriceForParty } from '../../core/customization';
 import { tx } from '../../core/i18n';
@@ -18,11 +19,15 @@ import type {
 import { DynamicPaymentQr } from '../DynamicPaymentQr';
 import { Button, Modal } from '../ui';
 
+const QrSandboxSimulator = lazy(() =>
+  import('./QrSandboxSimulator').then((m) => ({ default: m.QrSandboxSimulator }))
+);
+
 const POS_LABEL_CLASS = 'block text-xs font-medium text-ink-secondary mb-1';
 const POS_SELECT_CLASS =
-  'w-full min-h-10 pl-3 pr-9 py-2 text-xs leading-normal bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100';
+  'w-full min-h-10 pl-3 pr-9 py-2 text-xs leading-normal bg-surface-panel text-ink-primary border border-border-strong rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring';
 const POS_INPUT_CLASS =
-  'w-full min-h-10 px-3 py-2 text-xs leading-normal bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100';
+  'w-full min-h-10 px-3 py-2 text-xs leading-normal bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring';
 
 export interface PosQuickBillPanelProps {
   state: KoshLedgerState;
@@ -35,6 +40,8 @@ export interface PosQuickBillPanelProps {
   onBarcodeOrEnterAdd: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   onOpenCameraScan: () => void;
   scanFeedback: { type: 'added' | 'error'; text: string } | null;
+  unknownBarcode?: string | null;
+  onQuickAddUnknownBarcode?: (code: string) => void;
   filteredSkus: InventoryItem[];
   onAddItemToCart: (itemId: string) => void;
   cart: CreateInvoiceLineInput[];
@@ -80,6 +87,8 @@ export function PosQuickBillPanel({
   onBarcodeOrEnterAdd,
   onOpenCameraScan,
   scanFeedback,
+  unknownBarcode,
+  onQuickAddUnknownBarcode,
   filteredSkus,
   onAddItemToCart,
   cart,
@@ -111,6 +120,7 @@ export function PosQuickBillPanel({
   const hasLastBill = Boolean(lastPostedInvoice ?? state.invoices[0]);
   const selectedParty = customers.find((c) => c.id === partyId) ?? null;
   const modeProfile = getBusinessModeProfile(state.company.businessMode);
+  const [showQrSandbox, setShowQrSandbox] = useState(false);
 
   return (
     <>
@@ -154,13 +164,13 @@ export function PosQuickBillPanel({
                 }}
                 placeholder={tx(language, 'Scan barcode / SKU + Enter...', 'बारकोड / SKU स्क्यान + Enter...')}
                 aria-label={tx(language, 'Scan barcode or filter POS items', 'बारकोड स्क्यान वा सामान खोज्नुहोस्')}
-                className="w-full min-h-10 pl-9 pr-11 py-2 text-xs leading-normal bg-surface-panel text-ink-primary placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100"
+                className="w-full min-h-10 pl-9 pr-11 py-2 text-xs leading-normal bg-surface-panel text-ink-primary placeholder:text-ink-muted border border-border-strong rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring"
               />
               <button
                 type="button"
                 onClick={onOpenCameraScan}
                 aria-label={tx(language, 'Scan with camera', 'क्यामेराले स्क्यान गर्नुहोस्')}
-                className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white transition-colors duration-(--duration-fast)"
+                className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 rounded-md text-ink-secondary hover:bg-surface-muted hover:text-ink-primary transition-colors duration-(--duration-fast)"
               >
                 <Camera className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -169,13 +179,23 @@ export function PosQuickBillPanel({
 
           {scanFeedback && (
             <div
-              className={`px-3 py-2 rounded text-xs border ${
+              className={`px-3 py-2 rounded text-xs border flex flex-wrap items-center justify-between gap-2 ${
                 scanFeedback.type === 'added'
-                  ? 'bg-teal-50 dark:bg-teal-950/50 border-teal-200 dark:border-teal-800 text-teal-900 dark:text-teal-200'
-                  : 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                  ? 'bg-status-positive-soft border-status-positive-border text-status-positive'
+                  : 'bg-status-critical-soft border-status-critical-border text-status-critical'
               }`}
             >
-              {scanFeedback.text}
+              <span>{scanFeedback.text}</span>
+              {unknownBarcode && onQuickAddUnknownBarcode && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => onQuickAddUnknownBarcode(unknownBarcode)}
+                >
+                  {tx(language, 'Add This Product', 'यो सामान थप्नुहोस्')}
+                </Button>
+              )}
             </div>
           )}
 
@@ -197,7 +217,7 @@ export function PosQuickBillPanel({
                       {item.barcode ? ` · ${item.barcode}` : ''}
                       {modeProfile.features.emphasizeRackLocation && item.rackLocation ? ` · ${item.rackLocation}` : ''}
                     </span>
-                    <span className={`font-mono text-xs font-medium ${isLow ? 'text-amber-700 dark:text-amber-400' : 'text-ink-secondary'}`}>
+                    <span className={`font-mono text-xs font-medium ${isLow ? 'text-status-caution' : 'text-ink-secondary'}`}>
                       {item.stockQty} {item.unit}
                     </span>
                   </div>
@@ -272,12 +292,12 @@ export function PosQuickBillPanel({
           </div>
 
           {posError && (
-            <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded">
+            <div className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border rounded">
               {posError}
             </div>
           )}
           {posCreditWarning && (
-            <div className="p-3 text-xs text-amber-950 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 rounded space-y-2">
+            <div className="p-3 text-xs text-amber-950 dark:text-amber-200 bg-status-caution-soft border border-amber-300 dark:border-amber-800 rounded space-y-2">
               <p className="font-semibold">{tx(language, 'Credit Limit Exceeded', 'उधारो सीमा नाघ्यो')}</p>
               <p>{posCreditWarning}</p>
               <Button size="xs" variant="danger" onClick={onOverrideCheckout}>
@@ -342,13 +362,13 @@ export function PosQuickBillPanel({
           )}
 
           {isPanOnlyCompany && (
-            <div className="px-3 py-1.5 text-xs bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded text-amber-900 dark:text-amber-200">
+            <div className="px-3 py-1.5 text-xs bg-status-caution-soft border border-status-caution-border rounded text-status-caution">
               {tx(language, 'PAN-Only Mode: 0% VAT · prints as ORIGINAL PAN INVOICE', 'पान-मात्र मोड: ०% भ्याट लाग्नेछ')}
             </div>
           )}
 
           {paymentMode === 'BANK_QR' && (
-            <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md space-y-2">
+            <div className="p-2.5 bg-surface-muted border border-border-hairline rounded-md space-y-2">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label htmlFor="pos-channel" className={POS_LABEL_CLASS}>
@@ -393,6 +413,15 @@ export function PosQuickBillPanel({
                   {tx(language, 'Show Merchant QR to Customer', 'ग्राहकलाई मर्चेन्ट QR देखाउनुहोस्')}
                 </Button>
               )}
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setShowQrSandbox(true)}
+                className="w-full"
+              >
+                <FlaskConical className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'Simulate QR (Sandbox)', 'QR सिमुलेसन (स्यान्डबक्स)')}
+              </Button>
               {state.company.useWalletClearingAccount && isDigitalWalletQrChannel(paymentChannel) && (
                 <p className="text-xs text-ink-muted">
                   {tx(
@@ -406,7 +435,7 @@ export function PosQuickBillPanel({
           )}
 
           {cart.length === 0 ? (
-            <div className="py-8 text-center text-xs text-ink-muted border border-dashed border-slate-200 dark:border-slate-700 rounded-md">
+            <div className="py-8 text-center text-xs text-ink-muted border border-dashed border-border-hairline rounded-md">
               {tx(
                 language,
                 'Scan a barcode or select products from the left to build an IRD POS Tax Invoice.',
@@ -414,7 +443,7 @@ export function PosQuickBillPanel({
               )}
             </div>
           ) : (
-            <div className="space-y-2 max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="space-y-2 max-h-64 overflow-y-auto divide-y divide-border-hairline">
               {cart.map((line, idx) => {
                 const invItem = state.inventory.find((i) => i.id === line.itemId);
                 const factor =
@@ -429,7 +458,7 @@ export function PosQuickBillPanel({
                       <p className="text-xs text-ink-muted font-mono">
                         {formatNpr(line.unitPrice, false, language)} / {line.unit}
                         {overStock && invItem ? (
-                          <span className="ml-1.5 text-rose-700 dark:text-rose-400 font-sans font-medium">
+                          <span className="ml-1.5 text-status-critical font-sans font-medium">
                             · {tx(language, `Max ${invItem.stockQty} ${invItem.unit}`, `अधिकतम ${invItem.stockQty} ${invItem.unit}`)}
                           </span>
                         ) : null}
@@ -448,7 +477,7 @@ export function PosQuickBillPanel({
                             next[idx] = { ...line, unit: nextUnit, unitPrice: nextPrice };
                             onSetCart(next);
                           }}
-                          className="h-8 pl-2 pr-7 text-xs leading-normal bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
+                          className="h-8 pl-2 pr-7 text-xs leading-normal bg-surface-panel text-ink-primary border border-border-strong rounded-md"
                         >
                           <option value={invItem.unit}>{invItem.unit}</option>
                           <option value={invItem.altUnit}>{invItem.altUnit}</option>
@@ -465,14 +494,14 @@ export function PosQuickBillPanel({
                           next[idx] = { ...line, quantity: qty };
                           onSetCart(next);
                         }}
-                        className="w-16 h-8 px-2 text-xs leading-normal bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono tabular-nums text-right"
+                        className="w-16 h-8 px-2 text-xs leading-normal bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono tabular-nums text-right"
                       />
                       <Button
                         size="xs"
                         variant="ghost"
                         onClick={() => onSetCart(cart.filter((_, i) => i !== idx))}
                         aria-label={`Remove ${line.description}`}
-                        className="w-8 h-8 p-0 text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400"
+                        className="w-8 h-8 p-0 text-ink-muted hover:text-rose-600 dark:hover:text-rose-400"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </Button>
@@ -538,7 +567,7 @@ export function PosQuickBillPanel({
             alt={`${paymentChannel} merchant QR`}
             language={language}
           />
-          <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1">
+          <div className="text-xs text-ink-secondary space-y-1">
             <p className="font-semibold text-ink-primary">{state.company.legalName}</p>
             {cartTotals && (
               <p className="font-mono text-base font-bold text-teal-800 dark:text-teal-300">
@@ -555,6 +584,23 @@ export function PosQuickBillPanel({
           </div>
         </div>
       </Modal>
+
+      {showQrSandbox && (
+        <Suspense fallback={null}>
+          <QrSandboxSimulator
+            open={showQrSandbox}
+            onClose={() => setShowQrSandbox(false)}
+            language={language}
+            initialChannel={paymentChannel}
+            amountNpr={cartTotals?.totalAmount ?? 0}
+            merchantPan={state.company.panVatNo}
+            onApply={({ channel, referenceId }) => {
+              onSetPaymentChannel(channel);
+              onSetPaymentReferenceId(referenceId);
+            }}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

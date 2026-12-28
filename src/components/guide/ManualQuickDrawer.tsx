@@ -48,7 +48,7 @@ export const ManualQuickDrawer: React.FC<ManualQuickDrawerProps> = ({
       title={tx(language, chapter.actionTitleEn, chapter.actionTitleNe)}
       subtitle={`${tx(language, 'Quick Guide', 'द्रुत पुस्तिका')} · ${chapter.order}/8`}
       icon={
-        <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 flex items-center justify-center shrink-0 mt-0.5">
+        <div className="w-8 h-8 rounded-lg bg-surface-muted border border-border-hairline text-ink-primary flex items-center justify-center shrink-0 mt-0.5">
           <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
         </div>
       }
@@ -85,7 +85,7 @@ export const ManualQuickDrawer: React.FC<ManualQuickDrawerProps> = ({
             <Clock className="w-3.5 h-3.5 text-slate-400" strokeWidth={1.75} aria-hidden="true" />
             {tx(language, chapter.timeEn, chapter.timeNe)}
           </span>
-          <span className="inline-flex items-center gap-1.5 font-mono text-slate-700 dark:text-slate-300">
+          <span className="inline-flex items-center gap-1.5 font-mono text-ink-secondary">
             <BookOpen className="w-3.5 h-3.5 text-slate-400" strokeWidth={1.75} aria-hidden="true" />
             GL {chapter.glFocus}
           </span>
@@ -93,7 +93,7 @@ export const ManualQuickDrawer: React.FC<ManualQuickDrawerProps> = ({
 
         <ChapterIllustration topic={chapter.id} language={language} />
 
-        <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+        <p className="text-xs sm:text-sm text-ink-secondary leading-relaxed">
           {tx(language, chapter.summaryEn, chapter.summaryNe)}
         </p>
 
@@ -101,7 +101,7 @@ export const ManualQuickDrawer: React.FC<ManualQuickDrawerProps> = ({
           {chapter.steps.map((step, idx) => (
             <li
               key={step.titleEn}
-              className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-start gap-2.5"
+              className="p-3 rounded-lg bg-surface-muted border border-border-hairline flex items-start gap-2.5"
             >
               <span className="w-5 h-5 rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-mono font-bold flex items-center justify-center shrink-0 mt-0.5">
                 {idx + 1}
@@ -110,7 +110,7 @@ export const ManualQuickDrawer: React.FC<ManualQuickDrawerProps> = ({
                 <p className="text-xs font-semibold text-ink-primary">
                   {tx(language, step.titleEn, step.titleNe)}
                 </p>
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                <p className="text-xs text-ink-secondary leading-relaxed">
                   {tx(language, step.detailEn, step.detailNe)}
                 </p>
                 {onFollowShortLink && (
@@ -133,16 +133,16 @@ export const ManualQuickDrawer: React.FC<ManualQuickDrawerProps> = ({
 
         {firstPair && (
           <div className="grid grid-cols-1 gap-2.5">
-            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
-              <p className="text-xs text-emerald-900 dark:text-emerald-200 leading-relaxed">
+            <div className="p-3 rounded-lg bg-status-positive-soft border border-emerald-200 dark:border-emerald-900 flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-status-positive shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
+              <p className="text-xs text-status-positive leading-relaxed">
                 <strong className="font-semibold">{tx(language, 'Do: ', 'गर्नुहोस्: ')}</strong>
                 {tx(language, firstPair.doEn, firstPair.doNe)}
               </p>
             </div>
-            <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 flex items-start gap-2">
-              <XCircle className="w-4 h-4 text-rose-700 dark:text-rose-400 shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
-              <p className="text-xs text-rose-900 dark:text-rose-200 leading-relaxed">
+            <div className="p-3 rounded-lg bg-status-critical-soft border border-rose-200 dark:border-rose-900 flex items-start gap-2">
+              <XCircle className="w-4 h-4 text-status-critical shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
+              <p className="text-xs text-status-critical leading-relaxed">
                 <strong className="font-semibold">{tx(language, 'Don’t: ', 'नगर्नुहोस्: ')}</strong>
                 {tx(language, firstPair.dontEn, firstPair.dontNe)}
               </p>

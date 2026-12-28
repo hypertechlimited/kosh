@@ -86,14 +86,14 @@ export function Drawer({
             type="button"
             onClick={onClose}
             aria-label={closeLabel}
-            className="touch-target inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 shrink-0"
+            className="touch-target inline-flex items-center justify-center rounded-md border border-border-hairline text-ink-secondary hover:bg-surface-muted shrink-0"
           >
             <X className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </header>
 
         {headerExtra ? (
-          <div className="px-4 sm:px-6 pt-3 pb-3 border-b border-slate-100 dark:border-slate-800 space-y-3 shrink-0">
+          <div className="px-4 sm:px-6 pt-3 pb-3 border-b border-border-hairline space-y-3 shrink-0">
             {headerExtra}
           </div>
         ) : null}
@@ -103,7 +103,7 @@ export function Drawer({
         </div>
 
         {footer ? (
-          <footer className="px-4 sm:px-6 py-3.5 pb-safe border-t border-border-hairline bg-slate-50 dark:bg-slate-900 flex items-center justify-end gap-3 shrink-0">
+          <footer className="px-4 sm:px-6 py-3.5 pb-safe border-t border-border-hairline bg-surface-muted flex items-center justify-end gap-3 shrink-0">
             {footer}
           </footer>
         ) : null}

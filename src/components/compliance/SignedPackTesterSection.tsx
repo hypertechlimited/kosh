@@ -236,7 +236,7 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
     {
       key: 'date',
       header: tx(language, 'Date', 'मिति'),
-      cell: (r) => <span className="font-mono text-slate-700 dark:text-slate-300">{r.dateAd}</span>,
+      cell: (r) => <span className="font-mono text-ink-secondary">{r.dateAd}</span>,
     },
     {
       key: 'ref',
@@ -249,7 +249,7 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
     {
       key: 'desc',
       header: tx(language, 'Particulars', 'विवरण'),
-      cell: (r) => <span className="text-slate-700 dark:text-slate-300">{r.description}</span>,
+      cell: (r) => <span className="text-ink-secondary">{r.description}</span>,
     },
     {
       key: 'credit',
@@ -257,7 +257,7 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
       align: 'right',
       numeric: true,
       cell: (r) => (
-        <span className="font-mono text-emerald-700 dark:text-emerald-400">{r.creditAmount.toFixed(2)}</span>
+        <span className="font-mono text-status-positive">{r.creditAmount.toFixed(2)}</span>
       ),
     },
     {
@@ -265,7 +265,7 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
       header: tx(language, 'Debit (NPR)', 'खर्च'),
       align: 'right',
       numeric: true,
-      cell: (r) => <span className="font-mono text-slate-700 dark:text-slate-300">{r.debitAmount.toFixed(2)}</span>,
+      cell: (r) => <span className="font-mono text-ink-secondary">{r.debitAmount.toFixed(2)}</span>,
     },
   ];
 
@@ -347,7 +347,7 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
               rows={8}
               value={customSpecText}
               onChange={(e) => setCustomSpecText(e.target.value)}
-              className="font-mono text-xs bg-slate-50 dark:bg-slate-800/60"
+              className="font-mono text-xs bg-surface-muted"
             />
             <TextareaField
               id="custom-plug-csv"
@@ -355,17 +355,17 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
               rows={8}
               value={sampleCsvText}
               onChange={(e) => setSampleCsvText(e.target.value)}
-              className="font-mono text-xs bg-slate-50 dark:bg-slate-800/60"
+              className="font-mono text-xs bg-surface-muted"
             />
           </div>
 
           {sandboxError && (
-            <p className="p-2.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 rounded text-xs">
+            <p className="p-2.5 bg-status-critical-soft border border-status-critical-border text-status-critical rounded text-xs">
               {sandboxError}
             </p>
           )}
           {sandboxStatus && (
-            <p className="p-2.5 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded text-xs">
+            <p className="p-2.5 bg-status-positive-soft border border-status-positive-border text-status-positive rounded text-xs">
               {sandboxStatus}
             </p>
           )}
@@ -385,7 +385,7 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
               <p className="text-xs font-semibold text-ink-primary">
                 {tx(language, 'Saved Custom Bank Parsers', 'सुरक्षित कस्टम बैंक पार्सरहरू')}
               </p>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="divide-y divide-border-hairline">
                 {savedParsers.map((parser) => (
                   <div
                     key={parser.id}
@@ -436,7 +436,7 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
               rows={8}
               value={signedPackText}
               onChange={(e) => setSignedPackText(e.target.value)}
-              className="font-mono text-xs bg-slate-50 dark:bg-slate-800/60"
+              className="font-mono text-xs bg-surface-muted"
             />
             <TextareaField
               id="signed-pack-draft"
@@ -444,18 +444,18 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
               rows={8}
               value={sampleDraftText}
               onChange={(e) => setSampleDraftText(e.target.value)}
-              className="font-mono text-xs bg-slate-50 dark:bg-slate-800/60"
+              className="font-mono text-xs bg-surface-muted"
             />
           </div>
 
           {packError && (
-            <p className="p-2.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 rounded text-xs">
+            <p className="p-2.5 bg-status-critical-soft border border-status-critical-border text-status-critical rounded text-xs">
               {packError}
             </p>
           )}
 
           {packResult && (
-            <div className="p-3.5 border border-border-hairline rounded-md bg-slate-50/70 dark:bg-slate-800/40 space-y-2 text-xs">
+            <div className="p-3.5 border border-border-hairline rounded-md bg-surface-muted space-y-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusLabel
                   tone={

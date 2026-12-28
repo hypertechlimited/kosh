@@ -22,14 +22,15 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
     state,
     language,
     activeStaffRole,
+    roleMatrix,
     commitState,
     withActiveActor,
     restoreCompanyOperator,
     runWithDaybookGuard,
   } = deps;
 
-  const assertMutable = () => assertHookMutable(activeStaffRole, language);
-  const assertAction = (action: RestrictedAction) => assertHookMutable(activeStaffRole, language, action);
+  const assertMutable = () => assertHookMutable(activeStaffRole, language, undefined, roleMatrix);
+  const assertAction = (action: RestrictedAction) => assertHookMutable(activeStaffRole, language, action, roleMatrix);
 
   const handleAddParty = (party: Omit<Party, 'id'>) => {
     assertMutable();

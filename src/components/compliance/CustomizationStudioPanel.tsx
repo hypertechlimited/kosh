@@ -303,7 +303,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
             </div>
           </div>
           {saveNotice && (
-            <span className="text-xs font-medium text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 rounded shrink-0">
+            <span className="text-xs font-medium text-status-positive bg-status-positive-soft border border-status-positive-border px-2.5 py-1 rounded shrink-0">
               {saveNotice}
             </span>
           )}
@@ -329,7 +329,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
       {studioTab === 'preset' && (
         <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
           <div className="flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-slate-700 dark:text-slate-300" aria-hidden="true" />
+            <Sliders className="w-4 h-4 text-ink-secondary" aria-hidden="true" />
             <h4 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Choose Your Business Mode Preset', 'आफ्नो व्यवसायको प्रकार छान्नुहोस्')}
             </h4>
@@ -375,7 +375,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
                       )}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-2 pt-2 border-t border-border-hairline">
                     <Button
                       size="xs"
                       variant={isSelected ? 'primary' : 'secondary'}
@@ -450,7 +450,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <span className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                <span className="block font-medium text-ink-secondary mb-1.5">
                   {tx(language, 'Accent Color', 'रङ छनौट')}
                 </span>
                 <div className="flex items-center gap-2">
@@ -484,7 +484,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
               </SelectField>
             </div>
 
-            <label className="flex items-center gap-2 text-slate-800 dark:text-slate-200 cursor-pointer pt-1">
+            <label className="flex items-center gap-2 text-ink-primary cursor-pointer pt-1">
               <input
                 type="checkbox"
                 checked={design.ecoBwMode}
@@ -500,7 +500,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
             </label>
 
             <div className="space-y-1.5 pt-2 border-t border-border-hairline">
-              <p className="font-semibold text-slate-800 dark:text-slate-200">
+              <p className="font-semibold text-ink-primary">
                 {tx(language, 'Optional Columns & Blocks', 'ऐच्छिक स्तम्भ र भागहरू')}
               </p>
               <div className="grid grid-cols-2 gap-2">
@@ -517,7 +517,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
                     ['showBankDetails', tx(language, 'Bank Account Info', 'बैंक विवरण')],
                   ] as const
                 ).map(([colKey, colLabel]) => (
-                  <label key={colKey} className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <label key={colKey} className="inline-flex items-center gap-1.5 text-ink-secondary cursor-pointer">
                     <input
                       type="checkbox"
                       checked={design.columns[colKey]}
@@ -617,7 +617,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
             </p>
           </div>
 
-          <form onSubmit={handleAddCustomField} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-3 rounded-md">
+          <form onSubmit={handleAddCustomField} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-surface-muted border border-border-hairline p-3 rounded-md">
             <div className="sm:col-span-2">
               <SelectField
                 id="cf-entity"
@@ -662,7 +662,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
             </div>
             <div className="sm:col-span-2 flex flex-col gap-1.5">
               {newFieldEntity === 'INVOICE' && (
-                <label className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300 cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 text-ink-secondary cursor-pointer">
                   <input
                     type="checkbox"
                     checked={newFieldPrint}
@@ -683,7 +683,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
               {tx(language, 'No custom fields configured yet.', 'अहिलेसम्म कुनै कस्टम फिल्ड राखिएको छैन।')}
             </p>
           ) : (
-            <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-border-hairline rounded-md">
+            <div className="divide-y divide-border-hairline border border-border-hairline rounded-md">
               {customFields.map((f) => (
                 <div key={f.id} className="px-3 py-2.5 flex items-center justify-between gap-3">
                   <div>
@@ -702,7 +702,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
                     disabled={disabled}
                     onClick={() => handleRemoveCustomField(f.id)}
                     aria-label={`Remove custom field ${f.label}`}
-                    className="text-slate-400 dark:text-slate-500 hover:text-rose-700 dark:hover:text-rose-400"
+                    className="text-ink-muted hover:text-rose-700 dark:hover:text-rose-400"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </Button>
@@ -818,7 +818,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
           </div>
 
           <div className="space-y-2.5">
-            <label className="flex items-start gap-2 text-slate-800 dark:text-slate-200 cursor-pointer">
+            <label className="flex items-start gap-2 text-ink-primary cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(guardrails.hideCostAndMarginFromCashier)}
@@ -838,7 +838,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
                 )}
               </span>
             </label>
-            <label className="flex items-start gap-2 text-slate-800 dark:text-slate-200 cursor-pointer">
+            <label className="flex items-start gap-2 text-ink-primary cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(guardrails.blockCashierBackdate)}

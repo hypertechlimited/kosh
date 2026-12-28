@@ -10,7 +10,7 @@ import {
   Workflow,
   Lock,
   Search,
-  UserCheck,
+  Truck,
 } from 'lucide-react';
 import {
   findClosedDaybookConflict,
@@ -44,6 +44,7 @@ import {
   changeOwnPin,
   clearPinLockConfig,
   createPinLockConfig,
+  getEffectiveRoleHomeNav,
   getStaffRoleLabel,
   isReadOnlyRole,
   loadPinLockConfig,
@@ -60,6 +61,7 @@ import { useSalesActions } from './hooks/useSalesActions';
 import { useUdharoPaymentActions } from './hooks/useUdharoPaymentActions';
 import { usePurchaseComplianceActions } from './hooks/usePurchaseComplianceActions';
 import { useWorkspaceActions } from './hooks/useWorkspaceActions';
+import { useOfflineOutbox } from './hooks/useOfflineOutbox';
 import {
   AuditAction,
   DaybookClosingRecord,
@@ -127,6 +129,12 @@ const CommandPalette = lazy(() =>
 const OnboardingWizard = lazy(() =>
   import('./components/onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard }))
 );
+const GatesDispatchView = lazy(() =>
+  import('./components/gates/GatesDispatchView').then((m) => ({ default: m.GatesDispatchView }))
+);
+const OfflineOutboxDrawer = lazy(() =>
+  import('./components/shell/OfflineOutboxDrawer').then((m) => ({ default: m.OfflineOutboxDrawer }))
+);
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ErrorBoundary, Skeleton, SkeletonText } from './components/ui';
 import { WorkspaceBanners } from './components/shell/WorkspaceBanners';
@@ -134,9 +142,9 @@ import { WorkspaceModals } from './components/shell/WorkspaceModals';
 import { NavigationRail } from './components/shell/NavigationRail';
 import { MobileBottomNav } from './components/shell/MobileBottomNav';
 import { MobileNavDrawer } from './components/shell/MobileNavDrawer';
+import { ProfileMenuPopover } from './components/shell/ProfileMenuPopover';
 import {
   canSwitchLensFreely,
-  getLensLabel,
   getLensMobilePrimaryIds,
   LENS_STORAGE_KEY,
   partitionNavByLens,
@@ -166,6 +174,8 @@ export default function App() {
   const [showWorkspaceModal, setShowWorkspaceModal] = useState(false);
   const [showDaybookModal, setShowDaybookModal] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [showOutboxModal, setShowOutboxModal] = useState(false);
+  const syncCbmsRef = useRef<(() => Promise<void>) | null>(null);
   const [prefillPurchase, setPrefillPurchase] = useState<{
     itemId: string;
     qty: number;
@@ -221,6 +231,13 @@ export default function App() {
     }
   });
   const isOnline = useOnlineStatus();
+  const outbox = useOfflineOutbox({
+    workspaceId: activeWorkspaceId,
+    isOnline,
+    onSyncTrigger: async () => {
+      if (syncCbmsRef.current) await syncCbmsRef.current();
+    },
+  });
   const { themeMode, setThemeMode } = useTheme();
 
   useEffect(() => {
@@ -287,21 +304,25 @@ export default function App() {
     [lastBackupIso, state.company.lastBackupExportIso, firstSeenIso]
   );
 
+  const roleMatrix = pinConfig?.roleMatrix;
+  const canAccessSettings = !activeStaff || activeStaff.role === 'OWNER';
+
   const navItems = useMemo(
     (): { id: NavSection; label: string; icon: typeof LayoutDashboard }[] => {
       const all: { id: NavSection; label: string; icon: typeof LayoutDashboard }[] = [
         { id: 'overview', label: strings.nav.overview, icon: LayoutDashboard },
         { id: 'pos', label: strings.nav.pos, icon: ShoppingBag },
         { id: 'invoices', label: strings.nav.invoices, icon: FileText },
+        { id: 'gates', label: strings.nav.gates, icon: Truck },
         { id: 'udharo', label: strings.nav.udharo, icon: Users },
         { id: 'purchases', label: strings.nav.purchases, icon: Receipt },
         { id: 'reports', label: strings.nav.reports, icon: BarChart3 },
         { id: 'compliance', label: strings.nav.compliance, icon: ShieldCheck },
         { id: 'advisor', label: strings.nav.advisor, icon: Workflow },
       ];
-      return all.filter((item) => canAccessNav(activeStaff?.role, item.id));
+      return all.filter((item) => canAccessNav(activeStaff?.role, item.id, roleMatrix));
     },
-    [strings, activeStaff?.role]
+    [strings, activeStaff?.role, roleMatrix]
   );
 
   const effectiveLens = useMemo(
@@ -310,13 +331,13 @@ export default function App() {
   );
 
   const lensNav = useMemo(
-    () => partitionNavByLens(navItems, effectiveLens, activeStaff?.role),
-    [navItems, effectiveLens, activeStaff?.role]
+    () => partitionNavByLens(navItems, effectiveLens, activeStaff?.role, roleMatrix),
+    [navItems, effectiveLens, activeStaff?.role, roleMatrix]
   );
 
   const mobilePrimaryIds = useMemo(
-    () => getLensMobilePrimaryIds(effectiveLens, activeStaff?.role),
-    [effectiveLens, activeStaff?.role]
+    () => getLensMobilePrimaryIds(effectiveLens, activeStaff?.role, roleMatrix),
+    [effectiveLens, activeStaff?.role, roleMatrix]
   );
 
   const handleSelectLens = useCallback(
@@ -329,17 +350,17 @@ export default function App() {
       }
       const resolved = resolveEffectiveLens(nextLens, activeStaff?.role);
       const targetNav = WORKSPACE_LENS_CONFIGS[resolved].defaultNav;
-      if (canAccessNav(activeStaff?.role, targetNav)) {
+      if (canAccessNav(activeStaff?.role, targetNav, roleMatrix)) {
         setActiveNav(targetNav);
         setNavIntent(null);
       }
     },
-    [activeStaff?.role]
+    [activeStaff?.role, roleMatrix]
   );
 
   const visibleCreateActions = useMemo(
-    () => CREATE_ACTIONS.filter((a) => canAccessNav(activeStaff?.role, a.section)),
-    [activeStaff?.role]
+    () => CREATE_ACTIONS.filter((a) => canAccessNav(activeStaff?.role, a.section, roleMatrix)),
+    [activeStaff?.role, roleMatrix]
   );
 
   const applyNavigationIntent = useCallback(
@@ -356,15 +377,16 @@ export default function App() {
           ? { ...intent, section: 'settings', subTab: legacyMap[intent.subTab] }
           : intent;
 
-      if (!canAccessNav(activeStaff?.role, resolvedIntent.section)) {
-        setActiveNav('pos');
+      if (!canAccessNav(activeStaff?.role, resolvedIntent.section, roleMatrix)) {
+        const homeNav = getEffectiveRoleHomeNav(activeStaff?.role, roleMatrix) as NavSection;
+        setActiveNav(homeNav);
         setNavIntent(null);
         mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
         setNotice(
           tx(
             language,
-            'Restricted section for your role. Opened POS billing.',
-            'तपाईंको भूमिकाको लागि यो खण्ड सीमित छ। POS बिलिङ खोलियो।'
+            'Restricted section for your role.',
+            'तपाईंको भूमिकाको लागि यो खण्ड सीमित छ।'
           )
         );
         return;
@@ -381,7 +403,7 @@ export default function App() {
         setShowNewInvoiceModal(true);
       }
     },
-    [activeStaff?.role, language]
+    [activeStaff?.role, roleMatrix, language]
   );
 
   useEffect(() => {
@@ -519,8 +541,9 @@ export default function App() {
 
   const handleSelectNav = useCallback(
     (section: NavSection) => {
-      if (!canAccessNav(activeStaff?.role, section)) {
-        setActiveNav('pos');
+      if (!canAccessNav(activeStaff?.role, section, roleMatrix)) {
+        const homeNav = getEffectiveRoleHomeNav(activeStaff?.role, roleMatrix) as NavSection;
+        setActiveNav(homeNav);
         setNavIntent(null);
         setMobileMenuOpen(false);
         mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
@@ -538,7 +561,7 @@ export default function App() {
       setMobileMenuOpen(false);
       mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
     },
-    [activeStaff?.role, language]
+    [activeStaff?.role, roleMatrix, language]
   );
 
   const handleFollowShortLink = useCallback(
@@ -799,7 +822,7 @@ export default function App() {
   });
 
   const requirePermission = (action: RestrictedAction, labelEn?: string, labelNe?: string): boolean => {
-    if (canPerformAction(activeStaff?.role, action)) return true;
+    if (canPerformAction(activeStaff?.role, action, roleMatrix)) return true;
     const roleText = activeStaff ? getStaffRoleLabel(activeStaff.role, language) : 'Staff';
     showToast(
       tx(
@@ -1061,6 +1084,7 @@ export default function App() {
     activeDateAd,
     activeActorName: activeStaff?.name,
     activeStaffRole: activeStaff?.role ?? null,
+    roleMatrix,
     isOnline,
     commitState,
     setNotice,
@@ -1081,6 +1105,10 @@ export default function App() {
     handleUpdateChallanStatus,
     handleIssueGatePass,
     handleUpdateGatePassStatus,
+    handleLogVehicleEntry,
+    handleMarkVehicleExit,
+    handleUpdateChallanVcts,
+    handleConvertChallanToInvoice,
     handleCreateQuotation,
     handleConvertQuotation,
     handleCancelQuotation,
@@ -1088,6 +1116,7 @@ export default function App() {
     handlePrintInvoice,
     handleSyncCbms,
   } = useSalesActions(ledgerActionDeps);
+  syncCbmsRef.current = handleSyncCbms;
 
   const {
     handleAddParty,
@@ -1382,10 +1411,9 @@ export default function App() {
                 user.name,
                 { userId: user.id, staffName: user.name, role: user.role }
               );
-              if (user.role === 'CASHIER') {
-                setActiveNav('pos');
-                setNavIntent(null);
-              }
+              const homeNav = getEffectiveRoleHomeNav(user.role, updated.roleMatrix) as NavSection;
+              setActiveNav(homeNav);
+              setNavIntent(null);
             }}
             onUpdateConfig={(updated) => {
               savePinLockConfig(updated, activeWorkspaceId);
@@ -1418,6 +1446,7 @@ export default function App() {
         onSelectNav={handleSelectNav}
         onOpenSettings={() => handleSelectNav('settings')}
         onOpenHelp={() => setShowHelpDrawer(true)}
+        canAccessSettings={canAccessSettings}
         settingsLabel={strings.nav.settings}
         helpLabel={strings.nav.help}
         onSetLanguage={handleSetLanguage}
@@ -1436,7 +1465,8 @@ export default function App() {
         navItems={navItems}
         activeNav={activeNav}
         dueRecurringCount={dueRecurringCount}
-        canCloseDaybook={!activeStaff || canPerformAction(activeStaff.role, 'CLOSE_DAYBOOK')}
+        canCloseDaybook={!activeStaff || canPerformAction(activeStaff.role, 'CLOSE_DAYBOOK', roleMatrix)}
+        canAccessSettings={canAccessSettings}
         settingsLabel={strings.nav.settings}
         helpLabel={strings.nav.help}
         onClose={() => setMobileMenuOpen(false)}
@@ -1485,21 +1515,28 @@ export default function App() {
               </kbd>
             </button>
             <div className="inline-flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => applyNavigationIntent({ section: 'settings', subTab: 'profile', nonce: Date.now() })}
-                className="hidden md:inline-flex items-center gap-1.5 px-2 py-1.5 text-xs text-slate-700 dark:text-slate-300 rounded-md whitespace-nowrap hover:text-slate-950 dark:hover:text-slate-50 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors duration-(--duration-fast)"
-                title={tx(language, 'Open Account & Settings', 'खाता र सेटिङ खोल्नुहोस्')}
-              >
-                <UserCheck className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-                <span className="font-medium">
-                  {activeStaff?.name || state.company.operatorName || getLensLabel(effectiveLens, language)}
-                </span>
-                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
-                <span className="text-slate-500 dark:text-slate-400">
-                  {activeStaff ? getStaffRoleLabel(activeStaff.role, language) : getLensLabel(effectiveLens, language)}
-                </span>
-              </button>
+              <ProfileMenuPopover
+                language={language}
+                theme={themeMode === 'dark' ? 'dark' : 'light'}
+                activeStaffId={activeStaff?.id ?? null}
+                activeStaffName={activeStaff?.name ?? state.company.operatorName}
+                activeStaffRole={activeStaff?.role ?? null}
+                companyName={state.company.legalName}
+                pinConfig={pinConfig}
+                canAccessSettings={canAccessSettings}
+                outboxCount={outbox.summary.totalActive}
+                onOpenOutbox={() => setShowOutboxModal(true)}
+                onSetLanguage={handleSetLanguage}
+                onToggleTheme={() => setThemeMode(themeMode === 'dark' ? 'light' : 'dark')}
+                onOpenWorkspaces={() => setShowWorkspaceModal(true)}
+                onOpenSettings={() => applyNavigationIntent({ section: 'settings', subTab: 'profile', nonce: Date.now() })}
+                onLockNow={lockWorkspace}
+                onSavePinConfig={(next) => {
+                  savePinLockConfig(next, activeWorkspaceId);
+                  setPinConfig(next);
+                }}
+                onAuditStaffEvent={handleAuditStaffEvent}
+              />
               {pinConfig?.enabled && (
                 <button
                   type="button"
@@ -1670,6 +1707,25 @@ export default function App() {
             </ErrorBoundary>
           )}
 
+          {activeNav === 'gates' && (
+            <ErrorBoundary sectionLabel="Gates & Dispatch">
+            <GatesDispatchView
+              state={state}
+              language={language}
+              activeStaffRole={activeStaff?.role ?? null}
+              roleMatrix={roleMatrix}
+              onLogVehicleEntry={handleLogVehicleEntry}
+              onMarkVehicleExit={handleMarkVehicleExit}
+              onIssueGatePass={handleIssueGatePass}
+              onUpdateGatePassStatus={handleUpdateGatePassStatus}
+              onIssueChallan={handleIssueChallan}
+              onUpdateChallanStatus={handleUpdateChallanStatus}
+              onUpdateChallanVcts={handleUpdateChallanVcts}
+              onConvertChallanToInvoice={handleConvertChallanToInvoice}
+            />
+            </ErrorBoundary>
+          )}
+
           {activeNav === 'udharo' && (
             <ErrorBoundary sectionLabel="Udharo Khata">
             <UdharoView
@@ -1766,7 +1822,7 @@ export default function App() {
             </ErrorBoundary>
           )}
 
-          {activeNav === 'settings' && (
+          {activeNav === 'settings' && canAccessSettings && (
             <ErrorBoundary sectionLabel="Account & Settings">
             <AccountSettingsView
               state={state}
@@ -1809,6 +1865,7 @@ export default function App() {
               onOpenAuditReport={() =>
                 applyNavigationIntent({ section: 'reports', subTab: 'audit', nonce: Date.now() })
               }
+              onEnqueueOutbox={outbox.enqueue}
               onExportBackup={handleDirectExportBackupJson}
               onResetDemo={() => {
                 void handleResetDemo();
@@ -1820,7 +1877,7 @@ export default function App() {
             </ErrorBoundary>
           )}
 
-          {activeNav === 'advisor' && (
+          {activeNav === 'advisor' && canAccessNav(activeStaff?.role, 'advisor', roleMatrix) && (
             <ErrorBoundary sectionLabel="Automation Hub">
             <TaxAdvisorView
               state={state}
@@ -1922,6 +1979,26 @@ export default function App() {
         onCloseHelp={() => setShowHelpDrawer(false)}
         onOpenChapter={handleOpenGuide}
       />
+
+      {showOutboxModal && (
+        <Suspense fallback={null}>
+          <OfflineOutboxDrawer
+            open={showOutboxModal}
+            onClose={() => setShowOutboxModal(false)}
+            language={language}
+            isOnline={isOnline}
+            queue={outbox.queue}
+            flushing={outbox.flushing}
+            canManage={!activeStaff || !isReadOnlyRole(activeStaff.role)}
+            onFlushAll={() => {
+              void outbox.flush();
+            }}
+            onRetryItem={outbox.retryItem}
+            onDiscardItem={outbox.discardItem}
+            onClearSent={outbox.clearSent}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

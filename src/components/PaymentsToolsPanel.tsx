@@ -266,7 +266,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
     {
       key: 'maturity',
       header: tx(language, 'Maturity (BS)', 'भुक्तानी मिति'),
-      cell: (row) => <span className="font-mono text-xs text-slate-700 dark:text-slate-300">{formatBsDisplay(row.maturityDateBs, language)}</span>,
+      cell: (row) => <span className="font-mono text-xs text-ink-secondary">{formatBsDisplay(row.maturityDateBs, language)}</span>,
     },
     {
       key: 'amount',
@@ -282,12 +282,12 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
         <span
           className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
             row.status === 'CLEARED'
-              ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+              ? 'bg-status-positive-soft text-status-positive border border-status-positive-border'
               : row.status === 'BOUNCED'
-                ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                ? 'bg-status-critical-soft text-status-critical border border-status-critical-border'
                 : row.status === 'DEPOSITED'
                   ? 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800'
-                  : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                  : 'bg-status-caution-soft text-status-caution border border-status-caution-border'
           }`}
         >
           {row.status}
@@ -322,7 +322,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
             </Button>
           </div>
         ) : (
-          <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">{row.clearedVoucherNo ?? row.bouncedVoucherNo ?? '—'}</span>
+          <span className="text-xs text-ink-muted font-mono">{row.clearedVoucherNo ?? row.bouncedVoucherNo ?? '—'}</span>
         ),
     },
   ];
@@ -360,7 +360,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
         const meta = getPaymentChannelMeta(row.channel);
         return (
           <div className="text-xs">
-            <span className="text-slate-800 dark:text-slate-200">{language === 'ne' ? meta.labelNe : meta.labelEn}</span>
+            <span className="text-ink-primary">{language === 'ne' ? meta.labelNe : meta.labelEn}</span>
             {row.referenceId && <p className="font-mono text-ink-muted">{row.referenceId}</p>}
           </div>
         );
@@ -396,7 +396,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
             {tx(language, 'Apply to Ledger', 'खातामा घटाउनुहोस्')}
           </Button>
         ) : (
-          <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300">
+          <span className="inline-flex items-center gap-1 text-xs text-status-positive">
             <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
             {tx(language, 'Applied', 'समायोजित')}
           </span>
@@ -415,7 +415,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
           <p className="text-xs font-medium text-ink-muted">
             {tx(language, 'Captured (Pending Match)', 'स्थानीय दर्ता (मिलान बाँकी)')}
           </p>
-          <p className="mt-1 text-lg font-mono font-semibold tabular-nums text-amber-800 dark:text-amber-300">
+          <p className="mt-1 text-lg font-mono font-semibold tabular-nums text-status-caution">
             {formatNpr(pulse.capturedLocalAmount, true, language)}
           </p>
           <p className="text-xs text-ink-muted">
@@ -426,7 +426,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
           <p className="text-xs font-medium text-ink-muted">
             {tx(language, 'Statement Matched', 'स्टेटमेन्ट मिलान')}
           </p>
-          <p className="mt-1 text-lg font-mono font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+          <p className="mt-1 text-lg font-mono font-semibold tabular-nums text-status-positive">
             {formatNpr(pulse.statementMatchedAmount, true, language)}
           </p>
           <p className="text-xs text-ink-muted">
@@ -451,36 +451,36 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
         <div
           className={`border rounded-lg p-3.5 ${
             arInParity && apInParity
-              ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800'
-              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800'
+              ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-status-positive-border'
+              : 'bg-amber-50 dark:bg-amber-950/40 border-status-caution-border'
           }`}
         >
-          <p className="text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+          <p className="text-xs font-medium text-ink-secondary flex items-center gap-1.5">
             {arInParity && apInParity ? (
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-status-positive" aria-hidden="true" />
             ) : (
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+              <AlertTriangle className="w-3.5 h-3.5 text-status-caution" aria-hidden="true" />
             )}
             {tx(language, 'GL ↔ Udharo Parity', 'GL ↔ उधारो मिलान')}
           </p>
-          <p className="mt-1 text-xs font-mono tabular-nums text-slate-800 dark:text-slate-200">
+          <p className="mt-1 text-xs font-mono tabular-nums text-ink-primary">
             1100 Δ: <strong>{formatNpr(pulse.arDelta, true, language)}</strong>
           </p>
-          <p className="text-xs font-mono tabular-nums text-slate-800 dark:text-slate-200">
+          <p className="text-xs font-mono tabular-nums text-ink-primary">
             2010 Δ: <strong>{formatNpr(pulse.apDelta, true, language)}</strong>
           </p>
         </div>
       </section>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
+        <div className="inline-flex flex-wrap gap-1 p-1 bg-surface-muted rounded-md">
           <button
             type="button"
             onClick={() => setSection('pdc')}
             className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded min-h-10 ${
               section === 'pdc'
                 ? 'bg-surface-panel text-ink-primary shadow-xs'
-                : 'text-slate-600 dark:text-slate-300'
+                : 'text-ink-secondary'
             }`}
           >
             <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
@@ -492,7 +492,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
             className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded min-h-10 ${
               section === 'advances'
                 ? 'bg-surface-panel text-ink-primary shadow-xs'
-                : 'text-slate-600 dark:text-slate-300'
+                : 'text-ink-secondary'
             }`}
           >
             <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
@@ -504,7 +504,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
             className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded min-h-10 ${
               section === 'qr'
                 ? 'bg-surface-panel text-ink-primary shadow-xs'
-                : 'text-slate-600 dark:text-slate-300'
+                : 'text-ink-secondary'
             }`}
           >
             <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
@@ -525,7 +525,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
       </div>
 
       {errorMsg && (
-        <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-md">
+        <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border rounded-md">
           <span>{errorMsg}</span>
           <button type="button" onClick={() => setErrorMsg('')} aria-label="Dismiss error">
             <XCircle className="w-4 h-4" aria-hidden="true" />
@@ -536,8 +536,8 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
       {section === 'pdc' && (
         <div className="space-y-4">
           {maturing.length > 0 && (
-            <div className="flex items-start gap-2.5 p-3.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg text-xs text-amber-900 dark:text-amber-200">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+            <div className="flex items-start gap-2.5 p-3.5 bg-amber-50 dark:bg-amber-950/40 border border-status-caution-border rounded-lg text-xs text-status-caution">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-status-caution" aria-hidden="true" />
               <div>
                 <p className="font-semibold">
                   {tx(
@@ -546,7 +546,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
                     `${maturing.length} चेकको म्याद ७ दिनभित्र पुग्दैछ`
                   )}
                 </p>
-                <p className="mt-0.5 text-amber-800 dark:text-amber-300">
+                <p className="mt-0.5 text-status-caution">
                   {maturing
                     .slice(0, 3)
                     .map(
@@ -599,7 +599,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
 
       {section === 'qr' && (
         <div className="space-y-4">
-          <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg p-3">
+          <p className="text-xs text-ink-secondary bg-surface-muted border border-border-hairline rounded-lg p-3">
             {tx(
               language,
               'Upload your static Fonepay, eSewa, Khalti, IME Pay, or connectIPS merchant QR image (PNG/JPEG/WebP, max 250 KB) to display at checkout. No merchant API keys or secrets are ever stored in Kosh; always verify incoming payment via your bank/soundbox or daily CSV reconciliation.',
@@ -624,7 +624,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
                         type="button"
                         onClick={() => onSaveMerchantQr(ch, null)}
                         aria-label={`Remove ${meta.labelEn} QR`}
-                        className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 rounded"
+                        className="p-1.5 text-ink-muted hover:text-rose-600 dark:hover:text-rose-400 rounded"
                       >
                         <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
@@ -641,7 +641,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
                       className="w-40 h-40 object-contain mx-auto border border-slate-200 rounded p-1 bg-white"
                     />
                   ) : (
-                    <div className="w-40 h-40 mx-auto border border-dashed border-slate-300 dark:border-slate-700 rounded flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 text-xs">
+                    <div className="w-40 h-40 mx-auto border border-dashed border-border-strong rounded flex flex-col items-center justify-center text-ink-muted text-xs">
                       <QrCode className="w-8 h-8 mb-1 opacity-50" aria-hidden="true" />
                       {tx(language, 'No QR uploaded', 'QR राखिएको छैन')}
                     </div>
@@ -657,8 +657,8 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
                     />
                   </label>
                   {onSaveMerchantEmvCo && (
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-                      <label htmlFor={`emv-${ch}`} className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    <div className="pt-2 border-t border-border-hairline space-y-1.5">
+                      <label htmlFor={`emv-${ch}`} className="block text-xs font-medium text-ink-secondary">
                         {tx(language, 'Dynamic EMVCo Base String', 'डायनामिक EMVCo आधार स्ट्रिङ')}
                       </label>
                       <input
@@ -667,7 +667,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
                         value={draftEmv}
                         onChange={(e) => setEmvDrafts((prev) => ({ ...prev, [ch]: e.target.value }))}
                         placeholder="000201010211...5303524...6304XXXX"
-                        className="w-full px-2.5 py-2 text-xs font-mono bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md min-h-10"
+                        className="w-full px-2.5 py-2 text-xs font-mono bg-surface-panel text-ink-primary border border-border-strong rounded-md min-h-10"
                       />
                       <div className="flex gap-2">
                         <Button
@@ -714,13 +714,13 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
               value={emvInput}
               onChange={(e) => setEmvInput(e.target.value)}
               placeholder="00020101021126...53035245802NP59...6304XXXX"
-              className="w-full px-3 py-2 text-xs font-mono bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
+              className="w-full px-3 py-2 text-xs font-mono bg-surface-panel text-ink-primary border border-border-strong rounded-md"
             />
             {emvResult && (
-              <div className="text-xs p-3 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 space-y-1 font-mono">
+              <div className="text-xs p-3 rounded-md bg-surface-muted border border-border-hairline text-ink-primary space-y-1 font-mono">
                 <p>
                   Format: <strong>{emvResult.validFormat ? 'OK' : 'INVALID'}</strong> · CRC16:{' '}
-                  <strong className={emvResult.crcValid ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}>
+                  <strong className={emvResult.crcValid ? 'text-status-positive' : 'text-status-critical'}>
                     {emvResult.crcValid ? 'VALID' : 'MISMATCH'}
                   </strong>{' '}
                   · Currency: <strong>{emvResult.currencyCode ?? '—'} {emvResult.isNpr ? '(NPR)' : ''}</strong>
@@ -732,7 +732,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
                 )}
                 {emvResult.amount && <p>Prefilled Amount: NPR {emvResult.amount}</p>}
                 {emvResult.referenceLabel && <p>Reference / PRN: {emvResult.referenceLabel}</p>}
-                {emvResult.error && <p className="text-rose-700 dark:text-rose-300">{emvResult.error}</p>}
+                {emvResult.error && <p className="text-status-critical">{emvResult.error}</p>}
               </div>
             )}
           </div>
@@ -748,28 +748,28 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
         <form onSubmit={handleSubmitPdc} className="space-y-3 text-xs">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="pdc-dir" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="pdc-dir" className="block font-medium text-ink-secondary mb-1">
                 {tx(language, 'Direction', 'प्रकार')}
               </label>
               <select
                 id="pdc-dir"
                 value={pdcDirection}
                 onChange={(e) => setPdcDirection(e.target.value as 'RECEIVED' | 'ISSUED')}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-surface-panel text-ink-primary min-h-11"
+                className="w-full px-3 py-2 border border-border-strong rounded-md bg-surface-panel text-ink-primary min-h-11"
               >
                 <option value="RECEIVED">{tx(language, 'Received from Customer', 'ग्राहकबाट प्राप्त')}</option>
                 <option value="ISSUED">{tx(language, 'Issued to Supplier', 'आपूर्तिकर्तालाई जारी')}</option>
               </select>
             </div>
             <div>
-              <label htmlFor="pdc-party" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="pdc-party" className="block font-medium text-ink-secondary mb-1">
                 {tx(language, 'Party', 'पार्टी')}
               </label>
               <select
                 id="pdc-party"
                 value={pdcPartyId}
                 onChange={(e) => setPdcPartyId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-surface-panel text-ink-primary min-h-11"
+                className="w-full px-3 py-2 border border-border-strong rounded-md bg-surface-panel text-ink-primary min-h-11"
               >
                 {state.parties.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -781,7 +781,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="pdc-no" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="pdc-no" className="block font-medium text-ink-secondary mb-1">
                 {tx(language, 'Cheque Number', 'चेक नम्बर')}
               </label>
               <input
@@ -790,11 +790,11 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
                 value={pdcChequeNo}
                 onChange={(e) => setPdcChequeNo(e.target.value)}
                 placeholder="00451234"
-                className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono min-h-11"
+                className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono min-h-11"
               />
             </div>
             <div>
-              <label htmlFor="pdc-bank" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="pdc-bank" className="block font-medium text-ink-secondary mb-1">
                 {tx(language, 'Bank Name', 'बैंकको नाम')}
               </label>
               <input
@@ -803,7 +803,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
                 value={pdcBankName}
                 onChange={(e) => setPdcBankName(e.target.value)}
                 placeholder="Nabil Bank"
-                className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md min-h-11"
+                className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md min-h-11"
               />
             </div>
           </div>
@@ -833,7 +833,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
           </div>
           <div>
             <div>
-              <label htmlFor="pdc-amt" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="pdc-amt" className="block font-medium text-ink-secondary mb-1">
                 {tx(language, 'Amount (NPR)', 'रकम')}
               </label>
               <input
@@ -844,19 +844,19 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
                 required
                 value={pdcAmount}
                 onChange={(e) => setPdcAmount(e.target.value)}
-                className="w-full px-2 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono min-h-11"
+                className="w-full px-2 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono min-h-11"
               />
             </div>
           </div>
           <div>
-            <label htmlFor="pdc-note" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="pdc-note" className="block font-medium text-ink-secondary mb-1">
               {tx(language, 'Note (Optional)', 'कैफियत (ऐच्छिक)')}
             </label>
             <input
               id="pdc-note"
               value={pdcNote}
               onChange={(e) => setPdcNote(e.target.value)}
-              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md min-h-11"
+              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md min-h-11"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -886,7 +886,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
               )}
           </p>
           <div>
-            <label htmlFor="bounce-penalty" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="bounce-penalty" className="block font-medium text-ink-secondary mb-1">
               {tx(language, 'Bank Bounce Charge / Penalty (NPR)', 'बैंक बाउन्स शुल्क (NPR)')}
             </label>
             <input
@@ -896,11 +896,11 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
               min="0"
               value={bouncePenalty}
               onChange={(e) => setBouncePenalty(e.target.value)}
-              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono min-h-11"
+              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono min-h-11"
             />
           </div>
           <div>
-            <label htmlFor="bounce-reason" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="bounce-reason" className="block font-medium text-ink-secondary mb-1">
               {tx(language, 'Reason', 'कारण')}
             </label>
             <input
@@ -908,7 +908,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
               value={bounceReason}
               onChange={(e) => setBounceReason(e.target.value)}
               placeholder={tx(language, 'e.g. Insufficient funds / signature mismatch', 'उदा. खातामा रकम अपुग')}
-              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md min-h-11"
+              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md min-h-11"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -931,28 +931,28 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
         <form onSubmit={handleSubmitAdvance} className="space-y-3 text-xs">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="adv-dir" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="adv-dir" className="block font-medium text-ink-secondary mb-1">
                 {tx(language, 'Type', 'प्रकार')}
               </label>
               <select
                 id="adv-dir"
                 value={advDirection}
                 onChange={(e) => setAdvDirection(e.target.value as 'CUSTOMER_ADVANCE' | 'SUPPLIER_ADVANCE')}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-surface-panel text-ink-primary min-h-11"
+                className="w-full px-3 py-2 border border-border-strong rounded-md bg-surface-panel text-ink-primary min-h-11"
               >
                 <option value="CUSTOMER_ADVANCE">{tx(language, 'Customer Advance', 'ग्राहक पेस्की')}</option>
                 <option value="SUPPLIER_ADVANCE">{tx(language, 'Supplier Advance', 'आपूर्तिकर्ता पेस्की')}</option>
               </select>
             </div>
             <div>
-              <label htmlFor="adv-party" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="adv-party" className="block font-medium text-ink-secondary mb-1">
                 {tx(language, 'Party', 'पार्टी')}
               </label>
               <select
                 id="adv-party"
                 value={advPartyId}
                 onChange={(e) => setAdvPartyId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-surface-panel text-ink-primary min-h-11"
+                className="w-full px-3 py-2 border border-border-strong rounded-md bg-surface-panel text-ink-primary min-h-11"
               >
                 {state.parties.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -975,7 +975,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
               />
             </div>
             <div>
-              <label htmlFor="adv-amount" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="adv-amount" className="block font-medium text-ink-secondary mb-1">
                 {tx(language, 'Amount (NPR)', 'रकम')}
               </label>
               <input
@@ -986,20 +986,20 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
                 required
                 value={advAmount}
                 onChange={(e) => setAdvAmount(e.target.value)}
-                className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono min-h-11"
+                className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono min-h-11"
               />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="adv-ch" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="adv-ch" className="block font-medium text-ink-secondary mb-1">
                 {tx(language, 'Payment Channel', 'भुक्तानी माध्यम')}
               </label>
               <select
                 id="adv-ch"
                 value={advChannel}
                 onChange={(e) => setAdvChannel(e.target.value as PaymentChannel)}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-surface-panel text-ink-primary min-h-11"
+                className="w-full px-3 py-2 border border-border-strong rounded-md bg-surface-panel text-ink-primary min-h-11"
               >
                 {PAYMENT_CHANNELS.filter((c) => c.code !== 'CHEQUE').map((c) => (
                   <option key={c.code} value={c.code}>
@@ -1009,26 +1009,26 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
               </select>
             </div>
             <div>
-              <label htmlFor="adv-ref" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="adv-ref" className="block font-medium text-ink-secondary mb-1">
                 {tx(language, 'PRN / Ref ID', 'PRN / रिफरेन्स')}
               </label>
               <input
                 id="adv-ref"
                 value={advRef}
                 onChange={(e) => setAdvRef(e.target.value)}
-                className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono min-h-11"
+                className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono min-h-11"
               />
             </div>
           </div>
           <div>
-            <label htmlFor="adv-note" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="adv-note" className="block font-medium text-ink-secondary mb-1">
               {tx(language, 'Note (Optional)', 'कैफियत')}
             </label>
             <input
               id="adv-note"
               value={advNote}
               onChange={(e) => setAdvNote(e.target.value)}
-              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md min-h-11"
+              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md min-h-11"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -1059,7 +1059,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
             </p>
           )}
           <div>
-            <label htmlFor="apply-amt" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="apply-amt" className="block font-medium text-ink-secondary mb-1">
               {tx(language, 'Amount to Apply (NPR)', 'समायोजन रकम')}
             </label>
             <input
@@ -1070,11 +1070,11 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
               required
               value={applyAmount}
               onChange={(e) => setApplyAmount(e.target.value)}
-              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono min-h-11"
+              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono min-h-11"
             />
           </div>
           <div>
-            <label htmlFor="apply-ref" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="apply-ref" className="block font-medium text-ink-secondary mb-1">
               {tx(language, 'Invoice / Bill Ref (Optional)', 'बिल नम्बर (ऐच्छिक)')}
             </label>
             <input
@@ -1082,7 +1082,7 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
               value={applyRef}
               onChange={(e) => setApplyRef(e.target.value)}
               placeholder="INV-2083/84-0001"
-              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono min-h-11"
+              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono min-h-11"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">

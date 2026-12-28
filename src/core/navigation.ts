@@ -4,6 +4,7 @@ export type NavSection =
   | 'overview'
   | 'pos'
   | 'invoices'
+  | 'gates'
   | 'udharo'
   | 'purchases'
   | 'reports'
@@ -51,7 +52,10 @@ export type ShortLinkSlug =
   | 'asset-pool'
   | 'year-end'
   | 'backup-restore'
-  | 'ask-advisor';
+  | 'ask-advisor'
+  | 'gates'
+  | 'vehicle-log'
+  | 'vcts-queue';
 
 export interface ShortLinkTarget {
   slug: ShortLinkSlug;
@@ -315,6 +319,39 @@ export const SHORT_LINK_REGISTRY: Record<ShortLinkSlug, ShortLinkTarget> = {
     labelNe: 'स्वचालन तथा अनुपालन केन्द्र',
     summaryEn: 'Run deterministic audits, recurring vouchers, local backup snapshots, and offline Nepal tax checks.',
     summaryNe: 'अफलाइन अडिट, नियमित भौचर, स्थानीय ब्याकअप भल्ट र नेपाल कर नियम जाँच गर्नुहोस्।',
+  },
+  gates: {
+    slug: 'gates',
+    code: '#go/gates',
+    section: 'gates',
+    subTab: 'vehicles',
+    guideTopic: 'inventory',
+    labelEn: 'Gates, Vehicle Entry & Dispatch',
+    labelNe: 'गेट, सवारी दर्ता र चलानी',
+    summaryEn: 'Manage inward/outward vehicle logs, gate passes, delivery challans, and VCTS compliance.',
+    summaryNe: 'भित्र/बाहिर सवारी दर्ता, गेटपास, चलानी र VCTS विवरण व्यवस्थापन गर्नुहोस्।',
+  },
+  'vehicle-log': {
+    slug: 'vehicle-log',
+    code: '#go/vehicle-log',
+    section: 'gates',
+    subTab: 'vehicles',
+    guideTopic: 'inventory',
+    labelEn: 'Vehicle Entry Register',
+    labelNe: 'सवारी दर्ता पुस्तिका',
+    summaryEn: 'Log inward and outward vehicles, driver info, weighbridge weights, and linked documents.',
+    summaryNe: 'सवारी साधन, चालक, तौल र सम्बन्धित बिल/चलानी दर्ता गर्नुहोस्।',
+  },
+  'vcts-queue': {
+    slug: 'vcts-queue',
+    code: '#go/vcts-queue',
+    section: 'gates',
+    subTab: 'vcts',
+    guideTopic: 'safety',
+    labelEn: 'Nepal VCTS Consignment Queue',
+    labelNe: 'नेपाल VCTS ढुवानी सूची',
+    summaryEn: 'Validate mandatory DRI fields, multi-drop order, and copy VCTS payloads before dispatch.',
+    summaryNe: 'राजस्व अनुसन्धान विभागको VCTS विवरण जाँच गरी कपी वा ट्र्याक गर्नुहोस्।',
   },
 };
 

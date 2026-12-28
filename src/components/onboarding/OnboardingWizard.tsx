@@ -15,11 +15,18 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import { adToBs, fromDevanagariDigits, getNepalFiscalYearFromBs, getTodayAdIso } from '../../core/bikramSambat';
+import {
+  fromDevanagariDigits,
+  getFiscalYearRuleNote,
+  getNepalFiscalYearFromAdSafe,
+  getTodayAdIso,
+  inferTaxSlabSchemeForFy,
+} from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { verifyAndPrepareRestore } from '../../core/irdEngine';
 import { parseStrictAmount } from '../../core/money';
 import {
+  ALL_STAFF_ROLES,
   decryptBackupPayload,
   type EncryptedBackupEnvelope,
   generateRecoveryKey,
@@ -100,7 +107,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [activeDateAd, setActiveDateAd] = useState(() => getTodayAdIso());
 
   // Step 2: Fiscal Year & Opening Balances
-  const [taxSlabScheme, setTaxSlabScheme] = useState<TaxSlabScheme>('FY_2083_84_UNIFIED');
+  const initialFySafe = getNepalFiscalYearFromAdSafe(getTodayAdIso());
+  const [taxSlabScheme, setTaxSlabScheme] = useState<TaxSlabScheme>(() =>
+    inferTaxSlabSchemeForFy(initialFySafe.fiscalYear || '2083/84')
+  );
+  const [slabTouched, setSlabTouched] = useState(false);
   const [openingCash, setOpeningCash] = useState('0');
   const [openingBank, setOpeningBank] = useState('0');
 
@@ -126,8 +137,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [restoreMsg, setRestoreMsg] = useState('');
 
   const bsInfo = useMemo(() => {
-    const bs = adToBs(activeDateAd);
-    return { bs, fy: getNepalFiscalYearFromBs(bs.formatted) };
+    const safe = getNepalFiscalYearFromAdSafe(activeDateAd);
+    if (safe.valid && safe.bs) {
+      return { valid: true, bs: safe.bs, fy: safe.fiscalYear };
+    }
+    const fallback = getNepalFiscalYearFromAdSafe(getTodayAdIso());
+    return {
+      valid: false,
+      bs: fallback.bs,
+      fy: fallback.fiscalYear || '2083/84',
+    };
   }, [activeDateAd]);
 
   const parsedOpening = useMemo(() => {
@@ -151,6 +170,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       }
       if (!/^\d{9}$/.test(panVatNo.trim())) {
         setError(tx(language, 'Nepal PAN/VAT number must be exactly 9 digits.', 'नेपाल PAN/VAT नम्बर ठीक ९ अंकको हुनुपर्छ।'));
+        return;
+      }
+      if (!bsInfo.valid) {
+        setError(tx(language, 'Please choose a valid business start date (2070–2100 BS).', 'कृपया मान्य कारोबार मिति छान्नुहोस् (२०७०–२१०० वि.सं.)।'));
         return;
       }
       setStep(2);
@@ -345,7 +368,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
                 language === 'en'
                   ? 'bg-teal-700 text-white'
-                  : 'text-ink-secondary hover:text-slate-900 dark:hover:text-slate-100'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
               EN
@@ -357,7 +380,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
                 language === 'ne'
                   ? 'bg-teal-700 text-white'
-                  : 'text-ink-secondary hover:text-slate-900 dark:hover:text-slate-100'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
               ने
@@ -406,7 +429,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   className={`p-3 rounded-lg border text-left text-xs transition-colors flex items-center gap-2 ${
                     !showTemplates
                       ? 'border-teal-600 dark:border-teal-500 bg-teal-50/60 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 font-semibold'
-                      : 'border-border-hairline bg-surface-panel text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                      : 'border-border-hairline bg-surface-panel text-ink-secondary hover:bg-surface-muted/50'
                   }`}
                 >
                   <Building2 className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -415,7 +438,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <button
                   type="button"
                   onClick={handlePickRestoreFile}
-                  className="p-3 rounded-lg border border-border-hairline bg-surface-panel text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-left text-xs transition-colors flex items-center gap-2"
+                  className="p-3 rounded-lg border border-border-hairline bg-surface-panel text-ink-secondary hover:bg-surface-muted/50 text-left text-xs transition-colors flex items-center gap-2"
                 >
                   <Upload className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
                   <span>{tx(language, 'Restore Backup', 'ब्याकअप रिस्टोर')}</span>
@@ -426,7 +449,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   className={`p-3 rounded-lg border text-left text-xs transition-colors flex items-center gap-2 ${
                     showTemplates
                       ? 'border-teal-600 dark:border-teal-500 bg-teal-50/60 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 font-semibold'
-                      : 'border-border-hairline bg-surface-panel text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                      : 'border-border-hairline bg-surface-panel text-ink-secondary hover:bg-surface-muted/50'
                   }`}
                 >
                   <Store className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -455,7 +478,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       className={`px-3 py-2 rounded-md border text-left transition-colors ${
                         businessMode === tpl.id
                           ? 'border-teal-600 dark:border-teal-500 bg-teal-50/60 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 font-medium'
-                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300'
+                          : 'border-border-hairline bg-surface-muted/40 text-ink-secondary'
                       }`}
                     >
                       <span className="block truncate">{tx(language, tpl.en, tpl.ne)}</span>
@@ -547,14 +570,25 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   placeholder="+977-98XXXXXXXX"
                   className="font-mono"
                 />
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-2 space-y-1.5">
                   <DualDateField
                     id="onb-start-date"
                     label={tx(language, 'Start Business Date (BS / AD)', 'सुरु कारोबार मिति (वि.सं. / ई.सं.)')}
                     value={activeDateAd}
-                    onChange={setActiveDateAd}
+                    onChange={(nextAd) => {
+                      setActiveDateAd(nextAd);
+                      const checked = getNepalFiscalYearFromAdSafe(nextAd);
+                      if (checked.valid && !slabTouched) {
+                        setTaxSlabScheme(inferTaxSlabSchemeForFy(checked.fiscalYear));
+                      }
+                    }}
                     language={language}
                   />
+                  {bsInfo.valid && bsInfo.bs && (
+                    <p className="text-xs text-ink-muted">
+                      {getFiscalYearRuleNote(bsInfo.bs, bsInfo.fy, language)}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -562,7 +596,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <button
                   type="button"
                   onClick={handlePickRestoreFile}
-                  className="inline-flex items-center gap-2 text-left leading-snug text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:underline"
+                  className="inline-flex items-center gap-2 text-left leading-snug text-xs font-medium text-ink-secondary hover:text-ink-primary hover:underline"
                 >
                   <Upload className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>
@@ -574,7 +608,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </span>
                 </button>
                 {restoreMsg && (
-                  <p className="text-xs text-slate-700 dark:text-slate-300">{restoreMsg}</p>
+                  <p className="text-xs text-ink-secondary">{restoreMsg}</p>
                 )}
                 {pendingEncrypted && (
                   <form onSubmit={handleDecryptAndRestore} className="flex flex-col sm:flex-row sm:items-end gap-2 pt-1">
@@ -613,18 +647,26 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-lg border border-border-hairline bg-slate-50/70 dark:bg-slate-800/40 space-y-1 text-xs">
+                <div className="p-3.5 rounded-lg border border-border-hairline bg-surface-muted space-y-1 text-xs">
                   <p className="text-ink-muted">{tx(language, 'Detected Fiscal Year', 'आर्थिक वर्ष')}</p>
                   <p className="text-base font-semibold font-mono tabular-nums text-ink-primary">
                     FY {bsInfo.fy}
                   </p>
-                  <p className="text-ink-muted font-mono">{bsInfo.bs.display}</p>
+                  <p className="text-ink-muted font-mono">{bsInfo.bs?.display ?? activeDateAd}</p>
+                  {bsInfo.bs && (
+                    <p className="text-ink-secondary pt-0.5 leading-snug">
+                      {getFiscalYearRuleNote(bsInfo.bs, bsInfo.fy, language)}
+                    </p>
+                  )}
                 </div>
                 <SelectField
                   id="onb-slab"
                   label={tx(language, 'Payroll Tax Schedule', 'तलब आयकर तालिका')}
                   value={taxSlabScheme}
-                  onChange={(e) => setTaxSlabScheme(e.target.value as TaxSlabScheme)}
+                  onChange={(e) => {
+                    setSlabTouched(true);
+                    setTaxSlabScheme(e.target.value as TaxSlabScheme);
+                  }}
                 >
                   <option value="FY_2083_84_UNIFIED">
                     {tx(language, 'FY 2083/84 Unified (10L–40L · 1%–29%)', 'आ.व. २०८३/८४ एकीकृत (१०–४० लाख)')}
@@ -651,7 +693,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 />
               </div>
 
-              <div className="p-3.5 rounded-lg border border-border-hairline bg-slate-50/70 dark:bg-slate-800/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="p-3.5 rounded-lg border border-border-hairline bg-surface-muted flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-ink-secondary">
                   {tx(language, 'Opening Owner Capital (GL 3010)', 'सुरुको पुँजी (GL 3010)')}
                 </span>
@@ -737,7 +779,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     className={`w-full min-h-11 px-3 rounded-md border text-xs font-medium text-left transition-colors ${
                       lockOnHide
                         ? 'border-teal-600 dark:border-teal-500 bg-teal-50/70 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200'
-                        : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-ink-secondary'
+                        : 'border-border-strong bg-surface-panel text-ink-secondary'
                     }`}
                   >
                     {lockOnHide
@@ -748,9 +790,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </div>
 
               {recoveryKey && (
-                <div className="p-3.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 space-y-2 text-xs">
+                <div className="p-3.5 rounded-lg border border-status-caution-border bg-amber-50/70 dark:bg-amber-950/30 space-y-2 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-amber-900 dark:text-amber-200">
+                    <span className="font-semibold text-status-caution">
                       {tx(language, 'One-Time Owner Recovery Key', 'एकपटक मात्र देखिने रिकभरी की')}
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -791,7 +833,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <p className="font-mono text-sm font-bold tracking-wider text-ink-primary select-all">
                     {recoveryKey}
                   </p>
-                  <p className="text-amber-800 dark:text-amber-300">
+                  <p className="text-status-caution">
                     {tx(
                       language,
                       'Saved only as a salted hash. Keep this offline to reset a forgotten Owner PIN.',
@@ -836,10 +878,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={staffRoleDraft}
                     onChange={(e) => setStaffRoleDraft(e.target.value as StaffRole)}
                   >
-                    <option value="CASHIER">{getStaffRoleLabel('CASHIER', language)}</option>
-                    <option value="ACCOUNTANT">{getStaffRoleLabel('ACCOUNTANT', language)}</option>
-                    <option value="AUDITOR">{getStaffRoleLabel('AUDITOR', language)}</option>
-                    <option value="OWNER">{getStaffRoleLabel('OWNER', language)}</option>
+                    {ALL_STAFF_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {getStaffRoleLabel(r, language)}
+                      </option>
+                    ))}
                   </SelectField>
                 </div>
                 <div className="sm:col-span-3">
@@ -868,7 +911,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </p>
 
               {/* Team preview */}
-              <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-border-hairline rounded-lg overflow-hidden text-xs">
+              <div className="divide-y divide-border-hairline border border-border-hairline rounded-lg overflow-hidden text-xs">
                 <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-teal-50/40 dark:bg-teal-950/20">
                   <div>
                     <p className="font-semibold text-ink-primary">{ownerName}</p>
@@ -897,7 +940,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </div>
 
               {/* Final summary */}
-              <div className="p-3.5 rounded-lg border border-border-hairline bg-slate-50/70 dark:bg-slate-800/40 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div className="p-3.5 rounded-lg border border-border-hairline bg-surface-muted grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <div>
                   <p className="text-ink-muted">{tx(language, 'Business', 'व्यवसाय')}</p>
                   <p className="font-semibold text-ink-primary">{legalName}</p>
@@ -919,7 +962,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           )}
 
           {error && (
-            <p role="alert" className="p-2.5 rounded-md border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 text-xs text-rose-800 dark:text-rose-200">
+            <p role="alert" className="p-2.5 rounded-md border border-status-critical-border bg-status-critical-soft text-xs text-status-critical">
               {error}
             </p>
           )}

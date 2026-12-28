@@ -40,6 +40,7 @@ export interface NavigationRailProps {
   onSelectNav: (section: NavSection) => void;
   onOpenSettings: () => void;
   onOpenHelp: () => void;
+  canAccessSettings?: boolean;
   settingsLabel: string;
   helpLabel: string;
   onSetLanguage: (lang: Language) => void;
@@ -66,6 +67,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
   onSelectNav,
   onOpenSettings,
   onOpenHelp,
+  canAccessSettings = true,
   settingsLabel,
   helpLabel,
   onSetLanguage,
@@ -92,23 +94,23 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
         aria-current={active ? 'page' : undefined}
         title={item.label}
         onClick={() => onSelectNav(item.id)}
-        className={`w-full min-h-10 flex items-center gap-2.5 px-2.5 py-1.5 text-xs rounded-md whitespace-nowrap transition-[background-color,color,transform] duration-(--duration-fast) active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100 ${
+        className={`w-full min-h-10 flex items-center gap-2.5 px-2.5 py-1.5 text-xs rounded-md whitespace-nowrap transition-[background-color,color,transform] duration-(--duration-fast) active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring ${
           collapsed ? 'justify-center' : 'justify-center lg:justify-start'
         } ${
           active
-            ? 'bg-slate-100 dark:bg-slate-800 text-slate-950 dark:text-slate-50 font-semibold'
-            : 'text-ink-secondary font-medium hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800/70'
+            ? 'bg-surface-muted text-ink-primary font-semibold'
+            : 'text-ink-secondary font-medium hover:text-ink-primary hover:bg-slate-100/70 dark:hover:bg-slate-800/70'
         }`}
       >
         <Icon
           className={`w-4 h-4 shrink-0 ${
-            active ? 'text-ink-primary' : 'text-slate-400 dark:text-slate-500'
+            active ? 'text-ink-primary' : 'text-ink-muted'
           }`}
           aria-hidden={true}
         />
         {!collapsed && <span className="hidden lg:inline flex-1 text-left truncate">{item.label}</span>}
         {!collapsed && item.id === 'advisor' && dueRecurringCount > 0 && (
-          <span className="hidden lg:inline font-mono tabular-nums text-xs font-semibold text-amber-700 dark:text-amber-400">
+          <span className="hidden lg:inline font-mono tabular-nums text-xs font-semibold text-status-caution">
             {dueRecurringCount}
           </span>
         )}
@@ -127,7 +129,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
         <button
           type="button"
           onClick={() => onSelectNav('overview')}
-          className={`flex items-center gap-2.5 min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100 ${collapsed ? 'mx-auto' : 'mx-auto lg:mx-0'}`}
+          className={`flex items-center gap-2.5 min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-accent-ring ${collapsed ? 'mx-auto' : 'mx-auto lg:mx-0'}`}
           aria-label={brand}
         >
           <img
@@ -137,7 +139,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
             referrerPolicy="no-referrer"
           />
           {!collapsed && (
-            <span className="hidden lg:inline font-display text-base font-bold tracking-tight text-slate-950 dark:text-slate-50 truncate whitespace-nowrap">
+            <span className="hidden lg:inline font-display text-base font-bold tracking-tight text-ink-primary truncate whitespace-nowrap">
               {brand}
             </span>
           )}
@@ -155,7 +157,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
               ? tx(language, 'Expand sidebar', 'साइडबार खोल्नुहोस्')
               : tx(language, 'Collapse sidebar', 'साइडबार सानो पार्नुहोस्')
           }
-          className="hidden lg:inline-flex items-center justify-center w-7 h-7 rounded-md text-ink-muted hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+          className="hidden lg:inline-flex items-center justify-center w-7 h-7 rounded-md text-ink-muted hover:text-ink-primary hover:bg-surface-muted shrink-0"
         >
           {collapsed ? (
             <ChevronRight className="w-4 h-4" aria-hidden="true" />
@@ -171,7 +173,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
           <div
             role="group"
             aria-label={tx(language, 'Workspace lens', 'कार्यक्षेत्र दृष्टिकोण')}
-            className="grid grid-cols-3 gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md"
+            className="grid grid-cols-3 gap-0.5 p-0.5 bg-surface-muted rounded-md"
           >
             {SWITCHABLE_LENSES.map((lensId) => {
               const cfg = WORKSPACE_LENS_CONFIGS[lensId as EffectiveWorkspaceLens];
@@ -185,8 +187,8 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
                   onClick={() => onSelectLens(lensId)}
                   className={`px-1.5 py-1 text-xs font-medium rounded whitespace-nowrap transition-colors duration-(--duration-fast) ${
                     active
-                      ? 'bg-surface-panel text-slate-950 dark:text-slate-50 shadow-xs'
-                      : 'text-ink-muted hover:text-slate-900 dark:hover:text-slate-100'
+                      ? 'bg-surface-panel text-ink-primary shadow-xs'
+                      : 'text-ink-muted hover:text-ink-primary'
                   }`}
                 >
                   {language === 'ne' ? cfg.shortLabelNe : cfg.shortLabelEn}
@@ -205,14 +207,14 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
         {navItems.map(renderNavButton)}
 
         {secondaryNavItems.length > 0 && (
-          <div className="pt-2 mt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-0.5">
+          <div className="pt-2 mt-2 border-t border-border-hairline/80 space-y-0.5">
             {!collapsed ? (
               <>
                 <button
                   type="button"
                   aria-expanded={showSecondary}
                   onClick={() => setMoreExpanded((prev) => !prev)}
-                  className="hidden lg:flex w-full items-center justify-between px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:text-slate-900 dark:hover:text-slate-100 rounded-md whitespace-nowrap"
+                  className="hidden lg:flex w-full items-center justify-between px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:text-ink-primary rounded-md whitespace-nowrap"
                 >
                   <span>{tx(language, 'More modules', 'थप खण्डहरू')}</span>
                   <ChevronDown
@@ -231,29 +233,31 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
         )}
       </nav>
 
-      {/* Utility Navigation: Settings + Help */}
+      {/* Utility Navigation: Settings (Owner-only) + Help */}
       <div className="px-2.5 lg:px-3 py-2 border-t border-border-hairline space-y-0.5 shrink-0">
-        <button
-          type="button"
-          aria-current={settingsActive ? 'page' : undefined}
-          title={settingsLabel}
-          onClick={onOpenSettings}
-          className={`w-full min-h-9 flex items-center gap-2.5 px-2.5 py-1.5 text-xs rounded-md whitespace-nowrap transition-colors duration-(--duration-fast) ${
-            collapsed ? 'justify-center' : 'justify-center lg:justify-start'
-          } ${
-            settingsActive
-              ? 'bg-slate-100 dark:bg-slate-800 text-slate-950 dark:text-slate-50 font-semibold'
-              : 'text-ink-secondary font-medium hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800/70'
-          }`}
-        >
-          <Settings
-            className={`w-4 h-4 shrink-0 ${
-              settingsActive ? 'text-ink-primary' : 'text-slate-400 dark:text-slate-500'
+        {canAccessSettings && (
+          <button
+            type="button"
+            aria-current={settingsActive ? 'page' : undefined}
+            title={settingsLabel}
+            onClick={onOpenSettings}
+            className={`w-full min-h-9 flex items-center gap-2.5 px-2.5 py-1.5 text-xs rounded-md whitespace-nowrap transition-colors duration-(--duration-fast) ${
+              collapsed ? 'justify-center' : 'justify-center lg:justify-start'
+            } ${
+              settingsActive
+                ? 'bg-surface-muted text-ink-primary font-semibold'
+                : 'text-ink-secondary font-medium hover:text-ink-primary hover:bg-slate-100/70 dark:hover:bg-slate-800/70'
             }`}
-            aria-hidden={true}
-          />
-          {!collapsed && <span className="hidden lg:inline flex-1 text-left truncate">{settingsLabel}</span>}
-        </button>
+          >
+            <Settings
+              className={`w-4 h-4 shrink-0 ${
+                settingsActive ? 'text-ink-primary' : 'text-ink-muted'
+              }`}
+              aria-hidden={true}
+            />
+            {!collapsed && <span className="hidden lg:inline flex-1 text-left truncate">{settingsLabel}</span>}
+          </button>
+        )}
 
         <button
           type="button"
@@ -264,13 +268,13 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
             collapsed ? 'justify-center' : 'justify-center lg:justify-start'
           } ${
             helpActive
-              ? 'bg-slate-100 dark:bg-slate-800 text-slate-950 dark:text-slate-50 font-semibold'
-              : 'text-ink-secondary font-medium hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800/70'
+              ? 'bg-surface-muted text-ink-primary font-semibold'
+              : 'text-ink-secondary font-medium hover:text-ink-primary hover:bg-slate-100/70 dark:hover:bg-slate-800/70'
           }`}
         >
           <HelpCircle
             className={`w-4 h-4 shrink-0 ${
-              helpActive ? 'text-ink-primary' : 'text-slate-400 dark:text-slate-500'
+              helpActive ? 'text-ink-primary' : 'text-ink-muted'
             }`}
             aria-hidden={true}
           />
@@ -286,7 +290,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
             onClick={() => onSetLanguage(language === 'en' ? 'ne' : 'en')}
             aria-label={tx(language, 'Switch language', 'भाषा बदल्नुहोस्')}
             title={tx(language, 'Switch language', 'भाषा बदल्नुहोस्')}
-            className="w-10 h-10 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-surface-panel font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition-transform"
+            className="w-10 h-10 inline-flex items-center justify-center rounded-md border border-border-hairline bg-surface-panel font-semibold text-ink-secondary hover:bg-surface-muted active:scale-95 transition-transform"
           >
             {language === 'en' ? 'ने' : 'EN'}
           </button>
@@ -295,7 +299,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
             onClick={onOpenWorkspaceModal}
             aria-label={tx(language, 'Switch company or branch workspace', 'कम्पनी वा शाखा परिवर्तन गर्नुहोस्')}
             title={companyLegalName}
-            className="w-10 h-10 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 transition-transform"
+            className="w-10 h-10 inline-flex items-center justify-center rounded-md border border-border-hairline bg-surface-muted text-ink-secondary hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 transition-transform"
           >
             <Building2 className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -305,7 +309,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
           <div className="hidden lg:block space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div
-                  className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+                  className="inline-flex items-center p-0.5 bg-surface-muted border border-border-hairline rounded"
                   role="group"
                   aria-label={tx(language, 'Language switcher', 'भाषा छनोट')}
                 >
@@ -315,8 +319,8 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
                     onClick={() => onSetLanguage('en')}
                     className={`px-2 py-0.5 text-xs font-medium rounded-xs whitespace-nowrap ${
                       language === 'en'
-                        ? 'bg-surface-panel text-slate-950 dark:text-slate-50 shadow-xs'
-                        : 'text-ink-muted hover:text-slate-900 dark:hover:text-slate-100'
+                        ? 'bg-surface-panel text-ink-primary shadow-xs'
+                        : 'text-ink-muted hover:text-ink-primary'
                     }`}
                   >
                     EN
@@ -327,8 +331,8 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
                     onClick={() => onSetLanguage('ne')}
                     className={`px-2 py-0.5 text-xs font-medium rounded-xs whitespace-nowrap ${
                       language === 'ne'
-                        ? 'bg-surface-panel text-slate-950 dark:text-slate-50 shadow-xs'
-                        : 'text-ink-muted hover:text-slate-900 dark:hover:text-slate-100'
+                        ? 'bg-surface-panel text-ink-primary shadow-xs'
+                        : 'text-ink-muted hover:text-ink-primary'
                     }`}
                   >
                     ने
@@ -353,7 +357,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
                   {tx(language, 'PAN', 'प्यान')} {formatCount(panVatNo, language)} ·{' '}
                   {tx(language, 'FY', 'आ.व.')} {formatFiscalYear(fiscalYear, language)}
                 </p>
-                <p className="text-slate-700 dark:text-slate-300 text-xs font-medium pl-5">
+                <p className="text-ink-secondary text-xs font-medium pl-5">
                   {tx(
                     language,
                     `Switch workspace (${workspaceCount || 1})`,

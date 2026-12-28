@@ -69,25 +69,25 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
         {/* Metadata Strip */}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-secondary pt-1">
           <span className="inline-flex items-center gap-1.5">
-            <UserCheck className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" strokeWidth={1.75} aria-hidden="true" />
+            <UserCheck className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
             <span>{tx(language, chapter.roleEn, chapter.roleNe)}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" strokeWidth={1.75} aria-hidden="true" />
+            <Clock className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
             <span>{tx(language, chapter.timeEn, chapter.timeNe)}</span>
           </span>
-          <span className="inline-flex items-center gap-1.5 font-mono text-slate-700 dark:text-slate-300">
-            <BookOpen className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" strokeWidth={1.75} aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 font-mono text-ink-secondary">
+            <BookOpen className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
             <span>GL {chapter.glFocus}</span>
           </span>
         </div>
 
-        <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed max-w-3xl">
+        <p className="text-sm text-ink-secondary leading-relaxed max-w-3xl">
           {tx(language, chapter.summaryEn, chapter.summaryNe)}
         </p>
 
         {/* Live ledger context line */}
-        <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">
+        <div className="px-3.5 py-2.5 bg-surface-muted border border-border-hairline rounded-md text-xs font-mono tabular-nums text-ink-secondary">
           {liveHighlight}
         </div>
       </header>
@@ -115,7 +115,7 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
                 key={key}
                 className={`p-4 rounded-lg border transition-colors ${
                   done
-                    ? 'bg-emerald-50/50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800'
+                    ? 'bg-emerald-50/50 dark:bg-emerald-950/30 border-status-positive-border'
                     : 'bg-surface-panel border-border-hairline'
                 }`}
               >
@@ -169,10 +169,10 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
         </h3>
         {chapter.dosAndDonts.map((pair, idx) => (
           <div key={idx} className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-start gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
+            <div className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-status-positive-border flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-status-positive shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
               <div className="space-y-0.5">
-                <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200 uppercase tracking-wide">
+                <p className="text-xs font-semibold text-status-positive uppercase tracking-wide">
                   {tx(language, 'Do', 'गर्नुहोस्')}
                 </p>
                 <p className="text-xs text-emerald-900/90 dark:text-emerald-200/90 leading-relaxed">
@@ -180,10 +180,10 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
                 </p>
               </div>
             </div>
-            <div className="p-3.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-start gap-2.5">
-              <XCircle className="w-4 h-4 text-rose-700 dark:text-rose-400 shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
+            <div className="p-3.5 rounded-lg bg-status-critical-soft border border-status-critical-border flex items-start gap-2.5">
+              <XCircle className="w-4 h-4 text-status-critical shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
               <div className="space-y-0.5">
-                <p className="text-xs font-semibold text-rose-900 dark:text-rose-200 uppercase tracking-wide">
+                <p className="text-xs font-semibold text-status-critical uppercase tracking-wide">
                   {tx(language, 'Don’t', 'नगर्नुहोस्')}
                 </p>
                 <p className="text-xs text-rose-900/90 dark:text-rose-200/90 leading-relaxed">
@@ -196,12 +196,12 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
       </section>
 
       {/* Layer 2 — Collapsible Encyclopedia Reference */}
-      <section className="bg-slate-50 dark:bg-slate-900/60">
+      <section className="bg-surface-muted/60">
         <button
           type="button"
           onClick={() => setReferenceOpen((open) => !open)}
           aria-expanded={referenceOpen}
-          className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors"
+          className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-3 text-left hover:bg-surface-muted/60 transition-colors"
         >
           <div className="space-y-0.5">
             <span className="text-sm font-semibold text-ink-primary">
@@ -238,7 +238,7 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
                       cell: (r) => (
                         <span
                           className={`font-mono font-semibold ${
-                            r.side === 'DR' ? 'text-teal-700 dark:text-teal-400' : 'text-slate-700 dark:text-slate-300'
+                            r.side === 'DR' ? 'text-teal-700 dark:text-teal-400' : 'text-ink-secondary'
                           }`}
                         >
                           {r.side === 'DR' ? 'DEBIT' : 'CREDIT'}
@@ -282,9 +282,9 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
             </div>
 
             {/* Edge Cases */}
-            <div className="p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 space-y-1.5">
-              <p className="text-xs font-semibold text-amber-900 dark:text-amber-200 inline-flex items-center gap-1.5">
-                <ShieldAlert className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" strokeWidth={1.75} aria-hidden="true" />
+            <div className="p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-status-caution-border space-y-1.5">
+              <p className="text-xs font-semibold text-status-caution inline-flex items-center gap-1.5">
+                <ShieldAlert className="w-3.5 h-3.5 text-status-caution" strokeWidth={1.75} aria-hidden="true" />
                 <span>{tx(language, 'Edge Cases & Audit Notes', 'विशेष अवस्था र अडिट नोट')}</span>
               </p>
               <ul className="space-y-1 list-disc pl-5 text-xs text-amber-900/90 dark:text-amber-200/90 leading-relaxed">

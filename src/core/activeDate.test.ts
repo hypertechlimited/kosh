@@ -21,7 +21,7 @@ test('resolveActiveDateAd prefers valid configured date and falls back to local 
   assert.equal(resolveActiveDateAd(undefined, fixedNow), '2027-07-17');
   assert.equal(resolveActiveDateAd('', fixedNow), '2027-07-17');
   assert.equal(resolveActiveDateAd('not-a-date', fixedNow), '2027-07-17');
-  assert.equal(resolveActiveDateAd('1990-01-01', fixedNow), '2027-07-17');
+  assert.equal(resolveActiveDateAd('1890-01-01', fixedNow), '2027-07-17');
 });
 
 test('resolveActiveDateBs handles Ashadh 31 to Shrawan 1 fiscal year rollover accurately', () => {

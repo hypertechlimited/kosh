@@ -136,26 +136,26 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
             />
           </div>
           {summary.alreadyClosed && (
-            <span className="text-amber-700 dark:text-amber-400 font-medium sm:pt-6">
+            <span className="text-status-caution font-medium sm:pt-6">
               {tx(language, 'Already closed once — saves a new checkpoint', 'पहिले नै बन्द गरिएको — नयाँ चेकपोइन्ट बन्नेछ')}
             </span>
           )}
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-          <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md p-3">
+          <div className="bg-surface-muted border border-border-hairline rounded-md p-3">
             <p className="text-ink-muted">{tx(language, 'Cash Sales', 'नगद बिक्री')}</p>
             <p className="font-mono tabular-nums font-semibold text-ink-primary mt-0.5">{formatNpr(summary.cashSales, true, language)}</p>
           </div>
-          <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md p-3">
+          <div className="bg-surface-muted border border-border-hairline rounded-md p-3">
             <p className="text-ink-muted">{tx(language, 'Bank / QR', 'बैंक / क्यूआर')}</p>
             <p className="font-mono tabular-nums font-semibold text-ink-primary mt-0.5">{formatNpr(summary.qrCollections, true, language)}</p>
           </div>
-          <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md p-3">
+          <div className="bg-surface-muted border border-border-hairline rounded-md p-3">
             <p className="text-ink-muted">{tx(language, 'Credit Sales', 'उधारो बिक्री')}</p>
             <p className="font-mono tabular-nums font-semibold text-ink-primary mt-0.5">{formatNpr(summary.creditSales, true, language)}</p>
           </div>
-          <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md p-3">
+          <div className="bg-surface-muted border border-border-hairline rounded-md p-3">
             <p className="text-ink-muted">{tx(language, 'Expected GL Cash', 'अपेक्षित नगद (1010)')}</p>
             <p className="font-mono tabular-nums font-semibold text-teal-800 dark:text-teal-300 mt-0.5">{formatNpr(summary.glCashBalance, true, language)}</p>
           </div>
@@ -163,7 +163,7 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
 
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor="daybook-cash" className="text-xs font-medium text-slate-700 dark:text-slate-300">
+            <label htmlFor="daybook-cash" className="text-xs font-medium text-ink-secondary">
               {tx(language, 'Physical Drawer Count (NPR)', 'गल्लामा भएको वास्तविक नगद (रु)')}
             </label>
             <button
@@ -193,14 +193,14 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
               }}
               placeholder={summary.glCashBalance.toFixed(2)}
               className={`w-full h-11 px-3 text-xs font-mono bg-surface-panel text-ink-primary border rounded-md ${
-                manualCheck.ok ? 'border-slate-300 dark:border-slate-700' : 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30'
+                manualCheck.ok ? 'border-border-strong' : 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30'
               }`}
             />
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {NPR_DENOMS.map((denom) => (
-                <label key={denom} className="flex items-center justify-between gap-2 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-xs bg-surface-panel">
-                  <span className="font-mono text-slate-700 dark:text-slate-300">Rs {denom}</span>
+                <label key={denom} className="flex items-center justify-between gap-2 border border-border-hairline rounded-md px-2.5 py-1.5 text-xs bg-surface-panel">
+                  <span className="font-mono text-ink-secondary">Rs {denom}</span>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -209,7 +209,7 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
                       setDenomCounts((prev) => ({ ...prev, [denom]: e.target.value }));
                       setFormError(null);
                     }}
-                    className="w-14 text-right font-mono bg-white dark:bg-slate-800 text-ink-primary border border-slate-300 dark:border-slate-600 rounded px-1.5 py-0.5"
+                    className="w-14 text-right font-mono bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-600 rounded px-1.5 py-0.5"
                   />
                 </label>
               ))}
@@ -219,7 +219,7 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label htmlFor="daybook-deposit" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="daybook-deposit" className="block text-xs font-medium text-ink-secondary mb-1">
               {tx(language, 'Optional Deposit to Bank (NPR)', 'बैंक जम्मा (ऐच्छिक)')}
             </label>
             <input
@@ -233,12 +233,12 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
                 setFormError(null);
               }}
               className={`w-full h-11 px-3 text-xs font-mono bg-surface-panel text-ink-primary border rounded-md ${
-                depositCheck.ok ? 'border-slate-300 dark:border-slate-700' : 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30'
+                depositCheck.ok ? 'border-border-strong' : 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30'
               }`}
             />
           </div>
           <div>
-            <label htmlFor="daybook-note" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="daybook-note" className="block text-xs font-medium text-ink-secondary mb-1">
               {tx(language, 'Closing Note', 'कैफियत')}
             </label>
             <input
@@ -247,22 +247,22 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={tx(language, 'Handed over safe key...', 'सेफ साँचो बुझाइएको...')}
-              className="w-full h-11 px-3 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
+              className="w-full h-11 px-3 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md"
             />
           </div>
         </div>
 
         {formError && (
-          <div role="alert" className="px-3 py-2 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-md text-xs text-rose-800 dark:text-rose-200">
+          <div role="alert" className="px-3 py-2 bg-status-critical-soft border border-status-critical-border rounded-md text-xs text-status-critical">
             {formError}
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-700 dark:text-slate-300">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-surface-muted border border-border-hairline rounded-md text-xs text-ink-secondary">
           <span>
             {tx(language, 'Counted:', 'गनेको:')} <strong className="font-mono tabular-nums text-ink-primary">{formatNpr(countedCash, true, language)}</strong>
           </span>
-          <span className={Math.abs(variance) < 0.01 ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-amber-700 dark:text-amber-400 font-semibold'}>
+          <span className={Math.abs(variance) < 0.01 ? 'text-status-positive font-semibold' : 'text-status-caution font-semibold'}>
             {tx(language, 'Variance:', 'फरक:')} <span className="font-mono tabular-nums">{formatNpr(variance, true, language)}</span>
           </span>
         </div>

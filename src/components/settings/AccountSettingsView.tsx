@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { tx } from '../../core/i18n';
 import type { SettingsTabId } from '../../core/navigation';
 import { getAllowedSettingsTabs, type PinLockConfig, type StaffRole } from '../../core/security';
+import type { OutboxItemKind } from '../../core/offlineOutbox';
 import type { AuditAction, CompanyProfile, KoshLedgerState, Language, TaxSlabScheme } from '../../core/types';
 import type { ThemeMode } from '../../hooks/useTheme';
-import { SegmentedTabs } from '../ui';
+import { SegmentedTabs, Tooltip } from '../ui';
 import { BusinessTaxTab } from './BusinessTaxTab';
 import { PrintReceiptsTab } from './PrintReceiptsTab';
 import { ProfileTab } from './ProfileTab';
@@ -64,6 +65,13 @@ export interface AccountSettingsViewProps {
   onPinPublisherKey?: (input: { keyId: string; label: string; publicKeySpkiBase64: string }) => void;
   onRevokePublisherKey?: (keyId: string) => void;
   onOpenAuditReport?: () => void;
+  onEnqueueOutbox?: (input: {
+    idempotencyKey: string;
+    kind: OutboxItemKind;
+    label: string;
+    targetUrl?: string;
+    payload: unknown;
+  }) => { enqueued: boolean; reason?: string };
   onExportBackup?: () => void;
   onResetDemo: () => void;
   onFactoryWipe?: () => void;
@@ -126,6 +134,7 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
   onPinPublisherKey,
   onRevokePublisherKey,
   onOpenAuditReport,
+  onEnqueueOutbox,
   onExportBackup,
   onResetDemo,
   onFactoryWipe,
@@ -168,17 +177,18 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3">
-        <div>
+        <div className="flex items-center gap-2">
           <h2 className="text-lg font-semibold text-ink-primary">
             {tx(language, 'Account & Settings', 'खाता र सेटिङ')}
           </h2>
-          <p className="text-xs text-ink-muted mt-0.5">
-            {tx(
+          <Tooltip
+            label={tx(language, 'Settings scope', 'सेटिङ जानकारी')}
+            text={tx(
               language,
-              'Manage your profile, business tax defaults, print layouts, PIN security, backups, and encrypted server sync.',
-              'प्रोफाइल, व्यवसाय कर सेटिङ, प्रिन्ट साइज, पिन सुरक्षा, ब्याकअप र सर्भर सिङ्क एकै स्थानबाट व्यवस्थापन गर्नुहोस्।'
+              'Owner-only workspace controls: profile, tax defaults, print layouts, roles, sync vault, BS calendar, and extensions.',
+              'मालिक-मात्र सेटिङ: प्रोफाइल, कर, प्रिन्ट, भूमिका, सिङ्क, बि.सं. पात्रो र प्लगइन।'
             )}
-          </p>
+          />
         </div>
 
         <div className="overflow-x-auto pb-1">
@@ -278,6 +288,7 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
           onPinPublisherKey={onPinPublisherKey}
           onRevokePublisherKey={onRevokePublisherKey}
           onOpenAuditReport={onOpenAuditReport}
+          onEnqueueOutbox={onEnqueueOutbox}
           onExportBackup={onExportBackup}
           onResetDemo={onResetDemo}
           onFactoryWipe={onFactoryWipe}

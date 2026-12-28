@@ -20,9 +20,11 @@ import {
 } from '../../core/plugins/harness';
 import type { VerifyPluginPackResult } from '../../core/plugins/signedPacks';
 import type { CustomBankParserSpec, PluginSlot } from '../../core/plugins/types';
+import type { OutboxItemKind } from '../../core/offlineOutbox';
 import { isReadOnlyRole, StaffRole } from '../../core/security';
 import type { KoshLedgerState, Language } from '../../core/types';
-import { Button, StatusLabel } from '../ui';
+import { Button, StatusLabel, Tooltip } from '../ui';
+import { HybridErpWorkbenchSection } from './HybridErpWorkbenchSection';
 import { SignedPackTesterSection } from './SignedPackTesterSection';
 
 interface PlugHarnessPanelProps {
@@ -37,6 +39,13 @@ interface PlugHarnessPanelProps {
   onPinPublisherKey?: (input: { keyId: string; label: string; publicKeySpkiBase64: string }) => void;
   onRevokePublisherKey?: (keyId: string) => void;
   onOpenAuditReport?: () => void;
+  onEnqueueOutbox?: (input: {
+    idempotencyKey: string;
+    kind: OutboxItemKind;
+    label: string;
+    targetUrl?: string;
+    payload: unknown;
+  }) => { enqueued: boolean; reason?: string };
 }
 
 function slotLabel(slot: PluginSlot, language: Language): string {
@@ -55,6 +64,14 @@ function slotLabel(slot: PluginSlot, language: Language): string {
       return tx(language, 'Pre-Issue Validator', 'पूर्व-बीजक जाँचक');
     case 'REPORT_EXTENSION':
       return tx(language, 'Report Extension', 'रिपोर्ट एक्सटेन्सन');
+    case 'LABEL_TEMPLATE':
+      return tx(language, 'Label Template', 'लेबल टेम्प्लेट');
+    case 'THERMAL_PRINT_TEMPLATE':
+      return tx(language, 'Thermal Receipt', 'थर्मल रसिद');
+    case 'CONNECTOR_WEBHOOK':
+      return tx(language, 'Webhook Connector', 'वेबहुक कनेक्टर');
+    case 'ERP_IMPORTER':
+      return tx(language, 'ERP Importer', 'ERP आयात');
   }
 }
 
@@ -70,6 +87,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
   onPinPublisherKey,
   onRevokePublisherKey,
   onOpenAuditReport,
+  onEnqueueOutbox,
 }) => {
   const readOnly = isReadOnlyRole(activeStaffRole);
   const plugins = useMemo(() => getRegisteredPlugins([], state.company), [state.company]);
@@ -112,21 +130,20 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
     <div id="plug-harness-panel" className="space-y-6">
       {/* 1. Sealed Core + Plug Slot Registry */}
       <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-border-hairline flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <Puzzle className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-ink-primary">
-                {tx(language, 'Extensions & Bank Parsers', 'एक्सटेन्सन र बैंक पार्सर')}
-              </h3>
-            </div>
-            <p className="text-xs text-ink-secondary max-w-2xl">
-              {tx(
+        <div className="px-5 py-4 border-b border-border-hairline flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Puzzle className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-ink-primary">
+              {tx(language, 'Extensions & Hybrid ERP Plugs', 'एक्सटेन्सन र हाइब्रिड ERP प्लग')}
+            </h3>
+            <Tooltip
+              label={tx(language, 'Plugin isolation details', 'प्लगइन सुरक्षा जानकारी')}
+              text={tx(
                 language,
-                'Extend bank parsers, pre-issue validators, management ratios, and print footers without risking IRD billing sequences, SHA-256 audit chains, or Dr = Cr ledger invariants.',
-                'बिल नम्बर, SHA-256 अडिट चेन वा दोहोरो प्रविष्टि नियम नखल्बल्याई बैंक पार्सर, पूर्व-बीजक जाँच, अनुपात र प्रिन्ट फुटर थप्नुहोस्।'
+                'Sandboxed slots extend parsers, labels, thermal receipts, webhooks, and validators without mutating IRD sequences or Dr = Cr ledger invariants.',
+                'स्यान्डबक्स प्लगहरूले बिल क्रम वा दोहोरो प्रविष्टि नियम नखल्बल्याई प्रणाली विस्तार गर्छन्।'
               )}
-            </p>
+            />
           </div>
 
           <div className="flex items-center gap-2 text-xs text-ink-secondary">
@@ -139,7 +156,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
           </div>
         </div>
 
-        <div className="divide-y divide-slate-200 dark:divide-slate-800">
+        <div className="divide-y divide-border-hairline">
           {plugins.map((plug) => {
             const active = enabledIds.has(plug.manifest.id);
             return (
@@ -195,16 +212,16 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
               plug-management-ratios
             </span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800">
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-border-hairline">
             {reportMetrics.map((metric) => (
               <div key={`${metric.pluginId}-${metric.id}`} className="px-5 py-4 space-y-1">
                 <p className="text-xs text-ink-muted">{metric.label}</p>
                 <p
                   className={`text-lg font-semibold font-mono tabular-nums ${
                     metric.tone === 'positive'
-                      ? 'text-emerald-700 dark:text-emerald-400'
+                      ? 'text-status-positive'
                       : metric.tone === 'caution'
-                        ? 'text-amber-700 dark:text-amber-400'
+                        ? 'text-status-caution'
                         : 'text-ink-primary'
                   }`}
                 >
@@ -261,8 +278,8 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
 
         {auditReport ? (
           <div className="p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex flex-wrap items-center gap-2 text-slate-700 dark:text-slate-300">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-3 border-b border-border-hairline">
+              <div className="flex flex-wrap items-center gap-2 text-ink-secondary">
                 <StatusLabel
                   tone={
                     auditReport.overallStatus === 'VERIFIED'
@@ -287,7 +304,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
               )}
             </div>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-border-hairline">
               {auditReport.checks.map((item) => (
                 <div key={item.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
                   <div className="min-w-0">
@@ -347,7 +364,15 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
         )}
       </section>
 
-      {/* 4. Extracted Sandboxed Extension & Signed Pack Tester */}
+      {/* 4. Hybrid ERP Interactive Workbench */}
+      <HybridErpWorkbenchSection
+        state={state}
+        language={language}
+        readOnly={readOnly}
+        onEnqueueOutbox={onEnqueueOutbox}
+      />
+
+      {/* 5. Extracted Sandboxed Extension & Signed Pack Tester */}
       <SignedPackTesterSection
         language={language}
         readOnly={readOnly}

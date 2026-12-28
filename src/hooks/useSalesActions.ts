@@ -26,15 +26,20 @@ import {
   transferStockBetweenGodowns,
 } from '../core/irdEngine';
 import {
+  convertChallanToInvoice,
   issueChallanFromInvoice,
   issueDeliveryChallan,
   issueGatePass,
+  logVehicleEntry,
+  markVehicleExit,
   updateChallanStatus,
+  updateChallanVcts,
   updateGatePassStatus,
   type CreateChallanInput,
   type CreateGatePassInput,
+  type LogVehicleEntryInput,
 } from '../core/dispatchEngine';
-import { isReadOnlyRole, validateCbmsEndpointUrl } from '../core/security';
+import { type RestrictedAction, validateCbmsEndpointUrl } from '../core/security';
 import {
   CreditNote,
   DeliveryChallan,
@@ -45,8 +50,10 @@ import {
   PriceTier,
   SplitPaymentBreakdown,
   TaxInvoice,
+  VctsMeta,
+  VehicleEntry,
 } from '../core/types';
-import type { LedgerActionDeps } from './types';
+import { assertHookMutable, type LedgerActionDeps } from './types';
 
 export function useSalesActions(deps: LedgerActionDeps) {
   const {
@@ -54,6 +61,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
     language,
     activeWorkspaceId,
     activeStaffRole,
+    roleMatrix,
     isOnline,
     commitState,
     setNotice,
@@ -62,17 +70,8 @@ export function useSalesActions(deps: LedgerActionDeps) {
     runWithDaybookGuard,
   } = deps;
 
-  const assertMutable = () => {
-    if (isReadOnlyRole(activeStaffRole)) {
-      throw new Error(
-        tx(
-          language,
-          'Read-only Auditor account cannot create, edit, or post vouchers.',
-          'अडिटर (हेर्ने मात्र) खाताबाट कारोबार दर्ता वा परिवर्तन गर्न मिल्दैन।'
-        )
-      );
-    }
-  };
+  const assertMutable = () => assertHookMutable(activeStaffRole, language, undefined, roleMatrix);
+  const assertAction = (action: RestrictedAction) => assertHookMutable(activeStaffRole, language, action, roleMatrix);
 
   const handleCreateInvoice = (input: {
     dateAd: string;
@@ -244,7 +243,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
   };
 
   const handleIssueChallan = (input: Omit<CreateChallanInput, 'actor' | 'timestampIso'>): DeliveryChallan => {
-    assertMutable();
+    assertAction('CHALLAN_MANAGE');
     const res = issueDeliveryChallan(withActiveActor(state), input);
     commitState(
       restoreCompanyOperator(res.state, state),
@@ -254,7 +253,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
   };
 
   const handleIssueChallanFromInvoice = (invoice: TaxInvoice): DeliveryChallan => {
-    assertMutable();
+    assertAction('CHALLAN_MANAGE');
     const res = issueChallanFromInvoice(withActiveActor(state), invoice);
     commitState(
       restoreCompanyOperator(res.state, state),
@@ -269,7 +268,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
     receivedByName?: string;
     receivedNote?: string;
   }) => {
-    assertMutable();
+    assertAction('CHALLAN_MANAGE');
     const res = updateChallanStatus(withActiveActor(state), input);
     commitState(
       restoreCompanyOperator(res.state, state),
@@ -278,7 +277,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
   };
 
   const handleIssueGatePass = (input: Omit<CreateGatePassInput, 'actor' | 'timestampIso'>): GatePass => {
-    assertMutable();
+    assertAction('GATEPASS_MANAGE');
     const res = issueGatePass(withActiveActor(state), input);
     commitState(
       restoreCompanyOperator(res.state, state),
@@ -291,13 +290,86 @@ export function useSalesActions(deps: LedgerActionDeps) {
     gatePassId: string;
     status: GatePass['status'];
     securityRemark?: string;
+    receivedBackBy?: string;
   }) => {
-    assertMutable();
+    assertAction('GATEPASS_MANAGE');
     const res = updateGatePassStatus(withActiveActor(state), input);
     commitState(
       restoreCompanyOperator(res.state, state),
       tx(language, `Updated ${res.gatePass.gatePassNo} → ${res.gatePass.status}`, `${res.gatePass.gatePassNo} → ${res.gatePass.status}`)
     );
+  };
+
+  const handleLogVehicleEntry = (input: Omit<LogVehicleEntryInput, 'actor' | 'timestampIso'>): VehicleEntry => {
+    assertAction('GATES_LOG');
+    const res = logVehicleEntry(withActiveActor(state), input);
+    commitState(
+      restoreCompanyOperator(res.state, state),
+      tx(
+        language,
+        `Logged ${res.entry.direction} vehicle ${res.entry.vehicleNo} (${res.entry.entryNo})`,
+        `सवारी दर्ता भयो: ${res.entry.vehicleNo} (${res.entry.entryNo})`
+      )
+    );
+    return res.entry;
+  };
+
+  const handleMarkVehicleExit = (input: {
+    vehicleEntryId: string;
+    grossWeightKg?: number;
+    tareWeightKg?: number;
+    remarks?: string;
+  }) => {
+    assertAction('GATES_LOG');
+    const res = markVehicleExit(withActiveActor(state), input);
+    commitState(
+      restoreCompanyOperator(res.state, state),
+      tx(
+        language,
+        `Marked ${res.entry.vehicleNo} exited (${res.entry.entryNo})`,
+        `${res.entry.vehicleNo} बाहिरिएको दर्ता भयो (${res.entry.entryNo})`
+      )
+    );
+  };
+
+  const handleUpdateChallanVcts = (input: {
+    challanId: string;
+    vcts: Partial<VctsMeta>;
+    vehicleNo?: string;
+    driverName?: string;
+    driverPhone?: string;
+    transporterName?: string;
+  }) => {
+    assertAction('VCTS_MANAGE');
+    const res = updateChallanVcts(withActiveActor(state), input);
+    commitState(
+      restoreCompanyOperator(res.state, state),
+      tx(
+        language,
+        `Updated VCTS for ${res.challan.challanNo} (${res.challan.vcts?.status ?? 'DRAFT'})`,
+        `${res.challan.challanNo} को VCTS अपडेट भयो`
+      )
+    );
+  };
+
+  const handleConvertChallanToInvoice = (input: {
+    challanId: string;
+    paymentMode?: TaxInvoice['paymentMode'];
+  }): TaxInvoice => {
+    assertAction('CONVERT_CHALLAN');
+    const res = convertChallanToInvoice(withActiveActor(state), {
+      ...input,
+      isOnline,
+    });
+    commitState(
+      restoreCompanyOperator(res.state, state),
+      tx(
+        language,
+        `Converted ${res.challan.challanNo} → Tax Invoice ${res.invoice.billNo}`,
+        `${res.challan.challanNo} बाट कर बीजक ${res.invoice.billNo} जारी भयो`
+      )
+    );
+    return res.invoice;
   };
 
   const handleCreateQuotation = (input: {
@@ -512,6 +584,10 @@ export function useSalesActions(deps: LedgerActionDeps) {
     handleUpdateChallanStatus,
     handleIssueGatePass,
     handleUpdateGatePassStatus,
+    handleLogVehicleEntry,
+    handleMarkVehicleExit,
+    handleUpdateChallanVcts,
+    handleConvertChallanToInvoice,
     handleCreateQuotation,
     handleConvertQuotation,
     handleCancelQuotation,

@@ -7,6 +7,7 @@ import {
   Keyboard,
   Layers,
   RefreshCw,
+  ScanText,
   ShieldAlert,
   ShieldCheck,
   Volume2,
@@ -15,8 +16,15 @@ import {
 import { decodeBarcodeFromImageData } from '../core/barcodeDecoder';
 import { tx } from '../core/i18n';
 import { verifyKoshQrPayload, type KoshQrVerificationResult } from '../core/koshQr';
+import {
+  type OcrMode,
+  type OcrScanResult,
+  type ParsedProductOcr,
+  type ParsedVehicleOcr,
+  recognizeImageTextOffline,
+} from '../core/ocrEngine';
 import type { Language } from '../core/types';
-import { Button, Modal } from './ui';
+import { Button, Modal, SegmentedTabs, StatusLabel, TextField } from './ui';
 
 const SUPPORTED_FORMATS = ['qr_code', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
 
@@ -30,15 +38,20 @@ interface BarcodeDetectorLike {
 
 type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
 
+type ScanTab = 'BARCODE' | 'OCR';
+
 export interface ScanModalProps {
   open: boolean;
   onClose: () => void;
   onDetected: (rawValue: string) => boolean | void;
+  onOcrParsed?: (result: OcrScanResult) => void;
   language: Language;
   title: string;
   hint?: string;
-  /** Enable multi-item continuous scanning toggle (great for POS quick billing). */
   allowContinuous?: boolean;
+  enableOcr?: boolean;
+  ocrMode?: OcrMode;
+  initialTab?: ScanTab;
 }
 
 function playScanBeep() {
@@ -67,10 +80,14 @@ export function ScanModal({
   open,
   onClose,
   onDetected,
+  onOcrParsed,
   language,
   title,
   hint,
   allowContinuous = false,
+  enableOcr = false,
+  ocrMode = 'GENERAL',
+  initialTab = 'BARCODE',
 }: ScanModalProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -84,6 +101,7 @@ export function ScanModal({
   onDetectedRef.current = onDetected;
   onCloseRef.current = onClose;
 
+  const [activeTab, setActiveTab] = useState<ScanTab>(enableOcr ? initialTab : 'BARCODE');
   const [manualMode, setManualMode] = useState(false);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [torchSupported, setTorchSupported] = useState(false);
@@ -97,6 +115,15 @@ export function ScanModal({
   const [verifyResult, setVerifyResult] = useState<KoshQrVerificationResult | null>(null);
   const [scanNote, setScanNote] = useState('');
   const [lastFeedback, setLastFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Offline OCR state
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState(0);
+  const [ocrError, setOcrError] = useState('');
+  const [ocrRawText, setOcrRawText] = useState('');
+  const [ocrConfidence, setOcrConfidence] = useState(0);
+  const [productDraft, setProductDraft] = useState<ParsedProductOcr | null>(null);
+  const [vehicleDraft, setVehicleDraft] = useState<ParsedVehicleOcr | null>(null);
 
   const continuousRef = useRef(continuousMode);
   const soundRef = useRef(soundEnabled);
@@ -138,6 +165,7 @@ export function ScanModal({
 
   useEffect(() => {
     if (!open) {
+      setActiveTab(enableOcr ? initialTab : 'BARCODE');
       setManualMode(false);
       setTorchOn(false);
       setTorchSupported(false);
@@ -148,10 +176,18 @@ export function ScanModal({
       setLastFeedback(null);
       setScanCount(0);
       setEngineMode(null);
+      setOcrBusy(false);
+      setOcrProgress(0);
+      setOcrError('');
+      setOcrRawText('');
+      setOcrConfidence(0);
+      setProductDraft(null);
+      setVehicleDraft(null);
       lastScanRef.current = { value: '', time: 0 };
       return;
     }
-  }, [open]);
+    setActiveTab(enableOcr ? initialTab : 'BARCODE');
+  }, [open, enableOcr, initialTab]);
 
   useEffect(() => {
     if (!open || manualMode) return;
@@ -182,7 +218,7 @@ export function ScanModal({
             'क्यामेरा प्रयोग गर्न HTTPS वा समर्थित उपकरण चाहिन्छ। छवि अपलोड गर्नुहोस् वा कोड टाइप गर्नुहोस्।'
           )
         );
-        setManualMode(true);
+        if (activeTab === 'BARCODE') setManualMode(true);
         return;
       }
 
@@ -223,6 +259,10 @@ export function ScanModal({
         }
         setEngineMode(nativeDetector ? 'native' : 'fallback');
 
+        if (activeTab !== 'BARCODE') {
+          return;
+        }
+
         const scanOnce = async () => {
           if (cancelled || isDetectingRef.current) return;
           const activeVideo = videoRef.current;
@@ -237,7 +277,6 @@ export function ScanModal({
                 detectedRaw = codes[0].rawValue.trim();
               }
             }
-            // Cross-browser 1D barcode fallback (Safari / Firefox / Desktop / EAN/UPC/Code128/Code39)
             if (!detectedRaw) {
               const canvas = canvasRef.current;
               if (canvas) {
@@ -275,7 +314,7 @@ export function ScanModal({
               }
             }
           } catch {
-            // transient frame errors: keep polling
+            // transient frame errors
           } finally {
             isDetectingRef.current = false;
           }
@@ -286,21 +325,21 @@ export function ScanModal({
         }, nativeDetector ? 260 : 220);
       } catch (err) {
         if (cancelled) return;
-        setManualMode(true);
+        if (activeTab === 'BARCODE') setManualMode(true);
         if (err instanceof Error && err.name === 'NotAllowedError') {
           setCameraError(
             tx(
               language,
-              'Camera permission was denied. Upload an image or enter the barcode manually below.',
-              'क्यामेरा अनुमति निषेध गरिएको छ। छवि अपलोड गर्नुहोस् वा तल कोड म्यानुअल रूपमा राख्नुहोस्।'
+              'Camera permission was denied. Upload an image or enter values manually.',
+              'क्यामेरा अनुमति निषेध गरिएको छ। छवि अपलोड गर्नुहोस् वा म्यानुअल रूपमा राख्नुहोस्।'
             )
           );
         } else {
           setCameraError(
             tx(
               language,
-              'Could not start camera stream. Upload a barcode image or enter the code manually below.',
-              'क्यामेरा सुरु गर्न सकिएन। छवि अपलोड गर्नुहोस् वा तल कोड टाइप गर्नुहोस्।'
+              'Could not start camera stream. Upload an image instead.',
+              'क्यामेरा सुरु गर्न सकिएन। छवि अपलोड गर्नुहोस्।'
             )
           );
         }
@@ -311,7 +350,7 @@ export function ScanModal({
       cancelled = true;
       stopCamera();
     };
-  }, [open, manualMode, facingMode, language, handleDecodedValue]);
+  }, [open, manualMode, facingMode, language, activeTab, handleDecodedValue]);
 
   const toggleTorch = async () => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -327,10 +366,60 @@ export function ScanModal({
     }
   };
 
+  const runOcrOnSource = async (source: HTMLVideoElement | ImageBitmap) => {
+    setOcrBusy(true);
+    setOcrProgress(5);
+    setOcrError('');
+    setOcrRawText('');
+    setProductDraft(null);
+    setVehicleDraft(null);
+    try {
+      const result = await recognizeImageTextOffline(source, ocrMode, (pct) => {
+        setOcrProgress(pct);
+      });
+      setOcrRawText(result.rawText);
+      setOcrConfidence(result.confidence);
+      if (result.product) setProductDraft({ ...result.product });
+      if (result.vehicle) setVehicleDraft({ ...result.vehicle });
+      if (!result.rawText) {
+        setOcrError(
+          tx(
+            language,
+            'No clear text detected. Try moving closer with brighter lighting or uploading a sharper image.',
+            'स्पष्ट अक्षर भेटिएन। उज्यालोमा नजिकबाट वा सफा छवि अपलोड गर्नुहोस्।'
+          )
+        );
+      } else if (soundRef.current) {
+        playScanBeep();
+      }
+    } catch {
+      setOcrError(
+        tx(
+          language,
+          'In-browser OCR engine could not initialize offline (language data not cached yet). Barcode/QR scanning still works instantly.',
+          'अफलाइन OCR इन्जिन सुरु हुन सकेन (भाषा डेटा क्यास भएको छैन)। बारकोड/QR स्क्यान तुरुन्तै चल्छ।'
+        )
+      );
+    } finally {
+      setOcrBusy(false);
+      setOcrProgress(0);
+    }
+  };
+
+  const handleCaptureOcrFrame = async () => {
+    const activeVideo = videoRef.current;
+    if (!activeVideo || activeVideo.readyState < 2 || activeVideo.videoWidth === 0) {
+      setOcrError(tx(language, 'Camera frame not ready yet.', 'क्यामेरा अझै तयार छैन।'));
+      return;
+    }
+    await runOcrOnSource(activeVideo);
+  };
+
   const handleFileUpload = async (file: File | undefined) => {
     if (!file) return;
     setScanNote('');
-    const DetectorCtor = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
+    setOcrError('');
+
     try {
       if (typeof createImageBitmap !== 'function') {
         setScanNote(
@@ -340,11 +429,19 @@ export function ScanModal({
             'यो ब्राउजरमा छवि डिकोड उपलब्ध छैन। तल कोड पेस्ट गर्नुहोस्।'
           )
         );
-        setManualMode(true);
+        if (activeTab === 'BARCODE') setManualMode(true);
         return;
       }
 
       const bitmap = await createImageBitmap(file);
+
+      if (activeTab === 'OCR') {
+        await runOcrOnSource(bitmap);
+        bitmap.close?.();
+        return;
+      }
+
+      const DetectorCtor = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
       let raw = '';
 
       if (DetectorCtor) {
@@ -394,7 +491,7 @@ export function ScanModal({
         }
       }
     } catch {
-      setScanNote(tx(language, 'Could not read barcode image.', 'बारकोड छवि पढ्न सकिएन।'));
+      setScanNote(tx(language, 'Could not read image.', 'छवि पढ्न सकिएन।'));
     }
   };
 
@@ -414,36 +511,197 @@ export function ScanModal({
     }
   };
 
+  const handleApplyOcr = () => {
+    const payload: OcrScanResult = {
+      mode: ocrMode,
+      rawText: ocrRawText,
+      confidence: ocrConfidence,
+      product: productDraft ?? undefined,
+      vehicle: vehicleDraft ?? undefined,
+    };
+    if (onOcrParsed) {
+      onOcrParsed(payload);
+    } else if (ocrMode === 'VEHICLE' && vehicleDraft?.vehicleNo) {
+      onDetected(vehicleDraft.vehicleNo);
+    } else if (productDraft?.barcode || productDraft?.sku) {
+      onDetected(productDraft.barcode || productDraft.sku || ocrRawText);
+    } else if (ocrRawText) {
+      onDetected(ocrRawText);
+    }
+    onClose();
+  };
+
   return (
     <Modal open={open} onClose={onClose} labelledBy="scan-modal-title" title={title}>
       <div className="space-y-3">
         {hint ? <p className="text-xs text-ink-muted">{hint}</p> : null}
 
-        {!manualMode ? (
-          <div className="space-y-2">
+        {enableOcr && (
+          <SegmentedTabs<ScanTab>
+            ariaLabel={tx(language, 'Scanner mode', 'स्क्यानर प्रकार')}
+            value={activeTab}
+            onChange={(next) => {
+              setActiveTab(next);
+              setScanNote('');
+              setOcrError('');
+              if (next === 'OCR') setManualMode(false);
+            }}
+            items={[
+              { id: 'BARCODE', label: tx(language, 'Barcode / QR', 'बारकोड / QR') },
+              {
+                id: 'OCR',
+                label:
+                  ocrMode === 'VEHICLE'
+                    ? tx(language, 'Plate OCR', 'नम्बर प्लेट OCR')
+                    : tx(language, 'Label OCR', 'लेबल OCR'),
+              },
+            ]}
+          />
+        )}
+
+        {activeTab === 'BARCODE' ? (
+          <>
+            {!manualMode ? (
+              <div className="space-y-2">
+                <div className="relative overflow-hidden rounded-lg bg-slate-950 aspect-[4/3]">
+                  <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
+                  <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-6 top-1/2 -translate-y-1/2 h-24 rounded-lg border-2 border-white/75 overflow-hidden"
+                  >
+                    <div className="w-full h-0.5 bg-white/90 mt-12 kosh-scanline" />
+                  </div>
+
+                  <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                    {torchSupported && (
+                      <button
+                        type="button"
+                        onClick={() => void toggleTorch()}
+                        aria-label={torchOn ? tx(language, 'Turn off flashlight', 'टर्च बन्द') : tx(language, 'Turn on flashlight', 'टर्च खोल्नुहोस्')}
+                        className="inline-flex items-center justify-center w-9 h-9 rounded-md bg-slate-900/75 text-white hover:bg-slate-900 transition-colors"
+                      >
+                        {torchOn ? <FlashlightOff className="w-4 h-4" /> : <Flashlight className="w-4 h-4" />}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setFacingMode((m) => (m === 'environment' ? 'user' : 'environment'))}
+                      aria-label={tx(language, 'Switch camera', 'क्यामेरा फेर्नुहोस्')}
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-md bg-slate-900/75 text-white hover:bg-slate-900 transition-colors"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSoundEnabled((s) => !s)}
+                      aria-label={soundEnabled ? tx(language, 'Mute scan beep', 'आवाज बन्द') : tx(language, 'Enable scan beep', 'आवाज खोल्नुहोस्')}
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-md bg-slate-900/75 text-white hover:bg-slate-900 transition-colors"
+                    >
+                      {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                    </button>
+                  </div>
+
+                  <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-xs text-white/90 pointer-events-none">
+                    <span className="font-mono">
+                      {engineMode === 'native'
+                        ? tx(language, 'QR + Barcode ready', 'QR + बारकोड तयार')
+                        : engineMode === 'fallback'
+                          ? tx(language, 'EAN / UPC / Code 128 / 39', 'EAN / UPC / Code 128 / 39')
+                          : tx(language, 'Starting camera…', 'क्यामेरा खुल्दैछ…')}
+                    </span>
+                    {scanCount > 0 && (
+                      <span className="font-mono tabular-nums bg-slate-900/75 px-2 py-0.5 rounded">
+                        {scanCount} {tx(language, 'scanned', 'स्क्यान')}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {lastFeedback && (
+                  <div
+                    className={`px-3 py-1.5 rounded-md border text-xs font-mono kosh-badge-settle ${
+                      lastFeedback.ok
+                        ? 'bg-status-positive-soft border-status-positive-border text-status-positive'
+                        : 'bg-status-critical-soft border-status-critical-border text-status-critical'
+                    }`}
+                  >
+                    {lastFeedback.ok ? '✓ ' : '✕ '}
+                    {lastFeedback.text}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs text-ink-secondary">
+                  <Keyboard className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
+                  <span>
+                    {cameraError ||
+                      tx(
+                        language,
+                        'Enter or scan a product barcode / SKU, or upload a barcode image.',
+                        'बारकोड / SKU टाइप वा स्क्यान गर्नुहोस्, वा छवि अपलोड गर्नुहोस्।'
+                      )}
+                  </span>
+                </div>
+                <TextField
+                  id="scan-manual-code"
+                  ref={manualInputRef}
+                  label={tx(language, 'Scanned code value', 'स्क्यान गरिएको कोड')}
+                  value={manualValue}
+                  onChange={(e) => {
+                    setManualValue(e.target.value);
+                    setVerifyResult(null);
+                    setScanNote('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleVerifyOrSubmit();
+                    }
+                  }}
+                  placeholder={tx(language, 'Barcode, SKU, or Kosh QR payload', 'बारकोड, SKU, वा कोश QR कोड')}
+                  className="font-mono"
+                />
+              </div>
+            )}
+
+            {verifyResult && (
+              <div
+                className={`p-3 rounded-md border text-xs space-y-1 kosh-badge-settle ${
+                  verifyResult.arithmeticOk && verifyResult.digestOk !== false
+                    ? 'bg-status-positive-soft border-status-positive-border text-status-positive'
+                    : 'bg-status-critical-soft border-status-critical-border text-status-critical'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 font-semibold">
+                  {verifyResult.arithmeticOk && verifyResult.digestOk !== false ? (
+                    <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{verifyResult.summaryMessage}</span>
+                </div>
+                <p className="font-mono">
+                  {verifyResult.payload.seller} · PAN {verifyResult.payload.pan} · {verifyResult.payload.dateBs || verifyResult.payload.dateAd}
+                </p>
+                <p className="font-mono">
+                  NPR {verifyResult.payload.total.toFixed(2)}
+                  {verifyResult.payload.challanRef ? ` · Challan ${verifyResult.payload.challanRef}` : ''}
+                  {verifyResult.payload.vehicleNo ? ` · ${verifyResult.payload.vehicleNo}` : ''}
+                </p>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="space-y-3">
             <div className="relative overflow-hidden rounded-lg bg-slate-950 aspect-[4/3]">
               <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
-              <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
-              {/* Reticle overlay with compositor-only laser scanline */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-6 top-1/2 -translate-y-1/2 h-24 rounded-lg border-2 border-teal-400/80 overflow-hidden"
-              >
-                <div className="w-full h-0.5 bg-teal-300/90 mt-12 kosh-scanline" />
-              </div>
-
-              {/* Camera quick controls inside viewport */}
+                className="pointer-events-none absolute inset-x-4 inset-y-6 rounded-lg border border-white/60"
+              />
               <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
-                {torchSupported && (
-                  <button
-                    type="button"
-                    onClick={() => void toggleTorch()}
-                    aria-label={torchOn ? tx(language, 'Turn off flashlight', 'टर्च बन्द') : tx(language, 'Turn on flashlight', 'टर्च खोल्नुहोस्')}
-                    className="inline-flex items-center justify-center w-9 h-9 rounded-md bg-slate-900/75 text-white hover:bg-slate-900 transition-colors"
-                  >
-                    {torchOn ? <FlashlightOff className="w-4 h-4" /> : <Flashlight className="w-4 h-4" />}
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={() => setFacingMode((m) => (m === 'environment' ? 'user' : 'environment'))}
@@ -452,107 +710,171 @@ export function ScanModal({
                 >
                   <RefreshCw className="w-4 h-4" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setSoundEnabled((s) => !s)}
-                  aria-label={soundEnabled ? tx(language, 'Mute scan beep', 'आवाज बन्द') : tx(language, 'Enable scan beep', 'आवाज खोल्नुहोस्')}
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-md bg-slate-900/75 text-white hover:bg-slate-900 transition-colors"
-                >
-                  {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-                </button>
               </div>
-
               <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-xs text-white/90 pointer-events-none">
                 <span className="font-mono">
-                  {engineMode === 'native'
-                    ? tx(language, 'QR + Barcode ready', 'QR + बारकोड तयार')
-                    : engineMode === 'fallback'
-                      ? tx(language, 'EAN / UPC / Code 128 / 39', 'EAN / UPC / Code 128 / 39')
-                      : tx(language, 'Starting camera…', 'क्यामेरा खुल्दैछ…')}
+                  {tx(language, 'On-device OCR · Zero cloud upload', 'यही उपकरणमा OCR · क्लाउड बिना')}
                 </span>
-                {scanCount > 0 && (
-                  <span className="font-mono tabular-nums bg-slate-900/75 px-2 py-0.5 rounded">
-                    {scanCount} {tx(language, 'scanned', 'स्क्यान')}
+                {ocrBusy && (
+                  <span className="font-mono tabular-nums bg-slate-900/80 px-2 py-0.5 rounded">
+                    {ocrProgress}%
                   </span>
                 )}
               </div>
             </div>
 
-            {lastFeedback && (
-              <div
-                className={`px-3 py-1.5 rounded-md border text-xs font-mono kosh-badge-settle ${
-                  lastFeedback.ok
-                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                    : 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
-                }`}
+            {cameraError && (
+              <p className="text-xs text-status-caution">{cameraError}</p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={ocrBusy}
+                onClick={() => void handleCaptureOcrFrame()}
               >
-                {lastFeedback.ok ? '✓ ' : '✕ '}
-                {lastFeedback.text}
+                <ScanText className="w-3.5 h-3.5" aria-hidden="true" />
+                {ocrBusy
+                  ? tx(language, `Reading ${ocrProgress}%…`, `पढ्दैछ ${ocrProgress}%…`)
+                  : tx(language, 'Capture & Read Text', 'फोटो खिची पढ्नुहोस्')}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={ocrBusy}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <ImageUp className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'Upload Label Photo', 'लेबल फोटो अपलोड')}
+              </Button>
+            </div>
+
+            {ocrError && (
+              <p role="alert" className="p-2.5 rounded-md border border-status-caution-border bg-status-caution-soft text-xs text-status-caution">
+                {ocrError}
+              </p>
+            )}
+
+            {ocrRawText && (
+              <div className="p-3 rounded-lg border border-border-hairline bg-surface-muted/50 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-ink-primary">
+                    {tx(language, 'Extracted Fields (Review & Edit)', 'पढिएका विवरण (जाँच/सम्पादन)')}
+                  </span>
+                  <StatusLabel tone={ocrConfidence >= 65 ? 'positive' : 'caution'} showIcon={false}>
+                    {ocrConfidence}% {tx(language, 'conf.', 'विश्वास')}
+                  </StatusLabel>
+                </div>
+
+                {ocrMode === 'VEHICLE' && vehicleDraft && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <TextField
+                      id="ocr-vehicle-no"
+                      label={tx(language, 'Vehicle Plate No', 'सवारी नम्बर प्लेट')}
+                      value={vehicleDraft.vehicleNo ?? ''}
+                      onChange={(e) =>
+                        setVehicleDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), vehicleNo: e.target.value }))
+                      }
+                      className="font-mono"
+                    />
+                    <TextField
+                      id="ocr-driver-phone"
+                      label={tx(language, 'Driver Phone', 'चालक फोन')}
+                      value={vehicleDraft.driverPhone ?? ''}
+                      onChange={(e) =>
+                        setVehicleDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), driverPhone: e.target.value }))
+                      }
+                      className="font-mono"
+                    />
+                    <TextField
+                      id="ocr-driver-name"
+                      label={tx(language, 'Driver Name', 'चालकको नाम')}
+                      value={vehicleDraft.driverName ?? ''}
+                      onChange={(e) =>
+                        setVehicleDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), driverName: e.target.value }))
+                      }
+                    />
+                    <TextField
+                      id="ocr-driver-lic"
+                      label={tx(language, 'License No', 'लाइसेन्स नम्बर')}
+                      value={vehicleDraft.driverLicenseNo ?? ''}
+                      onChange={(e) =>
+                        setVehicleDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), driverLicenseNo: e.target.value }))
+                      }
+                      className="font-mono"
+                    />
+                  </div>
+                )}
+
+                {ocrMode !== 'VEHICLE' && productDraft && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="sm:col-span-2">
+                      <TextField
+                        id="ocr-prod-name"
+                        label={tx(language, 'Product Name', 'सामानको नाम')}
+                        value={productDraft.name ?? ''}
+                        onChange={(e) =>
+                          setProductDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), name: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <TextField
+                      id="ocr-prod-barcode"
+                      label={tx(language, 'Barcode', 'बारकोड')}
+                      value={productDraft.barcode ?? ''}
+                      onChange={(e) =>
+                        setProductDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), barcode: e.target.value }))
+                      }
+                      className="font-mono"
+                    />
+                    <TextField
+                      id="ocr-prod-sku"
+                      label={tx(language, 'SKU / Code', 'SKU / कोड')}
+                      value={productDraft.sku ?? ''}
+                      onChange={(e) =>
+                        setProductDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), sku: e.target.value }))
+                      }
+                      className="font-mono"
+                    />
+                    <TextField
+                      id="ocr-prod-mrp"
+                      label={tx(language, 'MRP / Rate (NPR)', 'MRP / दर (रु)')}
+                      value={productDraft.mrp !== undefined ? String(productDraft.mrp) : ''}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setProductDraft((prev) => ({
+                          ...(prev ?? { rawText: ocrRawText }),
+                          mrp: Number.isFinite(val) && val > 0 ? val : undefined,
+                        }));
+                      }}
+                      className="font-mono tabular-nums"
+                    />
+                    <TextField
+                      id="ocr-prod-hs"
+                      label={tx(language, 'HS Code', 'HS कोड')}
+                      value={productDraft.hsCode ?? ''}
+                      onChange={(e) =>
+                        setProductDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), hsCode: e.target.value }))
+                      }
+                      className="font-mono"
+                    />
+                  </div>
+                )}
+
+                <div className="flex justify-end">
+                  <Button type="button" size="sm" variant="primary" onClick={handleApplyOcr}>
+                    {tx(language, 'Use Extracted Details', 'विवरण प्रयोग गर्नुहोस्')}
+                  </Button>
+                </div>
               </div>
             )}
           </div>
-        ) : (
-          <div className="space-y-2.5">
-            <div className="flex items-center gap-2 text-xs text-ink-secondary">
-              <Keyboard className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" aria-hidden="true" />
-              <span>
-                {cameraError ||
-                  tx(
-                    language,
-                    'Enter or scan a product barcode / SKU, or upload a barcode image.',
-                    'बारकोड / SKU टाइप वा स्क्यान गर्नुहोस्, वा छवि अपलोड गर्नुहोस्।'
-                  )}
-              </span>
-            </div>
-            <input
-              ref={manualInputRef}
-              value={manualValue}
-              onChange={(e) => {
-                setManualValue(e.target.value);
-                setVerifyResult(null);
-                setScanNote('');
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleVerifyOrSubmit();
-                }
-              }}
-              placeholder={tx(language, 'Barcode, SKU, or Kosh QR payload', 'बारकोड, SKU, वा कोश QR कोड')}
-              aria-label={tx(language, 'Scanned code value', 'स्क्यान गरिएको कोड')}
-              className="w-full min-h-11 rounded-md border border-slate-300 dark:border-slate-700 bg-surface-panel text-ink-primary placeholder:text-slate-400 dark:placeholder:text-slate-500 px-3 text-sm font-mono focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700"
-            />
-          </div>
         )}
 
-        {verifyResult && (
-          <div
-            className={`p-3 rounded-md border text-xs space-y-1 kosh-badge-settle ${
-              verifyResult.arithmeticOk && verifyResult.digestOk !== false
-                ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                : 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
-            }`}
-          >
-            <div className="flex items-center gap-1.5 font-semibold">
-              {verifyResult.arithmeticOk && verifyResult.digestOk !== false ? (
-                <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
-              )}
-              <span>{verifyResult.summaryMessage}</span>
-            </div>
-            <p className="font-mono">
-              {verifyResult.payload.seller} · PAN {verifyResult.payload.pan} · {verifyResult.payload.dateBs || verifyResult.payload.dateAd}
-            </p>
-            <p className="font-mono">
-              NPR {verifyResult.payload.total.toFixed(2)}
-              {verifyResult.payload.challanRef ? ` · Challan ${verifyResult.payload.challanRef}` : ''}
-              {verifyResult.payload.vehicleNo ? ` · ${verifyResult.payload.vehicleNo}` : ''}
-            </p>
-          </div>
-        )}
-
-        {scanNote && <p className="text-xs text-amber-800 dark:text-amber-300">{scanNote}</p>}
+        {scanNote && <p className="text-xs text-status-caution">{scanNote}</p>}
 
         <input
           ref={fileInputRef}
@@ -565,58 +887,59 @@ export function ScanModal({
           }}
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button variant="ghost" size="sm" onClick={() => fileInputRef.current?.click()}>
-              <ImageUp className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx(language, 'Scan image', 'छवि स्क्यान')}
-            </Button>
-            {!manualMode && (
-              <Button variant="ghost" size="sm" onClick={() => setManualMode(true)}>
-                <Keyboard className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'Type code', 'कोड टाइप')}
+        {activeTab === 'BARCODE' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button variant="ghost" size="sm" onClick={() => fileInputRef.current?.click()}>
+                <ImageUp className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'Scan image', 'छवि स्क्यान')}
               </Button>
-            )}
-            {allowContinuous && !manualMode && (
-              <Button
-                variant={continuousMode ? 'secondary' : 'ghost'}
-                size="sm"
-                onClick={() => setContinuousMode((c) => !c)}
-                className={continuousMode ? 'text-teal-800 dark:text-teal-300 border-teal-400 dark:border-teal-600' : ''}
-              >
-                <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-                {continuousMode
-                  ? tx(language, 'Multi-scan ON', 'लगातार स्क्यान ON')
-                  : tx(language, 'Multi-scan', 'लगातार स्क्यान')}
-              </Button>
-            )}
-          </div>
-
-          {manualMode ? (
-            <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setCameraError('');
-                  setManualMode(false);
-                }}
-              >
-                <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'Camera', 'क्यामेरा')}
-              </Button>
-              <Button size="sm" onClick={handleVerifyOrSubmit}>
-                {verifyResult
-                  ? tx(language, 'Use Verified QR', 'प्रयोग गर्नुहोस्')
-                  : tx(language, 'Verify / Submit', 'जाँच / पेश')}
-              </Button>
+              {!manualMode && (
+                <Button variant="ghost" size="sm" onClick={() => setManualMode(true)}>
+                  <Keyboard className="w-3.5 h-3.5" aria-hidden="true" />
+                  {tx(language, 'Type code', 'कोड टाइप')}
+                </Button>
+              )}
+              {allowContinuous && !manualMode && (
+                <Button
+                  variant={continuousMode ? 'secondary' : 'ghost'}
+                  size="sm"
+                  onClick={() => setContinuousMode((c) => !c)}
+                >
+                  <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                  {continuousMode
+                    ? tx(language, 'Multi-scan ON', 'लगातार स्क्यान ON')
+                    : tx(language, 'Multi-scan', 'लगातार स्क्यान')}
+                </Button>
+              )}
             </div>
-          ) : continuousMode ? (
-            <Button variant="secondary" size="sm" onClick={onClose}>
-              {tx(language, 'Done', 'सकियो')}
-            </Button>
-          ) : null}
-        </div>
+
+            {manualMode ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setCameraError('');
+                    setManualMode(false);
+                  }}
+                >
+                  <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                  {tx(language, 'Camera', 'क्यामेरा')}
+                </Button>
+                <Button size="sm" onClick={handleVerifyOrSubmit}>
+                  {verifyResult
+                    ? tx(language, 'Use Verified QR', 'प्रयोग गर्नुहोस्')
+                    : tx(language, 'Verify / Submit', 'जाँच / पेश')}
+                </Button>
+              </div>
+            ) : continuousMode ? (
+              <Button variant="secondary" size="sm" onClick={onClose}>
+                {tx(language, 'Done', 'सकियो')}
+              </Button>
+            ) : null}
+          </div>
+        )}
       </div>
     </Modal>
   );

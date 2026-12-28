@@ -70,7 +70,7 @@ export function Schedule2AssetsSection({
         </div>
 
         {depError && (
-          <div className="mx-5 mt-4 p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded">
+          <div className="mx-5 mt-4 p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border rounded">
             {depError}
           </div>
         )}
@@ -103,7 +103,7 @@ export function Schedule2AssetsSection({
                   <span className="font-medium text-ink-primary">
                     {r.asset.name}
                     {r.lowPoolWriteOffApplied ? (
-                      <span className="ml-2 text-xs font-normal text-amber-800 dark:text-amber-300">
+                      <span className="ml-2 text-xs font-normal text-status-caution">
                         · &lt;2,000 Write-off
                       </span>
                     ) : null}
@@ -166,7 +166,7 @@ export function Schedule2AssetsSection({
                           size="xs"
                           variant="secondary"
                           onClick={() => onOpenDispose(r.asset, r.wdvOpening)}
-                          className="text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/50"
+                          className="text-status-critical border-status-critical-border hover:bg-rose-50 dark:hover:bg-rose-950/50"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                           {tx(language, 'Dispose', 'हटाउनुहोस्')}

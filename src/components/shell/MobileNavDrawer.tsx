@@ -21,6 +21,7 @@ export interface MobileNavDrawerProps {
   activeNav: NavSection;
   dueRecurringCount: number;
   canCloseDaybook: boolean;
+  canAccessSettings?: boolean;
   settingsLabel: string;
   helpLabel: string;
   onClose: () => void;
@@ -40,6 +41,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
   activeNav,
   dueRecurringCount,
   canCloseDaybook,
+  canAccessSettings = true,
   settingsLabel,
   helpLabel,
   onClose,
@@ -90,7 +92,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label={tx(language, 'Close navigation menu', 'नेभिगेसन मेनु बन्द गर्नुहोस्')}
-            className="touch-target inline-flex items-center justify-center -mr-2 text-ink-muted hover:text-slate-900 dark:hover:text-slate-100 rounded-md"
+            className="touch-target inline-flex items-center justify-center -mr-2 text-ink-muted hover:text-ink-primary rounded-md"
           >
             <X className="w-4 h-4" />
           </button>
@@ -111,14 +113,14 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
                 onClick={() => onSelectNav(item.id)}
                 className={`w-full min-h-11 flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap ${
                   active
-                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-950 dark:text-slate-50 font-semibold'
-                    : 'text-ink-secondary hover:bg-slate-100/80 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-slate-100'
+                    ? 'bg-surface-muted text-ink-primary font-semibold'
+                    : 'text-ink-secondary hover:bg-slate-100/80 dark:hover:bg-slate-800/80 hover:text-ink-primary'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" aria-hidden={true} />
                 <span className="flex-1 text-left truncate">{item.label}</span>
                 {item.id === 'advisor' && dueRecurringCount > 0 && (
-                  <span className="font-mono tabular-nums text-xs font-semibold text-amber-700 dark:text-amber-400">
+                  <span className="font-mono tabular-nums text-xs font-semibold text-status-caution">
                     {dueRecurringCount}
                   </span>
                 )}
@@ -127,22 +129,24 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
           })}
 
           <div className="my-2 pt-2 border-t border-border-hairline space-y-1">
-            <button
-              type="button"
-              aria-current={activeNav === 'settings' ? 'page' : undefined}
-              onClick={() => {
-                onClose();
-                onOpenSettings();
-              }}
-              className={`w-full min-h-11 flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap ${
-                activeNav === 'settings'
-                  ? 'bg-teal-50 dark:bg-teal-950/70 text-teal-800 dark:text-teal-300'
-                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Settings className="w-4 h-4 shrink-0" aria-hidden={true} />
-              <span className="flex-1 text-left truncate">{settingsLabel}</span>
-            </button>
+            {canAccessSettings && (
+              <button
+                type="button"
+                aria-current={activeNav === 'settings' ? 'page' : undefined}
+                onClick={() => {
+                  onClose();
+                  onOpenSettings();
+                }}
+                className={`w-full min-h-11 flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap ${
+                  activeNav === 'settings'
+                    ? 'bg-surface-muted text-ink-primary font-semibold'
+                    : 'text-ink-secondary hover:bg-surface-muted'
+                }`}
+              >
+                <Settings className="w-4 h-4 shrink-0" aria-hidden={true} />
+                <span className="flex-1 text-left truncate">{settingsLabel}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -154,7 +158,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
               className={`w-full min-h-11 flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap ${
                 activeNav === 'architecture'
                   ? 'bg-teal-50 dark:bg-teal-950/70 text-teal-800 dark:text-teal-300'
-                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  : 'text-ink-secondary hover:bg-surface-muted'
               }`}
             >
               <HelpCircle className="w-4 h-4 shrink-0" aria-hidden={true} />
@@ -171,7 +175,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
                 onClose();
                 onOpenWorkspaces();
               }}
-              className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-surface-panel border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors duration-150"
+              className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-ink-secondary bg-surface-panel border border-border-hairline rounded-md hover:bg-surface-muted transition-colors duration-150"
             >
               <Building2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
               <span className="whitespace-nowrap">{tx(language, 'Workspaces', 'कार्यक्षेत्र')}</span>
@@ -183,7 +187,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
                   onClose();
                   onOpenDaybook();
                 }}
-                className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-surface-panel border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors duration-150"
+                className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-ink-secondary bg-surface-panel border border-border-hairline rounded-md hover:bg-surface-muted transition-colors duration-150"
               >
                 <CalendarCheck2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
                 <span className="whitespace-nowrap">{tx(language, 'Close Daybook', 'दिन खाता बन्द')}</span>
@@ -193,7 +197,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
 
           <div className="flex items-center justify-center">
             <div
-              className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded"
+              className="inline-flex items-center p-0.5 bg-surface-muted border border-border-hairline rounded"
               role="group"
               aria-label={tx(language, 'Mobile language switcher', 'मोबाइल भाषा छनोट')}
             >

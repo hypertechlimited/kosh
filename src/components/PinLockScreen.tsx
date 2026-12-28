@@ -239,7 +239,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
               className="font-mono"
             />
             {error && (
-              <p role="alert" className="text-xs text-rose-700 dark:text-rose-400 font-medium">
+              <p role="alert" className="text-xs text-status-critical font-medium">
                 {error}
               </p>
             )}
@@ -285,7 +285,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                     className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-colors ${
                       selectedUserId === null
                         ? 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200'
-                        : 'border-slate-200 dark:border-slate-700 bg-surface-panel text-ink-secondary hover:bg-slate-50 dark:hover:bg-slate-800'
+                        : 'border-border-hairline bg-surface-panel text-ink-secondary hover:bg-surface-muted'
                     }`}
                   >
                     {tx(language, 'Any PIN', 'कुनै पिन')}
@@ -304,7 +304,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                         className={`px-2.5 py-1 rounded-md border text-xs transition-colors max-w-full truncate ${
                           active
                             ? 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200 font-semibold'
-                            : 'border-slate-200 dark:border-slate-700 bg-surface-panel text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                            : 'border-border-hairline bg-surface-panel text-ink-secondary hover:bg-surface-muted'
                         }`}
                       >
                         {u.name} · {getStaffRoleLabel(u.role, language)}
@@ -322,14 +322,14 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                   className={`w-3 h-3 rounded-full border transition-colors ${
                     idx < pin.length
                       ? 'bg-teal-700 border-teal-700'
-                      : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700'
+                      : 'bg-surface-muted border-border-strong'
                   }`}
                 />
               ))}
             </div>
 
             {error && (
-              <p role="alert" className="text-xs text-center text-rose-700 dark:text-rose-400 font-medium">
+              <p role="alert" className="text-xs text-center text-status-critical font-medium">
                 {error}
               </p>
             )}
@@ -345,9 +345,9 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                     disabled={cooldownSec > 0 || checking}
                     onClick={() => handleKeyPress(k)}
                     aria-label={k === 'del' ? 'Backspace' : k}
-                    className="h-12 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 font-mono text-base font-semibold text-ink-primary flex items-center justify-center"
+                    className="h-12 rounded-lg border border-border-hairline bg-surface-muted hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 font-mono text-base font-semibold text-ink-primary flex items-center justify-center"
                   >
-                    {k === 'del' ? <Delete className="w-4 h-4 text-slate-600 dark:text-slate-300" aria-hidden="true" /> : k}
+                    {k === 'del' ? <Delete className="w-4 h-4 text-ink-secondary" aria-hidden="true" /> : k}
                   </button>
                 )
               )}

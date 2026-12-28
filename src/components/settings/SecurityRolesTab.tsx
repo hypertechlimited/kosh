@@ -188,7 +188,7 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
               onClearPinConfig();
               setMsg(tx(language, 'Session PIN lock disabled.', 'सत्र पिन लक बन्द गरियो।'));
             }}
-            className="p-3 rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 flex flex-col sm:flex-row sm:items-end gap-2 text-xs"
+            className="p-3 rounded-md border border-status-caution-border bg-amber-50/70 dark:bg-amber-950/30 flex flex-col sm:flex-row sm:items-end gap-2 text-xs"
           >
             <div className="flex-1">
               <TextField
@@ -215,19 +215,19 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
         )}
 
         {msg && (
-          <p className="p-2.5 text-xs rounded border bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200" role="status">
+          <p className="p-2.5 text-xs rounded border bg-status-positive-soft border-status-positive-border text-status-positive" role="status">
             {msg}
           </p>
         )}
         {error && (
-          <p className="p-2.5 text-xs rounded border bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200" role="alert">
+          <p className="p-2.5 text-xs rounded border bg-status-critical-soft border-status-critical-border text-status-critical" role="alert">
             {error}
           </p>
         )}
 
         {/* Auto-lock Policy Controls */}
         <div className="space-y-3 text-xs">
-          <p className="font-medium text-slate-700 dark:text-slate-300">
+          <p className="font-medium text-ink-secondary">
             {tx(language, 'Idle Auto-Lock Timeout (Minutes)', 'निष्क्रिय हुँदा स्वतः लक हुने समय (मिनेट)')}
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -243,7 +243,7 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
                   className={`min-h-9 px-3 rounded-md border font-mono tabular-nums transition-colors ${
                     selected
                       ? 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 font-semibold'
-                      : 'border-slate-200 dark:border-slate-700 bg-surface-panel text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      : 'border-border-hairline bg-surface-panel text-ink-secondary hover:bg-surface-muted'
                   } disabled:opacity-50`}
                 >
                   {preset}m
@@ -258,17 +258,17 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
               aria-label={tx(language, 'Custom auto-lock minutes', 'अनुकूल लक समय')}
               value={autoLockMinutes}
               onChange={(e) => setAutoLockMinutes(e.target.value)}
-              className="w-20 h-9 px-2.5 font-mono rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-ink-primary disabled:bg-slate-50 dark:disabled:bg-slate-800"
+              className="w-20 h-9 px-2.5 font-mono rounded-md border border-border-strong bg-surface-panel text-ink-primary disabled:bg-slate-50 dark:disabled:bg-slate-800"
             />
           </div>
 
-          <label className="flex items-start gap-2.5 pt-1 text-slate-700 dark:text-slate-300 cursor-pointer">
+          <label className="flex items-start gap-2.5 pt-1 text-ink-secondary cursor-pointer">
             <input
               type="checkbox"
               disabled={!canManage}
               checked={lockOnHide}
               onChange={(e) => setLockOnHide(e.target.checked)}
-              className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-teal-700"
+              className="mt-0.5 rounded border-border-strong text-teal-700"
             />
             <span>
               {tx(
@@ -344,8 +344,8 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
           <p className="pt-3 border-t border-border-hairline text-xs text-ink-secondary">
             {tx(
               language,
-              'Enable an Owner PIN above to activate multi-staff accounts (Owner, Accountant, Cashier, and Read-Only Auditor) with per-role access control and audit logging.',
-              'मालिक पिन सक्रिय गरेपछि कर्मचारी खाता (मालिक, लेखापाल, क्यासियर र अडिटर) तथा भूमिका नियन्त्रण प्रयोग गर्न सकिन्छ।'
+              'Enable an Owner PIN above to activate multi-staff accounts (Owner, Accountant, Cashier, Gatekeeper, Storekeeper, Dispatch Manager, Purchase Officer, and Auditor) plus a custom role permission matrix.',
+              'मालिक पिन सक्रिय गरेपछि ८ कर्मचारी भूमिका (मालिक, लेखापाल, क्यासियर, गेटकिपर, स्टोरकिपर, डिस्प्याच म्यानेजर, खरिद अधिकृत र अडिटर) र अनुकूल अधिकार म्याट्रिक्स प्रयोग गर्न सकिन्छ।'
             )}
           </p>
         )}

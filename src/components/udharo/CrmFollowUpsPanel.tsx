@@ -121,10 +121,10 @@ export const CrmFollowUpsPanel: React.FC<CrmFollowUpsPanelProps> = ({
       </div>
 
       {/* Inline 3-metric strip */}
-      <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-800 border-b border-border-hairline text-xs">
+      <div className="grid grid-cols-3 divide-x divide-border-hairline border-b border-border-hairline text-xs">
         <div className="px-4 py-2.5">
           <div className="text-ink-muted">{tx(language, 'Overdue Callbacks', 'म्याद नाघेका')}</div>
-          <div className={`font-mono tabular-nums text-sm font-semibold mt-0.5 ${due.overdue.length > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-ink-primary'}`}>
+          <div className={`font-mono tabular-nums text-sm font-semibold mt-0.5 ${due.overdue.length > 0 ? 'text-status-critical' : 'text-ink-primary'}`}>
             {due.overdue.length}
           </div>
         </div>
@@ -145,7 +145,7 @@ export const CrmFollowUpsPanel: React.FC<CrmFollowUpsPanelProps> = ({
       {showForm && (
         <form onSubmit={handleSubmit} className="p-4 border-b border-border-hairline bg-slate-50/70 dark:bg-slate-950/40 space-y-3">
           {error && (
-            <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded">
+            <div className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border/60 rounded">
               {error}
             </div>
           )}

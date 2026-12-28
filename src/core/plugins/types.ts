@@ -13,7 +13,11 @@ export type PluginSlot =
   | 'RULE_PACK'
   | 'AUDIT_CHECK'
   | 'INVOICE_VALIDATOR'
-  | 'REPORT_EXTENSION';
+  | 'REPORT_EXTENSION'
+  | 'LABEL_TEMPLATE'
+  | 'THERMAL_PRINT_TEMPLATE'
+  | 'CONNECTOR_WEBHOOK'
+  | 'ERP_IMPORTER';
 
 export type PluginCapability =
   | 'read:ledger'
@@ -23,7 +27,11 @@ export type PluginCapability =
   | 'verify:audit'
   | 'configure:preset'
   | 'verify:pre-issue'
-  | 'read:gl-summary';
+  | 'read:gl-summary'
+  | 'render:label'
+  | 'render:thermal-receipt'
+  | 'dispatch:webhook'
+  | 'import:erp-data';
 
 export const ALLOWED_PLUGIN_CAPABILITIES: readonly PluginCapability[] = [
   'read:ledger',
@@ -34,6 +42,10 @@ export const ALLOWED_PLUGIN_CAPABILITIES: readonly PluginCapability[] = [
   'configure:preset',
   'verify:pre-issue',
   'read:gl-summary',
+  'render:label',
+  'render:thermal-receipt',
+  'dispatch:webhook',
+  'import:erp-data',
 ];
 
 export type PluginTrustTier =
@@ -244,6 +256,63 @@ export type DraftProposal =
       detail: string;
     };
 
+export interface LabelSpecInput {
+  size?: '50x25mm' | '40x30mm';
+  sku: string;
+  barcode?: string;
+  name: string;
+  priceNpr: number;
+}
+
+export interface LabelSpec {
+  size: '50x25mm' | '40x30mm';
+  title: string;
+  subtitle: string;
+  sku: string;
+  barcodeValue: string;
+  priceText: string;
+  lines: string[];
+}
+
+export interface ThermalReceiptInput {
+  width?: '58mm' | '80mm';
+  billNo: string;
+  dateBs: string;
+  buyerName: string;
+  vatAmount: number;
+  totalAmount: number;
+}
+
+export interface ThermalReceiptLine {
+  align: 'left' | 'center' | 'right';
+  bold?: boolean;
+  text: string;
+}
+
+export interface WebhookEnvelopeInput {
+  targetUrl: string;
+  event: string;
+  entityRef: string;
+  summary?: string;
+  timestampIso?: string;
+}
+
+export interface WebhookEnvelope {
+  event: string;
+  targetUrl: string;
+  idempotencyKey: string;
+  headers: Record<string, string>;
+  body: Record<string, unknown>;
+}
+
+export interface ErpImportPreview {
+  format: 'JSON' | 'CSV' | 'UNKNOWN';
+  validCount: number;
+  rejectedCount: number;
+  records: Array<{ code: string; name: string; kind: 'SKU' | 'PARTY'; amount: number }>;
+  errors: string[];
+}
+
 export interface KoshPluginDefinition {
   manifest: KoshPluginManifest;
   trustTier?: PluginTrustTier;
@@ -261,4 +330,14 @@ export interface KoshPluginDefinition {
     snapshot: PluginReadSnapshot,
     projection: PluginAuditProjection
   ) => Omit<PluginReportMetric, 'pluginId'>[];
+  renderLabelSpec?: (snapshot: PluginReadSnapshot, input: LabelSpecInput) => LabelSpec;
+  renderThermalReceipt?: (
+    snapshot: PluginReadSnapshot,
+    input: ThermalReceiptInput
+  ) => ThermalReceiptLine[];
+  buildWebhookEnvelope?: (
+    snapshot: PluginReadSnapshot,
+    input: WebhookEnvelopeInput
+  ) => WebhookEnvelope;
+  parseErpImport?: (rawText: string) => ErpImportPreview;
 }

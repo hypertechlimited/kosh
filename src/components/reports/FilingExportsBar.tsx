@@ -95,7 +95,7 @@ export const FilingExportsBar: React.FC<FilingExportsBarProps> = ({
   return (
     <div ref={menuRef} className="relative inline-flex items-center gap-2 no-print shrink-0">
       {notice && (
-        <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+        <span className="text-xs font-medium text-status-positive whitespace-nowrap">
           {notice}
         </span>
       )}
@@ -115,7 +115,7 @@ export const FilingExportsBar: React.FC<FilingExportsBarProps> = ({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full mt-1.5 w-60 rounded-lg border border-slate-200 dark:border-slate-700 bg-surface-panel shadow-lg py-1 z-30 text-xs"
+          className="absolute right-0 top-full mt-1.5 w-60 rounded-lg border border-border-hairline bg-surface-panel shadow-lg py-1 z-30 text-xs"
         >
           {onExportExcel && (
             <button
@@ -125,7 +125,7 @@ export const FilingExportsBar: React.FC<FilingExportsBarProps> = ({
                 onExportExcel();
                 setOpen(false);
               }}
-              className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-800 dark:text-slate-100 font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-800 dark:text-slate-100 font-medium hover:bg-surface-muted"
             >
               <Download className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
               {tx(language, 'Excel Filing Pack (.xls)', 'एक्सेल फाइलिङ प्याक (.xls)')}
@@ -139,7 +139,7 @@ export const FilingExportsBar: React.FC<FilingExportsBarProps> = ({
                 onExportCsv();
                 setOpen(false);
               }}
-              className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="w-full px-3 py-2 text-left flex items-center gap-2 text-ink-secondary hover:bg-surface-muted"
             >
               <Download className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
               {tx(language, 'Current Report CSV', 'हालको रिपोर्ट CSV')}
@@ -149,7 +149,7 @@ export const FilingExportsBar: React.FC<FilingExportsBarProps> = ({
             type="button"
             role="menuitem"
             onClick={handleEtdsCsv}
-            className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+            className="w-full px-3 py-2 text-left flex items-center gap-2 text-ink-secondary hover:bg-surface-muted"
           >
             <Download className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
             {tx(language, 'Vendor e-TDS CSV', 'ई-टीडीएस CSV')}
@@ -158,7 +158,7 @@ export const FilingExportsBar: React.FC<FilingExportsBarProps> = ({
             type="button"
             role="menuitem"
             onClick={handleAnnex13Csv}
-            className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+            className="w-full px-3 py-2 text-left flex items-center gap-2 text-ink-secondary hover:bg-surface-muted"
           >
             <Download className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
             {tx(language, 'Annex 13 (≥1L) CSV', 'अनुसूची १३ CSV')}
@@ -167,13 +167,13 @@ export const FilingExportsBar: React.FC<FilingExportsBarProps> = ({
             type="button"
             role="menuitem"
             onClick={handleTallyXml}
-            className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+            className="w-full px-3 py-2 text-left flex items-center gap-2 text-ink-secondary hover:bg-surface-muted"
           >
             <FileCode2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
             {tx(language, 'Tally XML Export', 'Tally XML निर्यात')}
           </button>
           {(onOpenFySummaryPrint || onPrintRegister) && (
-            <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+            <div className="my-1 border-t border-border-hairline" />
           )}
           {onPrintRegister && (
             <button
@@ -183,7 +183,7 @@ export const FilingExportsBar: React.FC<FilingExportsBarProps> = ({
                 onPrintRegister();
                 setOpen(false);
               }}
-              className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="w-full px-3 py-2 text-left flex items-center gap-2 text-ink-secondary hover:bg-surface-muted"
             >
               <Printer className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
               {tx(language, 'Print Register', 'खाता प्रिन्ट')}
@@ -197,7 +197,7 @@ export const FilingExportsBar: React.FC<FilingExportsBarProps> = ({
                 onOpenFySummaryPrint();
                 setOpen(false);
               }}
-              className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="w-full px-3 py-2 text-left flex items-center gap-2 text-ink-secondary hover:bg-surface-muted"
             >
               <Printer className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
               {tx(language, 'FY BS Summary Print', 'आ.व. सारांश प्रिन्ट')}

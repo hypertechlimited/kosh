@@ -36,7 +36,7 @@ export function SegmentedTabs<T extends string>({
       <div
         role="group"
         aria-label={ariaLabel}
-        className={`flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md w-fit max-w-full overflow-x-auto kosh-scrollbar-hidden snap-x scroll-smooth ${className}`}
+        className={`flex items-center gap-1 p-1 bg-surface-muted rounded-md w-fit max-w-full overflow-x-auto kosh-scrollbar-hidden snap-x scroll-smooth ${className}`}
       >
         {items.map((item) => {
           const active = item.id === value;
@@ -47,10 +47,10 @@ export function SegmentedTabs<T extends string>({
               disabled={item.disabled}
               aria-pressed={active}
               onClick={() => onChange(item.id)}
-              className={`${padClass} font-medium rounded whitespace-nowrap shrink-0 snap-start transition-[background-color,color,transform] duration-(--duration-fast) active:scale-[0.98] disabled:active:scale-100 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100 ${
+              className={`${padClass} font-medium rounded whitespace-nowrap shrink-0 snap-start transition-[background-color,color,transform] duration-(--duration-fast) active:scale-[0.98] disabled:active:scale-100 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ring ${
                 active
                   ? 'bg-surface-panel text-ink-primary shadow-xs'
-                  : 'text-ink-secondary hover:text-slate-900 dark:hover:text-slate-100'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
               {item.label}
@@ -78,10 +78,10 @@ export function SegmentedTabs<T extends string>({
             disabled={item.disabled}
             aria-selected={active}
             onClick={() => onChange(item.id)}
-            className={`${padClass} min-h-10 -mb-px border-b-2 font-medium whitespace-nowrap shrink-0 snap-start transition-colors duration-(--duration-fast) disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100 ${
+            className={`${padClass} min-h-10 -mb-px border-b-2 font-medium whitespace-nowrap shrink-0 snap-start transition-colors duration-(--duration-fast) disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ring ${
               active
-                ? 'border-slate-900 dark:border-slate-100 text-slate-950 dark:text-slate-50 font-semibold'
-                : 'border-transparent text-ink-muted hover:text-slate-900 dark:hover:text-slate-100 hover:border-slate-300 dark:hover:border-slate-700'
+                ? 'border-slate-900 dark:border-slate-100 text-ink-primary font-semibold'
+                : 'border-transparent text-ink-muted hover:text-ink-primary hover:border-slate-300 dark:hover:border-slate-700'
             }`}
           >
             {item.label}

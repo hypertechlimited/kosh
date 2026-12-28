@@ -142,7 +142,7 @@ export function StockModals({
         title={tx(language, 'Add Product SKU', 'नयाँ सामान (SKU) थप्नुहोस्')}
       >
         {skuError && (
-          <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded">
+          <div className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border rounded">
             {skuError}
           </div>
         )}
@@ -299,12 +299,12 @@ export function StockModals({
               ))}
             </div>
           )}
-          <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
             <input
               type="checkbox"
               checked={newVatExempt}
               onChange={(e) => onSetNewVatExempt(e.target.checked)}
-              className="rounded border-slate-300 dark:border-slate-700 accent-slate-900 dark:accent-slate-100"
+              className="rounded border-border-strong accent-slate-900 dark:accent-slate-100"
             />
             {tx(language, 'VAT Exempt Agricultural / Basic Commodity', 'भ्याट छुट कृषि वा आधारभूत वस्तु')}
           </label>
@@ -333,7 +333,7 @@ export function StockModals({
           )}
         </p>
         {adjError && (
-          <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded">
+          <div className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border rounded">
             {adjError}
           </div>
         )}

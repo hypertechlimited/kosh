@@ -1,7 +1,8 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Package, Plus, SlidersHorizontal, Upload } from 'lucide-react';
+import { Camera, Package, Plus, SlidersHorizontal, Upload } from 'lucide-react';
 import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
 import { CsvImportSkippedRow, SAMPLE_SKU_CSV } from '../core/csvImport';
+import type { OcrScanResult } from '../core/ocrEngine';
 import {
   getBusinessModeProfile,
   resolveItemPriceForParty,
@@ -168,7 +169,9 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   const scanInputRef = useRef<HTMLInputElement>(null);
   const [skuSearch, setSkuSearch] = useState('');
   const [scanFeedback, setScanFeedback] = useState<{ type: 'added' | 'error'; text: string } | null>(null);
+  const [unknownScannedCode, setUnknownScannedCode] = useState<string | null>(null);
   const [cameraScanOpen, setCameraScanOpen] = useState(false);
+  const [productAddScanOpen, setProductAddScanOpen] = useState(false);
   const [cart, setCart] = useState<CreateInvoiceLineInput[]>([]);
   const [partyId, setPartyId] = useState(
     state.parties.find((p) => p.id === 'p_walkin')?.id ?? state.parties[0]?.id ?? ''
@@ -363,12 +366,14 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
     const matched = exactBarcode ?? exactSku ?? singleFiltered;
 
     if (!matched) {
+      setUnknownScannedCode(raw.trim());
       setScanFeedback({
         type: 'error',
         text: tx(language, `No matching SKU or barcode: "${raw}"`, `मिल्ने SKU वा बारकोड भेटिएन: "${raw}"`),
       });
       return false;
     }
+    setUnknownScannedCode(null);
     const added = addItemToCart(matched.id);
     if (added) {
       setScanFeedback({
@@ -573,8 +578,8 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           <p
             className={`mt-1.5 text-xl font-semibold font-mono tabular-nums ${
               valuation.lowStockItems.length + valuation.expiredBatches.length > 0
-                ? 'text-amber-700 dark:text-amber-400'
-                : 'text-emerald-700 dark:text-emerald-400'
+                ? 'text-status-caution'
+                : 'text-status-positive'
             }`}
           >
             {valuation.lowStockItems.length} {tx(language, 'low', 'कम')} ·{' '}
@@ -584,7 +589,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       </section>
 
       {(valuation.expiredBatches.length > 0 || valuation.expiringSoonBatches.length > 0) && (
-        <div className="px-4 py-2.5 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 rounded-md text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-4 py-2.5 bg-amber-50 dark:bg-amber-950/35 border border-status-caution-border/60 rounded-md text-xs text-status-caution flex flex-wrap items-center justify-between gap-2">
           <span>
             {tx(language, 'FEFO Batch Watch:', 'FEFO ब्याच निगरानी:')}{' '}
             {valuation.expiredBatches.length > 0
@@ -663,6 +668,18 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           )}
           <Button
             size="sm"
+            variant="secondary"
+            disabled={readOnlyAuditor}
+            onClick={() => {
+              setSkuError('');
+              setProductAddScanOpen(true);
+            }}
+          >
+            <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+            {tx(language, 'Scan to Add', 'स्क्यान गरी थप्नु')}
+          </Button>
+          <Button
+            size="sm"
             variant="primary"
             disabled={readOnlyAuditor}
             onClick={() => {
@@ -687,6 +704,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           onSkuSearchChange={(val) => {
             setSkuSearch(val);
             if (scanFeedback) setScanFeedback(null);
+            if (unknownScannedCode) setUnknownScannedCode(null);
           }}
           onBarcodeOrEnterAdd={(e) => {
             if (e.key !== 'Enter') return;
@@ -697,6 +715,14 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           }}
           onOpenCameraScan={() => setCameraScanOpen(true)}
           scanFeedback={scanFeedback}
+          unknownBarcode={unknownScannedCode}
+          onQuickAddUnknownBarcode={(code) => {
+            setSkuError('');
+            setNewBarcode(code);
+            setNewSku(code.replace(/[^A-Za-z0-9]/g, '').slice(-8).toUpperCase() || '');
+            setUnknownScannedCode(null);
+            setShowAddSku(true);
+          }}
           filteredSkus={filteredSkus}
           onAddItemToCart={addItemToCart}
           cart={cart}
@@ -790,7 +816,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                     const byGd = godowns.length > 1 ? getItemGodownStockMap(item, godowns) : null;
                     return (
                       <div>
-                        <span className={isLow ? 'text-amber-700 dark:text-amber-400 font-semibold' : 'text-ink-primary font-medium'}>
+                        <span className={isLow ? 'text-status-caution font-semibold' : 'text-ink-primary font-medium'}>
                           {item.stockQty} {item.unit}
                         </span>
                         {byGd && (
@@ -908,7 +934,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
                   align: 'right',
                   numeric: true,
                   cell: (m: StockMovement) => (
-                    <span className={m.qtyDelta < 0 ? 'text-rose-700 dark:text-rose-400 font-medium' : 'text-emerald-700 dark:text-emerald-400 font-medium'}>
+                    <span className={m.qtyDelta < 0 ? 'text-status-critical font-medium' : 'text-status-positive font-medium'}>
                       {m.qtyDelta > 0 ? `+${m.qtyDelta}` : m.qtyDelta}
                     </span>
                   ),
@@ -1066,6 +1092,39 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           'Point the camera at the product barcode (EAN, UPC, Code 128/39, or QR). Turn on Multi-scan to add several items in a row.',
           'उत्पादनको बारकोड (EAN, UPC, Code 128/39 वा QR) मा क्यामेरा तेर्साउनुहोस्। लगातार धेरै सामान थप्न Multi-scan खोल्नुहोस्।'
         )}
+      />
+      <ScanModal
+        open={productAddScanOpen}
+        onClose={() => setProductAddScanOpen(false)}
+        language={language}
+        title={tx(language, 'Scan Product (Barcode / Offline OCR)', 'सामान स्क्यान (बारकोड / अफलाइन OCR)')}
+        hint={tx(
+          language,
+          'Scan a barcode or capture a product label photo to pre-fill SKU, barcode, name, MRP, and HS code locally.',
+          'बारकोड स्क्यान वा लेबल फोटो खिचेर सामान विवरण स्वतः भर्नुहोस्। सबै प्रक्रिया यही उपकरणमा हुन्छ।'
+        )}
+        enableOcr
+        ocrMode="PRODUCT"
+        onDetected={(raw) => {
+          setNewBarcode(raw.trim());
+          setNewSku((prev) => prev || raw.trim().replace(/[^A-Za-z0-9]/g, '').slice(-8).toUpperCase());
+          setSkuError('');
+          setShowAddSku(true);
+        }}
+        onOcrParsed={(result: OcrScanResult) => {
+          const p = result.product;
+          if (p?.barcode) setNewBarcode(p.barcode);
+          if (p?.sku) setNewSku(p.sku);
+          else if (p?.barcode) setNewSku(p.barcode.slice(-8));
+          if (p?.name) setNewName(p.name);
+          if (p?.hsCode) setNewHsCode(p.hsCode);
+          if (p?.mrp) {
+            setNewMrpPrice(String(p.mrp));
+            setNewSellingPrice((prev) => prev || String(p.mrp));
+          }
+          setSkuError('');
+          setShowAddSku(true);
+        }}
       />
       {transferChallan && (
         <Suspense fallback={null}>

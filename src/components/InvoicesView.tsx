@@ -518,7 +518,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               placeholder={tx(language, 'Search bill no, party, PAN...', 'बिल नं., ग्राहक वा PAN खोज्नुहोस्...')}
               aria-label={tx(language, 'Search tax invoices', 'कर बीजक खोज्नुहोस्')}
-              className="w-full min-h-9 pl-9 pr-3 py-1.5 text-xs leading-normal bg-white dark:bg-slate-950 text-ink-primary placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100"
+              className="w-full min-h-9 pl-9 pr-3 py-1.5 text-xs leading-normal bg-surface-panel text-ink-primary placeholder:text-ink-muted border border-border-strong rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring"
             />
           </div>
           {!readOnlyAuditor && (
@@ -682,9 +682,9 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                           <span
                             className={`transition-colors duration-200 ${
                               inv.paymentMode === 'UDHARO_CREDIT'
-                                ? 'text-amber-700 dark:text-amber-400 font-medium'
+                                ? 'text-status-caution font-medium'
                                 : inv.paymentMode === 'CASH'
-                                  ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                                  ? 'text-status-positive font-medium'
                                   : 'text-teal-700 dark:text-teal-400 font-medium'
                             }`}
                           >
@@ -801,7 +801,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                             onClick={() => openCreditNoteModal(inv)}
                             aria-label={`Credit Note for ${inv.billNo}`}
                             title={tx(language, 'Issue Credit Note / Sales Return', 'क्रेडिट नोट जारी गर्नुहोस्')}
-                            className="px-1.5 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                            className="px-1.5 text-status-critical hover:bg-rose-50 dark:hover:bg-rose-950/40"
                           >
                             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                           </Button>
@@ -834,10 +834,10 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                   header: tx(language, 'Credit Note No', 'क्रेडिट नोट नं.'),
                   primary: true,
                   cell: (cn) => (
-                    <span className="font-mono font-medium text-rose-700 dark:text-rose-400">
+                    <span className="font-mono font-medium text-status-critical">
                       {cn.creditNoteNo}
                       {cn.isPartial && (
-                        <span className="ml-1.5 text-xs text-amber-700 dark:text-amber-400">
+                        <span className="ml-1.5 text-xs text-status-caution">
                           {tx(language, '(Partial)', '(आंशिक)')}
                         </span>
                       )}
@@ -872,7 +872,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                   align: 'right',
                   numeric: true,
                   cell: (cn) => (
-                    <span className="font-medium text-rose-700 dark:text-rose-400">
+                    <span className="font-medium text-status-critical">
                       -{formatNpr(cn.totalAmount, false, language)}
                     </span>
                   ),

@@ -5,12 +5,16 @@ import { fromDevanagariDigits, getTodayAdIso } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { verifyAuditChain } from '../../core/irdEngine';
 import { type PinLockConfig, type StaffRole, verifyPinAttempt } from '../../core/security';
+import type { OutboxItemKind } from '../../core/offlineOutbox';
 import type { KoshLedgerState, Language } from '../../core/types';
 import { PWAInstallButton } from '../PWAInstallButton';
-import { Button, Modal, Skeleton, TextField } from '../ui';
+import { Button, Modal, Skeleton, TextField, Tooltip } from '../ui';
 
 const PlugHarnessPanel = lazy(() =>
   import('../compliance/PlugHarnessPanel').then((m) => ({ default: m.PlugHarnessPanel }))
+);
+const BsCalendarRegistryPanel = lazy(() =>
+  import('./BsCalendarRegistryPanel').then((m) => ({ default: m.BsCalendarRegistryPanel }))
 );
 
 export interface SystemExtensionsTabProps {
@@ -26,6 +30,13 @@ export interface SystemExtensionsTabProps {
   onPinPublisherKey?: (input: { keyId: string; label: string; publicKeySpkiBase64: string }) => void;
   onRevokePublisherKey?: (keyId: string) => void;
   onOpenAuditReport?: () => void;
+  onEnqueueOutbox?: (input: {
+    idempotencyKey: string;
+    kind: OutboxItemKind;
+    label: string;
+    targetUrl?: string;
+    payload: unknown;
+  }) => { enqueued: boolean; reason?: string };
   onExportBackup?: () => void;
   onResetDemo: () => void;
   onFactoryWipe?: () => void;
@@ -44,6 +55,7 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
   onPinPublisherKey,
   onRevokePublisherKey,
   onOpenAuditReport,
+  onEnqueueOutbox,
   onExportBackup,
   onResetDemo,
   onFactoryWipe,
@@ -129,18 +141,19 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
   return (
     <div className="space-y-6">
       <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border-hairline pb-3">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-hairline pb-3">
+          <div className="flex items-center gap-2">
             <h3 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Device App & Ledger Integrity', 'यन्त्र एप र खाता शुद्धता जाँच')}
             </h3>
-            <p className="text-xs text-ink-muted mt-0.5">
-              {tx(
+            <Tooltip
+              label={tx(language, 'Integrity tools info', 'शुद्धता जाँच जानकारी')}
+              text={tx(
                 language,
-                'Install offline, verify SHA-256 chain, export Ed25519 checkpoint, or safely wipe this device.',
+                'Install offline, verify the SHA-256 audit chain, export an Ed25519 checkpoint, or reset local device data.',
                 'अफलाइन इन्स्टल, SHA-256 जाँच, Ed25519 चेकपोइन्ट निर्यात वा सुरक्षित वाइप गर्नुहोस्।'
               )}
-            </p>
+            />
           </div>
           <PWAInstallButton language={language} />
         </div>
@@ -181,6 +194,10 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
       </section>
 
       <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+        <BsCalendarRegistryPanel language={language} />
+      </Suspense>
+
+      <Suspense fallback={<Skeleton className="h-64 w-full" />}>
         <PlugHarnessPanel
           state={state}
           language={language}
@@ -193,6 +210,7 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
           onPinPublisherKey={onPinPublisherKey}
           onRevokePublisherKey={onRevokePublisherKey}
           onOpenAuditReport={onOpenAuditReport}
+          onEnqueueOutbox={onEnqueueOutbox}
         />
       </Suspense>
 
@@ -203,7 +221,7 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
         size="sm"
       >
         <div className="space-y-3 text-xs">
-          <p className="text-slate-600 dark:text-slate-300">
+          <p className="text-ink-secondary">
             {tx(
               language,
               'Export a backup first if you need to keep current records. Choose active workspace reset or full device wipe.',
@@ -238,7 +256,7 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
             />
           )}
           {wipeError && (
-            <p role="alert" className="text-rose-700 dark:text-rose-400">
+            <p role="alert" className="text-status-critical">
               {wipeError}
             </p>
           )}

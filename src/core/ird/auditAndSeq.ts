@@ -3,7 +3,10 @@ import {
   formatBsForCbms,
   formatFyForCbms,
   getNepalFiscalYearFromBs,
+  inferTaxSlabSchemeForFy,
+  isValidFiscalYearFormat,
   resolveActiveDateAd,
+  resolveEffectiveFiscalYear,
 } from '../bikramSambat';
 import {
   assertBalancedJournal,
@@ -277,6 +280,22 @@ export function updateCompanyProfile(
   if (cleanPan && !/^\d{9}$/.test(cleanPan)) {
     throw new Error('Company PAN/VAT number must be exactly 9 digits.');
   }
+  const nextMode = updates.fiscalYearMode ?? state.company.fiscalYearMode ?? 'AUTO';
+  const candidateManualFy =
+    updates.manualFiscalYear !== undefined
+      ? updates.manualFiscalYear.trim()
+      : state.company.manualFiscalYear?.trim();
+  if (nextMode === 'MANUAL' && (!candidateManualFy || !isValidFiscalYearFormat(candidateManualFy))) {
+    throw new Error('Manual Fiscal Year must follow YYYY/YY format (e.g. 2084/85).');
+  }
+  const nextActiveDateAd = updates.activeDateAd ?? state.company.activeDateAd;
+  const fyResolution = resolveEffectiveFiscalYear({
+    activeDateAd: nextActiveDateAd,
+    fiscalYearMode: nextMode,
+    manualFiscalYear: candidateManualFy,
+    fallbackFiscalYear: state.company.fiscalYear,
+  });
+  const previousFy = state.company.fiscalYear;
   const nextCompany: CompanyProfile = {
     ...state.company,
     ...updates,
@@ -286,26 +305,63 @@ export function updateCompanyProfile(
     address: updates.address !== undefined ? updates.address.trim() : state.company.address,
     phone: updates.phone !== undefined ? updates.phone.trim() : state.company.phone,
     operatorName: updates.operatorName !== undefined ? updates.operatorName.trim() || state.company.operatorName : state.company.operatorName,
+    fiscalYear: fyResolution.fiscalYear,
+    fiscalYearMode: fyResolution.mode,
+    ...(fyResolution.mode === 'MANUAL' && candidateManualFy
+      ? { manualFiscalYear: candidateManualFy }
+      : { manualFiscalYear: undefined }),
   };
-  if (updates.activeDateAd) {
-    const bs = adToBs(updates.activeDateAd);
-    nextCompany.fiscalYear = getNepalFiscalYearFromBs(bs.formatted);
-  }
+
+  const ensureFySeq = (map: Record<string, number> | undefined, fy: string): Record<string, number> => ({
+    ...(map ?? {}),
+    ...(map && map[fy] ? {} : { [fy]: 1 }),
+  });
+
+  const activeFy = nextCompany.fiscalYear;
   const nowIso = timestampIso ?? new Date().toISOString();
   const refBs = adToBs(resolveActiveDateAd(nextCompany.activeDateAd)).formatted;
-  const auditLogs = appendAuditLog(state.auditLogs, {
+  let auditLogs = appendAuditLog(state.auditLogs, {
     timestampIso: nowIso,
     dateBs: refBs,
     action: 'UPDATE_COMPANY',
     entityType: 'COMPANY',
     entityRef: nextCompany.panVatNo,
     actor: nextCompany.operatorName,
-    summary: `Updated company profile for ${nextCompany.legalName} (FY ${nextCompany.fiscalYear})`,
+    summary: `Updated company profile for ${nextCompany.legalName} (FY ${nextCompany.fiscalYear} · ${nextCompany.fiscalYearMode})`,
     payloadSnapshot: JSON.stringify(nextCompany),
   });
+  if (
+    previousFy !== nextCompany.fiscalYear ||
+    (updates.fiscalYearMode === 'MANUAL' && state.company.fiscalYearMode !== 'MANUAL')
+  ) {
+    auditLogs = appendAuditLog(auditLogs, {
+      timestampIso: nowIso,
+      dateBs: refBs,
+      action: 'OVERRIDE_FISCAL_YEAR',
+      entityType: 'COMPANY',
+      entityRef: nextCompany.fiscalYear,
+      actor: nextCompany.operatorName,
+      summary: `Active Fiscal Year set to ${nextCompany.fiscalYear} (${nextCompany.fiscalYearMode}${fyResolution.detectedFiscalYear !== nextCompany.fiscalYear ? `, date detected ${fyResolution.detectedFiscalYear}` : ''})`,
+      payloadSnapshot: JSON.stringify({
+        previousFy,
+        nextFy: nextCompany.fiscalYear,
+        mode: nextCompany.fiscalYearMode,
+        detectedFy: fyResolution.detectedFiscalYear,
+        activeDateAd: nextCompany.activeDateAd,
+      }),
+    });
+  }
   return {
     ...state,
     company: nextCompany,
+    nextInvoiceSeqByFy: ensureFySeq(state.nextInvoiceSeqByFy, activeFy),
+    nextQuotationSeqByFy: ensureFySeq(state.nextQuotationSeqByFy, activeFy),
+    nextChallanSeqByFy: ensureFySeq(state.nextChallanSeqByFy, activeFy),
+    nextGatePassSeqByFy: ensureFySeq(state.nextGatePassSeqByFy, activeFy),
+    nextVehicleEntrySeqByFy: ensureFySeq(state.nextVehicleEntrySeqByFy, activeFy),
+    nextCreditNoteSeqByFy: ensureFySeq(state.nextCreditNoteSeqByFy, activeFy),
+    nextDebitNoteSeqByFy: ensureFySeq(state.nextDebitNoteSeqByFy, activeFy),
+    nextVoucherSeqByFy: ensureFySeq(state.nextVoucherSeqByFy, activeFy),
     auditLogs,
   };
 }
@@ -432,11 +488,12 @@ export function createFreshBusinessLedger(input: {
       address: input.address.trim() || 'Kathmandu, Nepal',
       phone: input.phone.trim() || '-',
       fiscalYear,
+      fiscalYearMode: 'AUTO',
       activeDateAd: input.activeDateAd,
       irdAuthorizationRef: 'IRD-CBMS-LOCAL',
       operatorName: input.operatorName.trim() || 'Administrator',
       terminalId: '',
-      taxSlabScheme: input.taxSlabScheme ?? 'FY_2083_84_UNIFIED',
+      taxSlabScheme: input.taxSlabScheme ?? inferTaxSlabSchemeForFy(fiscalYear),
       isVatRegistered: input.isVatRegistered ?? true,
       businessMode: input.businessMode ?? 'ALL',
       blockOverCreditLimit: false,
@@ -460,6 +517,7 @@ export function createFreshBusinessLedger(input: {
     quotations: [],
     challans: [],
     gatePasses: [],
+    vehicleEntries: [],
     creditNotes: [],
     purchases: [],
     debitNotes: [],
@@ -474,6 +532,7 @@ export function createFreshBusinessLedger(input: {
     nextQuotationSeqByFy: { [fiscalYear]: 1 },
     nextChallanSeqByFy: { [fiscalYear]: 1 },
     nextGatePassSeqByFy: { [fiscalYear]: 1 },
+    nextVehicleEntrySeqByFy: { [fiscalYear]: 1 },
     nextCreditNoteSeqByFy: { [fiscalYear]: 1 },
     nextDebitNoteSeqByFy: { [fiscalYear]: 1 },
     nextVoucherSeqByFy: { [fiscalYear]: 1 },

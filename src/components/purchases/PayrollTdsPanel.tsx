@@ -140,7 +140,7 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
         </div>
 
         {payrollError && (
-          <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded">
+          <div className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border/60 rounded">
             {payrollError}
           </div>
         )}
@@ -223,7 +223,7 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
             />
           </div>
 
-          <div className="flex flex-wrap gap-4 pt-1 text-slate-700 dark:text-slate-300">
+          <div className="flex flex-wrap gap-4 pt-1 text-ink-secondary">
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
               <input type="checkbox" checked={isSsf} onChange={(e) => setIsSsf(e.target.checked)} />
               {tx(language, 'Enrolled in SSF (Waives 1% SST)', 'SSF मा दर्ता (१% सामाजिक सुरक्षा कर छुट)')}
@@ -307,8 +307,8 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
             <div
               className={`p-2 rounded border ${
                 rulePackMsg.ok
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200'
-                  : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-status-positive-border/60 text-status-positive'
+                  : 'bg-status-critical-soft border-status-critical-border/60 text-status-critical'
               }`}
             >
               {rulePackMsg.text}

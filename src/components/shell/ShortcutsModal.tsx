@@ -42,11 +42,11 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
         </Button>
       }
     >
-      <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+      <div className="divide-y divide-border-hairline text-xs">
         {shortcuts.map((item) => (
           <div key={item.key} className="py-2.5 flex items-center justify-between gap-4">
-            <span className="text-slate-700 dark:text-slate-300">{tx(language, item.en, item.ne)}</span>
-            <kbd className="px-2 py-0.5 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded">
+            <span className="text-ink-secondary">{tx(language, item.en, item.ne)}</span>
+            <kbd className="px-2 py-0.5 font-mono text-xs font-semibold text-ink-primary bg-surface-muted border border-border-strong rounded">
               {item.key}
             </kbd>
           </div>

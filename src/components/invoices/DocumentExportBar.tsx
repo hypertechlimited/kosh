@@ -118,7 +118,7 @@ export const DocumentExportBar: React.FC<DocumentExportBarProps> = ({
             type="button"
             onClick={onDownloadPdf}
             title={tx(language, 'Opens isolated print dialog pre-named for Save as PDF', 'PDF को रूपमा सुरक्षित गर्न प्रिन्ट संवाद खोल्छ')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-ink-secondary bg-surface-panel border border-border-strong rounded-md hover:bg-surface-muted whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
             {tx(language, 'PDF', 'PDF')}
@@ -130,7 +130,7 @@ export const DocumentExportBar: React.FC<DocumentExportBarProps> = ({
             type="button"
             disabled={busy}
             onClick={handlePng}
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-ink-secondary bg-surface-panel border border-border-strong rounded-md hover:bg-surface-muted disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
             {tx(language, 'PNG', 'PNG')}
@@ -141,7 +141,7 @@ export const DocumentExportBar: React.FC<DocumentExportBarProps> = ({
           type="button"
           disabled={busy}
           onClick={handleShare}
-          className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-ink-secondary bg-surface-panel border border-border-strong rounded-md hover:bg-surface-muted disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
           {tx(language, 'Share', 'सेयर')}
@@ -150,7 +150,7 @@ export const DocumentExportBar: React.FC<DocumentExportBarProps> = ({
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700 whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-ink-secondary bg-surface-panel border border-border-strong rounded-md hover:bg-surface-muted whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Copy className="w-3.5 h-3.5" aria-hidden="true" />
           {tx(language, 'Copy', 'कपी')}
@@ -161,7 +161,7 @@ export const DocumentExportBar: React.FC<DocumentExportBarProps> = ({
             href={whatsappHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-md hover:bg-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-status-positive bg-status-positive-soft border border-status-positive-border rounded-md hover:bg-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap shrink-0"
           >
             <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
             {tx(language, 'WhatsApp', 'WhatsApp')}
@@ -172,7 +172,7 @@ export const DocumentExportBar: React.FC<DocumentExportBarProps> = ({
           <button
             type="button"
             onClick={handleEscPos}
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-ink-secondary bg-surface-panel border border-border-strong rounded-md hover:bg-surface-muted whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Usb className="w-3.5 h-3.5" aria-hidden="true" />
             {tx(language, 'ESC/POS', 'ESC/POS')}
@@ -181,7 +181,7 @@ export const DocumentExportBar: React.FC<DocumentExportBarProps> = ({
       </div>
 
       {status && (
-        <p className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+        <p className="inline-flex items-center gap-1 text-xs font-medium text-status-positive">
           <Check className="w-3.5 h-3.5" aria-hidden="true" />
           {status}
         </p>

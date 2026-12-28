@@ -23,8 +23,8 @@ export const PreFilingBadge: React.FC<PreFilingBadgeProps> = ({ issues, language
       aria-label={titleText}
       className={`inline-flex items-center gap-1 text-xs font-medium shrink-0 ${
         hasBlocker
-          ? 'text-rose-700 dark:text-rose-400'
-          : 'text-amber-700 dark:text-amber-400'
+          ? 'text-status-critical'
+          : 'text-status-caution'
       }`}
     >
       {hasBlocker ? (

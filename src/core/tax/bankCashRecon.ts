@@ -1,4 +1,4 @@
-import { adToBs, getNepalFiscalYearFromBs } from '../bikramSambat';
+import { adToBs, resolvePostingFiscalYear } from '../bikramSambat';
 import {
   assertBalancedJournal,
   assertFiniteAmount,
@@ -39,7 +39,7 @@ export function recordBankRecon(
   }
   const netCredited = roundPaisa(gross - mdr);
   const bsParts = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
 
   const reconSeq = nextSeq(
@@ -232,7 +232,7 @@ export function reconcileCashDrawer(
   }
 
   const bsParts = adToBs(input.dateAd);
-  const fiscalYear = getNepalFiscalYearFromBs(bsParts.formatted);
+  const fiscalYear = resolvePostingFiscalYear(state.company, bsParts.formatted);
   assertFiscalYearOpen(state.closedFiscalYears, fiscalYear);
 
   const glCashBefore = roundPaisa(

@@ -96,14 +96,14 @@ export const DueTodayCard: React.FC<DueTodayCardProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('reports')}
-          className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary hover:text-ink-primary whitespace-nowrap shrink-0"
         >
           {tx(language, 'Open Reports', 'रिपोर्ट खोल्नुहोस्')}
           <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
+      <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-border-hairline">
         {/* Column 1: Overdue Udharo + 1-tap Reminder Copy */}
         <div className="p-4 sm:p-5 space-y-3 text-xs">
           <div className="flex items-center justify-between gap-2">
@@ -124,7 +124,7 @@ export const DueTodayCard: React.FC<DueTodayCardProps> = ({
               {topOverdue.map((row) => (
                 <div
                   key={row.partyId}
-                  className="flex items-center justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-800 last:border-b-0"
+                  className="flex items-center justify-between gap-2 py-1 border-b border-border-hairline last:border-b-0"
                 >
                   <div className="min-w-0">
                     <p className="font-medium text-ink-primary truncate">
@@ -177,15 +177,15 @@ export const DueTodayCard: React.FC<DueTodayCardProps> = ({
                   key={d.id}
                   type="button"
                   onClick={() => onNavigate(d.id === 'vat' ? 'reports' : 'purchases')}
-                  className="w-full text-left flex items-center justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-800 last:border-b-0 hover:text-slate-950 dark:hover:text-white"
+                  className="w-full text-left flex items-center justify-between gap-2 py-1 border-b border-border-hairline last:border-b-0 hover:text-ink-primary"
                 >
                   <span className="inline-flex items-center gap-1.5 min-w-0">
                     {d.status === 'OVERDUE' ? (
-                      <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" aria-hidden="true" />
+                      <AlertTriangle className="w-3.5 h-3.5 text-status-critical shrink-0" aria-hidden="true" />
                     ) : (
                       <FileWarning className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
                     )}
-                    <span className="truncate text-slate-800 dark:text-slate-200">
+                    <span className="truncate text-ink-primary">
                       {language === 'ne' ? d.labelNe : d.label}
                     </span>
                   </span>
@@ -199,11 +199,11 @@ export const DueTodayCard: React.FC<DueTodayCardProps> = ({
                   key={pdc.id}
                   type="button"
                   onClick={() => onNavigate('udharo')}
-                  className="w-full text-left flex items-center justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-800 last:border-b-0 hover:text-slate-950 dark:hover:text-white"
+                  className="w-full text-left flex items-center justify-between gap-2 py-1 border-b border-border-hairline last:border-b-0 hover:text-ink-primary"
                 >
                   <span className="inline-flex items-center gap-1.5 min-w-0">
                     <Receipt className="w-3.5 h-3.5 text-ink-muted shrink-0" aria-hidden="true" />
-                    <span className="truncate text-slate-800 dark:text-slate-200">
+                    <span className="truncate text-ink-primary">
                       {pdc.partyName} · {formatBsDisplay(pdc.maturityDateBs, language)}
                     </span>
                   </span>
@@ -252,7 +252,7 @@ export const DueTodayCard: React.FC<DueTodayCardProps> = ({
               aria-valuemin={0}
               aria-valuemax={100}
               aria-label={tx(language, 'Annual turnover against NPR 20 crore CBMS limit', 'वार्षिक कारोबार बनाम २० करोड CBMS सीमा')}
-              className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded overflow-hidden"
+              className="h-1.5 w-full bg-surface-muted rounded overflow-hidden"
             >
               <div
                 className={`h-full transition-all duration-300 ${barTone}`}
