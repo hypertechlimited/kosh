@@ -51,9 +51,9 @@ export const PurchaseDebitNoteModal: React.FC<PurchaseDebitNoteModalProps> = ({
         </>
       }
     >
-      <p className="text-xs text-slate-600 dark:text-slate-400">
+      <p className="text-xs text-ink-secondary">
         {tx(language, 'Returns goods/expense to', 'सामान वा खर्च फिर्ता:')}{' '}
-        <span className="font-medium text-slate-900 dark:text-slate-100">{dnTarget?.supplierName}</span> —{' '}
+        <span className="font-medium text-ink-primary">{dnTarget?.supplierName}</span> —{' '}
         {tx(
           language,
           'reverses proportional Input VAT & Annex 13 totals.',
@@ -80,7 +80,7 @@ export const PurchaseDebitNoteModal: React.FC<PurchaseDebitNoteModalProps> = ({
             step="0.01"
             value={dnBaseAmount}
             onChange={(e) => onChangeBaseAmount(e.target.value)}
-            className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
+            className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono"
           />
         </div>
         {dnTarget?.inventoryItemId && (
@@ -97,9 +97,9 @@ export const PurchaseDebitNoteModal: React.FC<PurchaseDebitNoteModalProps> = ({
                 step="0.01"
                 value={dnQtyReturned}
                 onChange={(e) => onChangeQtyReturned(e.target.value)}
-                className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
+                className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono"
               />
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono tabular-nums">
+              <p className="text-xs text-ink-muted mt-1 font-mono tabular-nums">
                 {tx(
                   language,
                   `Returnable: ${dnMaxReturnQty} of ${dnTarget.inventoryQty ?? 0} (${dnTarget.inventoryQtyReturned ?? 0} already returned)`,
@@ -116,7 +116,7 @@ export const PurchaseDebitNoteModal: React.FC<PurchaseDebitNoteModalProps> = ({
                   id="dn-godown"
                   value={dnGodownId}
                   onChange={(e) => onChangeGodownId(e.target.value)}
-                  className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+                  className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
                 >
                   {godowns.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -142,7 +142,7 @@ export const PurchaseDebitNoteModal: React.FC<PurchaseDebitNoteModalProps> = ({
               'e.g. Defective batch returned to supplier',
               'जस्तै बिग्रिएको सामान साहुलाई फिर्ता'
             )}
-            className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+            className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
           />
         </div>
         <div className="flex justify-end gap-2 pt-2">

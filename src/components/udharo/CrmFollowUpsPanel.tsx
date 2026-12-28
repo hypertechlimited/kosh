@@ -89,13 +89,13 @@ export const CrmFollowUpsPanel: React.FC<CrmFollowUpsPanelProps> = ({
   };
 
   return (
-    <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-      <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+    <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+      <div className="px-5 py-3.5 border-b border-border-hairline flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="text-sm font-semibold text-ink-primary">
             {tx(language, 'CRM Follow-Ups & Promise to Pay', 'CRM फलो-अप र भुक्तानी वाचा')}
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-ink-muted mt-0.5">
             {tx(
               language,
               'Track offline calls, WhatsApp reminders, visits, and promised collection dates in the SHA-256 audit log.',
@@ -121,29 +121,29 @@ export const CrmFollowUpsPanel: React.FC<CrmFollowUpsPanelProps> = ({
       </div>
 
       {/* Inline 3-metric strip */}
-      <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-800 text-xs">
+      <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-800 border-b border-border-hairline text-xs">
         <div className="px-4 py-2.5">
-          <div className="text-slate-500 dark:text-slate-400">{tx(language, 'Overdue Callbacks', 'म्याद नाघेका')}</div>
-          <div className={`font-mono tabular-nums text-sm font-semibold mt-0.5 ${due.overdue.length > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`}>
+          <div className="text-ink-muted">{tx(language, 'Overdue Callbacks', 'म्याद नाघेका')}</div>
+          <div className={`font-mono tabular-nums text-sm font-semibold mt-0.5 ${due.overdue.length > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-ink-primary'}`}>
             {due.overdue.length}
           </div>
         </div>
         <div className="px-4 py-2.5">
-          <div className="text-slate-500 dark:text-slate-400">{tx(language, 'Due Today', 'आजका फलो-अप')}</div>
-          <div className="font-mono tabular-nums text-sm font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
+          <div className="text-ink-muted">{tx(language, 'Due Today', 'आजका फलो-अप')}</div>
+          <div className="font-mono tabular-nums text-sm font-semibold text-ink-primary mt-0.5">
             {due.dueToday.length}
           </div>
         </div>
         <div className="px-4 py-2.5">
-          <div className="text-slate-500 dark:text-slate-400">{tx(language, 'Promised Due (NPR)', 'वाचा रकम (रु)')}</div>
-          <div className="font-mono tabular-nums text-sm font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
+          <div className="text-ink-muted">{tx(language, 'Promised Due (NPR)', 'वाचा रकम (रु)')}</div>
+          <div className="font-mono tabular-nums text-sm font-semibold text-ink-primary mt-0.5">
             {formatNpr(due.totalPromisedDueNpr, false, language)}
           </div>
         </div>
       </div>
 
       {showForm && (
-        <form onSubmit={handleSubmit} className="p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 space-y-3">
+        <form onSubmit={handleSubmit} className="p-4 border-b border-border-hairline bg-slate-50/70 dark:bg-slate-950/40 space-y-3">
           {error && (
             <div className="p-2.5 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded">
               {error}
@@ -242,8 +242,8 @@ export const CrmFollowUpsPanel: React.FC<CrmFollowUpsPanelProps> = ({
               primary: true,
               cell: (row) => (
                 <div>
-                  <div className="font-medium text-slate-900 dark:text-slate-100">{row.partyName}</div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">{row.summary}</div>
+                  <div className="font-medium text-ink-primary">{row.partyName}</div>
+                  <div className="text-xs text-ink-muted">{row.summary}</div>
                 </div>
               ),
             },
@@ -275,7 +275,7 @@ export const CrmFollowUpsPanel: React.FC<CrmFollowUpsPanelProps> = ({
                 <div className="font-mono tabular-nums whitespace-nowrap">
                   <div>{formatBsDisplay(row.dateBs, language)}</div>
                   {row.nextFollowUpDateAd ? (
-                    <div className="text-xs text-slate-500 dark:text-slate-400">→ {row.nextFollowUpDateAd}</div>
+                    <div className="text-xs text-ink-muted">→ {row.nextFollowUpDateAd}</div>
                   ) : null}
                 </div>
               ),

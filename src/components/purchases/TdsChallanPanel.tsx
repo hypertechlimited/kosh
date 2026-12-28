@@ -41,40 +41,40 @@ export const TdsChallanPanel: React.FC<TdsChallanPanelProps> = ({
       className={`space-y-6 ${focusTarget === 'tds-deposit-card' ? 'kosh-focus-highlight rounded-lg' : ''}`}
     >
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+        <div className="bg-surface-panel border border-border-hairline rounded-lg p-4">
+          <p className="text-xs font-medium text-ink-muted">
             {tx(language, 'Pending Vendor/Rent TDS (GL 2200)', 'बाँकी आपूर्तिकर्ता/भाडा TDS (GL 2200)')}
           </p>
           <p className="mt-1.5 text-xl font-semibold text-amber-700 dark:text-amber-400 font-mono tabular-nums">
             {formatNpr(statutorySummary.vendorTds, true, language)}
           </p>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+        <div className="bg-surface-panel border border-border-hairline rounded-lg p-4">
+          <p className="text-xs font-medium text-ink-muted">
             {tx(language, 'Pending Salary TDS (Heading 11112)', 'बाँकी पारिश्रमिक TDS (शीर्षक ११११२)')}
           </p>
           <p className="mt-1.5 text-xl font-semibold text-amber-700 dark:text-amber-400 font-mono tabular-nums">
             {formatNpr(statutorySummary.salaryTds, true, language)}
           </p>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+        <div className="bg-surface-panel border border-border-hairline rounded-lg p-4">
+          <p className="text-xs font-medium text-ink-muted">
             {tx(language, 'Pending SSF / EPF Payable (GL 2300)', 'बाँकी SSF / सञ्चय कोष (GL 2300)')}
           </p>
-          <p className="mt-1.5 text-xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+          <p className="mt-1.5 text-xl font-semibold text-ink-primary font-mono tabular-nums">
             {formatNpr(statutorySummary.ssfPayable, true, language)}
           </p>
         </div>
       </section>
 
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border-hairline pb-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <h2 className="text-sm font-semibold text-ink-primary flex items-center gap-2">
               <Landmark className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
               {tx(language, 'IRD e-TDS & SSF Challan Remittance Desk', 'IRD e-TDS र SSF दाखिला डेस्क')}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               {tx(
                 language,
                 'Deposit withheld taxes by the 25th of next BS month to clear GL 2200 / GL 2300 against Bank (GL 1020).',
@@ -92,7 +92,7 @@ export const TdsChallanPanel: React.FC<TdsChallanPanelProps> = ({
               value={challanRef}
               onChange={(e) => onChangeChallanRef(e.target.value)}
               placeholder={tx(language, 'Optional Challan No', 'ऐच्छिक भौचर नं')}
-              className="min-h-10 px-2.5 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono w-44"
+              className="min-h-10 px-2.5 py-1.5 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono w-44"
             />
           </div>
         </div>
@@ -112,7 +112,7 @@ export const TdsChallanPanel: React.FC<TdsChallanPanelProps> = ({
               {tx(language, '1. Pending Vendor / Service / Rent TDS', '१. बाँकी सेवा / आपूर्तिकर्ता / घरभाडा TDS')} ({pendingVendorTdsBills.length})
             </h3>
             {pendingVendorTdsBills.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400 p-3 bg-slate-50 dark:bg-slate-950 rounded border border-slate-200 dark:border-slate-800">
+              <p className="text-xs text-ink-muted p-3 bg-slate-50 dark:bg-slate-950 rounded border border-border-hairline">
                 {tx(language, 'All vendor & rent TDS withholdings are deposited.', 'सबै सेवा तथा घरभाडा TDS दाखिला भइसकेको छ।')}
               </p>
             ) : (
@@ -127,7 +127,7 @@ export const TdsChallanPanel: React.FC<TdsChallanPanelProps> = ({
                       key: 'ref',
                       primary: true,
                       header: tx(language, 'Ref No', 'सन्दर्भ नं'),
-                      cell: (p) => <span className="font-mono font-medium text-slate-900 dark:text-slate-100">{p.billRefNo}</span>,
+                      cell: (p) => <span className="font-mono font-medium text-ink-primary">{p.billRefNo}</span>,
                     },
                     {
                       key: 'supplier',
@@ -177,7 +177,7 @@ export const TdsChallanPanel: React.FC<TdsChallanPanelProps> = ({
               {tx(language, '2. Pending Salary TDS (11112) & SSF/PF Remittances', '२. बाँकी पारिश्रमिक TDS (११११२) र SSF/PF दाखिला')} ({pendingPayrollStatutory.length})
             </h3>
             {pendingPayrollStatutory.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400 p-3 bg-slate-50 dark:bg-slate-950 rounded border border-slate-200 dark:border-slate-800">
+              <p className="text-xs text-ink-muted p-3 bg-slate-50 dark:bg-slate-950 rounded border border-border-hairline">
                 {tx(language, 'All posted payroll Salary TDS and SSF/PF liabilities are remitted.', 'सबै पारिश्रमिक TDS र SSF/PF दायित्व दाखिला भइसकेको छ।')}
               </p>
             ) : (
@@ -192,7 +192,7 @@ export const TdsChallanPanel: React.FC<TdsChallanPanelProps> = ({
                       key: 'payrollNo',
                       primary: true,
                       header: tx(language, 'Payroll No', 'तलब नं'),
-                      cell: (pr) => <span className="font-mono font-medium text-slate-900 dark:text-slate-100">{pr.payrollNo}</span>,
+                      cell: (pr) => <span className="font-mono font-medium text-ink-primary">{pr.payrollNo}</span>,
                     },
                     {
                       key: 'employee',

@@ -59,6 +59,10 @@ export interface AccountSettingsViewProps {
   onTogglePlugin?: (pluginId: string, enabled: boolean) => void;
   onSaveCustomBankParser?: (spec: import('../../core/plugins/types').CustomBankParserSpec) => void;
   onRemoveCustomBankParser?: (parserId: string) => void;
+  onInstallSignedPack?: (verified: import('../../core/plugins/signedPacks').VerifyPluginPackResult) => void;
+  onRemoveSignedPack?: (packId: string) => void;
+  onPinPublisherKey?: (input: { keyId: string; label: string; publicKeySpkiBase64: string }) => void;
+  onRevokePublisherKey?: (keyId: string) => void;
   onOpenAuditReport?: () => void;
   onExportBackup?: () => void;
   onResetDemo: () => void;
@@ -117,6 +121,10 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
   onTogglePlugin,
   onSaveCustomBankParser,
   onRemoveCustomBankParser,
+  onInstallSignedPack,
+  onRemoveSignedPack,
+  onPinPublisherKey,
+  onRevokePublisherKey,
   onOpenAuditReport,
   onExportBackup,
   onResetDemo,
@@ -161,10 +169,10 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
     <div className="space-y-6">
       <div className="flex flex-col gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="text-lg font-semibold text-ink-primary">
             {tx(language, 'Account & Settings', 'खाता र सेटिङ')}
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-ink-muted mt-0.5">
             {tx(
               language,
               'Manage your profile, business tax defaults, print layouts, PIN security, backups, and encrypted server sync.',
@@ -265,6 +273,10 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
           onTogglePlugin={onTogglePlugin}
           onSaveCustomBankParser={onSaveCustomBankParser}
           onRemoveCustomBankParser={onRemoveCustomBankParser}
+          onInstallSignedPack={onInstallSignedPack}
+          onRemoveSignedPack={onRemoveSignedPack}
+          onPinPublisherKey={onPinPublisherKey}
+          onRevokePublisherKey={onRevokePublisherKey}
           onOpenAuditReport={onOpenAuditReport}
           onExportBackup={onExportBackup}
           onResetDemo={onResetDemo}

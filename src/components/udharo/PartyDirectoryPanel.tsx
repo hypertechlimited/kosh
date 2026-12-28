@@ -27,17 +27,17 @@ export const PartyDirectoryPanel: React.FC<PartyDirectoryPanelProps> = ({
   return (
     <section
       id="party-directory-card"
-      className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden ${focusTarget === 'party-directory-card' ? 'kosh-focus-highlight' : ''}`}
+      className={`bg-surface-panel border border-border-hairline rounded-lg overflow-hidden ${focusTarget === 'party-directory-card' ? 'kosh-focus-highlight' : ''}`}
     >
-      <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <div className="px-5 py-3.5 border-b border-border-hairline">
+        <h2 className="text-sm font-semibold text-ink-primary">
           {tx(
             language,
             'Party Master Directory (PAN/VAT, Credit Limits & Statements)',
             'असामी निर्देशिका (PAN/VAT, उधारो सीमा र खाता विवरण)'
           )}
         </h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+        <p className="text-xs text-ink-muted mt-0.5">
           {tx(
             language,
             'Edit customer/supplier details, set Udharo credit limits, or generate a full running Party Statement.',
@@ -57,7 +57,7 @@ export const PartyDirectoryPanel: React.FC<PartyDirectoryPanelProps> = ({
               primary: true,
               cell: (p) => (
                 <div className="flex items-center gap-1.5">
-                  <span className="font-medium text-slate-900 dark:text-slate-100">{p.name}</span>
+                  <span className="font-medium text-ink-primary">{p.name}</span>
                   <PreFilingBadge issues={preFilingIssuesByParty[p.id]} language={language} />
                 </div>
               ),
@@ -94,7 +94,7 @@ export const PartyDirectoryPanel: React.FC<PartyDirectoryPanelProps> = ({
               align: 'right',
               numeric: true,
               cell: (p) => (
-                <span className="text-slate-900 dark:text-slate-100">
+                <span className="text-ink-primary">
                   {p.creditLimitNpr > 0
                     ? formatNpr(p.creditLimitNpr, false, language)
                     : tx(language, 'Unlimited', 'असीमित')}

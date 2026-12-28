@@ -176,14 +176,14 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
   };
 
   return (
-    <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-4 text-xs">
+    <div className="pt-4 border-t border-border-hairline space-y-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h5 className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+          <h5 className="text-xs font-semibold text-ink-primary flex items-center gap-1.5">
             <Users className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
             {tx(language, 'Staff Accounts & Roles', 'कर्मचारी खाता र भूमिकाहरू')}
           </h5>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+          <p className="text-xs text-ink-muted mt-0.5 tabular-nums">
             {tx(
               language,
               `${users.length} account(s) · ${ownerCount} owner(s) · Unique salted PBKDF2 PINs`,
@@ -194,7 +194,7 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
       </div>
 
       {/* Staff list */}
-      <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+      <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-border-hairline rounded-lg overflow-hidden">
         {users.map((u) => {
           const isEditing = editingId === u.id;
           const isCurrent = Boolean(activeStaffId && u.id === activeStaffId);
@@ -249,7 +249,7 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
                   </div>
                 </div>
                 {isLastOwner && (
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                  <p className="text-xs text-ink-secondary">
                     {tx(
                       language,
                       'At least one Owner must remain configured, so role cannot be changed.',
@@ -278,7 +278,7 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
             >
               <div className="min-w-0 space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-medium text-slate-900 dark:text-slate-100 truncate">{u.name}</p>
+                  <p className="font-medium text-ink-primary truncate">{u.name}</p>
                   {isCurrent && (
                     <StatusLabel tone="positive" showIcon={false}>
                       {tx(language, 'You', 'तपाईं')}
@@ -290,7 +290,7 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
                     </StatusLabel>
                   )}
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-ink-muted">
                   {getStaffRoleLabel(u.role, language)}
                 </p>
               </div>
@@ -301,7 +301,7 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
                     onClick={() => startEdit(u)}
                     aria-label={tx(language, `Edit ${u.name}`, `${u.name} सम्पादन`)}
                     title={tx(language, 'Edit name, role, or reset PIN', 'नाम, भूमिका वा पिन बदल्नुहोस्')}
-                    className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 rounded hover:bg-teal-50 dark:hover:bg-teal-950/40"
+                    className="p-1.5 text-ink-muted hover:text-teal-800 dark:hover:text-teal-300 rounded hover:bg-teal-50 dark:hover:bg-teal-950/40"
                   >
                     <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -398,7 +398,7 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
       )}
 
       {/* Role permissions reference */}
-      <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+      <div className="pt-3 border-t border-border-hairline space-y-2">
         <p className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
           {tx(language, 'Role Permissions Reference', 'भूमिका अधिकार विवरण')}
@@ -407,12 +407,12 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
           {ALL_ROLES.map((r) => (
             <div
               key={r}
-              className="p-2.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 space-y-0.5"
+              className="p-2.5 rounded-md border border-border-hairline bg-slate-50/60 dark:bg-slate-800/30 space-y-0.5"
             >
-              <p className="font-semibold text-slate-900 dark:text-slate-100">
+              <p className="font-semibold text-ink-primary">
                 {getStaffRoleLabel(r, language)}
               </p>
-              <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+              <p className="text-ink-secondary leading-relaxed">
                 {getStaffRoleSummary(r, language)}
               </p>
             </div>

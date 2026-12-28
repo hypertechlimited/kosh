@@ -79,14 +79,14 @@ export const PrintReceiptsTab: React.FC<PrintReceiptsTabProps> = ({
       id="print-settings-card"
       className={`space-y-6 ${focusTarget === 'print-settings-card' ? 'kosh-focus-highlight rounded-lg' : ''}`}
     >
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-5">
-        <div className="flex items-start gap-2.5 border-b border-slate-200 dark:border-slate-800 pb-3">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-5">
+        <div className="flex items-start gap-2.5 border-b border-border-hairline pb-3">
           <Printer className="w-4 h-4 text-teal-700 dark:text-teal-400 mt-0.5 shrink-0" aria-hidden="true" />
           <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Default Print Layout & Receipt Branding', 'डिफल्ट प्रिन्ट साइज र रसिद ब्रान्डिङ')}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               {tx(
                 language,
                 'Applies across new Tax Invoices, POS bills, and Credit Notes. Works offline with zero external assets.',
@@ -109,11 +109,11 @@ export const PrintReceiptsTab: React.FC<PrintReceiptsTabProps> = ({
                 className={`text-left p-3 rounded-md border transition-colors ${
                   active
                     ? 'border-teal-600 dark:border-teal-500 bg-teal-50/70 dark:bg-teal-950/50 text-teal-950 dark:text-teal-100'
-                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
+                    : 'border-border-hairline bg-slate-50/40 dark:bg-slate-900/40 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
                 } disabled:opacity-60`}
               >
                 <p className="font-semibold">{tx(language, preset.labelEn, preset.labelNe)}</p>
-                <p className="text-slate-500 dark:text-slate-400 mt-1">{tx(language, preset.descEn, preset.descNe)}</p>
+                <p className="text-ink-muted mt-1">{tx(language, preset.descEn, preset.descNe)}</p>
               </button>
             );
           })}

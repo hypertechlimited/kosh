@@ -12,6 +12,7 @@ import {
 import { runPreFilingChecks } from '../core/ird/preFilingChecks';
 import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
+import { runPreIssueValidators } from '../core/plugins/harness';
 import { isReadOnlyRole, StaffRole } from '../core/security';
 import {
   CreditNote,
@@ -242,6 +243,25 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
     }
   }, [lines, isPanOnlyCompany]);
 
+  const preIssueFindings = useMemo(() => {
+    if (composerMode !== 'INVOICE' || !liveTotals) return [];
+    const buyer = customers.find((p) => p.id === partyId);
+    const findings = runPreIssueValidators(state, {
+      fiscalYear: state.company.fiscalYear,
+      paymentMode,
+      taxableAmount: liveTotals.taxableAmount,
+      vatAmount: liveTotals.vatAmount,
+      totalAmount: liveTotals.totalAmount,
+      buyerPan: buyer?.panVatNo ?? '',
+      itemCount: lines.length,
+    });
+    return isAbbreviatedTaxInvoice
+      ? findings.filter((f) => f.code !== 'PRE-PAN-REQ')
+      : findings;
+  }, [composerMode, liveTotals, customers, partyId, state, paymentMode, lines.length, isAbbreviatedTaxInvoice]);
+
+  const preIssueBlocked = preIssueFindings.some((f) => f.severity === 'BLOCK');
+
   const openCreditNoteModal = (inv: TaxInvoice) => {
     setCnQuantities(getInvoiceRemainingLineQuantities(inv, state.creditNotes));
     setCreditTarget(inv);
@@ -303,6 +323,15 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
           'Every line item requires a description, positive quantity, and unit rate.',
           'प्रत्येक पङ्क्तिमा विवरण, परिमाण र दर अनिवार्य छ।'
         )
+      );
+      return;
+    }
+    if (composerMode === 'INVOICE' && preIssueBlocked) {
+      const firstBlock = preIssueFindings.find((f) => f.severity === 'BLOCK');
+      setFormError(
+        firstBlock
+          ? `${firstBlock.title} (${firstBlock.pluginId})`
+          : tx(language, 'Blocked by active pre-issue validator pack.', 'सक्रिय नियम प्याकद्वारा रोकियो।')
       );
       return;
     }
@@ -489,7 +518,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               placeholder={tx(language, 'Search bill no, party, PAN...', 'बिल नं., ग्राहक वा PAN खोज्नुहोस्...')}
               aria-label={tx(language, 'Search tax invoices', 'कर बीजक खोज्नुहोस्')}
-              className="w-full min-h-9 pl-9 pr-3 py-1.5 text-xs leading-normal bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100"
+              className="w-full min-h-9 pl-9 pr-3 py-1.5 text-xs leading-normal bg-white dark:bg-slate-950 text-ink-primary placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100"
             />
           </div>
           {!readOnlyAuditor && (
@@ -532,7 +561,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-slate-600 dark:text-slate-400">
+        <p className="text-xs text-ink-secondary">
           {filter === 'quotations'
             ? tx(
                 language,
@@ -597,7 +626,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       ) : (
         <section
           id="invoices-register-card"
-          className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden ${focusTarget === 'invoices-register-card' ? 'kosh-focus-highlight' : ''}`}
+          className={`bg-surface-panel border border-border-hairline rounded-lg overflow-hidden ${focusTarget === 'invoices-register-card' ? 'kosh-focus-highlight' : ''}`}
         >
           {filteredInvoices.length === 0 ? (
             <EmptyState
@@ -618,7 +647,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     cell: (inv) => (
                       <div>
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                          <span className="font-mono font-medium text-ink-primary whitespace-nowrap">
                             {inv.billNo}
                           </span>
                           <PreFilingBadge issues={preFilingIssuesByInvoice[inv.id]} language={language} />
@@ -638,7 +667,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     cell: (inv) => (
                       <div className="whitespace-nowrap">
                         <div>{formatBsDisplay(inv.dateBs, language)}</div>
-                        <div className="font-mono text-xs text-slate-500 dark:text-slate-400">{inv.dateAd}</div>
+                        <div className="font-mono text-xs text-ink-muted">{inv.dateAd}</div>
                       </div>
                     ),
                   },
@@ -647,8 +676,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     header: tx(language, 'Customer & PAN', 'ग्राहक र PAN'),
                     cell: (inv) => (
                       <div className="min-w-[140px] max-w-[210px]">
-                        <div className="font-medium text-slate-900 dark:text-slate-100 truncate">{inv.customerName}</div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 font-mono whitespace-nowrap">
+                        <div className="font-medium text-ink-primary truncate">{inv.customerName}</div>
+                        <div className="text-xs text-ink-muted font-mono whitespace-nowrap">
                           PAN {inv.customerPan || tx(language, 'Retail', 'खुद्रा')} ·{' '}
                           <span
                             className={`transition-colors duration-200 ${
@@ -693,7 +722,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     align: 'right',
                     numeric: true,
                     cell: (inv) => (
-                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      <span className="font-semibold text-ink-primary">
                         {formatNpr(inv.totalAmount, false, language)}
                       </span>
                     ),
@@ -730,7 +759,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                               : tx(language, 'Queued Offline', 'अफलाइन लाममा')}
                           </StatusLabel>
                           {inv.printCount > 0 && (
-                            <span className="text-xs text-slate-500 dark:text-slate-400">
+                            <span className="text-xs text-ink-muted">
                               · {tx(language, 'Prints:', 'प्रिन्ट:')} {inv.printCount}
                             </span>
                           )}
@@ -788,9 +817,9 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       )}
 
       {state.creditNotes.length > 0 && filter !== 'quotations' && filter !== 'dispatch' && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-border-hairline">
+            <h3 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Issued Credit Notes (Sales Returns & Cancellations)', 'जारी क्रेडिट नोटहरू (बिक्री फिर्ता र रद्द)')}
             </h3>
           </div>
@@ -913,6 +942,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         onSetLines={setLines}
         defaultLine={DEFAULT_LINE}
         liveTotals={liveTotals}
+        preIssueFindings={preIssueFindings}
         formError={formError}
         creditLimitWarning={creditLimitWarning}
         onSubmit={(e) => {

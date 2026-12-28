@@ -223,7 +223,7 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
       </div>
 
       {subTab === 'challans' ? (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
           {challans.length === 0 ? (
             <EmptyState
               title={tx(language, 'No delivery challans issued yet.', 'हालसम्म कुनै चलानी बनाइएको छैन।')}
@@ -255,9 +255,9 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
                     primary: true,
                     cell: (dc) => (
                       <div>
-                        <p className="font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">{dc.challanNo}</p>
+                        <p className="font-mono font-medium text-ink-primary whitespace-nowrap">{dc.challanNo}</p>
                         {dc.linkedBillNo && (
-                          <p className="text-xs font-mono text-slate-500 dark:text-slate-400">{dc.linkedBillNo}</p>
+                          <p className="text-xs font-mono text-ink-muted">{dc.linkedBillNo}</p>
                         )}
                       </div>
                     ),
@@ -273,8 +273,8 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
                     header: tx(language, 'Receiver / Route', 'प्राप्तकर्ता / मार्ग'),
                     cell: (dc) => (
                       <div>
-                        <p className="font-medium text-slate-900 dark:text-slate-100">{dc.partyName}</p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                        <p className="font-medium text-ink-primary">{dc.partyName}</p>
+                        <p className="text-xs text-ink-muted">
                           {[dc.fromGodownName, dc.toGodownName || dc.deliveryInfo.destinationAddress]
                             .filter(Boolean)
                             .join(' → ')}
@@ -289,7 +289,7 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
                     cell: (dc) => (
                       <div className="text-xs">
                         <p className="font-mono text-slate-800 dark:text-slate-200">{dc.deliveryInfo.vehicleNo || '-'}</p>
-                        <p className="text-slate-500 dark:text-slate-400">{dc.deliveryInfo.driverName || '-'}</p>
+                        <p className="text-ink-muted">{dc.deliveryInfo.driverName || '-'}</p>
                       </div>
                     ),
                   },
@@ -349,7 +349,7 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
           )}
         </section>
       ) : (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
           {gatePasses.length === 0 ? (
             <EmptyState
               title={tx(language, 'No gate passes issued yet.', 'हालसम्म कुनै गेटपास जारी भएको छैन।')}
@@ -373,8 +373,8 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
                     primary: true,
                     cell: (gp) => (
                       <div>
-                        <p className="font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">{gp.gatePassNo}</p>
-                        <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                        <p className="font-mono font-medium text-ink-primary whitespace-nowrap">{gp.gatePassNo}</p>
+                        <p className="text-xs font-mono text-ink-muted">
                           {[gp.linkedBillNo, gp.linkedChallanNo].filter(Boolean).join(' · ') || gp.purpose}
                         </p>
                       </div>
@@ -396,8 +396,8 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
                     header: tx(language, 'Party & Destination', 'पार्टी र गन्तव्य'),
                     cell: (gp) => (
                       <div>
-                        <p className="font-medium text-slate-900 dark:text-slate-100">{gp.partyName}</p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">{gp.destination}</p>
+                        <p className="font-medium text-ink-primary">{gp.partyName}</p>
+                        <p className="text-xs text-ink-muted">{gp.destination}</p>
                       </div>
                     ),
                   },
@@ -590,7 +590,7 @@ export const DispatchRegister: React.FC<DispatchRegisterProps> = ({
         title={tx(language, 'Confirm Delivery Receipt', 'डेलिभरी प्राप्त पुष्टि')}
       >
         <div className="space-y-3 text-xs">
-          <p className="text-slate-600 dark:text-slate-400">
+          <p className="text-ink-secondary">
             {deliverTarget?.challanNo} — {deliverTarget?.partyName}
           </p>
           <TextField

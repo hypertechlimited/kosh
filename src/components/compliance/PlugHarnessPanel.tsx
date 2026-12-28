@@ -12,10 +12,13 @@ import { tx } from '../../core/i18n';
 import {
   executeEnabledReportExtensions,
   getEnabledPluginIds,
+  getInstalledSignedPacks,
   getRegisteredPlugins,
   getSavedCustomBankParsers,
+  getTrustedPublisherKeys,
   runPluginConformanceSuite,
 } from '../../core/plugins/harness';
+import type { VerifyPluginPackResult } from '../../core/plugins/signedPacks';
 import type { CustomBankParserSpec, PluginSlot } from '../../core/plugins/types';
 import { isReadOnlyRole, StaffRole } from '../../core/security';
 import type { KoshLedgerState, Language } from '../../core/types';
@@ -29,6 +32,10 @@ interface PlugHarnessPanelProps {
   onTogglePlugin?: (pluginId: string, enabled: boolean) => void;
   onSaveCustomBankParser?: (spec: CustomBankParserSpec) => void;
   onRemoveCustomBankParser?: (parserId: string) => void;
+  onInstallSignedPack?: (verified: VerifyPluginPackResult) => void;
+  onRemoveSignedPack?: (packId: string) => void;
+  onPinPublisherKey?: (input: { keyId: string; label: string; publicKeySpkiBase64: string }) => void;
+  onRevokePublisherKey?: (keyId: string) => void;
   onOpenAuditReport?: () => void;
 }
 
@@ -58,12 +65,18 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
   onTogglePlugin,
   onSaveCustomBankParser,
   onRemoveCustomBankParser,
+  onInstallSignedPack,
+  onRemoveSignedPack,
+  onPinPublisherKey,
+  onRevokePublisherKey,
   onOpenAuditReport,
 }) => {
   const readOnly = isReadOnlyRole(activeStaffRole);
-  const plugins = useMemo(() => getRegisteredPlugins(), []);
+  const plugins = useMemo(() => getRegisteredPlugins([], state.company), [state.company]);
   const enabledIds = useMemo(() => new Set(getEnabledPluginIds(state.company)), [state.company]);
   const savedParsers = useMemo(() => getSavedCustomBankParsers(state.company), [state.company]);
+  const installedPacks = useMemo(() => getInstalledSignedPacks(state.company), [state.company]);
+  const trustedKeys = useMemo(() => getTrustedPublisherKeys(state.company), [state.company]);
   const reportMetrics = useMemo(() => executeEnabledReportExtensions(state), [state]);
 
   const [auditReport, setAuditReport] = useState<CaAuditVerificationReport | null>(null);
@@ -98,16 +111,16 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
   return (
     <div id="plug-harness-panel" className="space-y-6">
       {/* 1. Sealed Core + Plug Slot Registry */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+        <div className="px-5 py-4 border-b border-border-hairline flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <Puzzle className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm font-semibold text-ink-primary">
                 {tx(language, 'Extensions & Bank Parsers', 'एक्सटेन्सन र बैंक पार्सर')}
               </h3>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl">
+            <p className="text-xs text-ink-secondary max-w-2xl">
               {tx(
                 language,
                 'Extend bank parsers, pre-issue validators, management ratios, and print footers without risking IRD billing sequences, SHA-256 audit chains, or Dr = Cr ledger invariants.',
@@ -116,7 +129,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+          <div className="flex items-center gap-2 text-xs text-ink-secondary">
             <Lock className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
             <span>{tx(language, 'Sealed Double-Entry Core', 'सुरक्षित दोहोरो प्रविष्टि कोर')}</span>
             <span aria-hidden="true">·</span>
@@ -136,17 +149,17 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <span className="text-sm font-semibold text-ink-primary">
                       {language === 'ne' ? plug.manifest.nameNe : plug.manifest.name}
                     </span>
                     <StatusLabel tone={active ? 'positive' : 'neutral'} showIcon={false}>
                       {active ? tx(language, 'Enabled', 'सक्रिय') : tx(language, 'Off', 'बन्द')}
                     </StatusLabel>
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                  <p className="text-xs text-ink-secondary">
                     {language === 'ne' ? plug.manifest.descriptionNe : plug.manifest.description}
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                  <p className="text-xs text-ink-muted font-mono">
                     {slotLabel(plug.manifest.slot, language)} · v{plug.manifest.version} ·{' '}
                     {plug.manifest.capabilities.join(' · ')}
                   </p>
@@ -173,26 +186,26 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
 
       {/* 2. Read-Only Report Extension KPIs */}
       {reportMetrics.length > 0 && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+          <div className="px-5 py-3 border-b border-border-hairline flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-secondary">
               {tx(language, 'Extension Management Ratios (Read-Only)', 'एक्सटेन्सन व्यवस्थापन अनुपात (हेर्ने मात्र)')}
             </h3>
-            <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+            <span className="font-mono text-xs text-ink-muted">
               plug-management-ratios
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800">
             {reportMetrics.map((metric) => (
               <div key={`${metric.pluginId}-${metric.id}`} className="px-5 py-4 space-y-1">
-                <p className="text-xs text-slate-500 dark:text-slate-400">{metric.label}</p>
+                <p className="text-xs text-ink-muted">{metric.label}</p>
                 <p
                   className={`text-lg font-semibold font-mono tabular-nums ${
                     metric.tone === 'positive'
                       ? 'text-emerald-700 dark:text-emerald-400'
                       : metric.tone === 'caution'
                         ? 'text-amber-700 dark:text-amber-400'
-                        : 'text-slate-900 dark:text-slate-100'
+                        : 'text-ink-primary'
                   }`}
                 >
                   {metric.formattedValue}
@@ -204,12 +217,12 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
       )}
 
       {/* 3. CA / IRD Statutory Self-Audit & Plug Conformance Runner */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+        <div className="px-5 py-4 border-b border-border-hairline flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm font-semibold text-ink-primary">
                 {tx(
                   language,
                   'CA / IRD Self-Audit Tie-Out & Plug Conformance Pack',
@@ -217,7 +230,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
                 )}
               </h3>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               {tx(
                 language,
                 'Verifies Trial Balance, AR/AP/Inventory GL 1300 tie-outs, GL 2100/2110/2120 tax controls, bill sequence continuity, and sealed core invariants.',
@@ -267,7 +280,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
                 </span>
               </div>
               {conformanceSummary && (
-                <span className="font-mono text-slate-600 dark:text-slate-400">
+                <span className="font-mono text-ink-secondary">
                   {conformanceSummary.checkedPlugins} Plugs Tested · Sealed Core:{' '}
                   {conformanceSummary.sealedCoreVerified ? 'Intact' : 'Alert'}
                 </span>
@@ -278,8 +291,8 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
               {auditReport.checks.map((item) => (
                 <div key={item.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
                   <div className="min-w-0">
-                    <p className="font-medium text-slate-900 dark:text-slate-100">{item.title}</p>
-                    <p className="text-slate-600 dark:text-slate-400 mt-0.5">{item.detail}</p>
+                    <p className="font-medium text-ink-primary">{item.title}</p>
+                    <p className="text-ink-secondary mt-0.5">{item.detail}</p>
                   </div>
                   <StatusLabel
                     tone={
@@ -301,11 +314,11 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
                   className="py-2.5 flex items-start justify-between gap-3 text-xs"
                 >
                   <div className="min-w-0">
-                    <p className="font-medium text-slate-900 dark:text-slate-100">
+                    <p className="font-medium text-ink-primary">
                       {pf.title}{' '}
-                      <span className="font-mono text-slate-500 dark:text-slate-400">({pf.pluginId})</span>
+                      <span className="font-mono text-ink-muted">({pf.pluginId})</span>
                     </p>
-                    <p className="text-slate-600 dark:text-slate-400 mt-0.5">{pf.detail}</p>
+                    <p className="text-ink-secondary mt-0.5">{pf.detail}</p>
                   </div>
                   <StatusLabel
                     tone={
@@ -324,7 +337,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
             </div>
           </div>
         ) : (
-          <div className="px-5 py-6 text-xs text-slate-500 dark:text-slate-400">
+          <div className="px-5 py-6 text-xs text-ink-muted">
             {tx(
               language,
               'Click "Run Full CA Verification" to test every subledger tie-out, bill sequence continuity, and active plugin invariants.',
@@ -339,8 +352,14 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
         language={language}
         readOnly={readOnly}
         savedParsers={savedParsers}
+        installedPacks={installedPacks}
+        trustedKeys={trustedKeys}
         onSaveCustomBankParser={onSaveCustomBankParser}
         onRemoveCustomBankParser={onRemoveCustomBankParser}
+        onInstallSignedPack={onInstallSignedPack}
+        onRemoveSignedPack={onRemoveSignedPack}
+        onPinPublisherKey={onPinPublisherKey}
+        onRevokePublisherKey={onRevokePublisherKey}
       />
     </div>
   );

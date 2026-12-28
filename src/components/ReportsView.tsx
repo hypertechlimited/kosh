@@ -536,7 +536,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 aria-label={tx(language, 'Filter report by Fiscal Year', 'आर्थिक वर्ष छान्नुहोस्')}
                 value={fyFilter}
                 onChange={(e) => setFyFilter(e.target.value)}
-                className="px-3 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+                className="px-3 py-1.5 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
               >
                 <option value="ALL">{tx(language, 'All Cumulative', 'सबै एकीकृत')}</option>
                 {availableFys.map((fy) => (
@@ -587,12 +587,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
       {/* Period Filter Bar for VAT Maskebari & IRD VAT Books */}
       {isVatPeriodTab && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 no-print">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 no-print">
           <div className="text-xs">
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
+            <span className="font-semibold text-ink-primary">
               {tx(language, 'IRD Bikram Sambat Tax Period:', 'IRD बि.सं. कर अवधि:')}
             </span>{' '}
-            <span className="text-slate-600 dark:text-slate-400">
+            <span className="text-ink-secondary">
               {tx(
                 language,
                 'Filter Sales VAT Book, Purchase VAT Book, and Maskebari.',
@@ -608,7 +608,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 setMaskebariFy(e.target.value);
                 setMaskebariMonth('ALL');
               }}
-              className="px-3 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+              className="px-3 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
             >
               {availableFys.map((fy) => (
                 <option key={fy} value={fy}>
@@ -620,7 +620,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               aria-label={tx(language, 'VAT Period BS Month', 'बि.सं. महिना')}
               value={maskebariMonth}
               onChange={(e) => setMaskebariMonth(e.target.value)}
-              className="px-3 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+              className="px-3 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
             >
               <option value="ALL">{tx(language, 'Full Fiscal Year (12 Months)', 'पूरा आर्थिक वर्ष (१२ महिना)')}</option>
               {bsMonthOptions.map((m) => (
@@ -635,13 +635,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
       {/* Dedicated IRD Sales VAT Book (बिक्री खाता / Annex 5) */}
       {tab === 'sales_vat_book' && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+          <div className="px-5 py-4 border-b border-border-hairline flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <h2 className="text-base font-semibold text-ink-primary">
                 {tx(language, 'IRD Sales VAT Book (Bikri Khata — Annex 5)', 'आन्तरिक राजस्व बिक्री खाता (Bikri Khata — अनुसूची ५)')}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-ink-muted mt-0.5">
                 {state.company.legalName} · PAN/VAT: <span className="font-mono">{state.company.panVatNo}</span> · FY {maskebariFy}
                 {maskebariMonth !== 'ALL' ? ` · ${maskebariMonth}` : ''}
               </p>
@@ -669,7 +669,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   cell: (r) => (
                     <div className="whitespace-nowrap">
                       <div>{formatBsDisplay(r.dateBs, language)}</div>
-                      <div className="font-mono text-xs text-slate-500 dark:text-slate-400">{r.dateAd}</div>
+                      <div className="font-mono text-xs text-ink-muted">{r.dateAd}</div>
                     </div>
                   ),
                 },
@@ -737,13 +737,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
       {/* Dedicated IRD Purchase VAT Book (खरिद खाता / Annex 6) */}
       {tab === 'purchase_vat_book' && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+          <div className="px-5 py-4 border-b border-border-hairline flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <h2 className="text-base font-semibold text-ink-primary">
                 {tx(language, 'IRD Purchase VAT Book (Kharid Khata — Annex 6)', 'आन्तरिक राजस्व खरिद खाता (Kharid Khata — अनुसूची ६)')}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-ink-muted mt-0.5">
                 {state.company.legalName} · PAN/VAT: <span className="font-mono">{state.company.panVatNo}</span> · FY {maskebariFy}
                 {maskebariMonth !== 'ALL' ? ` · ${maskebariMonth}` : ''}
               </p>
@@ -771,7 +771,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   cell: (r) => (
                     <div className="whitespace-nowrap">
                       <div>{formatBsDisplay(r.dateBs, language)}</div>
-                      <div className="font-mono text-xs text-slate-500 dark:text-slate-400">{r.dateAd}</div>
+                      <div className="font-mono text-xs text-ink-muted">{r.dateAd}</div>
                     </div>
                   ),
                 },
@@ -782,7 +782,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   cell: (r) => (
                     <div className={`font-mono whitespace-nowrap ${r.documentType === 'DEBIT_NOTE' ? 'text-amber-800 dark:text-amber-300' : ''}`}>
                       <div className="font-medium">{r.internalRef}</div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400">{r.supplierInvoiceNo}</div>
+                      <div className="text-xs text-ink-muted">{r.supplierInvoiceNo}</div>
                     </div>
                   ),
                 },
@@ -840,18 +840,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       {tab === 'trial' && (
         <section
           id="gl-reports-card"
-          className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden ${focusTarget === 'gl-reports-card' ? 'kosh-focus-highlight' : ''}`}
+          className={`bg-surface-panel border border-border-hairline rounded-lg overflow-hidden ${focusTarget === 'gl-reports-card' ? 'kosh-focus-highlight' : ''}`}
         >
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-5 py-4 border-b border-border-hairline flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <h2 className="text-base font-semibold text-ink-primary">
                 {tx(language, 'Trial Balance', 'सन्तुलन परीक्षण (Trial Balance)')} (
                 {fyFilter === 'ALL'
                   ? tx(language, `Cumulative · Active FY ${state.company.fiscalYear}`, `एकीकृत · सक्रिय आ.व. ${state.company.fiscalYear}`)
                   : tx(language, `FY ${fyFilter} Operational`, `आ.व. ${fyFilter} सञ्चालन`)}
                 )
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-ink-muted mt-0.5">
                 {state.journalEntries.length} {tx(language, 'posted vouchers · Status:', 'भौचर प्रविष्ट · अवस्था:')}{' '}
                 <StatusLabel tone={tb.isBalanced ? 'positive' : 'critical'} className="align-middle">
                   {tb.isBalanced
@@ -944,16 +944,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       )}
 
       {tab === 'pnl' && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 space-y-5 max-w-2xl">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg p-6 space-y-5 max-w-2xl">
           <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base font-semibold text-ink-primary">
               {tx(language, 'Income Statement', 'आय विवरण (नाफा-नोक्सान)')} (
               {fyFilter === 'ALL'
                 ? tx(language, 'Profit & Loss · Cumulative', 'नाफा-नोक्सान · एकीकृत')
                 : tx(language, `Profit & Loss · FY ${formatFiscalYear(fyFilter, language)}`, `नाफा-नोक्सान · आ.व. ${formatFiscalYear(fyFilter, language)}`)}
               )
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               {tx(language, 'Accrual summary excluding recoverable VAT', 'फिर्ता हुने भ्याट बाहेकको एक्रूअल सारांश')}
             </p>
           </div>
@@ -961,7 +961,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           <div className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
             <div className="py-3 flex justify-between">
               <span className="text-slate-700 dark:text-slate-300">{tx(language, 'Gross Sales & Other Income', 'कुल बिक्री र अन्य आम्दानी')}</span>
-              <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
+              <span className="font-mono tabular-nums text-ink-primary">
                 {formatNpr(summary.totalRevenue, true, language)}
               </span>
             </div>
@@ -972,8 +972,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </span>
             </div>
             <div className="py-3 flex justify-between font-semibold">
-              <span className="text-slate-900 dark:text-slate-100">{tx(language, 'Net Operating Revenue', 'खुद सञ्चालन आम्दानी')}</span>
-              <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
+              <span className="text-ink-primary">{tx(language, 'Net Operating Revenue', 'खुद सञ्चालन आम्दानी')}</span>
+              <span className="font-mono tabular-nums text-ink-primary">
                 {formatNpr(summary.netSales, true, language)}
               </span>
             </div>
@@ -981,12 +981,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <span className="text-slate-700 dark:text-slate-300">
                 {tx(language, 'Less: COGS, Payroll, Rent, Depreciation & Expenses', 'घटाउ: लागत, तलब, भाडा, ह्रासकट्टी र खर्च')}
               </span>
-              <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
+              <span className="font-mono tabular-nums text-ink-primary">
                 -{formatNpr(summary.totalExpenses, true, language)}
               </span>
             </div>
             <div className="py-4 flex justify-between text-base font-bold border-t border-slate-300 dark:border-slate-700">
-              <span className="text-slate-900 dark:text-slate-100">{tx(language, 'Net Operating Profit / (Loss)', 'खुद सञ्चालन नाफा / (नोक्सान)')}</span>
+              <span className="text-ink-primary">{tx(language, 'Net Operating Profit / (Loss)', 'खुद सञ्चालन नाफा / (नोक्सान)')}</span>
               <span
                 className={`font-mono tabular-nums ${
                   summary.netProfit >= 0 ? 'text-teal-800 dark:text-teal-300' : 'text-rose-700 dark:text-rose-400'
@@ -1013,8 +1013,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
       {tab === 'balance' && (
         <div className="space-y-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
+          <div className="bg-surface-panel border border-border-hairline rounded-lg px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-ink-primary">
               {tx(
                 language,
                 `Statement of Financial Position (Balance Sheet — FY ${formatFiscalYear(state.company.fiscalYear, language)})`,
@@ -1033,8 +1033,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-3">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 border-b border-slate-200 dark:border-slate-800 pb-2">
+            <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-3">
+              <h3 className="text-sm font-semibold text-ink-primary border-b border-border-hairline pb-2">
                 {tx(language, 'Assets', 'सम्पत्तिहरू (Assets)')}
               </h3>
               <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
@@ -1051,7 +1051,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </span>
                     <span
                       className={`font-mono tabular-nums ${
-                        line.amount < 0 ? 'text-rose-700 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'
+                        line.amount < 0 ? 'text-rose-700 dark:text-rose-400' : 'text-ink-primary'
                       }`}
                     >
                       {formatNpr(line.amount, true, language)}
@@ -1059,7 +1059,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   </button>
                 ))}
               </div>
-              <div className="pt-3 border-t-2 border-slate-300 dark:border-slate-700 flex justify-between text-sm font-bold text-slate-900 dark:text-slate-100">
+              <div className="pt-3 border-t-2 border-slate-300 dark:border-slate-700 flex justify-between text-sm font-bold text-ink-primary">
                 <span>{tx(language, 'Total Assets', 'जम्मा सम्पत्ति')}</span>
                 <span className="font-mono tabular-nums">
                   {formatNpr(balanceSheet.totalAssets, true, language)}
@@ -1067,9 +1067,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </div>
             </section>
 
-            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-5">
+            <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-5">
               <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 border-b border-slate-200 dark:border-slate-800 pb-2">
+                <h3 className="text-sm font-semibold text-ink-primary border-b border-border-hairline pb-2">
                   {tx(language, 'Liabilities', 'दायित्वहरू (Liabilities)')}
                 </h3>
                 <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs mt-1">
@@ -1087,14 +1087,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                           <span className="font-mono text-slate-400 dark:text-slate-500 mr-2">{line.code}</span>
                           {line.name}
                         </span>
-                        <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                        <span className="font-mono tabular-nums text-ink-primary">
                           {formatNpr(line.amount, true, language)}
                         </span>
                       </button>
                     ))
                   )}
                 </div>
-                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex justify-between text-xs font-semibold text-slate-800 dark:text-slate-200">
+                <div className="pt-2 border-t border-border-hairline flex justify-between text-xs font-semibold text-slate-800 dark:text-slate-200">
                   <span>{tx(language, 'Total Liabilities', 'जम्मा दायित्व')}</span>
                   <span className="font-mono tabular-nums">
                     {formatNpr(balanceSheet.totalLiabilities, true, language)}
@@ -1103,7 +1103,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </div>
 
               <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 border-b border-slate-200 dark:border-slate-800 pb-2">
+                <h3 className="text-sm font-semibold text-ink-primary border-b border-border-hairline pb-2">
                   {tx(language, 'Equity & Reserves', 'पूँजी र जगेडा')}
                 </h3>
                 <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs mt-1">
@@ -1113,13 +1113,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         <span className="font-mono text-slate-400 dark:text-slate-500 mr-2">{line.code}</span>
                         {line.name}
                       </span>
-                      <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                      <span className="font-mono tabular-nums text-ink-primary">
                         {formatNpr(line.amount, true, language)}
                       </span>
                     </div>
                   ))}
                 </div>
-                <div className="pt-3 border-t-2 border-slate-300 dark:border-slate-700 flex justify-between text-sm font-bold text-slate-900 dark:text-slate-100">
+                <div className="pt-3 border-t-2 border-slate-300 dark:border-slate-700 flex justify-between text-sm font-bold text-ink-primary">
                   <span>{tx(language, 'Total Liabilities & Equity', 'जम्मा दायित्व र पूँजी')}</span>
                   <span className="font-mono tabular-nums">
                     {formatNpr(balanceSheet.totalLiabilitiesAndEquity, true, language)}
@@ -1142,16 +1142,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           id="vat-maskebari-card"
           className={`space-y-6 ${focusTarget === 'vat-maskebari-card' ? 'kosh-focus-highlight rounded-lg' : ''}`}
         >
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
-            <div className="border-b border-slate-200 dark:border-slate-800 pb-3">
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
+            <div className="border-b border-border-hairline pb-3">
+              <h2 className="text-sm font-semibold text-ink-primary">
                 {tx(
                   language,
                   'Monthly BS VAT Maskebari Return (Due 25th of Following Month)',
                   'मासिक बि.सं. भ्याट मास्केबारी विवरण (अर्को महिनाको २५ गते भित्र दाखिला)'
                 )}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-ink-muted mt-0.5">
                 {tx(
                   language,
                   'Filters Bikri Khata, Credit Notes, Kharid Khata, and Debit Notes by Nepali Bikram Sambat tax period.',
@@ -1162,31 +1162,31 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
               <div>
-                <p className="text-slate-500 dark:text-slate-400">
+                <p className="text-ink-muted">
                   {tx(language, `Net Taxable Sales (${maskebariReport.invoiceCount} bills)`, `खुद करयोग्य बिक्री (${maskebariReport.invoiceCount} बिल)`)}
                 </p>
-                <p className="mt-1 text-base font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                <p className="mt-1 text-base font-semibold font-mono tabular-nums text-ink-primary">
                   {formatNpr(maskebariReport.netTaxableSales, true, language)}
                 </p>
               </div>
               <div>
-                <p className="text-slate-500 dark:text-slate-400">
+                <p className="text-ink-muted">
                   {tx(language, `Net Output VAT (After ${maskebariReport.creditNoteCount} CN)`, `खुद बिक्री भ्याट (${maskebariReport.creditNoteCount} CN पछि)`)}
                 </p>
-                <p className="mt-1 text-base font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                <p className="mt-1 text-base font-semibold font-mono tabular-nums text-ink-primary">
                   {formatNpr(maskebariReport.netOutputVat, true, language)}
                 </p>
               </div>
               <div>
-                <p className="text-slate-500 dark:text-slate-400">
+                <p className="text-ink-muted">
                   {tx(language, `Net Input VAT Credit (${maskebariReport.purchaseCount} bills)`, `खुद खरिद भ्याट क्रेडिट (${maskebariReport.purchaseCount} बिल)`)}
                 </p>
-                <p className="mt-1 text-base font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                <p className="mt-1 text-base font-semibold font-mono tabular-nums text-ink-primary">
                   {formatNpr(maskebariReport.netInputVat, true, language)}
                 </p>
               </div>
               <div>
-                <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Period Net VAT Payable / (Credit)', 'अवधिमा तिर्नुपर्ने खुद भ्याट / (क्रेडिट)')}</p>
+                <p className="text-ink-muted">{tx(language, 'Period Net VAT Payable / (Credit)', 'अवधिमा तिर्नुपर्ने खुद भ्याट / (क्रेडिट)')}</p>
                 <p className="mt-1 text-lg font-bold font-mono tabular-nums text-teal-800 dark:text-teal-300">
                   {formatNpr(maskebariReport.netVatPayable, true, language)}
                 </p>
@@ -1198,20 +1198,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               maskebariReport.hstEsfNet !== 0) && (
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                 <div>
-                  <span className="text-slate-500 dark:text-slate-400">{tx(language, '0% Export Sales:', '०% निर्यात बिक्री:')}</span>{' '}
-                  <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="text-ink-muted">{tx(language, '0% Export Sales:', '०% निर्यात बिक्री:')}</span>{' '}
+                  <span className="font-mono font-semibold text-ink-primary">
                     {formatNpr(maskebariReport.salesExport, true, language)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 dark:text-slate-400">{tx(language, 'Net Excise Duty (GL 2110):', 'खुद अन्तःशुल्क (GL 2110):')}</span>{' '}
-                  <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="text-ink-muted">{tx(language, 'Net Excise Duty (GL 2110):', 'खुद अन्तःशुल्क (GL 2110):')}</span>{' '}
+                  <span className="font-mono font-semibold text-ink-primary">
                     {formatNpr(maskebariReport.exciseDutyNet, true, language)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 dark:text-slate-400">{tx(language, 'Net 5% HST / ESF (GL 2120):', 'खुद HST / ESF (GL 2120):')}</span>{' '}
-                  <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="text-ink-muted">{tx(language, 'Net 5% HST / ESF (GL 2120):', 'खुद HST / ESF (GL 2120):')}</span>{' '}
+                  <span className="font-mono font-semibold text-ink-primary">
                     {formatNpr(maskebariReport.hstEsfNet, true, language)}
                   </span>
                 </div>
@@ -1219,9 +1219,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             )}
           </section>
 
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-border-hairline">
+              <h3 className="text-sm font-semibold text-ink-primary">
                 {tx(
                   language,
                   `Sales Register (Bikri Khata) — ${maskebariFiltered.invoices.length} Invoices, ${maskebariFiltered.creditNotes.length} CN`,
@@ -1279,9 +1279,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
           </section>
 
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-border-hairline">
+              <h3 className="text-sm font-semibold text-ink-primary">
                 {tx(
                   language,
                   `Purchase Register (Kharid Khata) — ${maskebariFiltered.purchases.length} Bills, ${maskebariFiltered.debitNotes.length} DN`,

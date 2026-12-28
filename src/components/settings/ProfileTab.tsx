@@ -112,17 +112,17 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       }`}
     >
       {/* Active Session Identity */}
-      <section className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-5">
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <section className="lg:col-span-7 bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-5">
+        <div className="flex items-start justify-between gap-3 border-b border-border-hairline pb-4">
           <div className="flex items-start gap-3 min-w-0">
             <div className="w-10 h-10 rounded-full bg-teal-50 dark:bg-teal-950/70 border border-teal-200 dark:border-teal-800 flex items-center justify-center shrink-0">
               <UserCheck className="w-5 h-5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
+              <h3 className="text-base font-semibold text-ink-primary truncate">
                 {effectiveName}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-ink-muted mt-0.5">
                 {getStaffRoleLabel(effectiveRole, language)} ·{' '}
                 {pinLockEnabled
                   ? tx(language, 'PIN lock active', 'PIN लक सक्रिय')
@@ -140,7 +140,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3 text-xs">
-          <p className="text-slate-500 dark:text-slate-400">
+          <p className="text-ink-muted">
             {tx(
               language,
               'Default operator name stamped on newly issued invoices, receipts, and audit log entries when unlocked in single-operator mode.',
@@ -188,9 +188,9 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         {showChangePin && (
           <form
             onSubmit={(e) => void handleChangePinSubmit(e)}
-            className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3 text-xs"
+            className="pt-4 border-t border-border-hairline space-y-3 text-xs"
           >
-            <p className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+            <p className="font-semibold text-ink-primary flex items-center gap-1.5">
               <KeyRound className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
               {tx(language, 'Change My PIN', 'मेरो पिन बदल्नुहोस्')}
             </p>
@@ -256,16 +256,16 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         )}
 
         {/* Workspace Summary */}
-        <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="pt-4 border-t border-border-hairline flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="min-w-0 space-y-0.5">
-            <p className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+            <p className="font-semibold text-ink-primary flex items-center gap-1.5">
               <Building2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
               <span className="truncate">
                 {company.legalName}
                 {company.branchName ? ` · ${company.branchName}` : ''}
               </span>
             </p>
-            <p className="font-mono tabular-nums text-slate-500 dark:text-slate-400 pl-5">
+            <p className="font-mono tabular-nums text-ink-muted pl-5">
               {tx(language, 'PAN', 'प्यान')} {formatCount(company.panVatNo, language)} ·{' '}
               {tx(language, 'FY', 'आ.व.')} {formatFiscalYear(company.fiscalYear, language)} ·{' '}
               {tx(
@@ -282,12 +282,12 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       </section>
 
       {/* Personal Display Preferences */}
-      <section className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-5 text-xs">
-        <div className="border-b border-slate-200 dark:border-slate-800 pb-3">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <section className="lg:col-span-5 bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-5 text-xs">
+        <div className="border-b border-border-hairline pb-3">
+          <h3 className="text-sm font-semibold text-ink-primary">
             {tx(language, 'Display Preferences', 'भाषा र रूपरंग')}
           </h3>
-          <p className="text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-ink-muted mt-0.5">
             {tx(
               language,
               'Stored locally on this device only. Does not alter accounting books.',
@@ -312,8 +312,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               onClick={() => onSetLanguage('en')}
               className={`min-h-10 rounded font-medium whitespace-nowrap transition-colors ${
                 language === 'en'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  ? 'bg-surface-panel text-ink-primary shadow-xs'
+                  : 'text-ink-secondary hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               English (EN)
@@ -324,8 +324,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               onClick={() => onSetLanguage('ne')}
               className={`min-h-10 rounded font-medium whitespace-nowrap transition-colors ${
                 language === 'ne'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  ? 'bg-surface-panel text-ink-primary shadow-xs'
+                  : 'text-ink-secondary hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               नेपाली (ने)
@@ -356,8 +356,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 onClick={() => onSetThemeMode(id)}
                 className={`min-h-10 inline-flex items-center justify-center gap-1.5 rounded font-medium whitespace-nowrap transition-colors ${
                   themeMode === id
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    ? 'bg-surface-panel text-ink-primary shadow-xs'
+                    : 'text-ink-secondary hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

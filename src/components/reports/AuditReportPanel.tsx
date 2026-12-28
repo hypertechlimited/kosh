@@ -117,11 +117,11 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
   return (
     <div id="ca-audit-report-panel" className="space-y-5">
       {/* Control Header */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 no-print">
+      <div className="bg-surface-panel border border-border-hairline rounded-lg px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 no-print">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-sm font-semibold text-ink-primary">
               {tx(
                 language,
                 'Chartered Accountant (CA) Statutory Self-Audit Report',
@@ -130,7 +130,7 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
             </h2>
             <StatusLabel tone={verdictTone}>{verdictLabel}</StatusLabel>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+          <p className="text-xs text-ink-secondary">
             {tx(
               language,
               `${passCount} passed · ${warnCount} review warning(s) · ${failCount} failure(s) · ${conformance.checkedPlugins} plugin verifier(s) checked`,

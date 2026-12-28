@@ -238,17 +238,17 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Header & Search */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 space-y-4">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 sm:p-6 space-y-4">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1 max-w-2xl">
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-lg font-semibold text-ink-primary">
               {tx(
                 language,
                 'Kosh Manual — Step-by-Step Guide & Reference',
                 'कोष प्रयोग पुस्तिका — चरणबद्ध सिकाइ र सन्दर्भ'
               )}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs sm:text-sm text-ink-secondary leading-relaxed">
               {tx(
                 language,
                 'Follow illustrated wikiHow steps for daily work, expand the Encyclopedia drawer for Debit/Credit rules, or jump straight to any screen with #go/ short links.',
@@ -270,7 +270,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={tx(language, 'Search VAT, Udharo, TDS...', 'भ्याट, उधारो, TDS खोज्नुहोस्...')}
-                className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-600 dark:focus:border-teal-500"
+                className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-600 dark:focus:border-teal-500"
               />
             </div>
             <button
@@ -279,7 +279,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md border text-xs font-medium whitespace-nowrap transition-colors ${
                 showWalkthrough
                   ? 'bg-teal-700 border-teal-700 text-white'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-teal-600 hover:text-teal-700 dark:hover:text-teal-400'
+                  : 'bg-surface-panel border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-teal-600 hover:text-teal-700 dark:hover:text-teal-400'
               }`}
             >
               <PlayCircle className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
@@ -290,7 +290,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
 
         {/* Direct Short-Link Quick Strip */}
         <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted mb-2">
             {tx(language, 'Quick-Jump Short Links', 'प्रत्यक्ष सर्ट लिङ्कहरू')}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -341,7 +341,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Chapter Navigation Rail */}
         <aside className="lg:col-span-4 xl:col-span-3 space-y-1.5 lg:sticky lg:top-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1 pb-1">
+          <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted px-1 pb-1">
             {tx(language, 'Chapters', 'अध्यायहरू')}
           </p>
           <nav aria-label={tx(language, 'Manual chapters', 'पुस्तिका अध्यायहरू')} className="space-y-1.5">
@@ -360,7 +360,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   className={`w-full text-left px-3 py-2.5 rounded-lg border flex items-center gap-2.5 transition-colors ${
                     isActive
                       ? 'bg-teal-50 dark:bg-teal-950/60 border-teal-300 dark:border-teal-700 text-teal-900 dark:text-teal-200'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                      : 'bg-surface-panel border-border-hairline text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                   }`}
                 >
                   <Icon
@@ -396,12 +396,12 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
           />
 
           {/* Interactive Double-Entry Walkthrough */}
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 space-y-4">
+          <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 sm:p-6 space-y-4">
             <div className="space-y-1">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm font-semibold text-ink-primary">
                 {tx(language, 'Interactive Double-Entry Sandbox', 'अन्तरक्रियात्मक दोहोरो लेखा उदाहरण')}
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400">
+              <p className="text-xs text-ink-secondary">
                 {tx(
                   language,
                   'Pick a common Nepali business event to see the exact Debit and Credit legs Kosh posts automatically.',
@@ -433,7 +433,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
               {tx(language, activeDemo.exampleEn, activeDemo.exampleNe)}
             </p>
 
-            <div className="border border-slate-200 dark:border-slate-800 rounded-md overflow-hidden">
+            <div className="border border-border-hairline rounded-md overflow-hidden">
               <DataTable
                 size="xs"
                 caption={tx(language, 'Double-entry walkthrough example', 'दोहोरो लेखा उदाहरण')}
@@ -444,7 +444,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                     key: 'account',
                     header: tx(language, 'Ledger Account', 'लेखा खाता'),
                     primary: true,
-                    cell: (m) => <span className="font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">{m.account}</span>,
+                    cell: (m) => <span className="font-medium text-ink-primary whitespace-nowrap">{m.account}</span>,
                   },
                   {
                     key: 'side',
@@ -464,7 +464,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                     header: tx(language, 'Amount', 'रकम'),
                     align: 'right',
                     numeric: true,
-                    cell: (m) => <span className="font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">{m.amount}</span>,
+                    cell: (m) => <span className="font-semibold text-ink-primary whitespace-nowrap">{m.amount}</span>,
                   },
                   {
                     key: 'meaning',
@@ -478,8 +478,8 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
           </section>
 
           {/* Complete Short-Link Directory */}
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 space-y-3">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 sm:p-6 space-y-3">
+            <h3 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Complete Quick-Jump Short-Link Directory', 'सम्पूर्ण सर्ट लिङ्क निर्देशिका')}
             </h3>
             <DataTable
@@ -503,7 +503,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   header: tx(language, 'Destination', 'सुविधा'),
                   primary: true,
                   cell: (target) => (
-                    <span className="font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                    <span className="font-medium text-ink-primary whitespace-nowrap">
                       {getShortLinkLabel(target, language)}
                     </span>
                   ),

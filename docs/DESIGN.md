@@ -17,7 +17,7 @@ Defined in `src/index.css`:
 
 Semantic status pairs (defined in `src/index.css` for `:root` light and `.dark` dark mode via `@custom-variant dark`):
 - **Neutral 60/30**: `surface-canvas` (`slate-50` / `slate-950`), `surface-panel` (`white` / `slate-900`), `surface-muted` (`slate-100` / `slate-800`), `border-hairline` (`slate-200` / `slate-800`), `border-strong` (`slate-300` / `slate-700`), `ink-primary` (`slate-900` / `slate-50`), `ink-secondary` (`slate-600` / `slate-300`), `ink-muted` (`slate-500` / `slate-400`).
-- **Action 10**: `accent-primary` (`teal-700`), `accent-hover` (`teal-800` / `teal-600`), `accent-ring` (`teal-600` / `teal-400`), `accent-soft` (`teal-50` / `teal-950`).
+- **Action 10 (Monochrome Ink)**: `accent-primary` (`slate-900` / `slate-100`), `accent-hover` (`slate-800` / `white`), `accent-ring` (`slate-900` / `slate-200`), `accent-soft` (`slate-100` / `slate-800`). Color is reserved for semantic status.
 - **Status pairs**:
   - Positive / Balanced: `status-positive` (`emerald-700` / `emerald-400`), `-soft` (`emerald-50` / `emerald-950`), `-border` (`emerald-200` / `emerald-800`).
   - Caution / Pending: `status-caution` (`amber-700` / `amber-400`), `-soft` (`amber-50` / `amber-950`), `-border` (`amber-200` / `amber-800`).
@@ -58,6 +58,8 @@ modals, or status pills inside views.
 - **StatusLabel** — zero-pill semantic state label combining color, text, and icon so state is never signaled by hue alone.
 - **Modal** — portal, focus trap, Esc, scroll lock, backdrop click, bottom-sheet on mobile
   (`items-end`), centered ≥ `sm`. Every dialog in the app should use it.
+- **Drawer** — shared accessible slide-over panel (bottom sheet on mobile) using `useDialogA11y`
+  for help, quick guides, and contextual inspection panels.
 - **SegmentedTabs** — single-line underline or segmented tab control (never multi-row pill boxes).
 - **DataTable** — the only way to render tabular ledger data. Desktop ≥`md`: real table
   with sortable-width columns, `numeric` columns right-aligned `font-mono tabular-nums`,

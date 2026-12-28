@@ -54,7 +54,7 @@ export const UdharoSettleModal: React.FC<UdharoSettleModalProps> = ({
           : tx(language, 'Pay Supplier Balance', 'आपूर्तिकर्तालाई भुक्तानी')
       }
     >
-      <p className="text-xs text-slate-600 dark:text-slate-400">
+      <p className="text-xs text-ink-secondary">
         {tx(language, 'Party:', 'असामी:')} {settleTarget?.party.name}
       </p>
       {settleError && (

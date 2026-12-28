@@ -172,14 +172,14 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
         focusTarget === 'company-profile-card' ? 'kosh-focus-highlight rounded-lg' : ''
       }`}
     >
-      <section className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
-        <div className="flex items-start gap-2.5 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <Building2 className="w-4 h-4 text-slate-500 dark:text-slate-400 mt-0.5 shrink-0" aria-hidden="true" />
+      <section className="lg:col-span-7 bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
+        <div className="flex items-start gap-2.5 border-b border-border-hairline pb-3">
+          <Building2 className="w-4 h-4 text-ink-muted mt-0.5 shrink-0" aria-hidden="true" />
           <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Business Identity & Tax Defaults', 'व्यवसाय विवरण र कर सेटिङ')}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               {tx(
                 language,
                 `Active FY ${formatFiscalYear(company.fiscalYear, language)} · Printed on IRD Tax Invoices, Party Statements, and CBMS payloads.`,
@@ -363,14 +363,14 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
       </section>
 
       {/* Start Fresh Books Wizard */}
-      <section className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
-        <div className="flex items-start gap-2.5 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <RefreshCw className="w-4 h-4 text-slate-500 dark:text-slate-400 mt-0.5 shrink-0" aria-hidden="true" />
+      <section className="lg:col-span-5 bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
+        <div className="flex items-start gap-2.5 border-b border-border-hairline pb-3">
+          <RefreshCw className="w-4 h-4 text-ink-muted mt-0.5 shrink-0" aria-hidden="true" />
           <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Start Fresh Business Books', 'नयाँ सफा खाता सुरु गर्नुहोस्')}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               {tx(
                 language,
                 'Replace demo entries with clean opening balances for your real business.',
@@ -381,7 +381,7 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
         </div>
 
         {!showFreshWizard ? (
-          <div className="space-y-3 text-xs text-slate-600 dark:text-slate-400">
+          <div className="space-y-3 text-xs text-ink-secondary">
             <p>
               {tx(
                 language,

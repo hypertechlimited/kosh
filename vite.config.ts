@@ -114,6 +114,11 @@ export default defineConfig(() => {
                 priority: 20,
               },
               {
+                name: 'core-engines',
+                test: /[\\/]src[\\/]core[\\/](plugins[\\/]|tallyImport|tallyExport|excelExport|auditPack|csvImport|shareTemplates|fyArchive|serverSync|printEngine|nepalTaxSuite|offlineComplianceEngine|automationEngine|crmEngine|dispatchEngine|procurementEngine|closeChecklist|bankCsvImport)/,
+                priority: 15,
+              },
+              {
                 name: 'kosh-core',
                 test: /[\\/]src[\\/]core[\\/]/,
                 priority: 10,

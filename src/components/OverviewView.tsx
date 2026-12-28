@@ -44,18 +44,18 @@ export type { NavSection };
 
 const MENU_ITEM_CLASS =
   'w-full min-h-10 px-3 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 active:bg-slate-100 dark:active:bg-slate-700/70 transition-colors';
-const MENU_ICON_CLASS = 'w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0';
+const MENU_ICON_CLASS = 'w-3.5 h-3.5 text-ink-muted shrink-0';
 const KPI_CELL_CLASS =
   'group relative text-left p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 active:bg-slate-100/70 dark:active:bg-slate-800/70 active:scale-[0.99] transition-[background-color,transform] duration-(--duration-fast) ease-(--ease-kosh)';
-const KPI_LABEL_CLASS = 'text-xs font-medium text-slate-500 dark:text-slate-400 pr-5';
+const KPI_LABEL_CLASS = 'text-xs font-medium text-ink-muted pr-5';
 const KPI_VALUE_CLASS =
   'mt-2 font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50 tabular-nums tracking-tight leading-none';
 const KPI_META_CLASS =
-  'mt-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate';
+  'mt-2 text-xs font-mono tabular-nums text-ink-muted truncate';
 const KPI_ARROW_CLASS =
   'w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute top-4 right-4 opacity-0 -translate-x-0.5 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 group-focus-visible:translate-x-0 transition-[opacity,transform] duration-150';
 const QUICKSTART_CARD_CLASS =
-  'p-3 rounded-md border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600 active:scale-[0.99] text-left transition-[border-color,transform] duration-(--duration-fast)';
+  'p-3 rounded-md border border-border-hairline hover:border-slate-400 dark:hover:border-slate-600 active:scale-[0.99] text-left transition-[border-color,transform] duration-(--duration-fast)';
 const SECTION_LINK_CLASS =
   'text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white whitespace-nowrap transition-colors';
 
@@ -190,9 +190,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     <div className="space-y-5">
       {/* Slim unboxed action strip: BS/AD date + primary billing actions (company/PAN/staff already live in shell) */}
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600 dark:text-slate-400 min-w-0">
-          <CalendarDays className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-          <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-secondary min-w-0">
+          <CalendarDays className="w-3.5 h-3.5 text-ink-muted shrink-0" aria-hidden="true" />
+          <span className="font-mono tabular-nums font-medium text-ink-primary">
             {formatBsDisplay(systemTodayBsIso, language)}
           </span>
           <span className="text-slate-400 dark:text-slate-500" aria-hidden="true">·</span>
@@ -236,7 +236,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             {menuOpen && (
               <div
                 role="menu"
-                className="kosh-badge-settle absolute right-0 mt-1.5 w-60 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm py-1 z-30 text-xs"
+                className="kosh-badge-settle absolute right-0 mt-1.5 w-60 rounded-lg border border-slate-200 dark:border-slate-700 bg-surface-panel shadow-sm py-1 z-30 text-xs"
               >
                 {createActions && onQuickAction && createActions.length > 0 && (
                   <>
@@ -360,7 +360,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {/* Single Unified 4-Metric Financial Strip (1 calm broadsheet surface with crisp hairline rules) */}
       <section
         aria-label={tx(language, 'Key financial figures', 'प्रमुख वित्तीय तथ्यांक')}
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden"
+        className="bg-surface-panel border border-border-hairline rounded-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden"
       >
         <button
           type="button"
@@ -382,7 +382,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('reports')}
-          className={`${KPI_CELL_CLASS} sm:border-l border-slate-200 dark:border-slate-800 lg:border-l-0`}
+          className={`${KPI_CELL_CLASS} sm:border-l border-border-hairline lg:border-l-0`}
         >
           <ArrowUpRight className={KPI_ARROW_CLASS} aria-hidden="true" />
           <p className={KPI_LABEL_CLASS}>{strings.kpi.netVat}</p>
@@ -397,7 +397,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('udharo')}
-          className={`${KPI_CELL_CLASS} sm:border-t lg:border-t-0 border-slate-200 dark:border-slate-800`}
+          className={`${KPI_CELL_CLASS} sm:border-t lg:border-t-0 border-border-hairline`}
         >
           <ArrowUpRight className={KPI_ARROW_CLASS} aria-hidden="true" />
           <p className={KPI_LABEL_CLASS}>{strings.kpi.udharoReceivable}</p>
@@ -412,7 +412,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('purchases')}
-          className={`${KPI_CELL_CLASS} sm:border-t sm:border-l lg:border-t-0 lg:border-l-0 border-slate-200 dark:border-slate-800`}
+          className={`${KPI_CELL_CLASS} sm:border-t sm:border-l lg:border-t-0 lg:border-l-0 border-border-hairline`}
         >
           <ArrowUpRight className={KPI_ARROW_CLASS} aria-hidden="true" />
           <p className={KPI_LABEL_CLASS}>{strings.kpi.pendingTds}</p>
@@ -428,9 +428,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {state.invoices.length === 0 && state.parties.length <= 1 && (
         <section
           aria-label={tx(language, 'Launch checklist', 'सुरुवात जाँचसूची')}
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3"
+          className="bg-surface-panel border border-border-hairline rounded-lg p-4 space-y-3"
         >
-          <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+          <p className="text-xs font-semibold text-ink-primary">
             {tx(language, 'Quick start · First 3 steps', 'छिटो सुरुवात · पहिला ३ चरण')}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
@@ -439,10 +439,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               onClick={() => onNavigate('pos')}
               className={QUICKSTART_CARD_CLASS}
             >
-              <span className="font-semibold text-slate-900 dark:text-slate-100">
+              <span className="font-semibold text-ink-primary">
                 1. {tx(language, 'Add product or service', 'सामान वा सेवा थप्नुहोस्')}
               </span>
-              <span className="block text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+              <span className="block text-ink-muted mt-0.5 tabular-nums">
                 {formatCount(state.inventory.length, language)} {tx(language, 'items', 'सामान')}
               </span>
             </button>
@@ -451,10 +451,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               onClick={() => onNavigate('udharo')}
               className={QUICKSTART_CARD_CLASS}
             >
-              <span className="font-semibold text-slate-900 dark:text-slate-100">
+              <span className="font-semibold text-ink-primary">
                 2. {tx(language, 'Add customer or supplier', 'ग्राहक वा सप्लायर थप्नुहोस्')}
               </span>
-              <span className="block text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+              <span className="block text-ink-muted mt-0.5 tabular-nums">
                 {formatCount(Math.max(0, state.parties.length - 1), language)} {tx(language, 'added', 'थपिएका')}
               </span>
             </button>
@@ -476,9 +476,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
       {/* Main Split: Flush Recent Invoices + Udharo Due */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-        <section className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <section className="lg:col-span-2 bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-border-hairline flex items-center justify-between gap-4">
+            <h2 className="text-sm font-semibold text-ink-primary">
               {strings.sections.recentInvoices}
             </h2>
             <button
@@ -492,7 +492,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
           {recentInvoices.length === 0 ? (
             <div className="p-8 text-center">
-              <p className="text-sm text-slate-600 dark:text-slate-400">
+              <p className="text-sm text-ink-secondary">
                 {tx(language, 'No tax invoices issued yet.', 'अहिलेसम्म कर बीजक जारी भएको छैन।')}
               </p>
               <Button size="sm" variant="primary" onClick={onOpenNewInvoice} className="mt-3">
@@ -511,7 +511,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     header: tx(language, 'Bill No', 'बिल नं'),
                     primary: true,
                     cell: (inv) => (
-                      <span className="font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                      <span className="font-mono font-medium text-ink-primary whitespace-nowrap">
                         {inv.billNo}
                       </span>
                     ),
@@ -520,7 +520,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     key: 'date',
                     header: tx(language, 'Date (BS)', 'मिति (वि.सं.)'),
                     cell: (inv) => (
-                      <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      <span className="text-ink-muted whitespace-nowrap">
                         {formatBsDisplay(inv.dateBs, language)}
                       </span>
                     ),
@@ -540,7 +540,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     align: 'right',
                     numeric: true,
                     cell: (inv) => (
-                      <span className="font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                      <span className="font-medium text-ink-primary whitespace-nowrap">
                         {formatNpr(inv.totalAmount, language === 'ne', language)}
                       </span>
                     ),
@@ -569,9 +569,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           )}
         </section>
 
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-border-hairline flex items-center justify-between gap-4">
+            <h2 className="text-sm font-semibold text-ink-primary">
               {strings.sections.udharoDue}
             </h2>
             <button
@@ -585,7 +585,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {topUdharo.length === 0 ? (
-              <div className="p-6 text-xs text-slate-500 dark:text-slate-400">
+              <div className="p-6 text-xs text-ink-muted">
                 {tx(language, 'All customer Udharo balances are settled.', 'सबै ग्राहकको उधारो हिसाब फर्स्योट भइसकेको छ।')}
               </div>
             ) : (
@@ -597,14 +597,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   className="w-full text-left px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 active:bg-slate-100/70 dark:active:bg-slate-800/70 transition-colors"
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
+                    <p className="text-xs font-medium text-ink-primary truncate">
                       {row.party.name}
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                    <p className="text-xs text-ink-muted mt-0.5 truncate">
                       {formatBsDisplay(row.lastActivityBs, language)}
                     </p>
                   </div>
-                  <p className="text-xs font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                  <p className="text-xs font-mono tabular-nums font-semibold text-ink-primary whitespace-nowrap">
                     {formatNpr(row.receivableBalance, language === 'ne', language)}
                   </p>
                 </button>
@@ -634,7 +634,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       />
 
       {/* Unified Collapsible Health, Close & Compliance Drawer */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
         <button
           type="button"
           aria-expanded={detailsOpen}
@@ -642,8 +642,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           className="w-full px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/40 active:bg-slate-100/70 dark:active:bg-slate-800/70 transition-colors"
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs min-w-0">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
-              <ShieldCheck className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 font-semibold text-ink-primary">
+              <ShieldCheck className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
               {tx(language, 'Compliance & Close', 'अनुपालन र बन्द जाँच')}
             </span>
 
@@ -665,7 +665,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </StatusLabel>
             )}
 
-            <span className="hidden sm:inline text-slate-500 dark:text-slate-400">
+            <span className="hidden sm:inline text-ink-muted">
               {trialBalanceBalanced ? strings.status.balanced : strings.status.unbalanced} ·{' '}
               {auditValid
                 ? `${strings.status.verified} (${formatCount(state.auditLogs.length, language)})`
@@ -690,7 +690,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-slate-900 dark:text-slate-100">
+                  <h3 className="font-semibold text-ink-primary">
                     {tx(language, 'Month-End Close', 'महिना-अन्त्य बन्द')}
                   </h3>
                   <button
@@ -716,7 +716,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-slate-900 dark:text-slate-100">
+                  <h3 className="font-semibold text-ink-primary">
                     {tx(language, 'Udharo Receivable Aging', 'उधारो असुली अवधि')}
                   </h3>
                   <button
@@ -729,25 +729,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 </div>
                 <div className="grid grid-cols-4 gap-2">
                   <div>
-                    <p className="text-slate-500 dark:text-slate-400">{tx(language, '0–30d', '०–३०')}</p>
-                    <p className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100 truncate">
+                    <p className="text-ink-muted">{tx(language, '0–30d', '०–३०')}</p>
+                    <p className="font-mono tabular-nums font-medium text-ink-primary truncate">
                       {formatNpr(agingTotals.d0to30, false, language)}
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-500 dark:text-slate-400">{tx(language, '31–60d', '३१–६०')}</p>
-                    <p className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100 truncate">
+                    <p className="text-ink-muted">{tx(language, '31–60d', '३१–६०')}</p>
+                    <p className="font-mono tabular-nums font-medium text-ink-primary truncate">
                       {formatNpr(agingTotals.d31to60, false, language)}
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-500 dark:text-slate-400">{tx(language, '61–90d', '६१–९०')}</p>
+                    <p className="text-ink-muted">{tx(language, '61–90d', '६१–९०')}</p>
                     <p className="font-mono tabular-nums font-medium text-amber-700 dark:text-amber-400 truncate">
                       {formatNpr(agingTotals.d61to90, false, language)}
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-500 dark:text-slate-400">{tx(language, '90+d', '९०+')}</p>
+                    <p className="text-ink-muted">{tx(language, '90+d', '९०+')}</p>
                     <p className="font-mono tabular-nums font-medium text-rose-700 dark:text-rose-400 truncate">
                       {formatNpr(agingTotals.d90Plus, false, language)}
                     </p>
@@ -768,10 +768,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600 dark:text-slate-400">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-secondary">
                 <span>
                   {strings.status.cbmsQueue}:{' '}
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="font-semibold text-ink-primary">
                     {formatCount(pendingCbmsCount, language)}
                   </span>
                 </span>

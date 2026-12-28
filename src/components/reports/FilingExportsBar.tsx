@@ -115,7 +115,7 @@ export const FilingExportsBar: React.FC<FilingExportsBarProps> = ({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full mt-1.5 w-60 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 z-30 text-xs"
+          className="absolute right-0 top-full mt-1.5 w-60 rounded-lg border border-slate-200 dark:border-slate-700 bg-surface-panel shadow-lg py-1 z-30 text-xs"
         >
           {onExportExcel && (
             <button

@@ -120,15 +120,15 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
       id="security-pin-card"
       className={`space-y-6 ${focusTarget === 'security-pin-card' ? 'kosh-focus-highlight rounded-lg' : ''}`}
     >
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border-hairline pb-4">
           <div className="flex items-start gap-2.5">
             <Shield className="w-4 h-4 text-teal-700 dark:text-teal-400 mt-0.5 shrink-0" aria-hidden="true" />
             <div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm font-semibold text-ink-primary">
                 {tx(language, 'Session PIN Lock & Auto-Lock Timeout', 'सत्र पिन लक र स्वतः लक समय')}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-ink-muted mt-0.5">
                 {pinConfig?.enabled
                   ? tx(
                       language,
@@ -243,7 +243,7 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
                   className={`min-h-9 px-3 rounded-md border font-mono tabular-nums transition-colors ${
                     selected
                       ? 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 font-semibold'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      : 'border-slate-200 dark:border-slate-700 bg-surface-panel text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                   } disabled:opacity-50`}
                 >
                   {preset}m
@@ -258,7 +258,7 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
               aria-label={tx(language, 'Custom auto-lock minutes', 'अनुकूल लक समय')}
               value={autoLockMinutes}
               onChange={(e) => setAutoLockMinutes(e.target.value)}
-              className="w-20 h-9 px-2.5 font-mono rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 disabled:bg-slate-50 dark:disabled:bg-slate-800"
+              className="w-20 h-9 px-2.5 font-mono rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-ink-primary disabled:bg-slate-50 dark:disabled:bg-slate-800"
             />
           </div>
 
@@ -290,7 +290,7 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
 
         {/* Enable or Rotate Owner PIN */}
         {canManage && (
-          <form onSubmit={handleEnableOrReplacePin} className="pt-4 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end text-xs">
+          <form onSubmit={handleEnableOrReplacePin} className="pt-4 border-t border-border-hairline grid grid-cols-1 sm:grid-cols-12 gap-3 items-end text-xs">
             <div className="sm:col-span-4">
               <TextField
                 id="sec-pin-new"
@@ -341,7 +341,7 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
             onAuditStaffEvent={onAuditStaffEvent}
           />
         ) : (
-          <p className="pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+          <p className="pt-3 border-t border-border-hairline text-xs text-ink-secondary">
             {tx(
               language,
               'Enable an Owner PIN above to activate multi-staff accounts (Owner, Accountant, Cashier, and Read-Only Auditor) with per-role access control and audit logging.',

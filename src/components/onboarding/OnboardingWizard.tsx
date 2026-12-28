@@ -320,10 +320,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               referrerPolicy="no-referrer"
             />
             <div className="min-w-0">
-              <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              <h1 className="text-lg font-bold tracking-tight text-ink-primary">
                 {tx(language, 'Set up Kosh', 'कोष सुरु गर्नुहोस्')}
               </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-ink-muted">
                 {tx(
                   language,
                   'Offline-first Nepal accounting · Zero sample data · Stored only on this device',
@@ -334,7 +334,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           </div>
 
           <div
-            className="inline-flex rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-0.5 shrink-0"
+            className="inline-flex rounded-md border border-border-hairline bg-surface-panel p-0.5 shrink-0"
             role="group"
             aria-label={tx(language, 'Language switcher', 'भाषा छनोट')}
           >
@@ -345,7 +345,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
                 language === 'en'
                   ? 'bg-teal-700 text-white'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  : 'text-ink-secondary hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               EN
@@ -357,7 +357,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
                 language === 'ne'
                   ? 'bg-teal-700 text-white'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  : 'text-ink-secondary hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               ने
@@ -375,10 +375,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 key={id}
                 className={`flex items-center gap-2 px-3 py-2.5 rounded-lg border text-xs transition-colors ${
                   active
-                    ? 'bg-white dark:bg-slate-900 border-teal-600 dark:border-teal-500 text-teal-900 dark:text-teal-200 font-semibold'
+                    ? 'bg-surface-panel border-teal-600 dark:border-teal-500 text-teal-900 dark:text-teal-200 font-semibold'
                     : done
                       ? 'bg-teal-50/60 dark:bg-teal-950/30 border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300'
-                      : 'bg-white/60 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
+                      : 'bg-white/60 dark:bg-slate-900/60 border-border-hairline text-ink-muted'
                 }`}
               >
                 {done ? (
@@ -395,7 +395,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         </nav>
 
         {/* Main Card */}
-        <main className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-5">
+        <main className="bg-surface-panel border border-border-hairline rounded-xl p-5 sm:p-6 space-y-5">
           {step === 1 && (
             <div className="space-y-4">
               {/* Step 0 quick start choice strip */}
@@ -406,7 +406,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   className={`p-3 rounded-lg border text-left text-xs transition-colors flex items-center gap-2 ${
                     !showTemplates
                       ? 'border-teal-600 dark:border-teal-500 bg-teal-50/60 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 font-semibold'
-                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                      : 'border-border-hairline bg-surface-panel text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                   }`}
                 >
                   <Building2 className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -415,7 +415,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <button
                   type="button"
                   onClick={handlePickRestoreFile}
-                  className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-left text-xs transition-colors flex items-center gap-2"
+                  className="p-3 rounded-lg border border-border-hairline bg-surface-panel text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-left text-xs transition-colors flex items-center gap-2"
                 >
                   <Upload className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
                   <span>{tx(language, 'Restore Backup', 'ब्याकअप रिस्टोर')}</span>
@@ -426,7 +426,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   className={`p-3 rounded-lg border text-left text-xs transition-colors flex items-center gap-2 ${
                     showTemplates
                       ? 'border-teal-600 dark:border-teal-500 bg-teal-50/60 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 font-semibold'
-                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                      : 'border-border-hairline bg-surface-panel text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                   }`}
                 >
                   <Store className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -459,7 +459,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       }`}
                     >
                       <span className="block truncate">{tx(language, tpl.en, tpl.ne)}</span>
-                      <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                      <span className="text-xs font-mono text-ink-muted">
                         {tpl.vat ? 'VAT 13%' : 'PAN'}
                       </span>
                     </button>
@@ -467,11 +467,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </div>
               )}
 
-              <div className="border-b border-slate-200 dark:border-slate-800 pb-3">
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <div className="border-b border-border-hairline pb-3">
+                <h2 className="text-base font-semibold text-ink-primary">
                   {tx(language, 'Step 1 · Register Your Business', 'चरण १ · व्यवसाय दर्ता विवरण')}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-ink-muted mt-0.5">
                   {tx(
                     language,
                     'These legal details appear on your IRD tax invoices, VAT books, and audit logs.',
@@ -558,7 +558,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="pt-3 border-t border-border-hairline space-y-2">
                 <button
                   type="button"
                   onClick={handlePickRestoreFile}
@@ -599,11 +599,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
           {step === 2 && (
             <div className="space-y-4">
-              <div className="border-b border-slate-200 dark:border-slate-800 pb-3">
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <div className="border-b border-border-hairline pb-3">
+                <h2 className="text-base font-semibold text-ink-primary">
                   {tx(language, 'Step 2 · Fiscal Year & Opening Balances', 'चरण २ · आर्थिक वर्ष र सुरु मौज्दात')}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-ink-muted mt-0.5">
                   {tx(
                     language,
                     'Enter opening Cash and Bank amounts only if migrating existing balances. Leave at 0 to start completely empty.',
@@ -613,12 +613,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-1 text-xs">
-                  <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Detected Fiscal Year', 'आर्थिक वर्ष')}</p>
-                  <p className="text-base font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                <div className="p-3.5 rounded-lg border border-border-hairline bg-slate-50/70 dark:bg-slate-800/40 space-y-1 text-xs">
+                  <p className="text-ink-muted">{tx(language, 'Detected Fiscal Year', 'आर्थिक वर्ष')}</p>
+                  <p className="text-base font-semibold font-mono tabular-nums text-ink-primary">
                     FY {bsInfo.fy}
                   </p>
-                  <p className="text-slate-500 dark:text-slate-400 font-mono">{bsInfo.bs.display}</p>
+                  <p className="text-ink-muted font-mono">{bsInfo.bs.display}</p>
                 </div>
                 <SelectField
                   id="onb-slab"
@@ -651,15 +651,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 />
               </div>
 
-              <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-slate-600 dark:text-slate-400">
+              <div className="p-3.5 rounded-lg border border-border-hairline bg-slate-50/70 dark:bg-slate-800/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-ink-secondary">
                   {tx(language, 'Opening Owner Capital (GL 3010)', 'सुरुको पुँजी (GL 3010)')}
                 </span>
-                <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                <span className="font-mono font-semibold tabular-nums text-ink-primary">
                   NPR {parsedOpening.total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-ink-muted">
                 {tx(
                   language,
                   'Starting clean: 0 invoices, 0 purchases, 0 inventory items, standard Nepal Chart of Accounts ready.',
@@ -671,11 +671,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
           {step === 3 && (
             <div className="space-y-4">
-              <div className="border-b border-slate-200 dark:border-slate-800 pb-3">
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <div className="border-b border-border-hairline pb-3">
+                <h2 className="text-base font-semibold text-ink-primary">
                   {tx(language, 'Step 3 · Register Owner & Security PIN', 'चरण ३ · मालिक खाता र सुरक्षा पिन')}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-ink-muted mt-0.5">
                   {tx(
                     language,
                     'Your PIN is hashed locally using salted PBKDF2-SHA256 (120,000 iterations) and activates multi-staff role protection.',
@@ -737,7 +737,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     className={`w-full min-h-11 px-3 rounded-md border text-xs font-medium text-left transition-colors ${
                       lockOnHide
                         ? 'border-teal-600 dark:border-teal-500 bg-teal-50/70 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200'
-                        : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-400'
+                        : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-ink-secondary'
                     }`}
                   >
                     {lockOnHide
@@ -788,7 +788,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       </Button>
                     </div>
                   </div>
-                  <p className="font-mono text-sm font-bold tracking-wider text-slate-900 dark:text-slate-100 select-all">
+                  <p className="font-mono text-sm font-bold tracking-wider text-ink-primary select-all">
                     {recoveryKey}
                   </p>
                   <p className="text-amber-800 dark:text-amber-300">
@@ -805,11 +805,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
           {step === 4 && (
             <div className="space-y-4">
-              <div className="border-b border-slate-200 dark:border-slate-800 pb-3">
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <div className="border-b border-border-hairline pb-3">
+                <h2 className="text-base font-semibold text-ink-primary">
                   {tx(language, 'Step 4 · Add Staff (Optional) & Launch', 'चरण ४ · कर्मचारी थप्नुहोस् (ऐच्छिक) र सुरु')}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-ink-muted mt-0.5">
                   {tx(
                     language,
                     'Add Cashier, Accountant, or Auditor PIN accounts now, or skip and manage them anytime under Settings → Security & Roles.',
@@ -863,16 +863,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </div>
               </div>
 
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-ink-muted">
                 {getStaffRoleSummary(staffRoleDraft, language)}
               </p>
 
               {/* Team preview */}
-              <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden text-xs">
+              <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-border-hairline rounded-lg overflow-hidden text-xs">
                 <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-teal-50/40 dark:bg-teal-950/20">
                   <div>
-                    <p className="font-semibold text-slate-900 dark:text-slate-100">{ownerName}</p>
-                    <p className="text-slate-500 dark:text-slate-400">{getStaffRoleLabel('OWNER', language)}</p>
+                    <p className="font-semibold text-ink-primary">{ownerName}</p>
+                    <p className="text-ink-muted">{getStaffRoleLabel('OWNER', language)}</p>
                   </div>
                   <StatusLabel tone="positive" showIcon={false}>
                     {tx(language, 'Primary Owner', 'मुख्य मालिक')}
@@ -881,8 +881,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 {staffList.map((s) => (
                   <div key={s.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
                     <div>
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{s.name}</p>
-                      <p className="text-slate-500 dark:text-slate-400">{getStaffRoleLabel(s.role, language)}</p>
+                      <p className="font-medium text-ink-primary">{s.name}</p>
+                      <p className="text-ink-muted">{getStaffRoleLabel(s.role, language)}</p>
                     </div>
                     <button
                       type="button"
@@ -897,20 +897,20 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </div>
 
               {/* Final summary */}
-              <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div className="p-3.5 rounded-lg border border-border-hairline bg-slate-50/70 dark:bg-slate-800/40 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <div>
-                  <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Business', 'व्यवसाय')}</p>
-                  <p className="font-semibold text-slate-900 dark:text-slate-100">{legalName}</p>
-                  <p className="font-mono text-slate-600 dark:text-slate-400">
+                  <p className="text-ink-muted">{tx(language, 'Business', 'व्यवसाय')}</p>
+                  <p className="font-semibold text-ink-primary">{legalName}</p>
+                  <p className="font-mono text-ink-secondary">
                     PAN {panVatNo} · {isVatRegistered ? 'VAT 13%' : 'PAN-Only'} · FY {bsInfo.fy}
                   </p>
                 </div>
                 <div>
-                  <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Opening Capital', 'सुरुको पुँजी')}</p>
-                  <p className="font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                  <p className="text-ink-muted">{tx(language, 'Opening Capital', 'सुरुको पुँजी')}</p>
+                  <p className="font-semibold font-mono tabular-nums text-ink-primary">
                     NPR {parsedOpening.total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
-                  <p className="text-slate-600 dark:text-slate-400 tabular-nums">
+                  <p className="text-ink-secondary tabular-nums">
                     {1 + staffList.length} {tx(language, 'account(s) ready', 'खाता तयार')}
                   </p>
                 </div>
@@ -925,7 +925,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           )}
 
           {/* Navigation Footer */}
-          <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-between gap-3 pt-3 border-t border-border-hairline">
             <Button
               type="button"
               variant="secondary"

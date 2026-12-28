@@ -295,7 +295,7 @@ export function CommandPalette({
             : 'Search actions, invoices, parties, GL accounts, or SKUs…'
         }
         aria-label={isNe ? 'आदेश वा विवरण खोज्नुहोस्' : 'Search commands or ledger records'}
-        className="w-full h-11 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+        className="w-full h-11 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-ink-primary placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
       />
       <ul
         className="mt-2 max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800"
@@ -315,7 +315,7 @@ export function CommandPalette({
                 className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 text-left text-sm transition-colors ${
                   active
                     ? 'bg-teal-700 text-white'
-                    : 'text-slate-900 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    : 'text-ink-primary hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
                 <div className="min-w-0">
@@ -325,7 +325,7 @@ export function CommandPalette({
                   {(cmd.metaEn || cmd.metaNe) && (
                     <div
                       className={`truncate text-xs font-mono tabular-nums mt-0.5 ${
-                        active ? 'text-teal-100' : 'text-slate-500 dark:text-slate-400'
+                        active ? 'text-teal-100' : 'text-ink-muted'
                       }`}
                     >
                       {isNe ? cmd.metaNe : cmd.metaEn}

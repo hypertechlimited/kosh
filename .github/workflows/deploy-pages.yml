@@ -28,10 +28,16 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Setup Bun (when bun.lock is present)
+        if: hashFiles('bun.lock') != ''
+        uses: oven-sh/setup-bun@v2
+
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then
             npm ci
+          elif [ -f bun.lock ]; then
+            bun install --frozen-lockfile
           else
             npm install --no-audit --no-fund
           fi

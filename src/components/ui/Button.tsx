@@ -7,9 +7,9 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
     'bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white disabled:bg-slate-400 dark:disabled:bg-slate-700 dark:disabled:text-slate-400',
   secondary:
-    'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:text-slate-400',
+    'bg-surface-panel text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:text-slate-400',
   subtle:
-    'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:text-slate-400 disabled:border-slate-200',
+    'bg-surface-panel text-ink-primary border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:text-slate-400 disabled:border-slate-200',
   ghost:
     'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 disabled:text-slate-400',
   danger: 'bg-rose-600 text-white hover:bg-rose-700 disabled:bg-rose-600/50',

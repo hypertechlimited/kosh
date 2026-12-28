@@ -66,7 +66,7 @@ export const PreFilingValidationPanel: React.FC<PreFilingValidationPanelProps> =
   return (
     <section
       aria-label={tx(language, 'IRD Annex pre-filing validation', 'IRD अनुसूची दाखिला पूर्व जाँच')}
-      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden"
+      className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden"
     >
       {/* Compact Header / Summary Row */}
       <div className="px-4 sm:px-5 py-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -80,7 +80,7 @@ export const PreFilingValidationPanel: React.FC<PreFilingValidationPanelProps> =
           )}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm font-semibold text-ink-primary">
                 {tx(
                   language,
                   'Pre-Filing Checks · Annex 5, 7 & 13',
@@ -91,7 +91,7 @@ export const PreFilingValidationPanel: React.FC<PreFilingValidationPanelProps> =
                 {overallLabel}
               </StatusLabel>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               {tx(
                 language,
                 `FY ${report.fiscalYear} · Checks PAN format, VAT 13% parity, serial gaps, duplicate bills, TDS deposits, and Annex 13 limits.`,
@@ -147,7 +147,7 @@ export const PreFilingValidationPanel: React.FC<PreFilingValidationPanelProps> =
           className={`min-h-8 px-2.5 rounded-md text-xs font-medium border transition-colors ${
             selectedAnnex === 'ALL'
               ? 'border-teal-700 dark:border-teal-400 bg-teal-50 dark:bg-teal-950/50 text-teal-900 dark:text-teal-200'
-              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+              : 'border-slate-200 dark:border-slate-700 bg-surface-panel text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
           }`}
         >
           {tx(language, `All (${report.totalCount})`, `सबै (${report.totalCount})`)}
@@ -172,12 +172,12 @@ export const PreFilingValidationPanel: React.FC<PreFilingValidationPanelProps> =
               className={`min-h-8 px-2.5 rounded-md text-xs font-medium border inline-flex items-center gap-1.5 transition-colors ${
                 active
                   ? 'border-teal-700 dark:border-teal-400 bg-teal-50 dark:bg-teal-950/50 text-teal-900 dark:text-teal-200'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  : 'border-slate-200 dark:border-slate-700 bg-surface-panel text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
               <span className={dotColor} aria-hidden="true">●</span>
               <span>{language === 'ne' ? sum.labelNe : sum.labelEn}</span>
-              <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <span className="font-mono tabular-nums text-ink-muted">
                 {sum.totalCount}
               </span>
             </button>
@@ -187,7 +187,7 @@ export const PreFilingValidationPanel: React.FC<PreFilingValidationPanelProps> =
 
       {/* Expandable Issue Drill-Down */}
       {expanded && (
-        <div className="border-t border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="border-t border-border-hairline divide-y divide-slate-100 dark:divide-slate-800">
           {filteredIssues.length === 0 ? (
             <div className="px-5 py-6 text-center text-xs text-emerald-700 dark:text-emerald-400 flex items-center justify-center gap-2">
               <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
@@ -213,17 +213,17 @@ export const PreFilingValidationPanel: React.FC<PreFilingValidationPanelProps> =
                         ? tx(language, 'Blocker', 'रोक')
                         : tx(language, 'Warning', 'चेतावनी')}
                     </StatusLabel>
-                    <span className="font-mono text-slate-500 dark:text-slate-400">
+                    <span className="font-mono text-ink-muted">
                       {issue.annex.replace('_', ' ')}
                     </span>
-                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                    <span className="font-semibold text-ink-primary">
                       {getPreFilingIssueTitle(issue, language)}
                     </span>
                     <span className="font-mono text-teal-800 dark:text-teal-300">
                       {issue.docRef}
                     </span>
                   </div>
-                  <p className="text-slate-600 dark:text-slate-400">
+                  <p className="text-ink-secondary">
                     {getPreFilingIssueDetail(issue, language)}
                   </p>
                 </div>
@@ -243,7 +243,7 @@ export const PreFilingValidationPanel: React.FC<PreFilingValidationPanelProps> =
             ))
           )}
           {compact && filteredIssues.length > 5 && onNavigate && (
-            <div className="px-5 py-2.5 bg-slate-50/60 dark:bg-slate-950/30 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+            <div className="px-5 py-2.5 bg-slate-50/60 dark:bg-slate-950/30 flex items-center justify-between text-xs text-ink-secondary">
               <span>
                 {tx(
                   language,

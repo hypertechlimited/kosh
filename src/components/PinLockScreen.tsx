@@ -184,7 +184,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5 focus:outline-none max-h-[95dvh] overflow-y-auto shadow-lg"
+        className="w-full max-w-sm bg-surface-panel border border-border-hairline rounded-xl p-6 space-y-5 focus:outline-none max-h-[95dvh] overflow-y-auto shadow-lg"
       >
         <div className="text-center space-y-1.5">
           <div className="w-11 h-11 mx-auto rounded-full bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 flex items-center justify-center">
@@ -194,12 +194,12 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
               <Lock className="w-5 h-5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
             )}
           </div>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="text-base font-semibold text-ink-primary">
             {recoveryMode
               ? tx(language, 'Reset Owner PIN', 'मालिक पिन रिसेट')
               : tx(language, 'Kosh Session Locked', 'कोष सत्र लक गरिएको छ')}
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{companyName}</p>
+          <p className="text-xs text-ink-muted truncate">{companyName}</p>
         </div>
 
         {recoveryMode ? (
@@ -266,7 +266,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
           <>
             {staffUsers.length > 1 && (
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-slate-600 dark:text-slate-400 flex items-center justify-center gap-1.5">
+                <p className="text-xs font-medium text-ink-secondary flex items-center justify-center gap-1.5">
                   <Users className="w-3.5 h-3.5" aria-hidden="true" />
                   {tx(language, 'Select account or use any PIN', 'खाता छान्नुहोस् वा कुनै पिन हाल्नुहोस्')}
                 </p>
@@ -285,7 +285,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                     className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-colors ${
                       selectedUserId === null
                         ? 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200'
-                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        : 'border-slate-200 dark:border-slate-700 bg-surface-panel text-ink-secondary hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
                     {tx(language, 'Any PIN', 'कुनै पिन')}
@@ -304,7 +304,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                         className={`px-2.5 py-1 rounded-md border text-xs transition-colors max-w-full truncate ${
                           active
                             ? 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200 font-semibold'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                            : 'border-slate-200 dark:border-slate-700 bg-surface-panel text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                         }`}
                       >
                         {u.name} · {getStaffRoleLabel(u.role, language)}
@@ -345,7 +345,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                     disabled={cooldownSec > 0 || checking}
                     onClick={() => handleKeyPress(k)}
                     aria-label={k === 'del' ? 'Backspace' : k}
-                    className="h-12 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 font-mono text-base font-semibold text-slate-900 dark:text-slate-100 flex items-center justify-center"
+                    className="h-12 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 font-mono text-base font-semibold text-ink-primary flex items-center justify-center"
                   >
                     {k === 'del' ? <Delete className="w-4 h-4 text-slate-600 dark:text-slate-300" aria-hidden="true" /> : k}
                   </button>
@@ -383,7 +383,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
               </div>
             )}
 
-            <p className="text-xs text-center text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-center text-ink-muted">
               {tx(
                 language,
                 'Zero ledger data is mounted while locked. Backups use AES-256-GCM encryption.',

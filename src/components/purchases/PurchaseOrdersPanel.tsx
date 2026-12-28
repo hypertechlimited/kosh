@@ -170,13 +170,13 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-border-hairline flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Purchase Orders (PO → GRN → Bill)', 'खरिद आदेश (PO → GRN → बिल)')}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-ink-muted">
               {tx(
                 language,
                 'Issue supplier POs, record partial or full Goods Received Notes, and convert GRNs directly into Purchase Bills.',
@@ -209,7 +209,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                 key: 'poNo',
                 header: tx(language, 'PO No.', 'PO नं.'),
                 primary: true,
-                cell: (po) => <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{po.poNo}</span>,
+                cell: (po) => <span className="font-mono font-semibold text-ink-primary">{po.poNo}</span>,
               },
               {
                 key: 'date',
@@ -272,9 +272,9 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
       </div>
 
       {/* GRN Register */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-        <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800">
-          <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <div className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+        <div className="px-5 py-3 border-b border-border-hairline">
+          <h4 className="text-sm font-semibold text-ink-primary">
             {tx(language, 'Goods Received Notes (GRN)', 'सामान बुझेको विवरण (GRN)')}
           </h4>
         </div>
@@ -290,7 +290,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                 key: 'grn',
                 header: 'GRN',
                 primary: true,
-                cell: (g) => <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{g.grnNo}</span>,
+                cell: (g) => <span className="font-mono font-semibold text-ink-primary">{g.grnNo}</span>,
               },
               {
                 key: 'po',
@@ -404,7 +404,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                       )
                     );
                   }}
-                  className="col-span-3 px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                  className="col-span-3 px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded bg-surface-panel text-ink-primary"
                 >
                   <option value="">{tx(language, 'Custom Item', 'अन्य सामान')}</option>
                   {state.inventory.map((i) => (
@@ -418,7 +418,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                   onChange={(e) =>
                     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, description: e.target.value } : l)))
                   }
-                  className="col-span-4 px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
+                  className="col-span-4 px-2 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded"
                 />
                 <input
                   type="number"
@@ -428,7 +428,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                   onChange={(e) =>
                     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, orderedQty: Number(e.target.value) } : l)))
                   }
-                  className="col-span-2 px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
+                  className="col-span-2 px-2 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
                 />
                 <input
                   type="number"
@@ -438,7 +438,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                   onChange={(e) =>
                     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, unitCost: Number(e.target.value) } : l)))
                   }
-                  className="col-span-2 px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
+                  className="col-span-2 px-2 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
                 />
                 <button
                   type="button"
@@ -495,14 +495,14 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
             language={language}
             compact
           />
-          <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded">
+          <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-border-hairline rounded">
             {(grnTarget?.lines ?? []).map((l) => {
               const rem = Math.max(0, l.orderedQty - l.receivedQty);
               return (
                 <div key={l.id} className="p-2.5 flex items-center justify-between gap-2">
                   <div>
-                    <p className="font-medium text-slate-900 dark:text-slate-100">{l.description}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                    <p className="font-medium text-ink-primary">{l.description}</p>
+                    <p className="text-xs text-ink-muted">
                       {tx(language, 'Remaining:', 'बाँकी:')} {rem} {l.unit}
                     </p>
                   </div>
@@ -513,7 +513,7 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                     step="any"
                     value={grnQtys[l.id] ?? 0}
                     onChange={(e) => setGrnQtys((prev) => ({ ...prev, [l.id]: Number(e.target.value) }))}
-                    className="w-24 px-2 py-1 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
+                    className="w-24 px-2 py-1 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono text-right"
                   />
                 </div>
               );

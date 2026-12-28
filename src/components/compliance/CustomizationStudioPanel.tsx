@@ -281,19 +281,19 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
 
   return (
     <div className="space-y-5">
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border-hairline pb-3">
           <div className="flex items-start gap-2.5">
             <Sliders className="w-4 h-4 text-teal-700 dark:text-teal-400 mt-0.5 shrink-0" aria-hidden="true" />
             <div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm font-semibold text-ink-primary">
                 {tx(
                   language,
                   'Kosh Customization Studio — IRD-Locked Core, User-Owned Shell',
                   'कोश कस्टमाइजेसन स्टुडियो — IRD नियम सुरक्षित, तपाईंको शैली अनुसार'
                 )}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-ink-muted mt-0.5">
                 {tx(
                   language,
                   'Tailor business mode, invoice layouts (A4/A5/80mm/58mm), custom fields, WhatsApp templates, and cashier guardrails. Statutory tax & sequence rules stay protected.',
@@ -327,14 +327,14 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
       </section>
 
       {studioTab === 'preset' && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
           <div className="flex items-center gap-2">
             <Sliders className="w-4 h-4 text-slate-700 dark:text-slate-300" aria-hidden="true" />
-            <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h4 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Choose Your Business Mode Preset', 'आफ्नो व्यवसायको प्रकार छान्नुहोस्')}
             </h4>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+          <p className="text-xs text-ink-secondary">
             {tx(
               language,
               'Switching modes tailors UI columns and workflows (batches, price tiers, quotations, godowns) without deleting any ledger data.',
@@ -352,22 +352,22 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
                   className={`p-4 rounded-lg border flex flex-col justify-between gap-3 ${
                     isSelected
                       ? 'border-teal-700 dark:border-teal-500 bg-teal-50/40 dark:bg-teal-950/30'
-                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
+                      : 'border-border-hairline bg-surface-panel hover:border-slate-300 dark:hover:border-slate-700'
                   }`}
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <h5 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      <h5 className="text-xs font-semibold text-ink-primary">
                         {language === 'ne' ? p.labelNe : p.labelEn}
                       </h5>
-                      <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                      <span className="text-xs font-mono text-ink-muted">
                         {p.recommendedPrintFormat.toUpperCase()}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    <p className="text-xs text-ink-secondary leading-relaxed">
                       {language === 'ne' ? p.summaryNe : p.summaryEn}
                     </p>
-                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                    <p className="text-xs font-mono text-ink-muted">
                       {tx(
                         language,
                         `Syncs ${p.recommendedPluginIds.length} built-in plug(s)`,
@@ -396,11 +396,11 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
 
       {studioTab === 'designer' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <section className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4 text-xs">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+          <section className="lg:col-span-5 bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4 text-xs">
+            <div className="flex items-center justify-between gap-2 border-b border-border-hairline pb-3">
               <div className="flex items-center gap-2">
                 <LayoutTemplate className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
-                <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                <h4 className="text-sm font-semibold text-ink-primary">
                   {tx(language, 'Invoice & Receipt Controls', 'बीजक र रसिद सेटिङ')}
                 </h4>
               </div>
@@ -499,7 +499,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
               </span>
             </label>
 
-            <div className="space-y-1.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div className="space-y-1.5 pt-2 border-t border-border-hairline">
               <p className="font-semibold text-slate-800 dark:text-slate-200">
                 {tx(language, 'Optional Columns & Blocks', 'ऐच्छिक स्तम्भ र भागहरू')}
               </p>
@@ -527,7 +527,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
                   </label>
                 ))}
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 pt-1">
+              <p className="text-xs text-ink-muted pt-1">
                 {tx(
                   language,
                   'Locked IRD core fields (Legal Name, Seller PAN, BS Date, Sequential Bill No, Taxable/Exempt/13% VAT split, Net Total) always print.',
@@ -558,9 +558,9 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
             </Button>
           </section>
 
-          <section className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-              <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <section className="lg:col-span-7 bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-hairline pb-3">
+              <h4 className="text-sm font-semibold text-ink-primary">
                 {tx(language, 'Live Print Preview', 'प्रत्यक्ष प्रिन्ट पूर्वावलोकन')}
               </h4>
               <SegmentedTabs
@@ -576,7 +576,7 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
                 ]}
               />
             </div>
-            <div className="bg-slate-100 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-md p-4 overflow-x-auto flex justify-center">
+            <div className="bg-slate-100 dark:bg-slate-950/60 border border-border-hairline rounded-md p-4 overflow-x-auto flex justify-center">
               <div
                 className={`bg-white text-slate-900 border border-slate-300 rounded shadow-xs w-full ${
                   previewFormat === '58mm'
@@ -603,12 +603,12 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
       )}
 
       {studioTab === 'fields' && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4 text-xs">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4 text-xs">
           <div>
-            <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h4 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Custom Fields (No-Code Schema Extensions)', 'कस्टम फिल्डहरू (अतिरिक्त विवरण)')}
             </h4>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               {tx(
                 language,
                 'Add fields like Vehicle No., Site Name, Doctor Ref, Rack No, or Route. Invoice fields marked "Show on Print" appear automatically on A4/A5/Thermal receipts.',
@@ -679,18 +679,18 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
           </form>
 
           {customFields.length === 0 ? (
-            <p className="text-slate-500 dark:text-slate-400 py-3">
+            <p className="text-ink-muted py-3">
               {tx(language, 'No custom fields configured yet.', 'अहिलेसम्म कुनै कस्टम फिल्ड राखिएको छैन।')}
             </p>
           ) : (
-            <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-md">
+            <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-border-hairline rounded-md">
               {customFields.map((f) => (
                 <div key={f.id} className="px-3 py-2.5 flex items-center justify-between gap-3">
                   <div>
-                    <p className="font-medium text-slate-900 dark:text-slate-100">
+                    <p className="font-medium text-ink-primary">
                       {f.label} {f.labelNe ? `· ${f.labelNe}` : ''}
                     </p>
-                    <p className="text-slate-500 dark:text-slate-400 font-mono">
+                    <p className="text-ink-muted font-mono">
                       {f.entity}
                       {f.showOnPrint ? ' · Printed on Invoice' : ''}
                       {f.placeholder ? ` · e.g. ${f.placeholder}` : ''}
@@ -714,15 +714,15 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
       )}
 
       {studioTab === 'share' && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-hairline pb-3">
             <div className="flex items-center gap-2">
               <MessageSquare className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
               <div>
-                <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                <h4 className="text-sm font-semibold text-ink-primary">
                   {tx(language, 'Editable WhatsApp & SMS Share Templates', 'WhatsApp र SMS सन्देश टेम्प्लेट')}
                 </h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-ink-muted">
                   {tx(
                     language,
                     'Supported variables: {party}, {billNo}, {amount}, {dateBs}, {company}, {pan}, {bank}',
@@ -779,14 +779,14 @@ export const CustomizationStudioPanel: React.FC<CustomizationStudioPanelProps> =
       )}
 
       {studioTab === 'guardrails' && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4 text-xs">
-          <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4 text-xs">
+          <div className="flex items-center gap-2 border-b border-border-hairline pb-3">
             <ShieldAlert className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
             <div>
-              <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <h4 className="text-sm font-semibold text-ink-primary">
                 {tx(language, 'Cashier & Staff Policy Guardrails', 'क्यासियर र कर्मचारी सुरक्षा सीमा')}
               </h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-ink-muted">
                 {tx(
                   language,
                   'Enforced automatically whenever a staff member unlocks Kosh with a Cashier PIN.',

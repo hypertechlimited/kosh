@@ -13,9 +13,9 @@ import {
   recordPdcCheque,
   validateMerchantQrDataUrl,
 } from '../core/paymentsEngine';
-import { isReadOnlyRole } from '../core/security';
+import type { RestrictedAction } from '../core/security';
 import { BankReconEntry, MerchantQrChannel, Party, PaymentChannel, UdharoSettlement } from '../core/types';
-import type { LedgerActionDeps } from './types';
+import { assertHookMutable, type LedgerActionDeps } from './types';
 
 export function useUdharoPaymentActions(deps: LedgerActionDeps) {
   const {
@@ -28,17 +28,8 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
     runWithDaybookGuard,
   } = deps;
 
-  const assertMutable = () => {
-    if (isReadOnlyRole(activeStaffRole)) {
-      throw new Error(
-        tx(
-          language,
-          'Read-only Auditor account cannot post or modify transactions.',
-          'अडिटर (हेर्ने मात्र) खाताबाट कारोबार दर्ता वा परिवर्तन गर्न मिल्दैन।'
-        )
-      );
-    }
-  };
+  const assertMutable = () => assertHookMutable(activeStaffRole, language);
+  const assertAction = (action: RestrictedAction) => assertHookMutable(activeStaffRole, language, action);
 
   const handleAddParty = (party: Omit<Party, 'id'>) => {
     assertMutable();
@@ -169,7 +160,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
   };
 
   const handleSaveMerchantQr = (channel: MerchantQrChannel, dataUrl: string | null) => {
-    assertMutable();
+    assertAction('EDIT_COMPANY');
     if (dataUrl) {
       const check = validateMerchantQrDataUrl(dataUrl);
       if (!check.ok) {
@@ -192,7 +183,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
   };
 
   const handleSaveMerchantEmvCo = (channel: MerchantQrChannel, payload: string | null) => {
-    assertMutable();
+    assertAction('EDIT_COMPANY');
     const clean = payload?.trim() ?? '';
     if (clean) {
       const check = inspectEmvCoQr(clean);
@@ -231,7 +222,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
     linkedDocNo?: string;
     settleFromClearingAccount?: boolean;
   }) => {
-    assertMutable();
+    assertAction('BANK_RECON');
     const res = recordBankRecon(state, input);
     commitState(res.state, `Reconciled ${res.reconEntry.referenceId}`);
   };
@@ -242,7 +233,7 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
     depositToBankAmount?: number;
     note?: string;
   }) => {
-    assertMutable();
+    assertAction('CLOSE_DAYBOOK');
     const res = reconcileCashDrawer(state, input);
     commitState(
       res.state,

@@ -100,7 +100,7 @@ export const WorkspaceSwitcherModal: React.FC<WorkspaceSwitcherModalProps> = ({
     >
       {!creating ? (
         <div className="space-y-4">
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+          <p className="text-xs text-ink-secondary">
             {tx(
               language,
               'Each workspace keeps completely isolated IndexedDB books, FY bill sequences, audit chains, and backup snapshots.',
@@ -108,14 +108,14 @@ export const WorkspaceSwitcherModal: React.FC<WorkspaceSwitcherModalProps> = ({
             )}
           </p>
 
-          <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+          <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-border-hairline rounded-lg overflow-hidden">
             {workspaces.map((ws) => {
               const isActive = ws.id === activeWorkspaceId;
               return (
                 <div
                   key={ws.id}
                   className={`flex items-center justify-between gap-3 px-4 py-3 ${
-                    isActive ? 'bg-teal-50/60 dark:bg-teal-950/40' : 'bg-white dark:bg-slate-900'
+                    isActive ? 'bg-teal-50/60 dark:bg-teal-950/40' : 'bg-surface-panel'
                   }`}
                 >
                   <button
@@ -131,11 +131,11 @@ export const WorkspaceSwitcherModal: React.FC<WorkspaceSwitcherModalProps> = ({
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      <p className="text-xs font-semibold text-ink-primary truncate">
                         {ws.label}
                         {ws.branchName ? ` · ${ws.branchName}` : ''}
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
+                      <p className="text-xs text-ink-muted font-mono tabular-nums mt-0.5">
                         PAN {ws.panVatNo || '—'} · FY {ws.fiscalYear}
                       </p>
                     </div>
@@ -252,7 +252,7 @@ export const WorkspaceSwitcherModal: React.FC<WorkspaceSwitcherModalProps> = ({
             </label>
           </div>
           {error && <p className="text-xs text-rose-700 dark:text-rose-400">{error}</p>}
-          <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex justify-end gap-2 pt-2 border-t border-border-hairline">
             <Button type="button" variant="secondary" onClick={() => setCreating(false)}>
               {tx(language, 'Back', 'पछाडि')}
             </Button>

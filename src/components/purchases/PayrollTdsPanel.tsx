@@ -125,12 +125,12 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
       id="payroll-engine-card"
       className={`grid grid-cols-1 lg:grid-cols-12 gap-6 items-start ${focusTarget === 'payroll-engine-card' ? 'kosh-focus-highlight rounded-lg' : ''}`}
     >
-      <section className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
+      <section className="lg:col-span-5 bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
         <div>
           <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-50">
             {tx(language, `FY ${state.company.fiscalYear} Payroll & Salary TDS`, `आ.व. ${state.company.fiscalYear} तलब र आयकर`)}
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-ink-muted mt-0.5">
             {tx(
               language,
               'Supports Finance Act 2083/84 Unified Schedule (10L/15L/25L/40L) & 2082/83 Classic slabs (1% SST waived for SSF, 10% female rebate).',
@@ -240,12 +240,12 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
             </label>
           </div>
 
-          <div className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md space-y-1.5">
-            <div className="flex justify-between text-slate-600 dark:text-slate-400">
+          <div className="p-3 bg-slate-50 dark:bg-slate-950 border border-border-hairline rounded-md space-y-1.5">
+            <div className="flex justify-between text-ink-secondary">
               <span>{tx(language, 'Assessable Taxable Income', 'करयोग्य वार्षिक आय')}</span>
               <span className="font-mono tabular-nums">{formatNpr(liveSalary.taxableIncome, true, language)}</span>
             </div>
-            <div className="flex justify-between text-slate-600 dark:text-slate-400">
+            <div className="flex justify-between text-ink-secondary">
               <span>{tx(language, 'Annual Tax (Net of Female Rebate)', 'खुद वार्षिक आयकर')}</span>
               <span className="font-mono tabular-nums">{formatNpr(liveSalary.netAnnualTax, true, language)}</span>
             </div>
@@ -253,13 +253,13 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
               <span>{tx(language, 'Monthly Salary TDS (GL 2200)', 'मासिक तलब कर TDS (GL 2200)')}</span>
               <span className="font-mono tabular-nums">{formatNpr(liveSalary.monthlySalaryTds, true, language)}</span>
             </div>
-            <div className="flex justify-between text-slate-600 dark:text-slate-400">
+            <div className="flex justify-between text-ink-secondary">
               <span>{tx(language, 'Monthly SSF/PF Deduction (Employee + Employer)', 'मासिक SSF/PF कट्टी (कर्मचारी + रोजगारदाता)')}</span>
               <span className="font-mono tabular-nums">
                 {formatNpr(liveSalary.monthlyRetirementEmployee + liveSalary.monthlyRetirementEmployer, true, language)}
               </span>
             </div>
-            <div className="flex justify-between font-semibold text-slate-900 dark:text-slate-100 border-t border-slate-200 dark:border-slate-800 pt-1.5">
+            <div className="flex justify-between font-semibold text-ink-primary border-t border-border-hairline pt-1.5">
               <span>{tx(language, 'Monthly Net Salary Payout (GL 1020)', 'मासिक खुद भुक्तानी तलब (GL 1020)')}</span>
               <span className="font-mono tabular-nums text-teal-800 dark:text-teal-400">
                 {formatNpr(liveSalary.monthlyNetPay, true, language)}
@@ -273,13 +273,13 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
         </form>
 
         {/* Versioned FY Tax Rule Pack JSON Override */}
-        <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+        <div className="pt-4 border-t border-border-hairline space-y-2.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="font-semibold text-slate-900 dark:text-slate-100">
+              <p className="font-semibold text-ink-primary">
                 {tx(language, 'Versioned FY Tax Rule Pack', 'संस्करणकृत आ.व. कर नियम प्याक')}
               </p>
-              <p className="text-slate-500 dark:text-slate-400">
+              <p className="text-ink-muted">
                 {state.taxRulePack
                   ? `${state.taxRulePack.title} (FY ${state.taxRulePack.effectiveFy})`
                   : tx(language, 'Built-in Finance Act 2083/84 Unified Slabs', 'आन्तरिक आर्थिक ऐन २०८३/८४ स्ल्याब')}
@@ -370,9 +370,9 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
         </div>
       </section>
 
-      <section className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-          <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <section className="lg:col-span-7 bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-border-hairline flex items-center justify-between gap-2">
+          <h3 className="font-display text-sm font-semibold text-ink-primary">
             {tx(language, 'Posted Payroll & Salary TDS Register', 'पोस्ट गरिएको तलब र कर दर्ता')}
           </h3>
           {pendingPayrollCount > 0 && (
@@ -397,7 +397,7 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
                 primary: true,
                 header: tx(language, 'Payroll No', 'तलब नं'),
                 cell: (pr) => (
-                  <span className="font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                  <span className="font-mono font-medium text-ink-primary whitespace-nowrap">
                     {pr.payrollNo}
                   </span>
                 ),
@@ -413,8 +413,8 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
                 header: tx(language, 'Employee', 'कर्मचारी'),
                 cell: (pr) => (
                   <div>
-                    <div className="font-medium text-slate-900 dark:text-slate-100">{pr.employeeName}</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                    <div className="font-medium text-ink-primary">{pr.employeeName}</div>
+                    <div className="text-xs text-ink-muted font-mono">
                       {pr.isSsfEnrolled ? 'SSF 31%' : tx(language, 'Standard', 'सामान्य')} · {tx(language, 'PAN', 'प्यान')}{' '}
                       {pr.panNo || 'N/A'}
                     </div>
@@ -440,7 +440,7 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
                 header: tx(language, 'Net Paid', 'खुद भुक्तान'),
                 align: 'right',
                 numeric: true,
-                cell: (pr) => <span className="font-semibold text-slate-900 dark:text-slate-100">{formatNpr(pr.monthlyNetPay, false, language)}</span>,
+                cell: (pr) => <span className="font-semibold text-ink-primary">{formatNpr(pr.monthlyNetPay, false, language)}</span>,
               },
               {
                 key: 'status',

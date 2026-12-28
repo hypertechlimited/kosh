@@ -209,23 +209,23 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
     <div className="space-y-6">
       <section
         id="backup-restore-card"
-        className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 space-y-5 ${
+        className={`bg-surface-panel border border-border-hairline rounded-lg p-5 sm:p-6 space-y-5 ${
           focusTarget === 'backup-restore-card' ? 'kosh-focus-highlight' : ''
         }`}
       >
-        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 border-b border-border-hairline pb-4">
           <div className="space-y-1">
-            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="text-base font-semibold text-ink-primary">
               {tx(language, 'Local Vault, Backups & Verified Restore', 'स्थानीय भल्ट, ब्याकअप र प्रमाणित रिस्टोर')}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-ink-muted">
               {tx(
                 language,
                 'Every backup is verified for SHA-256 hash-chain integrity, Trial Balance equality, and Balance Sheet balance before replacing local books.',
                 'ब्याकअप रिस्टोर गर्नुअघि SHA-256 ह्यास चेन, ट्रायल ब्यालेन्स र वासलात सन्तुलन स्वतः जाँचिन्छ।'
               )}
             </p>
-            <p className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400 pt-1">
+            <p className="text-xs font-mono tabular-nums text-ink-secondary pt-1">
               {tx(language, 'Last Backup:', 'अन्तिम ब्याकअप:')}{' '}
               {lastBackupIso ? lastBackupIso.slice(0, 16).replace('T', ' ') : tx(language, 'Never', 'छैन')} ·{' '}
               {tx(language, 'Vault Snapshots:', 'भल्ट स्न्यापसट:')} {snapshotCount} ·{' '}
@@ -305,7 +305,7 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
             type="file"
             accept=".json,application/json"
             onChange={handleBackupFileSelected}
-            className="block w-full text-xs text-slate-600 dark:text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border file:border-slate-300 dark:file:border-slate-700 file:text-xs file:font-medium file:bg-white dark:file:bg-slate-900 file:text-slate-700 dark:file:text-slate-200 hover:file:bg-slate-100 dark:hover:file:bg-slate-800"
+            className="block w-full text-xs text-ink-secondary file:mr-3 file:py-1.5 file:px-3 file:rounded file:border file:border-slate-300 dark:file:border-slate-700 file:text-xs file:font-medium file:bg-white dark:file:bg-slate-900 file:text-slate-700 dark:file:text-slate-200 hover:file:bg-slate-100 dark:hover:file:bg-slate-800"
           />
         </div>
 
@@ -320,7 +320,7 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
                 <p className="font-semibold">
                   {tx(language, 'Encrypted Backup Detected (AES-256-GCM)', 'इन्क्रिप्टेड ब्याकअप भेटियो')}
                 </p>
-                <p className="text-slate-600 dark:text-slate-400 font-mono mt-0.5">
+                <p className="text-ink-secondary font-mono mt-0.5">
                   {pendingEncrypted.meta.companyName} · PAN {pendingEncrypted.meta.panVatNo} · FY {pendingEncrypted.meta.fiscalYear}
                 </p>
               </div>
@@ -438,7 +438,7 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
         size="sm"
       >
         <form onSubmit={handleDownloadEncryptedBackup} className="space-y-3 text-xs">
-          <p className="text-slate-600 dark:text-slate-400">
+          <p className="text-ink-secondary">
             {exportMode === 'FY_ARCHIVE'
               ? tx(
                   language,

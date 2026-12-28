@@ -21,6 +21,10 @@ export interface SystemExtensionsTabProps {
   onTogglePlugin?: (pluginId: string, enabled: boolean) => void;
   onSaveCustomBankParser?: (spec: import('../../core/plugins/types').CustomBankParserSpec) => void;
   onRemoveCustomBankParser?: (parserId: string) => void;
+  onInstallSignedPack?: (verified: import('../../core/plugins/signedPacks').VerifyPluginPackResult) => void;
+  onRemoveSignedPack?: (packId: string) => void;
+  onPinPublisherKey?: (input: { keyId: string; label: string; publicKeySpkiBase64: string }) => void;
+  onRevokePublisherKey?: (keyId: string) => void;
   onOpenAuditReport?: () => void;
   onExportBackup?: () => void;
   onResetDemo: () => void;
@@ -35,6 +39,10 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
   onTogglePlugin,
   onSaveCustomBankParser,
   onRemoveCustomBankParser,
+  onInstallSignedPack,
+  onRemoveSignedPack,
+  onPinPublisherKey,
+  onRevokePublisherKey,
   onOpenAuditReport,
   onExportBackup,
   onResetDemo,
@@ -120,13 +128,13 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
 
   return (
     <div className="space-y-6">
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border-hairline pb-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Device App & Ledger Integrity', 'यन्त्र एप र खाता शुद्धता जाँच')}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               {tx(
                 language,
                 'Install offline, verify SHA-256 chain, export Ed25519 checkpoint, or safely wipe this device.',
@@ -180,6 +188,10 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
           onTogglePlugin={onTogglePlugin}
           onSaveCustomBankParser={onSaveCustomBankParser}
           onRemoveCustomBankParser={onRemoveCustomBankParser}
+          onInstallSignedPack={onInstallSignedPack}
+          onRemoveSignedPack={onRemoveSignedPack}
+          onPinPublisherKey={onPinPublisherKey}
+          onRevokePublisherKey={onRevokePublisherKey}
           onOpenAuditReport={onOpenAuditReport}
         />
       </Suspense>
@@ -230,7 +242,7 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
               {wipeError}
             </p>
           )}
-          <div className="flex flex-col sm:flex-row justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex flex-col sm:flex-row justify-end gap-2 pt-2 border-t border-border-hairline">
             <Button size="sm" variant="secondary" onClick={() => setConfirmResetOpen(false)}>
               {tx(language, 'Cancel', 'रद्द')}
             </Button>

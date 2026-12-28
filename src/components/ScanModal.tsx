@@ -417,7 +417,7 @@ export function ScanModal({
   return (
     <Modal open={open} onClose={onClose} labelledBy="scan-modal-title" title={title}>
       <div className="space-y-3">
-        {hint ? <p className="text-xs text-slate-500 dark:text-slate-400">{hint}</p> : null}
+        {hint ? <p className="text-xs text-ink-muted">{hint}</p> : null}
 
         {!manualMode ? (
           <div className="space-y-2">
@@ -493,7 +493,7 @@ export function ScanModal({
           </div>
         ) : (
           <div className="space-y-2.5">
-            <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+            <div className="flex items-center gap-2 text-xs text-ink-secondary">
               <Keyboard className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" aria-hidden="true" />
               <span>
                 {cameraError ||
@@ -520,7 +520,7 @@ export function ScanModal({
               }}
               placeholder={tx(language, 'Barcode, SKU, or Kosh QR payload', 'बारकोड, SKU, वा कोश QR कोड')}
               aria-label={tx(language, 'Scanned code value', 'स्क्यान गरिएको कोड')}
-              className="w-full min-h-11 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 px-3 text-sm font-mono focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700"
+              className="w-full min-h-11 rounded-md border border-slate-300 dark:border-slate-700 bg-surface-panel text-ink-primary placeholder:text-slate-400 dark:placeholder:text-slate-500 px-3 text-sm font-mono focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700"
             />
           </div>
         )}

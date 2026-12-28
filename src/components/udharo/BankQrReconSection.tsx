@@ -86,24 +86,24 @@ export function BankQrReconSection({
       <section
         className={`grid grid-cols-1 gap-4 ${showClearingCard ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}
       >
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+        <div className="bg-surface-panel border border-border-hairline rounded-lg p-4">
+          <p className="text-xs font-medium text-ink-muted">
             {tx(language, 'Gross QR / Bank Settled', 'कुल QR / बैंक राफसाफ')}
           </p>
-          <p className="mt-1.5 text-xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+          <p className="mt-1.5 text-xl font-semibold text-ink-primary font-mono tabular-nums">
             {formatNpr(reconTotals.gross, true, language)}
           </p>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+        <div className="bg-surface-panel border border-border-hairline rounded-lg p-4">
+          <p className="text-xs font-medium text-ink-muted">
             {tx(language, 'MDR / Gateway Fees (GL 5080)', 'बैंक / QR शुल्क (GL 5080)')}
           </p>
           <p className="mt-1.5 text-xl font-semibold text-amber-700 dark:text-amber-300 font-mono tabular-nums">
             {formatNpr(reconTotals.mdr, true, language)}
           </p>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+        <div className="bg-surface-panel border border-border-hairline rounded-lg p-4">
+          <p className="text-xs font-medium text-ink-muted">
             {tx(language, 'Net Bank Credited', 'बैंकमा जम्मा भएको खुद रकम')}
           </p>
           <p className="mt-1.5 text-xl font-semibold text-teal-800 dark:text-teal-300 font-mono tabular-nums">
@@ -111,11 +111,11 @@ export function BankQrReconSection({
           </p>
         </div>
         {showClearingCard && (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="bg-surface-panel border border-border-hairline rounded-lg p-4">
+            <p className="text-xs font-medium text-ink-muted">
               {tx(language, 'Pending Wallet Clearing (GL 1025)', 'राफसाफ बाँकी वालेट (GL 1025)')}
             </p>
-            <p className="mt-1.5 text-xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+            <p className="mt-1.5 text-xl font-semibold text-ink-primary font-mono tabular-nums">
               {formatNpr(walletClearingBalance, true, language)}
             </p>
           </div>
@@ -127,7 +127,7 @@ export function BankQrReconSection({
       )}
 
       {onReconcileCashDrawer && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
           <button
             type="button"
             onClick={() => {
@@ -140,14 +140,14 @@ export function BankQrReconSection({
             <div className="flex items-center gap-2.5 min-w-0">
               <Banknote className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
               <div>
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                <h2 className="text-sm font-semibold text-ink-primary">
                   {tx(
                     language,
                     'Daily Cash Drawer Count & Bank Deposit (GL 1010 → 1020)',
                     'दैनिक नगद मिलान र बैंक जम्मा (GL 1010 → 1020)'
                   )}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-ink-muted">
                   {tx(language, 'Live GL 1010 Cash in Hand:', 'हालको नगद मौज्दात (GL 1010):')}{' '}
                   <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200">
                     {formatNpr(glCashInHand, true, language)}
@@ -156,9 +156,9 @@ export function BankQrReconSection({
               </div>
             </div>
             {showCashDrawer ? (
-              <ChevronUp className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
+              <ChevronUp className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
             ) : (
-              <ChevronDown className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
+              <ChevronDown className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
             )}
           </button>
 
@@ -173,7 +173,7 @@ export function BankQrReconSection({
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
                 {[1000, 500, 100, 50, 20, 10, 5].map((denom) => (
                   <div key={denom}>
-                    <label htmlFor={`denom-${denom}`} className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    <label htmlFor={`denom-${denom}`} className="block text-xs font-medium text-ink-secondary mb-1">
                       {tx(language, `NPR ${denom}`, `रू ${denom}`)}
                     </label>
                     <input
@@ -186,12 +186,12 @@ export function BankQrReconSection({
                         setNoteCounts((prev) => ({ ...prev, [denom]: e.target.value }))
                       }
                       placeholder="0"
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono tabular-nums text-xs"
+                      className="w-full px-2.5 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono tabular-nums text-xs"
                     />
                   </div>
                 ))}
                 <div>
-                  <label htmlFor="denom-coins" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  <label htmlFor="denom-coins" className="block text-xs font-medium text-ink-secondary mb-1">
                     {tx(language, 'Coins (NPR)', 'सिक्का (रू)')}
                   </label>
                   <input
@@ -202,22 +202,22 @@ export function BankQrReconSection({
                     value={coinsAmount}
                     onChange={(e) => setCoinsAmount(e.target.value)}
                     placeholder="0.00"
-                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono tabular-nums text-xs"
+                    className="w-full px-2.5 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono tabular-nums text-xs"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md">
                 <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-ink-muted">
                     {tx(language, 'Physical Cash Counted', 'गनेको नगद')}
                   </p>
-                  <p className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
+                  <p className="font-mono tabular-nums font-semibold text-ink-primary mt-0.5">
                     {formatNpr(physicalCashCount, true, language)}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-ink-muted">
                     {tx(language, 'Drawer Variance vs GL 1010', 'खाता सँगको फरक')}
                   </p>
                   <p
@@ -234,7 +234,7 @@ export function BankQrReconSection({
                   </p>
                 </div>
                 <div>
-                  <label htmlFor="cash-deposit-amt" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  <label htmlFor="cash-deposit-amt" className="block text-xs font-medium text-ink-secondary mb-1">
                     {tx(language, 'Deposit Cash to Bank 1020 (NPR)', 'बैंक १०२० मा जम्मा (रू)')}
                   </label>
                   <input
@@ -245,7 +245,7 @@ export function BankQrReconSection({
                     value={cashDepositAmt}
                     onChange={(e) => setCashDepositAmt(e.target.value)}
                     placeholder={tx(language, 'Optional deposit', 'ऐच्छिक जम्मा')}
-                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono tabular-nums text-xs"
+                    className="w-full px-2.5 py-1.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono tabular-nums text-xs"
                   />
                 </div>
               </div>
@@ -260,7 +260,7 @@ export function BankQrReconSection({
                     'Shift close note or bank deposit slip number',
                     'शिफ्ट बन्द कैफियत वा बैंक भौचर नं.'
                   )}
-                  className="flex-1 px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md text-xs"
+                  className="flex-1 px-3 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md text-xs"
                 />
                 <Button type="submit" size="sm" variant="primary" className="whitespace-nowrap">
                   {tx(language, 'Post Cash Count / Deposit', 'नगद मिलान / जम्मा प्रविष्ट गर्नुहोस्')}
@@ -271,9 +271,9 @@ export function BankQrReconSection({
         </section>
       )}
 
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-border-hairline">
+          <h2 className="text-sm font-semibold text-ink-primary">
             {tx(
               language,
               'Fonepay, eSewa, ConnectIPS & Bank Reconciliation Log',
@@ -298,7 +298,7 @@ export function BankQrReconSection({
                 header: tx(language, 'Channel', 'माध्यम'),
                 primary: true,
                 cell: (entry) => (
-                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                  <span className="font-medium text-ink-primary">
                     {entry.channel.replace('_', ' ')}
                   </span>
                 ),

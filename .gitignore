@@ -10,3 +10,4 @@ coverage/
 bun.lock
 .kosh-sync-data/
 *.enc.json
+public/assets/aistudio/

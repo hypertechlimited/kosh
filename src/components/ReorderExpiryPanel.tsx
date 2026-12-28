@@ -80,8 +80,8 @@ export const ReorderExpiryPanel: React.FC<ReorderExpiryPanelProps> = ({
       primary: true,
       cell: (r) => (
         <div>
-          <p className="font-medium text-slate-900 dark:text-slate-100">{r.item.name}</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="font-medium text-ink-primary">{r.item.name}</p>
+          <p className="text-xs text-ink-muted">
             {r.item.sku} · {r.supplierName}
           </p>
         </div>
@@ -137,8 +137,8 @@ export const ReorderExpiryPanel: React.FC<ReorderExpiryPanelProps> = ({
       primary: true,
       cell: (r) => (
         <div>
-          <p className="font-medium text-slate-900 dark:text-slate-100">{r.itemName}</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+          <p className="font-medium text-ink-primary">{r.itemName}</p>
+          <p className="text-xs text-ink-muted font-mono">
             {r.sku} · Batch {r.batch.batchNo}
           </p>
         </div>
@@ -189,13 +189,13 @@ export const ReorderExpiryPanel: React.FC<ReorderExpiryPanelProps> = ({
 
   return (
     <div className="space-y-6">
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-border-hairline flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Automated Low-Stock Reorder Drafts', 'न्यून मौज्दात पुनः-अर्डर ड्राफ्ट')}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               {tx(
                 language,
                 'SKUs at or below reorder threshold, with suggested order quantities and estimated cost.',
@@ -226,14 +226,14 @@ export const ReorderExpiryPanel: React.FC<ReorderExpiryPanelProps> = ({
         </div>
       </section>
 
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-border-hairline flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400" aria-hidden="true" />
           <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'FEFO Expiry Action Queue (Next 30 Days)', 'म्याद सकिन लागेका ब्याचहरू (३० दिन)')}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-ink-muted">
               {tx(
                 language,
                 'Write off expired stock directly into a balanced inventory shrinkage voucher.',
@@ -268,10 +268,10 @@ export const ReorderExpiryPanel: React.FC<ReorderExpiryPanelProps> = ({
           <form onSubmit={handleConfirmWriteOff} className="space-y-4">
             <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1">
               <p>
-                <strong className="text-slate-900 dark:text-slate-100">{writeOffTarget.itemName}</strong> · Batch{' '}
+                <strong className="text-ink-primary">{writeOffTarget.itemName}</strong> · Batch{' '}
                 <span className="font-mono">{writeOffTarget.batch.batchNo}</span>
               </p>
-              <p className="font-mono tabular-nums text-slate-600 dark:text-slate-400">
+              <p className="font-mono tabular-nums text-ink-secondary">
                 {writeOffTarget.batch.qty} {writeOffTarget.unit} · {formatNpr(writeOffTarget.stockValue, true, language)}
               </p>
             </div>
@@ -285,7 +285,7 @@ export const ReorderExpiryPanel: React.FC<ReorderExpiryPanelProps> = ({
                 value={writeOffReason}
                 onChange={(e) => setWriteOffReason(e.target.value)}
                 placeholder={`Expired batch ${writeOffTarget.batch.batchNo} disposal`}
-                className="w-full h-11 px-3 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+                className="w-full h-11 px-3 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
               />
             </div>
             <div className="flex justify-end gap-2">

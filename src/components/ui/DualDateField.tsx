@@ -91,7 +91,7 @@ export function DualDateField({
 
   const monthNames = language === 'ne' ? BS_MONTH_NAMES_NE : BS_MONTH_NAMES;
   const heightCls = compact ? 'h-9 text-xs leading-normal' : 'min-h-10 text-sm leading-normal';
-  const selectBaseCls = `w-full min-w-0 ${heightCls} pl-2.5 pr-7 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border ${
+  const selectBaseCls = `w-full min-w-0 ${heightCls} pl-2.5 pr-7 bg-white dark:bg-slate-950 text-ink-primary border ${
     error ? 'border-rose-400 dark:border-rose-500' : 'border-slate-300 dark:border-slate-700'
   } rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100 disabled:cursor-not-allowed disabled:bg-slate-50 dark:disabled:bg-slate-900`;
 
@@ -119,7 +119,7 @@ export function DualDateField({
             <button
               type="button"
               onClick={() => onChange('')}
-              className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 underline-offset-2 hover:underline whitespace-nowrap"
+              className="text-xs text-ink-muted hover:text-slate-800 dark:hover:text-slate-200 underline-offset-2 hover:underline whitespace-nowrap"
             >
               {tx(language, 'Clear', 'हटाउनुहोस्')}
             </button>
@@ -218,7 +218,7 @@ export function DualDateField({
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           onChange={(e) => onChange(e.target.value)}
-          className={`w-full ${heightCls} px-2.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border ${
+          className={`w-full ${heightCls} px-2.5 bg-white dark:bg-slate-950 text-ink-primary border ${
             error ? 'border-rose-400 dark:border-rose-500' : 'border-slate-300 dark:border-slate-700'
           } rounded-md font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100 disabled:cursor-not-allowed disabled:bg-slate-50 dark:disabled:bg-slate-900`}
         />
@@ -229,7 +229,7 @@ export function DualDateField({
           {error}
         </p>
       ) : (
-        <p id={`${id}-meta`} className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+        <p id={`${id}-meta`} className="text-xs text-ink-muted font-mono tabular-nums">
           {syncedPreview}
           {hint ? <span className="font-sans"> · {hint}</span> : null}
         </p>

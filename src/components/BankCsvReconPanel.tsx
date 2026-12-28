@@ -277,8 +277,8 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
       primary: true,
       cell: (m) => (
         <div>
-          <p className="font-mono font-medium text-slate-900 dark:text-slate-100">{m.row.referenceId}</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="font-mono font-medium text-ink-primary">{m.row.referenceId}</p>
+          <p className="text-xs text-ink-muted">
             {m.row.dateAd} {m.row.description ? `· ${m.row.description}` : ''}
           </p>
         </div>
@@ -316,7 +316,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
                     ? tx(language, 'Already Reconciled', 'पहिले मिलान भएको')
                     : tx(language, 'Standalone', 'स्वतन्त्र')}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-ink-muted">
             {m.matchedDocNo ? `${m.matchedDocNo} · ` : ''}
             {m.reason}
           </p>
@@ -349,7 +349,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
               setFeeOverrides((prev) => ({ ...prev, [m.row.rowIndex]: e.target.value }));
             }}
             aria-label={`MDR fee for ${m.row.referenceId}`}
-            className={`w-24 text-right font-mono tabular-nums text-xs px-2 py-1 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border rounded disabled:bg-slate-50 dark:disabled:bg-slate-800 ${
+            className={`w-24 text-right font-mono tabular-nums text-xs px-2 py-1 bg-surface-panel text-ink-primary border rounded disabled:bg-slate-50 dark:disabled:bg-slate-800 ${
               isInvalid ? 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30' : 'border-slate-300 dark:border-slate-700'
             }`}
           />
@@ -359,17 +359,17 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
   ];
 
   return (
-    <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
+    <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <h3 className="text-sm font-semibold text-ink-primary">
             {tx(
               language,
               'Exception-First Bank & Wallet Reconciliation',
               'बैंक र वालेट CSV स्वतः मिलान'
             )}
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-ink-muted mt-0.5">
             {tx(
               language,
               'Exceptions surface first. Matching PRN rows verify invoices as Statement Matched with strict MDR fee validation.',
@@ -396,7 +396,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
             id="csv-preset"
             value={preset}
             onChange={(e) => setPreset(e.target.value)}
-            className="h-11 px-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+            className="h-11 px-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-surface-panel text-ink-primary"
           >
             {STATEMENT_PRESET_META.map((meta) => (
               <option key={meta.code} value={meta.code}>
@@ -454,7 +454,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
                 { id: 'duplicates', label: tx(language, `Duplicates (${summary.duplicates})`, `दोहोरिएका (${summary.duplicates})`) },
               ]}
             />
-            <p className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+            <p className="text-xs text-ink-secondary font-mono tabular-nums">
               {tx(language, 'Selected Net:', 'छानिएको खुद:')} {formatNpr(summary.selectedNet, true, language)} ({tx(language, 'MDR', 'MDR')} {formatNpr(summary.selectedMdr, true, language)})
             </p>
           </div>

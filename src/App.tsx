@@ -656,24 +656,8 @@ export default function App() {
     }
   }, []);
 
-  const commitState = (next: KoshLedgerState, toastMsg?: string, options?: { force?: boolean }) => {
-    if (isReadOnlyRole(activeStaff?.role)) {
-      showToast(
-        tx(
-          language,
-          'Read-only Auditor access cannot modify accounting books.',
-          'अडिटर (हेर्ने मात्र) खाताबाट विवरण परिवर्तन गर्न मिल्दैन।'
-        ),
-        4000
-      );
-      return;
-    }
-    setState(next);
-    void saveKoshState(
-      next,
-      activeWorkspaceId,
-      options?.force ? { force: true } : { expectedRevision: revisionRef.current }
-    ).then((res) => {
+  const handlePersistResult = useCallback(
+    (res: { ok: boolean; conflict?: boolean; revision?: number; error?: string }, refreshMeta = false) => {
       if (res.conflict) {
         setConflictBanner(
           tx(
@@ -693,15 +677,36 @@ export default function App() {
               'तपाईंको पछिल्लो परिवर्तन सुरक्षित गर्न सकिएन। यो ट्याब बन्द गर्नुअघि तुरुन्त ब्याकअप JSON निर्यात गर्नुहोस्।'
             )
         );
-      } else {
-        if (typeof res.revision === 'number') {
-          revisionRef.current = res.revision;
-        }
+        return;
+      }
+      if (typeof res.revision === 'number') revisionRef.current = res.revision;
+      if (refreshMeta) {
         setConflictBanner(null);
         setStorageWarning(null);
         setWorkspaces(loadWorkspaceRegistry());
       }
-    });
+    },
+    [language]
+  );
+
+  const commitState = (next: KoshLedgerState, toastMsg?: string, options?: { force?: boolean }) => {
+    if (isReadOnlyRole(activeStaff?.role)) {
+      showToast(
+        tx(
+          language,
+          'Read-only Auditor access cannot modify accounting books.',
+          'अडिटर (हेर्ने मात्र) खाताबाट विवरण परिवर्तन गर्न मिल्दैन।'
+        ),
+        4000
+      );
+      return;
+    }
+    setState(next);
+    void saveKoshState(
+      next,
+      activeWorkspaceId,
+      options?.force ? { force: true } : { expectedRevision: revisionRef.current }
+    ).then((res) => handlePersistResult(res, true));
 
     const policy = next.autoBackupPolicy;
     if (policy && policy.schedule !== 'MANUAL') {
@@ -851,13 +856,13 @@ export default function App() {
             payloadSnapshot: JSON.stringify(meta ?? {}),
           }),
         };
-        void saveKoshState(next, activeWorkspaceId, { expectedRevision: revisionRef.current }).then((res) => {
-          if (typeof res.revision === 'number') revisionRef.current = res.revision;
-        });
+        void saveKoshState(next, activeWorkspaceId, { expectedRevision: revisionRef.current }).then((res) =>
+          handlePersistResult(res, false)
+        );
         return next;
       });
     },
-    [activeWorkspaceId]
+    [activeWorkspaceId, handlePersistResult]
   );
 
   const handleAuditStaffEvent = useCallback(
@@ -1123,6 +1128,10 @@ export default function App() {
     handleTogglePlugin,
     handleSaveCustomBankParser,
     handleRemoveCustomBankParser,
+    handleInstallSignedPack,
+    handleRemoveSignedPack,
+    handlePinPublisherKey,
+    handleRevokePublisherKey,
   } = usePurchaseComplianceActions(ledgerActionDeps);
 
   const {
@@ -1793,6 +1802,10 @@ export default function App() {
               onTogglePlugin={handleTogglePlugin}
               onSaveCustomBankParser={handleSaveCustomBankParser}
               onRemoveCustomBankParser={handleRemoveCustomBankParser}
+              onInstallSignedPack={handleInstallSignedPack}
+              onRemoveSignedPack={handleRemoveSignedPack}
+              onPinPublisherKey={handlePinPublisherKey}
+              onRevokePublisherKey={handleRevokePublisherKey}
               onOpenAuditReport={() =>
                 applyNavigationIntent({ section: 'reports', subTab: 'audit', nonce: Date.now() })
               }

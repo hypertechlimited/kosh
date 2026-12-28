@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   canAccessNav,
   canAccessSettingsTab,
+  canPerformAction,
   createPinLockConfig,
   decryptBackupPayload,
   encryptBackupPayload,
@@ -277,6 +278,40 @@ test('settings navigation and tab RBAC matrix match all four roles', () => {
   assert.equal(canAccessSettingsTab('AUDITOR', 'sync'), true);
   assert.equal(canAccessSettingsTab('OWNER', 'system'), true);
   assert.equal(canAccessSettingsTab(null, 'security'), true);
+});
+
+test('negative RBAC checks block CASHIER and ACCOUNTANT from restricted ledger mutations', () => {
+  const deniedForCashier = [
+    'MANAGE_USERS',
+    'MANAGE_SECURITY',
+    'START_FRESH',
+    'EDIT_COMPANY',
+    'RESTORE_BACKUP',
+    'CLOSE_DAYBOOK',
+    'DAYBOOK_OVERRIDE',
+    'IMPORT_TALLY',
+    'BANK_RECON',
+    'REPORTS_VIEW',
+    'PURCHASES_TDS',
+  ] as const;
+  for (const action of deniedForCashier) {
+    assert.equal(canPerformAction('CASHIER', action), false, `CASHIER must not perform ${action}`);
+  }
+  assert.equal(canPerformAction('CASHIER', 'POS_BILLING'), true);
+
+  const deniedForAccountant = [
+    'MANAGE_USERS',
+    'MANAGE_SECURITY',
+    'START_FRESH',
+    'RESTORE_BACKUP',
+    'DAYBOOK_OVERRIDE',
+  ] as const;
+  for (const action of deniedForAccountant) {
+    assert.equal(canPerformAction('ACCOUNTANT', action), false, `ACCOUNTANT must not perform ${action}`);
+  }
+  assert.equal(canPerformAction('ACCOUNTANT', 'PURCHASES_TDS'), true);
+  assert.equal(canPerformAction('ACCOUNTANT', 'BANK_RECON'), true);
+  assert.equal(canPerformAction('ACCOUNTANT', 'CLOSE_DAYBOOK'), true);
 });
 
 test('resolveShortLink routes Account & Settings deep links cleanly', () => {

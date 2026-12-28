@@ -107,17 +107,17 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
         onClick={onClose}
         className="absolute inset-0 bg-slate-900/45 dark:bg-slate-950/75 backdrop-blur-[1px]"
       />
-      <div ref={drawerRef} tabIndex={-1} className="relative z-10 w-full sm:max-w-3xl max-h-[88dvh] sm:max-h-full bg-white dark:bg-slate-900 border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-slate-800 flex flex-col rounded-t-xl sm:rounded-none shadow-xl overscroll-contain focus:outline-none">
+      <div ref={drawerRef} tabIndex={-1} className="relative z-10 w-full sm:max-w-3xl max-h-[88dvh] sm:max-h-full bg-surface-panel border-t sm:border-t-0 sm:border-l border-border-hairline flex flex-col rounded-t-xl sm:rounded-none shadow-xl overscroll-contain focus:outline-none">
         {/* Header */}
-        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4 shrink-0">
+        <div className="px-4 sm:px-6 py-4 border-b border-border-hairline flex items-start justify-between gap-4 shrink-0">
           <div className="min-w-0">
             <h2
               id="drilldown-drawer-title"
-              className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate"
+              className="text-base font-semibold text-ink-primary truncate"
             >
               {account.code} · {language === 'ne' ? account.nameNe : account.name}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            <p className="text-xs text-ink-muted mt-0.5 truncate">
               {language === 'ne' ? account.name : account.nameNe} · {account.type} · {fiscalYearLabel}
             </p>
           </div>
@@ -138,7 +138,7 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
               type="button"
               onClick={onClose}
               aria-label={tx(language, 'Close', 'बन्द')}
-              className="touch-target inline-flex items-center justify-center rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="touch-target inline-flex items-center justify-center rounded-md text-ink-muted hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -146,21 +146,21 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
         </div>
 
         {/* Summary strip */}
-        <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-xs shrink-0">
+        <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-800 border-b border-border-hairline bg-slate-50 dark:bg-slate-800/60 text-xs shrink-0">
           <div className="px-4 py-3">
-            <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Total Debit', 'कुल डेबिट')}</p>
-            <p className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
+            <p className="text-ink-muted">{tx(language, 'Total Debit', 'कुल डेबिट')}</p>
+            <p className="font-mono tabular-nums font-semibold text-ink-primary mt-0.5">
               {formatNpr(totalDebit, true, language)}
             </p>
           </div>
           <div className="px-4 py-3">
-            <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Total Credit', 'कुल क्रेडिट')}</p>
-            <p className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
+            <p className="text-ink-muted">{tx(language, 'Total Credit', 'कुल क्रेडिट')}</p>
+            <p className="font-mono tabular-nums font-semibold text-ink-primary mt-0.5">
               {formatNpr(totalCredit, true, language)}
             </p>
           </div>
           <div className="px-4 py-3">
-            <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Closing Balance', 'अन्तिम बाँकी')}</p>
+            <p className="text-ink-muted">{tx(language, 'Closing Balance', 'अन्तिम बाँकी')}</p>
             <p className="font-mono tabular-nums font-semibold text-teal-800 dark:text-teal-400 mt-0.5">
               {formatNpr(Math.abs(closingBalance), true, language)} {closingBalance >= 0 ? 'Dr' : 'Cr'}
             </p>
@@ -184,7 +184,7 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
                 'भौचर नं., मिति वा विवरण खोज्नुहोस्…'
               )}
               aria-label={tx(language, 'Filter account ledger rows', 'लेजर प्रविष्टि खोज्नुहोस्')}
-              className="w-full h-10 pl-9 pr-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+              className="w-full h-10 pl-9 pr-3 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-ink-primary focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
             />
           </div>
         </div>
@@ -192,7 +192,7 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
         {/* Scrollable ledger body */}
         <div className="flex-1 overflow-y-auto overscroll-y-contain px-4 sm:px-6 py-4 pb-safe">
           {filteredRows.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400 py-10 text-center">
+            <p className="text-xs text-ink-muted py-10 text-center">
               {rows.length === 0
                 ? tx(language, 'No posted journal lines for this GL account in the selected scope.', 'यस खातामा कुनै भौचर प्रविष्टि भेटिएन।')
                 : tx(language, 'No ledger lines match your filter.', 'तपाईंको खोज अनुसार कुनै विवरण भेटिएन।')}

@@ -33,17 +33,17 @@ export function Schedule2AssetsSection({
       id="fixed-assets-card"
       className={`space-y-6 ${focusTarget === 'fixed-assets-card' ? 'kosh-focus-highlight rounded-lg' : ''}`}
     >
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+        <div className="px-5 py-4 border-b border-border-hairline flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base font-semibold text-ink-primary">
               {tx(
                 language,
                 'Schedule 2 Fixed Assets & Tax Depreciation (Pools A–E)',
                 'अनुसूची २ स्थिर सम्पत्ति र कर ह्रासकट्टी (समूह A–E)'
               )}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               {tx(
                 language,
                 'WDV Pool rates (5%/25%/20%/15%/SLM) · Shrawan–Poush 100%, Magh–Chaitra 2/3, Baisakh–Ashadh 1/3 · Pool < NPR 2,000 full write-off.',
@@ -88,8 +88,8 @@ export function Schedule2AssetsSection({
                 header: tx(language, 'Code & Pool', 'कोड र समूह'),
                 cell: (r) => (
                   <span className="font-mono">
-                    <span className="font-medium text-slate-900 dark:text-slate-100">{r.asset.assetCode}</span>
-                    <span className="ml-1.5 text-slate-500 dark:text-slate-400">
+                    <span className="font-medium text-ink-primary">{r.asset.assetCode}</span>
+                    <span className="ml-1.5 text-ink-muted">
                       Pool {r.asset.pool} ({r.asset.ratePercent}%)
                     </span>
                   </span>
@@ -100,7 +100,7 @@ export function Schedule2AssetsSection({
                 header: tx(language, 'Asset Description', 'सम्पत्ति विवरण'),
                 primary: true,
                 cell: (r) => (
-                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                  <span className="font-medium text-ink-primary">
                     {r.asset.name}
                     {r.lowPoolWriteOffApplied ? (
                       <span className="ml-2 text-xs font-normal text-amber-800 dark:text-amber-300">
@@ -132,7 +132,7 @@ export function Schedule2AssetsSection({
                 numeric: true,
                 hideOnMobile: true,
                 cell: (r) => (
-                  <span className="text-slate-600 dark:text-slate-400">
+                  <span className="text-ink-secondary">
                     {formatNpr(r.asset.accumulatedDepreciation, false, language)}
                   </span>
                 ),
@@ -181,9 +181,9 @@ export function Schedule2AssetsSection({
       </section>
 
       {disposedAssets.length > 0 && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-border-hairline">
+            <h3 className="text-sm font-semibold text-ink-primary">
               {tx(
                 language,
                 'Disposed / Sold Fixed Assets Register',
@@ -208,7 +208,7 @@ export function Schedule2AssetsSection({
                   key: 'name',
                   header: tx(language, 'Asset', 'सम्पत्ति'),
                   primary: true,
-                  cell: (a) => <span className="font-medium text-slate-900 dark:text-slate-100">{a.name}</span>,
+                  cell: (a) => <span className="font-medium text-ink-primary">{a.name}</span>,
                 },
                 {
                   key: 'disposed',
@@ -238,7 +238,7 @@ export function Schedule2AssetsSection({
                   align: 'right',
                   numeric: true,
                   cell: (a) => (
-                    <span className="font-medium text-slate-900 dark:text-slate-100">
+                    <span className="font-medium text-ink-primary">
                       {formatNpr(a.disposalProceeds ?? 0, false, language)}
                     </span>
                   ),

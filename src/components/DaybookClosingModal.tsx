@@ -124,7 +124,7 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
       size="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
+        <div className="flex flex-wrap items-start justify-between gap-3 text-xs text-ink-secondary">
           <div className="w-full sm:w-80">
             <DualDateField
               id="daybook-date"
@@ -144,19 +144,19 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
           <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md p-3">
-            <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Cash Sales', 'नगद बिक्री')}</p>
-            <p className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 mt-0.5">{formatNpr(summary.cashSales, true, language)}</p>
+            <p className="text-ink-muted">{tx(language, 'Cash Sales', 'नगद बिक्री')}</p>
+            <p className="font-mono tabular-nums font-semibold text-ink-primary mt-0.5">{formatNpr(summary.cashSales, true, language)}</p>
           </div>
           <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md p-3">
-            <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Bank / QR', 'बैंक / क्यूआर')}</p>
-            <p className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 mt-0.5">{formatNpr(summary.qrCollections, true, language)}</p>
+            <p className="text-ink-muted">{tx(language, 'Bank / QR', 'बैंक / क्यूआर')}</p>
+            <p className="font-mono tabular-nums font-semibold text-ink-primary mt-0.5">{formatNpr(summary.qrCollections, true, language)}</p>
           </div>
           <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md p-3">
-            <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Credit Sales', 'उधारो बिक्री')}</p>
-            <p className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 mt-0.5">{formatNpr(summary.creditSales, true, language)}</p>
+            <p className="text-ink-muted">{tx(language, 'Credit Sales', 'उधारो बिक्री')}</p>
+            <p className="font-mono tabular-nums font-semibold text-ink-primary mt-0.5">{formatNpr(summary.creditSales, true, language)}</p>
           </div>
           <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md p-3">
-            <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Expected GL Cash', 'अपेक्षित नगद (1010)')}</p>
+            <p className="text-ink-muted">{tx(language, 'Expected GL Cash', 'अपेक्षित नगद (1010)')}</p>
             <p className="font-mono tabular-nums font-semibold text-teal-800 dark:text-teal-300 mt-0.5">{formatNpr(summary.glCashBalance, true, language)}</p>
           </div>
         </div>
@@ -192,14 +192,14 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
                 setFormError(null);
               }}
               placeholder={summary.glCashBalance.toFixed(2)}
-              className={`w-full h-11 px-3 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border rounded-md ${
+              className={`w-full h-11 px-3 text-xs font-mono bg-surface-panel text-ink-primary border rounded-md ${
                 manualCheck.ok ? 'border-slate-300 dark:border-slate-700' : 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30'
               }`}
             />
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {NPR_DENOMS.map((denom) => (
-                <label key={denom} className="flex items-center justify-between gap-2 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900">
+                <label key={denom} className="flex items-center justify-between gap-2 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-xs bg-surface-panel">
                   <span className="font-mono text-slate-700 dark:text-slate-300">Rs {denom}</span>
                   <input
                     type="text"
@@ -209,7 +209,7 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
                       setDenomCounts((prev) => ({ ...prev, [denom]: e.target.value }));
                       setFormError(null);
                     }}
-                    className="w-14 text-right font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-600 rounded px-1.5 py-0.5"
+                    className="w-14 text-right font-mono bg-white dark:bg-slate-800 text-ink-primary border border-slate-300 dark:border-slate-600 rounded px-1.5 py-0.5"
                   />
                 </label>
               ))}
@@ -232,7 +232,7 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
                 setDepositAmt(e.target.value);
                 setFormError(null);
               }}
-              className={`w-full h-11 px-3 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border rounded-md ${
+              className={`w-full h-11 px-3 text-xs font-mono bg-surface-panel text-ink-primary border rounded-md ${
                 depositCheck.ok ? 'border-slate-300 dark:border-slate-700' : 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30'
               }`}
             />
@@ -247,7 +247,7 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={tx(language, 'Handed over safe key...', 'सेफ साँचो बुझाइएको...')}
-              className="w-full h-11 px-3 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+              className="w-full h-11 px-3 text-xs bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
             />
           </div>
         </div>
@@ -260,14 +260,14 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-700 dark:text-slate-300">
           <span>
-            {tx(language, 'Counted:', 'गनेको:')} <strong className="font-mono tabular-nums text-slate-900 dark:text-slate-100">{formatNpr(countedCash, true, language)}</strong>
+            {tx(language, 'Counted:', 'गनेको:')} <strong className="font-mono tabular-nums text-ink-primary">{formatNpr(countedCash, true, language)}</strong>
           </span>
           <span className={Math.abs(variance) < 0.01 ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-amber-700 dark:text-amber-400 font-semibold'}>
             {tx(language, 'Variance:', 'फरक:')} <span className="font-mono tabular-nums">{formatNpr(variance, true, language)}</span>
           </span>
         </div>
 
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-ink-muted">
           {tx(
             language,
             'Closing records an immutable SHA-256 audit checkpoint, posts any cash over/short variance automatically, and saves a rotating local IndexedDB snapshot.',
@@ -275,7 +275,7 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
           )}
         </p>
 
-        <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <div className="flex justify-end gap-2 pt-2 border-t border-border-hairline">
           <Button type="button" variant="secondary" onClick={onClose}>
             {tx(language, 'Cancel', 'रद्द')}
           </Button>

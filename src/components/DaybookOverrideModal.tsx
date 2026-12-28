@@ -93,12 +93,12 @@ export const DaybookOverrideModal: React.FC<DaybookOverrideModalProps> = ({
               'e.g. Late supplier VAT bill received after evening cash count',
               'जस्तै: साँझ हिसाब बन्दपछि प्राप्त आपूर्तिकर्ता भ्याट बिल'
             )}
-            className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md text-xs"
+            className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md text-xs"
           />
           {error && <p className="text-rose-700 dark:text-rose-400 mt-1">{error}</p>}
         </div>
 
-        <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <div className="flex justify-end gap-2 pt-2 border-t border-border-hairline">
           <Button type="button" variant="secondary" onClick={onClose}>
             {tx(language, 'Cancel', 'रद्द')}
           </Button>

@@ -155,17 +155,17 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-lg w-full ${resolvedMaxWidth} p-5 sm:p-6 space-y-4 max-h-[85dvh] overflow-y-auto overscroll-y-contain pb-safe sm:pb-6 focus:outline-none`}
+        className={`relative bg-surface-panel border border-border-hairline rounded-t-2xl sm:rounded-lg w-full ${resolvedMaxWidth} p-5 sm:p-6 space-y-4 max-h-[85dvh] overflow-y-auto overscroll-y-contain pb-safe sm:pb-6 focus:outline-none`}
       >
         <div className="flex items-center justify-between gap-4">
-          <h2 id={titleId} className="text-base font-semibold text-slate-900 dark:text-slate-100">
+          <h2 id={titleId} className="text-base font-semibold text-ink-primary">
             {title}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={closeLabel}
-            className="touch-target -mr-2 -mt-1 inline-flex items-center justify-center rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 dark:focus-visible:outline-teal-400"
+            className="touch-target -mr-2 -mt-1 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 dark:focus-visible:outline-teal-400"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>

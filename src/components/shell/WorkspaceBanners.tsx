@@ -160,18 +160,18 @@ export const WorkspaceBanners: React.FC<WorkspaceBannersProps> = ({
       {notice && (
         <div
           role="status"
-          className="bg-slate-100 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-700 px-4 sm:px-6 py-2 text-xs text-slate-900 dark:text-slate-100 kosh-badge-settle"
+          className="bg-slate-100 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-700 px-4 sm:px-6 py-2 text-xs text-ink-primary kosh-badge-settle"
         >
           {notice}
         </div>
       )}
 
       {showGuideReturn && (
-        <div className="bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-2 flex items-center justify-between text-xs">
+        <div className="bg-slate-100 dark:bg-slate-900 border-b border-border-hairline px-4 sm:px-6 py-2 flex items-center justify-between text-xs">
           <button
             type="button"
             onClick={onBackToGuide}
-            className="inline-flex items-center gap-1.5 font-medium text-slate-900 dark:text-slate-100 hover:underline underline-offset-4"
+            className="inline-flex items-center gap-1.5 font-medium text-ink-primary hover:underline underline-offset-4"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{backToEncyclopediaLabel}</span>
@@ -179,7 +179,7 @@ export const WorkspaceBanners: React.FC<WorkspaceBannersProps> = ({
           <button
             type="button"
             onClick={onDismissGuideReturn}
-            className="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 min-w-8 min-h-8 inline-flex items-center justify-center rounded-md"
+            className="text-ink-muted hover:text-slate-800 dark:hover:text-slate-100 min-w-8 min-h-8 inline-flex items-center justify-center rounded-md"
             aria-label={tx(language, 'Dismiss guide return strip', 'गाइड पट्टी बन्द गर्नुहोस्')}
           >
             ×

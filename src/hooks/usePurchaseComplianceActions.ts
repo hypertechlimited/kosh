@@ -26,14 +26,19 @@ import {
   receiveGrnForPo,
 } from '../core/procurementEngine';
 import {
+  installSignedPackInLedger,
+  pinPublisherKeyInLedger,
   removeCustomBankParserInLedger,
+  removeSignedPackInLedger,
+  revokePublisherKeyInLedger,
   saveCustomBankParserInLedger,
   togglePluginInLedger,
 } from '../core/plugins/harness';
+import type { VerifyPluginPackResult } from '../core/plugins/signedPacks';
 import type { CustomBankParserSpec } from '../core/plugins/types';
-import { isReadOnlyRole } from '../core/security';
+import type { RestrictedAction } from '../core/security';
 import { Account, TaxAssetPool, TdsCategoryCode } from '../core/types';
-import type { LedgerActionDeps } from './types';
+import { assertHookMutable, type LedgerActionDeps } from './types';
 
 export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
   const {
@@ -50,17 +55,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
 
   const actorName = activeActorName ?? state.company.operatorName;
 
-  const assertMutable = () => {
-    if (isReadOnlyRole(activeStaffRole)) {
-      throw new Error(
-        tx(
-          language,
-          'Read-only Auditor account cannot record purchases or post vouchers.',
-          'अडिटर (हेर्ने मात्र) खाताबाट खरिद वा भौचर प्रविष्ट गर्न मिल्दैन।'
-        )
-      );
-    }
-  };
+  const assertAction = (action: RestrictedAction) => assertHookMutable(activeStaffRole, language, action);
 
   const handleRecordPurchase = (input: {
     dateAd: string;
@@ -82,7 +77,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     batchNo?: string;
     expiryDateAd?: string;
   }) => {
-    assertMutable();
+    assertAction('PURCHASES_TDS');
     runWithDaybookGuard(input.dateAd, 'Record Purchase', (base) => {
       const res = recordPurchaseWithTds(withActiveActor(base), input);
       return {
@@ -99,7 +94,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     lines: CreatePoLineInput[];
     note?: string;
   }) => {
-    assertMutable();
+    assertAction('PURCHASES_TDS');
     const res = createPurchaseOrder(state, { ...input, actor: actorName });
     commitState(res.state, tx(language, `Created PO ${res.po.poNo}`, `खरिद अर्डर ${res.po.poNo} तयार भयो`));
   };
@@ -110,7 +105,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     quantitiesByLineId: Record<string, number>;
     note?: string;
   }) => {
-    assertMutable();
+    assertAction('PURCHASES_TDS');
     const res = receiveGrnForPo(state, { ...input, actor: actorName });
     commitState(res.state, tx(language, `Received GRN ${res.grn.grnNo}`, `सामान प्राप्त (${res.grn.grnNo})`));
   };
@@ -125,7 +120,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     godownId?: string;
     landedCostAmount?: number;
   }) => {
-    assertMutable();
+    assertAction('PURCHASES_TDS');
     runWithDaybookGuard(input.dateAd, 'Convert GRN to Purchase Bill', (base) => {
       const res = convertGrnToPurchaseBill(base, {
         ...input,
@@ -143,7 +138,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
   };
 
   const handleCancelPo = (poId: string) => {
-    assertMutable();
+    assertAction('PURCHASES_TDS');
     const poNo = (state.purchaseOrders ?? []).find((p) => p.id === poId)?.poNo ?? 'PO';
     const next = cancelPurchaseOrder(state, poId, actorName);
     commitState(next, tx(language, `Cancelled PO ${poNo}`, `खरिद अर्डर ${poNo} रद्द भयो`));
@@ -157,13 +152,13 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     godownId?: string;
     reasonDetail: string;
   }) => {
-    assertMutable();
+    assertAction('PURCHASES_TDS');
     const res = issuePurchaseDebitNote(state, input);
     commitState(res.state, `Issued Debit Note ${res.debitNote.debitNoteNo}`);
   };
 
   const handleDepositTds = (purchaseId: string) => {
-    assertMutable();
+    assertAction('PURCHASES_TDS');
     const next = markTdsDeposited(state, purchaseId, activeDateAd);
     commitState(next, 'Recorded TDS deposit to IRD');
   };
@@ -173,7 +168,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     depositType: 'SALARY_TDS' | 'SSF_PF' | 'BOTH';
     challanNo?: string;
   }) => {
-    assertMutable();
+    assertAction('PURCHASES_TDS');
     const res = depositPayrollStatutory(state, { ...input, dateAd: activeDateAd });
     commitState(res.state, `Deposited payroll statutory NPR ${res.depositedAmount.toFixed(2)}`);
   };
@@ -181,7 +176,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
   const handlePostPayroll = (
     input: SalaryTdsInput & { dateAd: string; employeeName: string; panNo?: string }
   ) => {
-    assertMutable();
+    assertAction('PURCHASES_TDS');
     const res = postPayrollRecord(state, input);
     commitState(res.state, `Posted ${res.payroll.payrollNo} for ${res.payroll.employeeName}`);
   };
@@ -193,13 +188,13 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     costBasis: number;
     usefulLifeYears?: number;
   }) => {
-    assertMutable();
+    assertAction('REPORTS_VIEW');
     const res = addFixedAsset(state, input);
     commitState(res.state, `Capitalized ${res.asset.assetCode} (${res.asset.name})`);
   };
 
   const handleRunDepreciation = () => {
-    assertMutable();
+    assertAction('REPORTS_VIEW');
     const res = runSchedule2Depreciation(state, activeDateAd);
     commitState(res.state, `Posted Schedule 2 Depreciation NPR ${res.totalDepreciation.toFixed(2)}`);
   };
@@ -210,7 +205,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     paymentMethod: 'CASH' | 'BANK_QR';
     reasonDetail: string;
   }) => {
-    assertMutable();
+    assertAction('REPORTS_VIEW');
     const res = disposeFixedAsset(state, { ...input, dateAd: activeDateAd });
     commitState(
       res.state,
@@ -224,13 +219,13 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     nameNe?: string;
     type: Account['type'];
   }) => {
-    assertMutable();
+    assertAction('REPORTS_VIEW');
     const res = createCustomAccount(state, input);
     commitState(res.state, `Created GL Account ${res.account.code} — ${res.account.name}`);
   };
 
   const handlePostManualJournal = (input: PostManualJournalInput) => {
-    assertMutable();
+    assertAction('REPORTS_VIEW');
     runWithDaybookGuard(input.dateAd, 'Post Manual Journal', (base) => {
       const res = postManualJournal(base, input);
       return {
@@ -241,7 +236,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
   };
 
   const handleCloseFiscalYear = (allowPendingCbms: boolean) => {
-    assertMutable();
+    assertAction('CLOSE_DAYBOOK');
     const res = closeFiscalYearAndRollover(state, { allowPendingCbms });
     commitState(
       res.state,
@@ -250,7 +245,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
   };
 
   const handleApplyTaxRulePack = (rawJson: string) => {
-    assertMutable();
+    assertAction('MANAGE_SECURITY');
     const parsed = validateAndParseTaxRulePack(rawJson);
     if (!parsed.valid || !parsed.pack) {
       throw new Error(
@@ -281,7 +276,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
   };
 
   const handleTogglePlugin = (pluginId: string, enabled: boolean) => {
-    assertMutable();
+    assertAction('MANAGE_SECURITY');
     const next = togglePluginInLedger(withActiveActor(state), pluginId, enabled, actorName);
     commitState(
       restoreCompanyOperator(next, state),
@@ -294,7 +289,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
   };
 
   const handleSaveCustomBankParser = (spec: CustomBankParserSpec) => {
-    assertMutable();
+    assertAction('BANK_RECON');
     const next = saveCustomBankParserInLedger(withActiveActor(state), spec, actorName);
     commitState(
       restoreCompanyOperator(next, state),
@@ -307,7 +302,7 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
   };
 
   const handleRemoveCustomBankParser = (parserId: string) => {
-    assertMutable();
+    assertAction('BANK_RECON');
     const next = removeCustomBankParserInLedger(withActiveActor(state), parserId, actorName);
     commitState(
       restoreCompanyOperator(next, state),
@@ -316,6 +311,43 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
         `Removed custom bank parser "${parserId}".`,
         `कस्टम बैंक पार्सर "${parserId}" हटाइयो।`
       )
+    );
+  };
+
+  const handleInstallSignedPack = (verified: VerifyPluginPackResult) => {
+    assertAction('MANAGE_SECURITY');
+    const next = installSignedPackInLedger(withActiveActor(state), verified, actorName);
+    const title = verified.envelope?.manifest.name ?? 'pack';
+    commitState(
+      restoreCompanyOperator(next, state),
+      tx(language, `Installed signed pack "${title}".`, `हस्ताक्षरित प्याक "${title}" स्थापना भयो।`)
+    );
+  };
+
+  const handleRemoveSignedPack = (packId: string) => {
+    assertAction('MANAGE_SECURITY');
+    const next = removeSignedPackInLedger(withActiveActor(state), packId, actorName);
+    commitState(
+      restoreCompanyOperator(next, state),
+      tx(language, `Removed signed pack "${packId}".`, `हस्ताक्षरित प्याक "${packId}" हटाइयो।`)
+    );
+  };
+
+  const handlePinPublisherKey = (input: { keyId: string; label: string; publicKeySpkiBase64: string }) => {
+    assertAction('MANAGE_SECURITY');
+    const next = pinPublisherKeyInLedger(withActiveActor(state), input, actorName);
+    commitState(
+      restoreCompanyOperator(next, state),
+      tx(language, `Pinned publisher key "${input.keyId}".`, `पब्लिसर कुञ्जी "${input.keyId}" पिन गरियो।`)
+    );
+  };
+
+  const handleRevokePublisherKey = (keyId: string) => {
+    assertAction('MANAGE_SECURITY');
+    const next = revokePublisherKeyInLedger(withActiveActor(state), keyId, actorName);
+    commitState(
+      restoreCompanyOperator(next, state),
+      tx(language, `Revoked publisher key "${keyId}".`, `पब्लिसर कुञ्जी "${keyId}" हटाइयो।`)
     );
   };
 
@@ -339,5 +371,9 @@ export function usePurchaseComplianceActions(deps: LedgerActionDeps) {
     handleTogglePlugin,
     handleSaveCustomBankParser,
     handleRemoveCustomBankParser,
+    handleInstallSignedPack,
+    handleRemoveSignedPack,
+    handlePinPublisherKey,
+    handleRevokePublisherKey,
   };
 }

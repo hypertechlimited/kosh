@@ -78,42 +78,42 @@ export function QuotationsRegister({
   return (
     <>
       {quotations.length > 0 && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
+        <div className="grid grid-cols-2 lg:grid-cols-4 border border-border-hairline rounded-lg bg-surface-panel divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
           <div className="px-4 py-3">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-ink-muted">
               {tx(language, 'Open Pipeline', 'खुला पाइपलाइन')} ({pipeline.openCount})
             </p>
-            <p className="mt-0.5 text-sm font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+            <p className="mt-0.5 text-sm font-semibold font-mono tabular-nums text-ink-primary">
               {formatNpr(pipeline.openValueNpr, true, language)}
             </p>
           </div>
           <div className="px-4 py-3">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-ink-muted">
               {tx(language, 'Expiring (7d)', 'म्याद सकिने (७ दिन)')}
             </p>
-            <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${pipeline.expiringSoonCount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-slate-900 dark:text-slate-100'}`}>
+            <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${pipeline.expiringSoonCount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-ink-primary'}`}>
               {pipeline.expiringSoonCount}
             </p>
           </div>
           <div className="px-4 py-3">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-ink-muted">
               {tx(language, 'Expired Open', 'म्याद नाघेका खुला')}
             </p>
-            <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${pipeline.expiredOpenCount > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`}>
+            <p className={`mt-0.5 text-sm font-semibold font-mono tabular-nums ${pipeline.expiredOpenCount > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-ink-primary'}`}>
               {pipeline.expiredOpenCount}
             </p>
           </div>
           <div className="px-4 py-3">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-ink-muted">
               {tx(language, 'Conversion Rate', 'बीजक रूपान्तरण दर')}
             </p>
-            <p className="mt-0.5 text-sm font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+            <p className="mt-0.5 text-sm font-semibold font-mono tabular-nums text-ink-primary">
               {pipeline.conversionRatePct.toFixed(1)}%
             </p>
           </div>
         </div>
       )}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
         {quotations.length === 0 ? (
           <EmptyState
             title={tx(language, 'No proforma quotations created yet.', 'हालसम्म कुनै प्रोफर्मा कोटेसन बनाइएको छैन।')}
@@ -139,7 +139,7 @@ export function QuotationsRegister({
                   header: tx(language, 'Quotation No', 'कोटेसन नं.'),
                   primary: true,
                   cell: (qt) => (
-                    <span className="font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                    <span className="font-mono font-medium text-ink-primary whitespace-nowrap">
                       {qt.quotationNo}
                     </span>
                   ),
@@ -152,7 +152,7 @@ export function QuotationsRegister({
                     <div className="whitespace-nowrap">
                       <div>{formatBsDisplay(qt.dateBs, language)}</div>
                       {qt.validUntilBs ? (
-                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                        <div className="text-xs text-ink-muted">
                           {tx(language, 'Valid:', 'म्याद:')} {formatBsDisplay(qt.validUntilBs, language)}
                         </div>
                       ) : null}
@@ -164,8 +164,8 @@ export function QuotationsRegister({
                   header: tx(language, 'Customer & PAN', 'ग्राहक र PAN'),
                   cell: (qt) => (
                     <div>
-                      <div className="font-medium text-slate-900 dark:text-slate-100">{qt.customerName}</div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                      <div className="font-medium text-ink-primary">{qt.customerName}</div>
+                      <div className="text-xs text-ink-muted font-mono">
                         PAN {qt.customerPan || tx(language, 'Retail', 'खुद्रा')}
                         {qt.note ? ` · ${qt.note}` : ''}
                       </div>
@@ -194,7 +194,7 @@ export function QuotationsRegister({
                   align: 'right',
                   numeric: true,
                   cell: (qt) => (
-                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                    <span className="font-semibold text-ink-primary">
                       {formatNpr(qt.totalAmount, false, language)}
                     </span>
                   ),
@@ -251,8 +251,8 @@ export function QuotationsRegister({
         )}
       >
         <div className="p-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded text-xs space-y-1">
-          <p className="font-semibold text-slate-900 dark:text-slate-100">{convertTarget?.customerName}</p>
-          <p className="text-slate-600 dark:text-slate-400 font-mono">
+          <p className="font-semibold text-ink-primary">{convertTarget?.customerName}</p>
+          <p className="text-ink-secondary font-mono">
             {convertTarget?.lines.length} {tx(language, 'item(s)', 'सामान')} ·{' '}
             {formatNpr(convertTarget?.totalAmount ?? 0, true, language)}
           </p>

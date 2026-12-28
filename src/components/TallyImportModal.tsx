@@ -128,7 +128,7 @@ export const TallyImportModal: React.FC<TallyImportModalProps> = ({
       size="lg"
     >
       <div className="space-y-4">
-        <p className="text-xs text-slate-600 dark:text-slate-400">
+        <p className="text-xs text-ink-secondary">
           {tx(
             language,
             'Import Tally Prime / ERP 9 voucher XML exports with explicit ledger mapping. Zero silent coercion — every unmapped ledger must be mapped or explicitly routed.',
@@ -143,7 +143,7 @@ export const TallyImportModal: React.FC<TallyImportModalProps> = ({
             <input type="file" accept=".xml,text/xml,application/xml" onChange={handleFile} className="sr-only" />
           </label>
           {parsedVouchers.length > 0 && (
-            <span className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+            <span className="text-xs text-ink-secondary font-mono tabular-nums">
               {parsedVouchers.length} {tx(language, 'voucher(s) detected', 'भौचर भेटियो')} · {discoveredLedgers.length}{' '}
               {tx(language, 'ledger(s)', 'खाता')}
             </span>
@@ -153,8 +153,8 @@ export const TallyImportModal: React.FC<TallyImportModalProps> = ({
         {error && <p className="text-xs text-rose-700 dark:text-rose-400">{error}</p>}
 
         {discoveredLedgers.length > 0 && (
-          <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-            <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200">
+          <div className="border border-border-hairline rounded-lg overflow-hidden">
+            <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-border-hairline text-xs font-semibold text-slate-800 dark:text-slate-200">
               {tx(language, 'Map Tally Ledgers to Kosh Accounts', 'Tally खातालाई Kosh खातासँग मिलाउनुहोस्')}
             </div>
             <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-60 overflow-y-auto">
@@ -172,7 +172,7 @@ export const TallyImportModal: React.FC<TallyImportModalProps> = ({
                         [ledger]: e.target.value,
                       }))
                     }
-                    className="h-9 px-2.5 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 sm:w-72"
+                    className="h-9 px-2.5 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-surface-panel text-ink-primary sm:w-72"
                   >
                     <option value="">{tx(language, '— Select Kosh GL Account —', '— खाता छान्नुहोस् —')}</option>
                     {state.accounts.map((acc) => (
@@ -202,7 +202,7 @@ export const TallyImportModal: React.FC<TallyImportModalProps> = ({
                 value={suspenseCode}
                 onChange={(e) => setSuspenseCode(e.target.value)}
                 aria-label="Suspense account code"
-                className="h-9 px-2.5 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                className="h-9 px-2.5 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-surface-panel text-ink-primary"
               >
                 {state.accounts.map((acc) => (
                   <option key={acc.code} value={acc.code}>
@@ -243,7 +243,7 @@ export const TallyImportModal: React.FC<TallyImportModalProps> = ({
           </div>
         )}
 
-        <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <div className="flex justify-end gap-2 pt-2 border-t border-border-hairline">
           <Button variant="secondary" onClick={onClose}>
             {tx(language, 'Cancel', 'रद्द')}
           </Button>

@@ -73,9 +73,9 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
       <div
         ref={drawerRef}
         tabIndex={-1}
-        className="relative w-72 max-w-[85vw] bg-white dark:bg-slate-900 h-full border-r border-slate-200 dark:border-slate-800 flex flex-col z-10 overscroll-contain focus:outline-none"
+        className="relative w-72 max-w-[85vw] bg-surface-panel h-full border-r border-border-hairline flex flex-col z-10 overscroll-contain focus:outline-none"
       >
-        <div className="h-14 pt-safe px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 shrink-0">
+        <div className="h-14 pt-safe px-4 flex items-center justify-between border-b border-border-hairline shrink-0">
           <div className="flex items-center gap-2.5">
             <img
               src={`${import.meta.env.BASE_URL}icon.svg`}
@@ -83,14 +83,14 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
               className="w-6 h-6 rounded"
               referrerPolicy="no-referrer"
             />
-            <span className="text-base font-bold text-slate-900 dark:text-slate-100">{brand}</span>
+            <span className="text-base font-bold text-ink-primary">{brand}</span>
           </div>
           <button
             ref={closeBtnRef}
             type="button"
             onClick={onClose}
             aria-label={tx(language, 'Close navigation menu', 'नेभिगेसन मेनु बन्द गर्नुहोस्')}
-            className="touch-target inline-flex items-center justify-center -mr-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-md"
+            className="touch-target inline-flex items-center justify-center -mr-2 text-ink-muted hover:text-slate-900 dark:hover:text-slate-100 rounded-md"
           >
             <X className="w-4 h-4" />
           </button>
@@ -112,7 +112,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
                 className={`w-full min-h-11 flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap ${
                   active
                     ? 'bg-slate-100 dark:bg-slate-800 text-slate-950 dark:text-slate-50 font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-slate-100'
+                    : 'text-ink-secondary hover:bg-slate-100/80 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" aria-hidden={true} />
@@ -126,7 +126,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
             );
           })}
 
-          <div className="my-2 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1">
+          <div className="my-2 pt-2 border-t border-border-hairline space-y-1">
             <button
               type="button"
               aria-current={activeNav === 'settings' ? 'page' : undefined}
@@ -163,7 +163,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
           </div>
         </nav>
 
-        <div className="p-4 pb-safe border-t border-slate-200 dark:border-slate-800 text-xs space-y-3 shrink-0">
+        <div className="p-4 pb-safe border-t border-border-hairline text-xs space-y-3 shrink-0">
           <div className="flex flex-col gap-2">
             <button
               type="button"
@@ -171,7 +171,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
                 onClose();
                 onOpenWorkspaces();
               }}
-              className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors duration-150"
+              className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-surface-panel border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors duration-150"
             >
               <Building2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
               <span className="whitespace-nowrap">{tx(language, 'Workspaces', 'कार्यक्षेत्र')}</span>
@@ -183,7 +183,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
                   onClose();
                   onOpenDaybook();
                 }}
-                className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors duration-150"
+                className="min-h-11 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-surface-panel border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors duration-150"
               >
                 <CalendarCheck2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
                 <span className="whitespace-nowrap">{tx(language, 'Close Daybook', 'दिन खाता बन्द')}</span>
@@ -203,8 +203,8 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
                 onClick={() => onSetLanguage('en')}
                 className={`px-3 py-1.5 text-xs font-medium rounded-xs ${
                   language === 'en'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-surface-panel text-ink-primary shadow-xs'
+                    : 'text-ink-secondary'
                 }`}
               >
                 EN
@@ -215,8 +215,8 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
                 onClick={() => onSetLanguage('ne')}
                 className={`px-3 py-1.5 text-xs font-medium rounded-xs ${
                   language === 'ne'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-surface-panel text-ink-primary shadow-xs'
+                    : 'text-ink-secondary'
                 }`}
               >
                 ने

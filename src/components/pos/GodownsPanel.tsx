@@ -193,8 +193,8 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
       primary: true,
         cell: (item) => (
         <div>
-          <p className="font-medium text-slate-900 dark:text-slate-100">{item.name}</p>
-          <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+          <p className="font-medium text-ink-primary">{item.name}</p>
+          <p className="text-xs font-mono text-ink-muted">
             {item.sku} · {item.unit}
           </p>
         </div>
@@ -210,7 +210,7 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
           const map = getItemGodownStockMap(item, godowns);
           const qty = map[g.id] ?? 0;
           return (
-            <span className={qty > 0 ? 'font-mono font-medium text-slate-900 dark:text-slate-100' : 'font-mono text-slate-400 dark:text-slate-500'}>
+            <span className={qty > 0 ? 'font-mono font-medium text-ink-primary' : 'font-mono text-slate-400 dark:text-slate-500'}>
               {qty}
             </span>
           );
@@ -223,7 +223,7 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
       align: 'right',
       numeric: true,
       cell: (item) => (
-        <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+        <span className="font-mono font-semibold text-ink-primary">
           {item.stockQty} {item.unit}
         </span>
       ),
@@ -233,20 +233,20 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
   return (
     <section
       id="godown-management-card"
-      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden"
+      className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden"
     >
-      <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      <div className="px-5 py-3.5 border-b border-border-hairline flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Building2 className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+          <Building2 className="w-4 h-4 text-ink-muted" aria-hidden="true" />
           <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="text-sm font-semibold text-ink-primary">
               {tx(
                 language,
                 'Multi-Godown / Warehouse Stock & Inter-Store Transfers',
                 'बहु-गोदाम स्टक र आन्तरिक ट्रान्सफर'
               )}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-ink-muted">
               {tx(
                 language,
                 'Track physical stock across shops and warehouses; inter-godown transfers preserve total Inventory GL 1300 valuation.',
@@ -269,25 +269,25 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
             return (
               <div key={g.id} className="p-3 border border-slate-200 dark:border-slate-700 rounded-md bg-slate-50 dark:bg-slate-800/60 space-y-1">
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">{g.name}</p>
-                  {g.code && <span className="text-xs font-mono text-slate-500 dark:text-slate-400 shrink-0">{g.code}</span>}
+                  <p className="text-xs font-semibold text-ink-primary truncate">{g.name}</p>
+                  {g.code && <span className="text-xs font-mono text-ink-muted shrink-0">{g.code}</span>}
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                <p className="text-xs text-ink-muted truncate">
                   {[kindMeta ? tx(language, kindMeta.en, kindMeta.ne) : null, g.location || g.id]
                     .filter(Boolean)
                     .join(' · ')}
                 </p>
                 {g.managerName && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  <p className="text-xs text-ink-muted truncate">
                     {g.managerName}
                     {g.phone ? ` · ${g.phone}` : ''}
                   </p>
                 )}
                 <div className="pt-1 flex items-baseline justify-between gap-2">
-                  <p className="text-sm font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                  <p className="text-sm font-semibold font-mono tabular-nums text-ink-primary">
                     {st.units} {tx(language, 'units', 'एकाइ')}
                   </p>
-                  <p className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                  <p className="text-xs font-mono tabular-nums text-ink-secondary">
                     {formatNpr(st.value, false, language)}
                   </p>
                 </div>
@@ -302,10 +302,10 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
             {onAddGodown && (
               <form
                 onSubmit={handleCreateGodown}
-                className="lg:col-span-5 p-4 border border-slate-200 dark:border-slate-800 rounded-md space-y-3 text-xs"
+                className="lg:col-span-5 p-4 border border-border-hairline rounded-md space-y-3 text-xs"
               >
-                <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                  <Plus className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                <div className="font-semibold text-ink-primary flex items-center gap-1.5">
+                  <Plus className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
                   {tx(language, 'Add New Godown / Branch Store', 'नयाँ गोदाम / शाखा थप्नुहोस्')}
                 </div>
                 {godownErr && (
@@ -389,10 +389,10 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
             {onTransferGodown && (
               <form
                 onSubmit={handleTransfer}
-                className="lg:col-span-7 p-4 border border-slate-200 dark:border-slate-800 rounded-md space-y-3 text-xs"
+                className="lg:col-span-7 p-4 border border-border-hairline rounded-md space-y-3 text-xs"
               >
-                <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                  <ArrowRightLeft className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                <div className="font-semibold text-ink-primary flex items-center gap-1.5">
+                  <ArrowRightLeft className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
                   {tx(language, 'Transfer Stock Between Godowns', 'गोदामहरू बीच स्टक ट्रान्सफर')}
                 </div>
                 {trErr && (
@@ -491,7 +491,7 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
                   </Button>
                 </div>
                 {godowns.length < 2 && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-ink-muted">
                     {tx(
                       language,
                       'Add at least one second godown to move stock between storage locations.',

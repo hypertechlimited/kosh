@@ -147,21 +147,21 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   return (
     <div className="space-y-6">
       {/* CBMS & Audit Control Strip */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="space-y-1">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base font-semibold text-ink-primary">
               {tx(
                 language,
                 'IRD Electronic Billing & Forensic Audit Console',
                 'IRD इलेक्ट्रोनिक बिलिङ र फरेन्सिक अडिट'
               )}
             </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
+            <p className="text-xs text-ink-secondary">
               {tx(language, 'Auth Ref:', 'स्वीकृति नं:')}{' '}
               <span className="font-mono">{state.company.irdAuthorizationRef}</span> ·{' '}
               {tx(language, 'Pending Offline Queue:', 'बाँकी अफलाइन लाम:')}{' '}
-              <span className="font-semibold text-slate-900 dark:text-slate-100">{pendingCbmsCount}</span> ·{' '}
+              <span className="font-semibold text-ink-primary">{pendingCbmsCount}</span> ·{' '}
               {tx(language, 'Audit Hash Chain:', 'अडिट ह्यास चेन:')}{' '}
               <span
                 className={
@@ -204,7 +204,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
         {/* Clean shortcut links to consolidated Settings tabs */}
         {onOpenSettingsTab && (
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <p className="text-slate-500 dark:text-slate-400">
+            <p className="text-ink-muted">
               {tx(
                 language,
                 'Company profile, terminal prefix, PIN security, backups, and encrypted server sync now live in Account & Settings.',
@@ -238,7 +238,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
       {chainReport && (
         <div
           role="status"
-          className="p-3 bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-800 rounded-md text-xs text-teal-900 dark:text-teal-200"
+          className="p-3 bg-surface-panel border border-teal-200 dark:border-teal-800 rounded-md text-xs text-teal-900 dark:text-teal-200"
         >
           {chainReport}
         </div>
@@ -280,9 +280,9 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
       )}
 
       {subTab === 'materialized' && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-border-hairline flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Invoice Materialized View & CBMS API Payload Inspector', 'बीजक मटेरियलाइज्ड भ्यू र CBMS JSON जाँच')}
             </h3>
             <div className="flex flex-wrap gap-2">
@@ -316,20 +316,20 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 {
                   key: 'fy',
                   header: tx(language, 'FY', 'आ.व.'),
-                  cell: (row) => <span className="font-mono text-slate-600 dark:text-slate-400">{row.fiscalYear}</span>,
+                  cell: (row) => <span className="font-mono text-ink-secondary">{row.fiscalYear}</span>,
                 },
                 {
                   key: 'billNo',
                   header: tx(language, 'Bill No', 'बिल नं'),
                   primary: true,
-                  cell: (row) => <span className="font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">{row.billNo}</span>,
+                  cell: (row) => <span className="font-mono font-medium text-ink-primary whitespace-nowrap">{row.billNo}</span>,
                 },
                 {
                   key: 'customer',
                   header: tx(language, 'Customer / PAN', 'ग्राहक / प्यान'),
                   cell: (row) => (
                     <span>
-                      <span className="text-slate-900 dark:text-slate-100">{row.customerName}</span>
+                      <span className="text-ink-primary">{row.customerName}</span>
                       <span className="text-slate-400 dark:text-slate-500 font-mono ml-1.5">({row.customerPan})</span>
                     </span>
                   ),
@@ -338,7 +338,7 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   key: 'date',
                   header: tx(language, 'Date (BS / AD)', 'मिति (वि.सं. / AD)'),
                   cell: (row) => (
-                    <span className="whitespace-nowrap text-slate-600 dark:text-slate-400">
+                    <span className="whitespace-nowrap text-ink-secondary">
                       {formatBsDisplay(row.billDateBs, language)} · <span className="font-mono text-xs">{row.billDateAd}</span>
                     </span>
                   ),
@@ -414,9 +414,9 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
       )}
 
       {subTab === 'audit' && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-border-hairline">
+            <h3 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Tamper-Evident Forensic Activity Log', 'अपरिवर्तनीय फरेन्सिक गतिविधि लग')}
             </h3>
           </div>
@@ -437,8 +437,8 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                   primary: true,
                   cell: (log: AuditLogEntry) => (
                     <div>
-                      <p className="font-mono font-medium text-slate-900 dark:text-slate-100">{log.entityRef}</p>
-                      <p className="text-xs font-mono text-slate-500 dark:text-slate-400">{log.action}</p>
+                      <p className="font-mono font-medium text-ink-primary">{log.entityRef}</p>
+                      <p className="text-xs font-mono text-ink-muted">{log.action}</p>
                     </div>
                   ),
                 },

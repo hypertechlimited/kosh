@@ -49,9 +49,9 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
   const Icon = chapter.icon;
 
   return (
-    <article className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+    <article className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
       {/* Layer 1 — Action-First wikiHow Header */}
-      <header className="p-5 sm:p-6 border-b border-slate-200 dark:border-slate-800 space-y-4">
+      <header className="p-5 sm:p-6 border-b border-border-hairline space-y-4">
         <div className="flex items-start gap-3">
           <div className="w-9 h-9 rounded-lg bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
             <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
@@ -60,14 +60,14 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
             <p className="text-xs font-mono font-semibold text-teal-700 dark:text-teal-400 uppercase tracking-wider">
               {tx(language, `Chapter ${chapter.order} of 8`, `अध्याय ${chapter.order} / ८`)}
             </p>
-            <h2 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+            <h2 className="text-lg sm:text-xl font-semibold text-ink-primary leading-snug">
               {tx(language, chapter.actionTitleEn, chapter.actionTitleNe)}
             </h2>
           </div>
         </div>
 
         {/* Metadata Strip */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600 dark:text-slate-400 pt-1">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-secondary pt-1">
           <span className="inline-flex items-center gap-1.5">
             <UserCheck className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" strokeWidth={1.75} aria-hidden="true" />
             <span>{tx(language, chapter.roleEn, chapter.roleNe)}</span>
@@ -93,16 +93,16 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
       </header>
 
       {/* Flat 3-Panel wikiHow Vector Plate */}
-      <div className="p-5 sm:p-6 border-b border-slate-200 dark:border-slate-800 space-y-2">
+      <div className="p-5 sm:p-6 border-b border-border-hairline space-y-2">
         <ChapterIllustration topic={chapter.id} language={language} />
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-ink-muted">
           {tx(language, chapter.whyItMattersEn, chapter.whyItMattersNe)}
         </p>
       </div>
 
       {/* Numbered Action Steps with local practice checkboxes */}
-      <section className="p-5 sm:p-6 border-b border-slate-200 dark:border-slate-800 space-y-4">
-        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <section className="p-5 sm:p-6 border-b border-border-hairline space-y-4">
+        <h3 className="text-sm font-semibold text-ink-primary">
           {tx(language, 'Step-by-Step Instructions', 'चरणबद्ध प्रक्रिया')}
         </h3>
         <ol className="space-y-3">
@@ -116,7 +116,7 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
                 className={`p-4 rounded-lg border transition-colors ${
                   done
                     ? 'bg-emerald-50/50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                    : 'bg-surface-panel border-border-hairline'
                 }`}
               >
                 <div className="flex items-start gap-3">
@@ -139,7 +139,7 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
                   </button>
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                      <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      <h4 className="text-sm font-semibold text-ink-primary">
                         {tx(language, step.titleEn, step.titleNe)}
                       </h4>
                       <button
@@ -151,7 +151,7 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
                         <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
                       </button>
                     </div>
-                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-ink-secondary leading-relaxed">
                       {tx(language, step.detailEn, step.detailNe)}
                     </p>
                   </div>
@@ -163,8 +163,8 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
       </section>
 
       {/* Do / Don't Strip */}
-      <section className="p-5 sm:p-6 border-b border-slate-200 dark:border-slate-800 space-y-3">
-        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <section className="p-5 sm:p-6 border-b border-border-hairline space-y-3">
+        <h3 className="text-sm font-semibold text-ink-primary">
           {tx(language, 'Quick Do & Don’t', 'गर्नुपर्ने र नगर्नुपर्ने')}
         </h3>
         {chapter.dosAndDonts.map((pair, idx) => (
@@ -204,28 +204,28 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
           className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors"
         >
           <div className="space-y-0.5">
-            <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <span className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Encyclopedia Reference — GL Posting, Rules & Edge Cases', 'विश्वकोश सन्दर्भ — लेजर पोस्टिङ, नियम र विशेष अवस्था')}
             </span>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
+            <p className="text-xs text-ink-secondary">
               {tx(language, 'Expand for Debit/Credit accounts, Nepal statutory thresholds, and audit notes.', 'डेबिट/क्रेडिट खाता, कानुनी सीमा र अडिट जानकारी हेर्न खोल्नुहोस्।')}
             </p>
           </div>
           {referenceOpen ? (
-            <ChevronUp className="w-4 h-4 text-slate-600 dark:text-slate-400 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <ChevronUp className="w-4 h-4 text-ink-secondary shrink-0" strokeWidth={1.75} aria-hidden="true" />
           ) : (
-            <ChevronDown className="w-4 h-4 text-slate-600 dark:text-slate-400 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <ChevronDown className="w-4 h-4 text-ink-secondary shrink-0" strokeWidth={1.75} aria-hidden="true" />
           )}
         </button>
 
         {referenceOpen && (
-          <div className="px-5 sm:px-6 pb-6 pt-1 space-y-5 border-t border-slate-200 dark:border-slate-800">
+          <div className="px-5 sm:px-6 pb-6 pt-1 space-y-5 border-t border-border-hairline">
             {/* GL Posting Reference */}
             <div className="space-y-2">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 pt-3">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary pt-3">
                 {tx(language, 'Typical Double-Entry Posting', 'सामान्य दोहोरो लेखा पोस्टिङ')}
               </h4>
-              <div className="border border-slate-200 dark:border-slate-800 rounded-md overflow-hidden bg-white dark:bg-slate-900">
+              <div className="border border-border-hairline rounded-md overflow-hidden bg-surface-panel">
                 <DataTable
                   size="xs"
                   caption={tx(language, 'General ledger posting reference', 'लेजर पोस्टिङ सन्दर्भ')}
@@ -250,8 +250,8 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
                       header: tx(language, 'Account', 'खाता'),
                       primary: true,
                       cell: (r) => (
-                        <span className="font-medium text-slate-900 dark:text-slate-100">
-                          <span className="font-mono text-slate-500 dark:text-slate-400 mr-1.5">{r.accountCode}</span>
+                        <span className="font-medium text-ink-primary">
+                          <span className="font-mono text-ink-muted mr-1.5">{r.accountCode}</span>
                           {tx(language, r.accountNameEn, r.accountNameNe)}
                         </span>
                       ),
@@ -270,11 +270,11 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
             {/* Statutory Rules */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {chapter.rules.map((rule) => (
-                <div key={rule.labelEn} className="p-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                <div key={rule.labelEn} className="p-3.5 rounded-lg bg-surface-panel border border-border-hairline space-y-1">
+                  <p className="text-xs font-semibold text-ink-primary">
                     {tx(language, rule.labelEn, rule.labelNe)}
                   </p>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  <p className="text-xs text-ink-secondary leading-relaxed">
                     {tx(language, rule.explainEn, rule.explainNe)}
                   </p>
                 </div>

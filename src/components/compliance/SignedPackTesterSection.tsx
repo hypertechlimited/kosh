@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { FileCode2, Play, ShieldCheck } from 'lucide-react';
 import { tx } from '../../core/i18n';
 import { runSandboxedRuleValidator } from '../../core/plugins/ruleSandbox';
@@ -12,14 +12,20 @@ import {
   runSandboxedBankParserSpec,
   validateCustomBankParserSpec,
 } from '../../core/plugins/workerSandbox';
+import type { InstalledSignedPackRecord, TrustedPublisherKeyRecord } from '../../core/types';
 import {
   Button,
   DataTable,
   SegmentedTabs,
+  Skeleton,
   StatusLabel,
   TextareaField,
   type DataTableColumn,
 } from '../ui';
+
+const PackStudioSection = lazy(() =>
+  import('./PackStudioSection').then((m) => ({ default: m.PackStudioSection }))
+);
 
 const DEFAULT_CUSTOM_PLUG_JSON = JSON.stringify(
   {
@@ -95,18 +101,30 @@ export interface SignedPackTesterSectionProps {
   language: 'en' | 'ne';
   readOnly: boolean;
   savedParsers: CustomBankParserSpec[];
+  installedPacks?: InstalledSignedPackRecord[];
+  trustedKeys?: TrustedPublisherKeyRecord[];
   onSaveCustomBankParser?: (spec: CustomBankParserSpec) => void;
   onRemoveCustomBankParser?: (parserId: string) => void;
+  onInstallSignedPack?: (verified: VerifyPluginPackResult) => void;
+  onRemoveSignedPack?: (packId: string) => void;
+  onPinPublisherKey?: (input: { keyId: string; label: string; publicKeySpkiBase64: string }) => void;
+  onRevokePublisherKey?: (keyId: string) => void;
 }
 
-type TesterMode = 'bank-parser' | 'signed-pack';
+type TesterMode = 'bank-parser' | 'signed-pack' | 'studio';
 
 export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = ({
   language,
   readOnly,
   savedParsers,
+  installedPacks = [],
+  trustedKeys = [],
   onSaveCustomBankParser,
   onRemoveCustomBankParser,
+  onInstallSignedPack,
+  onRemoveSignedPack,
+  onPinPublisherKey,
+  onRevokePublisherKey,
 }) => {
   const [mode, setMode] = useState<TesterMode>('bank-parser');
 
@@ -188,7 +206,7 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
     setPackRuleFindings([]);
     setPackWorkerNote('');
 
-    const verified = await verifyPluginPack(signedPackText);
+    const verified = await verifyPluginPack(signedPackText, trustedKeys);
     setPackResult(verified);
     if (!verified.valid || !verified.envelope) {
       setPackError(verified.error || 'Signed pack verification failed.');
@@ -225,7 +243,7 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
       header: tx(language, 'Ref / PRN', 'रेफ नं'),
       primary: true,
       cell: (r) => (
-        <span className="font-mono font-medium text-slate-900 dark:text-slate-100">{r.referenceId}</span>
+        <span className="font-mono font-medium text-ink-primary">{r.referenceId}</span>
       ),
     },
     {
@@ -252,8 +270,8 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
   ];
 
   return (
-    <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-      <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+    <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+      <div className="px-5 py-4 border-b border-border-hairline flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           {mode === 'bank-parser' ? (
             <FileCode2 className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
@@ -261,14 +279,14 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
             <ShieldCheck className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
           )}
           <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="text-sm font-semibold text-ink-primary">
               {tx(
                 language,
                 'Sandboxed Extension Tester (Web Worker)',
                 'स्यान्डबक्स एक्सटेन्सन परीक्षण (Web Worker)'
               )}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-ink-muted">
               {tx(
                 language,
                 'Test bank CSV adapters or verify Ed25519 signed declarative rule packs with zero DOM, eval, or database access.',
@@ -284,12 +302,26 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
           ariaLabel={tx(language, 'Sandbox tester mode', 'स्यान्डबक्स परीक्षण प्रकार')}
           items={[
             { id: 'bank-parser', label: tx(language, 'Bank CSV Parser', 'बैंक CSV पार्सर') },
-            { id: 'signed-pack', label: tx(language, 'Signed Rule Pack', 'हस्ताक्षरित प्याक') },
+            { id: 'signed-pack', label: tx(language, 'Verify Pack', 'प्याक जाँच') },
+            { id: 'studio', label: tx(language, 'Pack Studio', 'प्याक स्टुडियो') },
           ]}
         />
       </div>
 
-      {mode === 'bank-parser' ? (
+      {mode === 'studio' ? (
+        <Suspense fallback={<Skeleton className="h-48 m-5" />}>
+          <PackStudioSection
+            language={language}
+            readOnly={readOnly}
+            installedPacks={installedPacks}
+            trustedKeys={trustedKeys}
+            onInstallSignedPack={onInstallSignedPack}
+            onRemoveSignedPack={onRemoveSignedPack}
+            onPinPublisherKey={onPinPublisherKey}
+            onRevokePublisherKey={onRevokePublisherKey}
+          />
+        </Suspense>
+      ) : mode === 'bank-parser' ? (
         <div className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button size="sm" variant="secondary" onClick={handleRunSandboxTest}>
@@ -349,8 +381,8 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
           )}
 
           {savedParsers.length > 0 && (
-            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
-              <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+            <div className="pt-4 border-t border-border-hairline space-y-2">
+              <p className="text-xs font-semibold text-ink-primary">
                 {tx(language, 'Saved Custom Bank Parsers', 'सुरक्षित कस्टम बैंक पार्सरहरू')}
               </p>
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -360,8 +392,8 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
                     className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
                   >
                     <div className="min-w-0">
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{parser.name}</p>
-                      <p className="font-mono text-slate-500 dark:text-slate-400">
+                      <p className="font-medium text-ink-primary">{parser.name}</p>
+                      <p className="font-mono text-ink-muted">
                         {parser.id} · v{parser.version} · {parser.defaultChannel ?? 'BANK_TRANSFER'}
                       </p>
                     </div>
@@ -384,7 +416,7 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
       ) : (
         <div className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-slate-600 dark:text-slate-400">
+            <p className="text-xs text-ink-secondary">
               {tx(
                 language,
                 'Uses native WebCrypto Ed25519 verification. Unknown publisher keys remain marked CUSTOM_UNVERIFIED.',
@@ -423,7 +455,7 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
           )}
 
           {packResult && (
-            <div className="p-3.5 border border-slate-200 dark:border-slate-800 rounded-md bg-slate-50/70 dark:bg-slate-800/40 space-y-2 text-xs">
+            <div className="p-3.5 border border-border-hairline rounded-md bg-slate-50/70 dark:bg-slate-800/40 space-y-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusLabel
                   tone={
@@ -436,20 +468,31 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
                 >
                   {packResult.trustTier}
                 </StatusLabel>
-                <span className="font-mono text-slate-600 dark:text-slate-400">
+                <span className="font-mono text-ink-secondary">
                   {packResult.signatureStatus}
                 </span>
+                {packResult.valid && onInstallSignedPack && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={readOnly}
+                    className="ml-auto"
+                    onClick={() => onInstallSignedPack(packResult)}
+                  >
+                    {tx(language, 'Install to Workspace', 'स्थापना गर्नुहोस्')}
+                  </Button>
+                )}
               </div>
               {packWorkerNote && (
-                <p className="text-slate-600 dark:text-slate-400">{packWorkerNote}</p>
+                <p className="text-ink-secondary">{packWorkerNote}</p>
               )}
               {packRuleFindings.length > 0 && (
                 <div className="divide-y divide-slate-200 dark:divide-slate-700 pt-1">
                   {packRuleFindings.map((f, idx) => (
                     <div key={`${f.code}-${idx}`} className="py-2 flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="font-medium text-slate-900 dark:text-slate-100">{f.title}</p>
-                        <p className="text-slate-600 dark:text-slate-400 mt-0.5">{f.detail}</p>
+                        <p className="font-medium text-ink-primary">{f.title}</p>
+                        <p className="text-ink-secondary mt-0.5">{f.detail}</p>
                       </div>
                       <StatusLabel tone={f.severity === 'BLOCK' ? 'critical' : 'caution'} showIcon={false}>
                         {f.severity}

@@ -84,9 +84,9 @@ export function CreditNoteModal({
       )}
       maxWidthClass="max-w-lg"
     >
-      <p className="text-xs text-slate-600 dark:text-slate-400">
+      <p className="text-xs text-ink-secondary">
         {tx(language, 'Customer:', 'ग्राहक:')}{' '}
-        <span className="font-medium text-slate-900 dark:text-slate-100">{target?.customerName}</span>.{' '}
+        <span className="font-medium text-ink-primary">{target?.customerName}</span>.{' '}
         {tx(
           language,
           'Adjust return quantities below for partial returns or keep full quantities to reverse the whole bill.',
@@ -101,7 +101,7 @@ export function CreditNoteModal({
       )}
 
       <form onSubmit={onSubmit} className="space-y-4">
-        <div className="border border-slate-200 dark:border-slate-800 rounded-md divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+        <div className="border border-border-hairline rounded-md divide-y divide-slate-100 dark:divide-slate-800 text-xs">
           <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between font-medium text-slate-600 dark:text-slate-300">
             <span>{tx(language, 'Line Item (Remaining Returnable)', 'सामान (फिर्ता गर्न बाँकी परिमाण)')}</span>
             <Button size="xs" variant="ghost" onClick={() => onSetCnQuantities(remainingForTarget)}>
@@ -113,8 +113,8 @@ export function CreditNoteModal({
             return (
               <div key={line.id} className="px-3 py-2.5 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-medium text-slate-900 dark:text-slate-100 truncate">{line.description}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                  <p className="font-medium text-ink-primary truncate">{line.description}</p>
+                  <p className="text-xs text-ink-muted font-mono">
                     {tx(language, 'Remaining:', 'बाँकी:')} {maxRem} {line.unit} @{' '}
                     {formatNpr(line.unitPrice, false, language)}
                   </p>
@@ -140,7 +140,7 @@ export function CreditNoteModal({
                       [line.id]: Math.min(maxRem, parsed.value),
                     });
                   }}
-                  className="w-20 h-9 px-2.5 text-xs leading-normal bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono tabular-nums text-right shrink-0"
+                  className="w-20 h-9 px-2.5 text-xs leading-normal bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono tabular-nums text-right shrink-0"
                 />
               </div>
             );
@@ -149,11 +149,11 @@ export function CreditNoteModal({
 
         {reversalPreview && (
           <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md space-y-1.5 text-xs">
-            <div className="flex justify-between text-slate-600 dark:text-slate-400">
+            <div className="flex justify-between text-ink-secondary">
               <span>{tx(language, 'Return Subtotal + VAT', 'फिर्ता उपकुल + भ्याट')}</span>
               <span className="font-mono tabular-nums">
                 {formatNpr(reversalPreview.subtotal, false, language)} + {formatNpr(reversalPreview.vat, false, language)} ={' '}
-                <strong className="text-slate-900 dark:text-slate-100">
+                <strong className="text-ink-primary">
                   {formatNpr(reversalPreview.total, true, language)}
                 </strong>
               </span>
@@ -189,7 +189,7 @@ export function CreditNoteModal({
             id="cn-reason-code"
             value={cnReasonCode}
             onChange={(e) => onSetCnReasonCode(e.target.value as CreditNote['reasonCode'])}
-            className="w-full min-h-10 pl-3 pr-9 py-2 text-xs leading-normal bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100"
+            className="w-full min-h-10 pl-3 pr-9 py-2 text-xs leading-normal bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100"
           >
             <option value="DAMAGED_GOODS">{tx(language, 'Damaged Goods Returned', 'बिग्रिएको सामान फिर्ता')}</option>
             <option value="GOODS_RETURNED">{tx(language, 'Customer Sales Return', 'ग्राहक बिक्री फिर्ता')}</option>
@@ -212,7 +212,7 @@ export function CreditNoteModal({
               'Specify exact reason for IRD audit trail...',
               'IRD अडिटको लागि स्पष्ट कारण लेख्नुहोस्...'
             )}
-            className="w-full px-3 py-2 text-xs leading-relaxed bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100"
+            className="w-full px-3 py-2 text-xs leading-relaxed bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100"
           />
         </div>
 

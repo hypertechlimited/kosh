@@ -3,23 +3,40 @@ import { computePartyBalances, computeTrialBalance } from '../doubleEntry';
 import { appendAuditLog } from '../ird/auditAndSeq';
 import { getGodownList } from '../ird/inventoryOps';
 import { getDefaultTaxRulePack } from '../tax/taxRulePack';
-import type { BusinessModePreset, CompanyProfile, KoshLedgerState } from '../types';
+import type {
+  BusinessModePreset,
+  CompanyProfile,
+  InstalledSignedPackRecord,
+  KoshLedgerState,
+  TrustedPublisherKeyRecord,
+} from '../types';
 import { BUILT_IN_KOSH_PLUGINS } from './builtInPlugs';
+import { evaluateDeclarativeRulesCore } from './ruleSandbox';
+import {
+  classifyPackTrust,
+  DEFAULT_TRUSTED_PUBLISHER_KEYS,
+  type SignedPluginPackEnvelope,
+  type VerifyPluginPackResult,
+} from './signedPacks';
 import {
   ALLOWED_PLUGIN_CAPABILITIES,
   MAX_CUSTOM_BANK_PARSERS,
   MAX_PRINT_FOOTER_LINE_CHARS,
   MAX_PRINT_FOOTER_LINES,
   type CustomBankParserSpec,
+  type DeclarativeValidatorRule,
   type KoshPluginDefinition,
   type ParsedBankLineCandidate,
   type PluginAuditFinding,
   type PluginAuditProjection,
+  type PluginCapability,
   type PluginReadSnapshot,
   type PluginReportMetric,
   type PreIssueDraft,
   type PreIssueFinding,
 } from './types';
+
+export const MAX_INSTALLED_SIGNED_PACKS = 12;
 
 export const DEFAULT_ENABLED_PLUGIN_IDS: readonly string[] = [
   'plug-nepal-qr-settlements',
@@ -35,10 +52,96 @@ function sortByManifestId(plugins: readonly KoshPluginDefinition[]): KoshPluginD
   return [...plugins].sort((a, b) => a.manifest.id.localeCompare(b.manifest.id));
 }
 
+export function getInstalledSignedPacks(company: CompanyProfile): InstalledSignedPackRecord[] {
+  return Array.isArray(company.installedSignedPacks) ? company.installedSignedPacks : [];
+}
+
+export function getTrustedPublisherKeys(company: CompanyProfile): TrustedPublisherKeyRecord[] {
+  return Array.isArray(company.trustedPublisherKeys) ? company.trustedPublisherKeys : [];
+}
+
+export function getEffectiveTrustedKeys(company: CompanyProfile): TrustedPublisherKeyRecord[] {
+  const pinned = getTrustedPublisherKeys(company);
+  const seen = new Set(pinned.map((k) => k.keyId));
+  return [
+    ...DEFAULT_TRUSTED_PUBLISHER_KEYS.filter((k) => !seen.has(k.keyId)),
+    ...pinned,
+  ];
+}
+
+/**
+ * Compiles persisted signed declarative packs into frozen runtime plugin definitions.
+ * Built-in manifest IDs can never be shadowed by an installed pack.
+ */
+export function compileInstalledSignedPlugins(company: CompanyProfile): KoshPluginDefinition[] {
+  const builtInIds = new Set(BUILT_IN_KOSH_PLUGINS.map((p) => p.manifest.id));
+  const trusted = getEffectiveTrustedKeys(company);
+  const out: KoshPluginDefinition[] = [];
+
+  for (const pack of getInstalledSignedPacks(company)) {
+    if (!pack || builtInIds.has(pack.id)) continue;
+    const caps = pack.capabilities.filter((c): c is PluginCapability =>
+      ALLOWED_PLUGIN_CAPABILITIES.includes(c as PluginCapability)
+    );
+    if (caps.length === 0) continue;
+
+    const trustTier = classifyPackTrust(
+      pack.publisherKeyId,
+      pack.publicKeySpkiBase64,
+      pack.signatureVerified,
+      trusted
+    );
+
+    const def: KoshPluginDefinition = {
+      manifest: {
+        id: pack.id,
+        name: pack.name,
+        nameNe: pack.nameNe || pack.name,
+        version: pack.version,
+        slot: pack.slot,
+        capabilities: caps,
+        description: pack.description || `Signed declarative ${pack.slot} pack (${pack.publisherKeyId}).`,
+        descriptionNe: pack.descriptionNe || pack.description || `हस्ताक्षरित प्याक (${pack.publisherKeyId})।`,
+        sandboxed: true,
+      },
+      trustTier,
+    };
+
+    if (pack.slot === 'INVOICE_VALIDATOR' && Array.isArray(pack.rules) && pack.rules.length > 0) {
+      const rules = pack.rules as DeclarativeValidatorRule[];
+      def.validateInvoiceDraft = (_snapshot, draft) =>
+        evaluateDeclarativeRulesCore(rules, draft, pack.id).findings.map(({ pluginId: _pid, ...rest }) => rest);
+    }
+
+    if (pack.slot === 'PRINT_TEMPLATE' && Array.isArray(pack.footerLines) && pack.footerLines.length > 0) {
+      const lines = pack.footerLines.slice(0, MAX_PRINT_FOOTER_LINES);
+      def.getPrintFooterLines = () => lines;
+    }
+
+    out.push(def);
+  }
+  return out;
+}
+
 export function getRegisteredPlugins(
-  extraPlugins: readonly KoshPluginDefinition[] = []
+  extraPlugins: readonly KoshPluginDefinition[] = [],
+  company?: CompanyProfile
 ): KoshPluginDefinition[] {
-  return sortByManifestId([...BUILT_IN_KOSH_PLUGINS, ...extraPlugins]);
+  const seen = new Set<string>();
+  const combined: KoshPluginDefinition[] = [];
+  const sources = [
+    BUILT_IN_KOSH_PLUGINS,
+    company ? compileInstalledSignedPlugins(company) : [],
+    extraPlugins,
+  ];
+  for (const list of sources) {
+    for (const p of list) {
+      if (seen.has(p.manifest.id)) continue;
+      seen.add(p.manifest.id);
+      combined.push(p);
+    }
+  }
+  return sortByManifestId(combined);
 }
 
 export function getEnabledPluginIds(company: CompanyProfile): string[] {
@@ -198,7 +301,7 @@ export function togglePluginInLedger(
   enabled: boolean,
   actor = state.company.operatorName
 ): KoshLedgerState {
-  const plug = BUILT_IN_KOSH_PLUGINS.find((p) => p.manifest.id === pluginId);
+  const plug = getRegisteredPlugins([], state.company).find((p) => p.manifest.id === pluginId);
   if (!plug) {
     throw new Error(`Unknown plugin "${pluginId}".`);
   }
@@ -382,6 +485,185 @@ export function removeCustomBankParserInLedger(
   };
 }
 
+export function installSignedPackInLedger(
+  state: KoshLedgerState,
+  verified: VerifyPluginPackResult,
+  actor = state.company.operatorName
+): KoshLedgerState {
+  if (!verified.valid || !verified.envelope) {
+    throw new Error(verified.error || 'Only valid verified plugin packs can be installed.');
+  }
+  const env: SignedPluginPackEnvelope = verified.envelope;
+  const manifest = env.manifest;
+  if (BUILT_IN_KOSH_PLUGINS.some((p) => p.manifest.id === manifest.id)) {
+    throw new Error(`Pack id "${manifest.id}" conflicts with a built-in plugin.`);
+  }
+  const existing = getInstalledSignedPacks(state.company);
+  const idx = existing.findIndex((p) => p.id === manifest.id);
+  if (idx === -1 && existing.length >= MAX_INSTALLED_SIGNED_PACKS) {
+    throw new Error(`Maximum of ${MAX_INSTALLED_SIGNED_PACKS} installed signed packs reached.`);
+  }
+  const dateAd = resolveActiveDateAd(state.company.activeDateAd);
+  const record: InstalledSignedPackRecord = {
+    id: manifest.id,
+    name: manifest.name,
+    nameNe: manifest.nameNe || manifest.name,
+    version: manifest.version,
+    slot: manifest.slot,
+    capabilities: [...manifest.capabilities],
+    ...(manifest.description ? { description: manifest.description } : {}),
+    ...(manifest.descriptionNe ? { descriptionNe: manifest.descriptionNe } : {}),
+    publisherKeyId: env.publisherKeyId,
+    publicKeySpkiBase64: env.publicKeySpkiBase64,
+    signatureBase64: env.signatureBase64,
+    canonicalPayload: env.canonicalPayload,
+    signatureVerified: verified.signatureVerified,
+    installedAtAd: dateAd,
+    ...(manifest.rules ? { rules: manifest.rules.map((r) => ({ ...r })) } : {}),
+    ...(manifest.footerLines ? { footerLines: [...manifest.footerLines] } : {}),
+  };
+
+  const nextPacks =
+    idx === -1 ? [...existing, record] : existing.map((item, i) => (i === idx ? record : item));
+  const enabledSet = new Set(getEnabledPluginIds(state.company));
+  enabledSet.add(manifest.id);
+
+  const auditLogs = appendAuditLog(state.auditLogs, {
+    timestampIso: new Date().toISOString(),
+    dateBs: adToBs(dateAd).formatted,
+    action: idx === -1 ? 'PLUGIN_SAVED' : 'PLUGIN_UPDATED',
+    entityType: 'PLUGIN',
+    entityRef: manifest.id,
+    actor,
+    summary: `${idx === -1 ? 'Installed' : 'Updated'} signed pack "${manifest.name}" (${env.publisherKeyId})`,
+    payloadSnapshot: JSON.stringify({
+      id: manifest.id,
+      version: manifest.version,
+      slot: manifest.slot,
+      publisherKeyId: env.publisherKeyId,
+      signatureVerified: verified.signatureVerified,
+    }),
+  });
+
+  return {
+    ...state,
+    company: {
+      ...state.company,
+      installedSignedPacks: nextPacks,
+      enabledPluginIds: Array.from(enabledSet).sort(),
+    },
+    auditLogs,
+  };
+}
+
+export function removeSignedPackInLedger(
+  state: KoshLedgerState,
+  packId: string,
+  actor = state.company.operatorName
+): KoshLedgerState {
+  const existing = getInstalledSignedPacks(state.company);
+  const target = existing.find((p) => p.id === packId);
+  if (!target) return state;
+
+  const nextPacks = existing.filter((p) => p.id !== packId);
+  const nextEnabled = getEnabledPluginIds(state.company).filter((id) => id !== packId);
+  const dateAd = resolveActiveDateAd(state.company.activeDateAd);
+  const auditLogs = appendAuditLog(state.auditLogs, {
+    timestampIso: new Date().toISOString(),
+    dateBs: adToBs(dateAd).formatted,
+    action: 'PLUGIN_REMOVED',
+    entityType: 'PLUGIN',
+    entityRef: packId,
+    actor,
+    summary: `Removed signed pack "${target.name}" (${packId})`,
+    payloadSnapshot: JSON.stringify({ id: packId }),
+  });
+
+  return {
+    ...state,
+    company: {
+      ...state.company,
+      installedSignedPacks: nextPacks,
+      enabledPluginIds: nextEnabled,
+    },
+    auditLogs,
+  };
+}
+
+export function pinPublisherKeyInLedger(
+  state: KoshLedgerState,
+  input: { keyId: string; label: string; publicKeySpkiBase64: string },
+  actor = state.company.operatorName
+): KoshLedgerState {
+  const keyId = input.keyId.trim();
+  const label = input.label.trim().slice(0, 64);
+  const spki = input.publicKeySpkiBase64.trim();
+  if (!/^[a-z0-9][a-z0-9-]{2,60}$/.test(keyId) || !label || !spki) {
+    throw new Error('Publisher key requires kebab-case keyId, label, and public key.');
+  }
+  const existing = getTrustedPublisherKeys(state.company);
+  const dateAd = resolveActiveDateAd(state.company.activeDateAd);
+  const record: TrustedPublisherKeyRecord = {
+    keyId,
+    label,
+    publicKeySpkiBase64: spki,
+    addedAtAd: dateAd,
+  };
+  const idx = existing.findIndex((k) => k.keyId === keyId);
+  const nextKeys =
+    idx === -1 ? [...existing, record] : existing.map((k, i) => (i === idx ? record : k));
+  const auditLogs = appendAuditLog(state.auditLogs, {
+    timestampIso: new Date().toISOString(),
+    dateBs: adToBs(dateAd).formatted,
+    action: 'PLUGIN_KEY_PINNED',
+    entityType: 'PLUGIN',
+    entityRef: keyId,
+    actor,
+    summary: `Pinned trusted publisher key "${label}" (${keyId})`,
+    payloadSnapshot: JSON.stringify({ keyId, label }),
+  });
+
+  return {
+    ...state,
+    company: {
+      ...state.company,
+      trustedPublisherKeys: nextKeys,
+    },
+    auditLogs,
+  };
+}
+
+export function revokePublisherKeyInLedger(
+  state: KoshLedgerState,
+  keyId: string,
+  actor = state.company.operatorName
+): KoshLedgerState {
+  const existing = getTrustedPublisherKeys(state.company);
+  const target = existing.find((k) => k.keyId === keyId);
+  if (!target) return state;
+
+  const dateAd = resolveActiveDateAd(state.company.activeDateAd);
+  const auditLogs = appendAuditLog(state.auditLogs, {
+    timestampIso: new Date().toISOString(),
+    dateBs: adToBs(dateAd).formatted,
+    action: 'PLUGIN_KEY_REVOKED',
+    entityType: 'PLUGIN',
+    entityRef: keyId,
+    actor,
+    summary: `Revoked trusted publisher key "${target.label}" (${keyId})`,
+    payloadSnapshot: JSON.stringify({ keyId }),
+  });
+
+  return {
+    ...state,
+    company: {
+      ...state.company,
+      trustedPublisherKeys: existing.filter((k) => k.keyId !== keyId),
+    },
+    auditLogs,
+  };
+}
+
 /**
  * Fault-isolated execution of all enabled audit plugs in deterministic manifest-id order.
  * Plugins receive only redacted, frozen projections — never raw state or secrets.
@@ -393,7 +675,7 @@ export function executeEnabledAuditPlugs(
   const enabledSet = new Set(getEnabledPluginIds(state.company));
   const snapshot = buildPluginReadSnapshot(state);
   const projection = buildPluginAuditProjection(state);
-  const registry = getRegisteredPlugins(extraPlugins);
+  const registry = getRegisteredPlugins(extraPlugins, state.company);
   const findings: PluginAuditFinding[] = [];
 
   for (const plug of registry) {
@@ -430,7 +712,7 @@ export function executeEnabledBankParserPlug(
   if (!enabledSet.has(pluginId)) {
     throw new Error(`Bank parser plug "${pluginId}" is not enabled.`);
   }
-  const plug = getRegisteredPlugins(extraPlugins).find((p) => p.manifest.id === pluginId);
+  const plug = getRegisteredPlugins(extraPlugins, state.company).find((p) => p.manifest.id === pluginId);
   if (!plug || !plug.manifest.capabilities.includes('parse:bank-statement') || !plug.parseBankCsv) {
     throw new Error(`Plugin "${pluginId}" does not hold parse:bank-statement capability.`);
   }
@@ -447,7 +729,7 @@ export function getEnabledPrintFooterLines(
 ): string[] {
   const enabledSet = new Set(getEnabledPluginIds(state.company));
   const snapshot = buildPluginReadSnapshot(state);
-  const registry = getRegisteredPlugins(extraPlugins);
+  const registry = getRegisteredPlugins(extraPlugins, state.company);
   const lines: string[] = [];
   for (const plug of registry) {
     if (!enabledSet.has(plug.manifest.id)) continue;
@@ -479,7 +761,7 @@ export function runPreIssueValidators(
   const enabledSet = new Set(getEnabledPluginIds(state.company));
   const snapshot = buildPluginReadSnapshot(state);
   const frozenDraft = Object.freeze({ ...draft });
-  const registry = getRegisteredPlugins(extraPlugins);
+  const registry = getRegisteredPlugins(extraPlugins, state.company);
   const findings: PreIssueFinding[] = [];
 
   for (const plug of registry) {
@@ -517,7 +799,7 @@ export function executeEnabledReportExtensions(
   const enabledSet = new Set(getEnabledPluginIds(state.company));
   const snapshot = buildPluginReadSnapshot(state);
   const projection = buildPluginAuditProjection(state);
-  const registry = getRegisteredPlugins(extraPlugins);
+  const registry = getRegisteredPlugins(extraPlugins, state.company);
   const metrics: PluginReportMetric[] = [];
 
   for (const plug of registry) {
@@ -550,7 +832,7 @@ export function runPluginConformanceSuite(
   const tbBefore = computeTrialBalance(state.accounts, state.journalEntries);
   const snapshot = buildPluginReadSnapshot(state);
   const projection = buildPluginAuditProjection(state);
-  const registry = getRegisteredPlugins(extraPlugins);
+  const registry = getRegisteredPlugins(extraPlugins, state.company);
   const findings: PluginAuditFinding[] = [];
 
   for (const plug of registry) {

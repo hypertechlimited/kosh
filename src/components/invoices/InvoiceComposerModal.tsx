@@ -9,6 +9,7 @@ import {
 import { tx } from '../../core/i18n';
 import { getGodownList, type CreateInvoiceLineInput } from '../../core/irdEngine';
 import { getPaymentChannelMeta, PAYMENT_CHANNELS } from '../../core/paymentsEngine';
+import type { PreIssueFinding } from '../../core/plugins/types';
 import type {
   DeliveryInfo,
   KoshLedgerState,
@@ -19,18 +20,18 @@ import type {
   TaxInvoice,
 } from '../../core/types';
 import { DynamicPaymentQr } from '../DynamicPaymentQr';
-import { Button, DualDateField, Modal, SegmentedTabs } from '../ui';
+import { Button, DualDateField, Modal, SegmentedTabs, StatusLabel } from '../ui';
 
 const INV_LABEL_CLASS = 'flex items-center min-h-4 text-xs font-medium text-slate-700 dark:text-slate-300 mb-1';
-const INV_SUBLABEL_CLASS = 'block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1';
+const INV_SUBLABEL_CLASS = 'block text-xs font-medium text-ink-secondary mb-1';
 const INV_SELECT_CLASS =
-  'w-full min-h-10 pl-3 pr-9 py-2 text-xs leading-normal bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100';
+  'w-full min-h-10 pl-3 pr-9 py-2 text-xs leading-normal bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100';
 const INV_INPUT_CLASS =
-  'w-full min-h-10 px-3 py-2 text-xs leading-normal bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100';
+  'w-full min-h-10 px-3 py-2 text-xs leading-normal bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100';
 const INV_COMPACT_INPUT_CLASS =
-  'w-full h-9 px-2.5 text-xs leading-normal bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100';
+  'w-full h-9 px-2.5 text-xs leading-normal bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100';
 const INV_COMPACT_SELECT_CLASS =
-  'w-full h-9 pl-2.5 pr-8 text-xs leading-normal bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100';
+  'w-full h-9 pl-2.5 pr-8 text-xs leading-normal bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 dark:focus-visible:outline-slate-100';
 
 export interface InvoiceComposerModalProps {
   open: boolean;
@@ -85,6 +86,7 @@ export interface InvoiceComposerModalProps {
     exportSalesAmount?: number;
     totalAmount: number;
   } | null;
+  preIssueFindings?: PreIssueFinding[];
   formError: string;
   creditLimitWarning: string;
   onSubmit: (e: React.FormEvent) => void;
@@ -135,6 +137,7 @@ export function InvoiceComposerModal({
   onSetLines,
   defaultLine,
   liveTotals,
+  preIssueFindings = [],
   formError,
   creditLimitWarning,
   onSubmit,
@@ -172,7 +175,7 @@ export function InvoiceComposerModal({
         }
       >
         <div className="flex flex-wrap items-center justify-between gap-2 -mt-2">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-ink-muted">
             {composerMode === 'QUOTATION'
               ? tx(
                   language,
@@ -351,7 +354,7 @@ export function InvoiceComposerModal({
                     {tx(language, 'Show Merchant QR', 'मर्चेन्ट QR देखाउनुहोस्')}
                   </Button>
                 ) : (
-                  <p className="flex items-center min-h-10 text-xs text-slate-500 dark:text-slate-400 leading-tight">
+                  <p className="flex items-center min-h-10 text-xs text-ink-muted leading-tight">
                     {tx(
                       language,
                       'Recorded as Pending Match until reconciled.',
@@ -463,13 +466,13 @@ export function InvoiceComposerModal({
                   )}
                 </span>
                 {showDelivery ? (
-                  <ChevronUp className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                  <ChevronUp className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
                 ) : (
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                  <ChevronDown className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
                 )}
               </button>
               {showDelivery && (
-                <div className="p-3 grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800">
+                <div className="p-3 grid grid-cols-1 sm:grid-cols-3 gap-3 bg-surface-panel border-t border-border-hairline">
                   {onSetDispatchGodownId && godowns.length > 0 && (
                     <div>
                       <label htmlFor="inv-godown" className={INV_SUBLABEL_CLASS}>
@@ -704,7 +707,7 @@ export function InvoiceComposerModal({
                             next[idx] = { ...line, unit: nextUnit, unitPrice: nextPrice };
                             onSetLines(next);
                           }}
-                          className="w-full h-7 pl-2 pr-6 text-xs leading-normal bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+                          className="w-full h-7 pl-2 pr-6 text-xs leading-normal bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
                         >
                           <option value={invItem.unit}>{invItem.unit}</option>
                           <option value={invItem.altUnit}>
@@ -824,7 +827,7 @@ export function InvoiceComposerModal({
                             next[idx] = baseLine;
                             onSetLines(next);
                           }}
-                          className="w-full h-9 pl-2 pr-7 text-xs leading-normal bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+                          className="w-full h-9 pl-2 pr-7 text-xs leading-normal bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
                         >
                           <option value="VAT13">{tx(language, '13% VAT', '१३% भ्याट')}</option>
                           <option value="EXEMPT">{tx(language, 'Exempt', 'भ्याट छुट')}</option>
@@ -847,7 +850,7 @@ export function InvoiceComposerModal({
                       </div>
                       {((line.exciseRatePercent ?? 0) > 0 || (line.esfRatePercent ?? 0) > 0) && (
                         <div className="flex items-center gap-1.5">
-                          <label htmlFor={`line-tax-rate-${idx}`} className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                          <label htmlFor={`line-tax-rate-${idx}`} className="text-xs text-ink-muted whitespace-nowrap">
                             {(line.esfRatePercent ?? 0) > 0 ? 'ESF %' : 'Excise %'}
                           </label>
                           <input
@@ -878,8 +881,8 @@ export function InvoiceComposerModal({
           </div>
 
           {liveTotals && (
-            <div className="border-t border-slate-200 dark:border-slate-800 pt-4 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+            <div className="border-t border-border-hairline pt-4 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+              <p className="text-xs text-ink-muted">
                 {composerMode === 'QUOTATION'
                   ? tx(
                       language,
@@ -894,40 +897,40 @@ export function InvoiceComposerModal({
               </p>
               <div className="w-full sm:w-64 space-y-1.5 text-xs">
                 {(liveTotals.exciseAmount ?? 0) > 0 && (
-                  <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                  <div className="flex justify-between text-ink-secondary">
                     <span>{tx(language, 'Excise Duty (GL 2110)', 'अन्तःशुल्क (GL 2110)')}</span>
                     <span className="font-mono tabular-nums">{formatNpr(liveTotals.exciseAmount ?? 0, true, language)}</span>
                   </div>
                 )}
-                <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                <div className="flex justify-between text-ink-secondary">
                   <span>{tx(language, 'Taxable Amount', 'करयोग्य रकम')}</span>
                   <span className="font-mono tabular-nums">{formatNpr(liveTotals.taxableAmount, true, language)}</span>
                 </div>
                 {liveTotals.nonTaxableAmount > 0 && (
-                  <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                  <div className="flex justify-between text-ink-secondary">
                     <span>{tx(language, 'VAT Exempt', 'भ्याट छुट')}</span>
                     <span className="font-mono tabular-nums">{formatNpr(liveTotals.nonTaxableAmount, true, language)}</span>
                   </div>
                 )}
                 {(liveTotals.exportSalesAmount ?? 0) > 0 && (
-                  <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                  <div className="flex justify-between text-ink-secondary">
                     <span>{tx(language, '0% Export Sales', '०% निर्यात बिक्री')}</span>
                     <span className="font-mono tabular-nums">{formatNpr(liveTotals.exportSalesAmount ?? 0, true, language)}</span>
                   </div>
                 )}
                 {(liveTotals.hstAmount ?? 0) > 0 && (
-                  <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                  <div className="flex justify-between text-ink-secondary">
                     <span>{tx(language, 'Health Service Tax (5%)', 'स्वास्थ्य सेवा कर (५%)')}</span>
                     <span className="font-mono tabular-nums">{formatNpr(liveTotals.hstAmount ?? 0, true, language)}</span>
                   </div>
                 )}
                 {(liveTotals.esfAmount ?? 0) > 0 && (
-                  <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                  <div className="flex justify-between text-ink-secondary">
                     <span>{tx(language, 'Education Service Fee', 'शिक्षा सेवा शुल्क')}</span>
                     <span className="font-mono tabular-nums">{formatNpr(liveTotals.esfAmount ?? 0, true, language)}</span>
                   </div>
                 )}
-                <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                <div className="flex justify-between text-ink-secondary">
                   <span>
                     {isPanOnlyCompany
                       ? tx(language, 'VAT (N/A — PAN Bill)', 'भ्याट (लाग्दैन — पान बिल)')
@@ -935,7 +938,7 @@ export function InvoiceComposerModal({
                   </span>
                   <span className="font-mono tabular-nums">{formatNpr(liveTotals.vatAmount, true, language)}</span>
                 </div>
-                <div className="flex justify-between text-sm font-semibold text-slate-900 dark:text-slate-100 border-t border-slate-200 dark:border-slate-800 pt-1.5">
+                <div className="flex justify-between text-sm font-semibold text-ink-primary border-t border-border-hairline pt-1.5">
                   <span>{tx(language, 'Grand Total', 'कुल जम्मा')}</span>
                   <span className="font-mono tabular-nums">{formatNpr(liveTotals.totalAmount, true, language)}</span>
                 </div>
@@ -943,11 +946,38 @@ export function InvoiceComposerModal({
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+          {composerMode === 'INVOICE' && preIssueFindings.length > 0 && (
+            <div className="divide-y divide-border-hairline border border-border-hairline rounded-md bg-slate-50/70 dark:bg-slate-800/40 px-3 py-1.5 text-xs">
+              {preIssueFindings.map((f, i) => (
+                <div key={`${f.pluginId}-${f.code}-${i}`} className="py-1.5 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium text-ink-primary">
+                      {f.title}{' '}
+                      <span className="font-mono text-ink-muted">· {f.pluginId}</span>
+                    </p>
+                    <p className="text-ink-muted mt-0.5">{f.detail}</p>
+                  </div>
+                  <StatusLabel
+                    tone={f.severity === 'BLOCK' ? 'critical' : f.severity === 'WARN' ? 'caution' : 'neutral'}
+                    showIcon={false}
+                  >
+                    {f.severity}
+                  </StatusLabel>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-3 pt-2 border-t border-border-hairline">
             <Button size="sm" variant="secondary" onClick={onClose}>
               {tx(language, 'Cancel', 'रद्द')}
             </Button>
-            <Button type="submit" size="sm" variant="primary">
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              disabled={composerMode === 'INVOICE' && preIssueFindings.some((f) => f.severity === 'BLOCK')}
+            >
               {composerMode === 'QUOTATION'
                 ? tx(language, 'Save Proforma Quotation', 'कोटेसन सुरक्षित गर्नुहोस्')
                 : tx(language, 'Post Tax Invoice', 'कर बीजक जारी गर्नुहोस्')}
@@ -973,13 +1003,13 @@ export function InvoiceComposerModal({
             language={language}
           />
           <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1">
-            <p className="font-semibold text-slate-900 dark:text-slate-100">{state.company.legalName}</p>
+            <p className="font-semibold text-ink-primary">{state.company.legalName}</p>
             {liveTotals && (
               <p className="font-mono text-sm font-bold text-teal-800 dark:text-teal-300">
                 {formatNpr(liveTotals.totalAmount, true, language)}
               </p>
             )}
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-ink-muted">
               {tx(
                 language,
                 'Ask customer to scan & pay, then enter their PRN/Txn ID above. Verification remains manual or via bank CSV import.',

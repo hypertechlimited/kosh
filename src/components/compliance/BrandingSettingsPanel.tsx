@@ -49,12 +49,12 @@ export const BrandingSettingsPanel: React.FC<BrandingSettingsPanelProps> = ({
   };
 
   return (
-    <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-4">
+    <div className="pt-5 border-t border-border-hairline space-y-4">
       <div>
-        <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <h4 className="text-sm font-semibold text-ink-primary">
           {tx(language, 'Invoice Branding & WhatsApp Share Details', 'बीजक ब्रान्डिङ र WhatsApp विवरण')}
         </h4>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+        <p className="text-xs text-ink-muted mt-0.5">
           {tx(
             language,
             'PNG, JPEG, or WebP under 250 KB. Stored offline on this device and printed on A4 invoices and balance confirmations.',
@@ -71,7 +71,7 @@ export const BrandingSettingsPanel: React.FC<BrandingSettingsPanelProps> = ({
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 rounded-md p-3.5 space-y-2.5">
+        <div className="border border-border-hairline bg-white dark:bg-slate-900/50 rounded-md p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="font-medium text-slate-800 dark:text-slate-200">{tx(language, 'Business Logo', 'व्यवसायको लोगो')}</span>
             {company.logoDataUrl && !disabled && (
@@ -109,7 +109,7 @@ export const BrandingSettingsPanel: React.FC<BrandingSettingsPanelProps> = ({
           </label>
         </div>
 
-        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 rounded-md p-3.5 space-y-2.5">
+        <div className="border border-border-hairline bg-white dark:bg-slate-900/50 rounded-md p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="font-medium text-slate-800 dark:text-slate-200">{tx(language, 'Authorized Signature & Stamp', 'अधिकृत हस्ताक्षर र छाप')}</span>
             {company.stampSignatureDataUrl && !disabled && (
@@ -160,7 +160,7 @@ export const BrandingSettingsPanel: React.FC<BrandingSettingsPanelProps> = ({
             value={bankText}
             onChange={(e) => setBankText(e.target.value)}
             placeholder="e.g. Nabil Bank 01234567890 · Fonepay ID: KOSH-KTM"
-            className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+            className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
           />
         </div>
         <button

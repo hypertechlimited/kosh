@@ -65,7 +65,7 @@ export function CbmsModals({
         maxWidthClass="max-w-2xl"
       >
         <div className="space-y-3">
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+          <p className="text-xs text-ink-secondary">
             {tx(
               language,
               'Taxpayer profile, software controls, monotonic FY counters, and up to 20 sample invoices formatted for IRD Annex 3 electronic billing application.',
@@ -129,7 +129,7 @@ export function CbmsModals({
         size="lg"
       >
         <div className="space-y-3">
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+          <p className="text-xs text-ink-secondary">
             {tx(
               language,
               'Use these validated payload fields to file queued bills manually on the IRD CBMS portal whenever automated transmission is offline.',

@@ -92,7 +92,7 @@ export const FixedAssetModals: React.FC<FixedAssetModalsProps> = ({
               value={assetName}
               onChange={(e) => onChangeAssetName(e.target.value)}
               placeholder="Laptop Dell Latitude"
-              className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+              className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
             />
           </div>
           <div>
@@ -103,7 +103,7 @@ export const FixedAssetModals: React.FC<FixedAssetModalsProps> = ({
               id="fa-pool"
               value={assetPool}
               onChange={(e) => onChangeAssetPool(e.target.value as TaxAssetPool)}
-              className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+              className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
             >
               {(Object.keys(SCHEDULE_2_POOL_RATES) as TaxAssetPool[]).map((p) => (
                 <option key={p} value={p}>
@@ -133,7 +133,7 @@ export const FixedAssetModals: React.FC<FixedAssetModalsProps> = ({
                 step="0.01"
                 value={assetCost}
                 onChange={(e) => onChangeAssetCost(e.target.value)}
-                className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
+                className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono"
               />
             </div>
           </div>
@@ -148,7 +148,7 @@ export const FixedAssetModals: React.FC<FixedAssetModalsProps> = ({
                 min="1"
                 value={assetLife}
                 onChange={(e) => onChangeAssetLife(e.target.value)}
-                className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
+                className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono"
               />
             </div>
           )}
@@ -175,10 +175,10 @@ export const FixedAssetModals: React.FC<FixedAssetModalsProps> = ({
         }
       >
         <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded text-xs space-y-1">
-          <p className="font-semibold text-slate-900 dark:text-slate-100">{disposeTarget?.name}</p>
-          <p className="text-slate-600 dark:text-slate-400">
+          <p className="font-semibold text-ink-primary">{disposeTarget?.name}</p>
+          <p className="text-ink-secondary">
             {tx(language, 'Remaining Book WDV:', 'बाँकी किताब मूल्य (WDV):')}{' '}
-            <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+            <span className="font-mono font-semibold text-ink-primary">
               {formatNpr(disposeWdv, true, language)}
             </span>
           </p>
@@ -213,7 +213,7 @@ export const FixedAssetModals: React.FC<FixedAssetModalsProps> = ({
                 step="0.01"
                 value={disposeProceeds}
                 onChange={(e) => onChangeDisposeProceeds(e.target.value)}
-                className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md font-mono"
+                className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md font-mono"
               />
             </div>
             <div>
@@ -224,7 +224,7 @@ export const FixedAssetModals: React.FC<FixedAssetModalsProps> = ({
                 id="disp-mode"
                 value={disposeMode}
                 onChange={(e) => onChangeDisposeMode(e.target.value as 'CASH' | 'BANK_QR')}
-                className="w-full min-h-10 px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                className="w-full min-h-10 px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-ink-primary"
               >
                 <option value="BANK_QR">{tx(language, 'Bank Account (GL 1020)', 'बैंक खाता (GL १०२०)')}</option>
                 <option value="CASH">{tx(language, 'Cash in Hand (GL 1010)', 'नगद खाता (GL १०१०)')}</option>
@@ -241,7 +241,7 @@ export const FixedAssetModals: React.FC<FixedAssetModalsProps> = ({
               value={disposeReason}
               onChange={(e) => onChangeDisposeReason(e.target.value)}
               placeholder={tx(language, 'e.g. Sold old laptop to staff / scrapped', 'उदा. पुरानो ल्यापटप बिक्री')}
-              className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+              className="w-full min-h-10 px-3 py-2 bg-white dark:bg-slate-950 text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">

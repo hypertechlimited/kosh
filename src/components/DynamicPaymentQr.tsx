@@ -59,7 +59,7 @@ export const DynamicPaymentQr: React.FC<DynamicPaymentQrProps> = ({
     return (
       <div className={`flex flex-col items-center ${compact ? 'gap-0.5' : 'gap-2'}`}>
         <img src={staticQrImageUrl} alt={alt} className={className} />
-        <span className="text-xs text-slate-500 dark:text-slate-400">
+        <span className="text-xs text-ink-muted">
           {compact
             ? tx(language, 'Pay QR', 'पे QR')
             : tx(language, 'Static merchant QR (customer enters amount)', 'स्थिर मर्चेन्ट QR (ग्राहकले रकम राख्ने)')}

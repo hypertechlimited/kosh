@@ -795,6 +795,8 @@ export type AuditAction =
   | 'PLUGIN_SAVED'
   | 'PLUGIN_UPDATED'
   | 'PLUGIN_REMOVED'
+  | 'PLUGIN_KEY_PINNED'
+  | 'PLUGIN_KEY_REVOKED'
   | 'BUSINESS_MODE_PLUGIN_SYNC'
   | 'CA_AUDIT_VERIFIED'
   | 'SEED_LEDGER'
@@ -915,6 +917,8 @@ export interface CompanyProfile {
   staffGuardrails?: StaffGuardrailsConfig;
   enabledPluginIds?: string[];
   customBankParsers?: SavedCustomBankParserSpec[];
+  installedSignedPacks?: InstalledSignedPackRecord[];
+  trustedPublisherKeys?: TrustedPublisherKeyRecord[];
   bankDetailsText?: string; // free-text bank account line used on share messages and printouts
   logoDataUrl?: string; // validated PNG/JPEG/WebP data URL (<= 250 KB)
   stampSignatureDataUrl?: string; // validated PNG/JPEG/WebP data URL (<= 250 KB)
@@ -1095,6 +1099,42 @@ export interface SavedCustomBankParserSpec {
   mdrColumn?: string;
   netColumn?: string;
   defaultChannel?: PaymentChannel;
+}
+
+export interface TrustedPublisherKeyRecord {
+  keyId: string;
+  label: string;
+  publicKeySpkiBase64: string;
+  addedAtAd?: string;
+}
+
+export interface InstalledSignedPackRule {
+  kind: 'CASH_LIMIT' | 'REQUIRE_BUYER_PAN' | 'REQUIRE_BATCH_EXPIRY' | 'MIN_ITEM_COUNT';
+  code: string;
+  title: string;
+  severity: 'WARN' | 'BLOCK';
+  thresholdNpr?: number;
+  requireVat?: boolean;
+  minCount?: number;
+}
+
+export interface InstalledSignedPackRecord {
+  id: string;
+  name: string;
+  nameNe: string;
+  version: string;
+  slot: 'INVOICE_VALIDATOR' | 'PRINT_TEMPLATE' | 'BANK_PARSER';
+  capabilities: string[];
+  description?: string;
+  descriptionNe?: string;
+  publisherKeyId: string;
+  publicKeySpkiBase64: string;
+  signatureBase64: string;
+  canonicalPayload: string;
+  signatureVerified: boolean;
+  installedAtAd: string;
+  rules?: InstalledSignedPackRule[];
+  footerLines?: string[];
 }
 
 export interface TaxRulePack {

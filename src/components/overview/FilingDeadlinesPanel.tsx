@@ -39,14 +39,14 @@ export const FilingDeadlinesPanel: React.FC<FilingDeadlinesPanelProps> = ({
   };
 
   return (
-    <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
+    <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <CalendarClock className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+          <h3 className="text-sm font-semibold text-ink-primary flex items-center gap-2">
+            <CalendarClock className="w-4 h-4 text-ink-muted" aria-hidden="true" />
             {tx(language, 'Monthly IRD Filing Deadlines & VAT Maskebari', 'मासिक IRD दाखिला म्याद र भ्याट मास्केबारी')}
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-ink-muted mt-0.5">
             {tx(
               language,
               `Period ${vatBreakdown.monthPrefix} BS (due by 25th of following month)`,
@@ -66,7 +66,7 @@ export const FilingDeadlinesPanel: React.FC<FilingDeadlinesPanelProps> = ({
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {deadlines.map((d) => (
-          <div key={d.id} className="border border-slate-200 dark:border-slate-800 rounded-md p-3.5 space-y-2">
+          <div key={d.id} className="border border-border-hairline rounded-md p-3.5 space-y-2">
             <div className="flex items-start justify-between gap-2">
               <p className="text-xs font-medium text-slate-800 dark:text-slate-200 leading-snug">
                 {language === 'ne' ? d.labelNe : d.label}
@@ -82,10 +82,10 @@ export const FilingDeadlinesPanel: React.FC<FilingDeadlinesPanelProps> = ({
                 {statusText(d.status, d.daysRemaining)}
               </span>
             </div>
-            <p className="text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+            <p className="text-lg font-semibold font-mono tabular-nums text-ink-primary">
               {formatNpr(d.amountDueNpr, true, language)}
             </p>
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex items-center justify-between text-xs text-ink-muted">
               <span>{tx(language, 'Due:', 'म्याद:')} {formatBsDisplay(d.dueDateBs, language)}</span>
               {d.id === 'vat' && (d.creditCarryForwardNpr ?? 0) > 0 && (
                 <span className="text-slate-700 dark:text-slate-300 font-medium">
@@ -104,24 +104,24 @@ export const FilingDeadlinesPanel: React.FC<FilingDeadlinesPanelProps> = ({
       {state.company.isVatRegistered !== false && (
         <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
           <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded">
-            <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Output VAT', 'बिक्री भ्याट')}</p>
-            <p className="font-mono font-semibold text-slate-900 dark:text-slate-100">{formatNpr(vatBreakdown.outputVat, true, language)}</p>
+            <p className="text-ink-muted">{tx(language, 'Output VAT', 'बिक्री भ्याट')}</p>
+            <p className="font-mono font-semibold text-ink-primary">{formatNpr(vatBreakdown.outputVat, true, language)}</p>
           </div>
           <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded">
-            <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Credit Notes', 'बिक्री फिर्ता')}</p>
-            <p className="font-mono font-semibold text-slate-900 dark:text-slate-100">-{formatNpr(vatBreakdown.creditNoteVat, true, language)}</p>
+            <p className="text-ink-muted">{tx(language, 'Credit Notes', 'बिक्री फिर्ता')}</p>
+            <p className="font-mono font-semibold text-ink-primary">-{formatNpr(vatBreakdown.creditNoteVat, true, language)}</p>
           </div>
           <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded">
-            <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Input VAT', 'खरिद भ्याट')}</p>
-            <p className="font-mono font-semibold text-slate-900 dark:text-slate-100">-{formatNpr(vatBreakdown.inputVat, true, language)}</p>
+            <p className="text-ink-muted">{tx(language, 'Input VAT', 'खरिद भ्याट')}</p>
+            <p className="font-mono font-semibold text-ink-primary">-{formatNpr(vatBreakdown.inputVat, true, language)}</p>
           </div>
           <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded">
-            <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Debit Notes', 'खरिद फिर्ता')}</p>
-            <p className="font-mono font-semibold text-slate-900 dark:text-slate-100">+{formatNpr(vatBreakdown.debitNoteVat, true, language)}</p>
+            <p className="text-ink-muted">{tx(language, 'Debit Notes', 'खरिद फिर्ता')}</p>
+            <p className="font-mono font-semibold text-ink-primary">+{formatNpr(vatBreakdown.debitNoteVat, true, language)}</p>
           </div>
           <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded">
-            <p className="text-slate-500 dark:text-slate-400">{tx(language, 'Prior Credit', 'अघिल्लो क्रेडिट')}</p>
-            <p className="font-mono font-semibold text-slate-900 dark:text-slate-100">-{formatNpr(vatBreakdown.priorCreditApplied, true, language)}</p>
+            <p className="text-ink-muted">{tx(language, 'Prior Credit', 'अघिल्लो क्रेडिट')}</p>
+            <p className="font-mono font-semibold text-ink-primary">-{formatNpr(vatBreakdown.priorCreditApplied, true, language)}</p>
           </div>
           <div className="p-2 bg-slate-100 dark:bg-slate-800 rounded border border-slate-300 dark:border-slate-700">
             <p className="text-slate-700 dark:text-slate-300">{vatBreakdown.netPayable > 0 ? tx(language, 'Net Payable', 'तिर्नुपर्ने') : tx(language, 'Carry Forward', 'अर्को महिना')}</p>

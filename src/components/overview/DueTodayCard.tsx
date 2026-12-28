@@ -74,12 +74,12 @@ export const DueTodayCard: React.FC<DueTodayCardProps> = ({
   return (
     <section
       aria-label={tx(language, 'Due today action queue', 'आज गर्नुपर्ने कार्यसूची')}
-      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden"
+      className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden"
     >
-      <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      <div className="px-5 py-3.5 border-b border-border-hairline flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <CalendarClock className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <CalendarClock className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-ink-primary">
             {tx(language, 'Due Today & CBMS Watch', 'आजको कार्यसूची र CBMS सीमा')}
           </h2>
           {due.totalActionCount > 0 ? (
@@ -107,16 +107,16 @@ export const DueTodayCard: React.FC<DueTodayCardProps> = ({
         {/* Column 1: Overdue Udharo + 1-tap Reminder Copy */}
         <div className="p-4 sm:p-5 space-y-3 text-xs">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
+            <span className="font-semibold text-ink-primary">
               {tx(language, 'Overdue Udharo (31d+)', 'भाखा नाघेको उधारो (३१+ दिन)')}
             </span>
-            <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+            <span className="font-mono tabular-nums text-ink-muted">
               {formatNpr(due.overdueUdharoTotalNpr, false, language)}
             </span>
           </div>
 
           {topOverdue.length === 0 ? (
-            <p className="text-slate-500 dark:text-slate-400">
+            <p className="text-ink-muted">
               {tx(language, 'No receivables overdue past 30 days.', '३० दिन नाघेको कुनै उधारो छैन।')}
             </p>
           ) : (
@@ -127,10 +127,10 @@ export const DueTodayCard: React.FC<DueTodayCardProps> = ({
                   className="flex items-center justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-800 last:border-b-0"
                 >
                   <div className="min-w-0">
-                    <p className="font-medium text-slate-900 dark:text-slate-100 truncate">
+                    <p className="font-medium text-ink-primary truncate">
                       {row.partyName}
                     </p>
-                    <p className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <p className="font-mono tabular-nums text-ink-muted">
                       {formatNpr(row.overdueAmountNpr, false, language)} · {row.oldestBucket}
                     </p>
                   </div>
@@ -158,16 +158,16 @@ export const DueTodayCard: React.FC<DueTodayCardProps> = ({
         {/* Column 2: Maturing PDCs + Urgent Statutory Deadlines */}
         <div className="p-4 sm:p-5 space-y-3 text-xs">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
+            <span className="font-semibold text-ink-primary">
               {tx(language, 'PDCs & Statutory Due (7d)', 'चेक र कर म्याद (७ दिन)')}
             </span>
-            <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+            <span className="font-mono tabular-nums text-ink-muted">
               {formatCount(due.maturingPdcs.length + due.urgentDeadlines.length, language)}
             </span>
           </div>
 
           {due.urgentDeadlines.length === 0 && topPdcs.length === 0 ? (
-            <p className="text-slate-500 dark:text-slate-400">
+            <p className="text-ink-muted">
               {tx(language, 'No PDCs or IRD deadlines due within 7 days.', '७ दिनभित्र म्याद पुग्ने चेक वा कर छैन।')}
             </p>
           ) : (
@@ -189,7 +189,7 @@ export const DueTodayCard: React.FC<DueTodayCardProps> = ({
                       {language === 'ne' ? d.labelNe : d.label}
                     </span>
                   </span>
-                  <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
+                  <span className="font-mono tabular-nums text-ink-primary whitespace-nowrap shrink-0">
                     {formatNpr(d.amountDueNpr, false, language)}
                   </span>
                 </button>
@@ -202,12 +202,12 @@ export const DueTodayCard: React.FC<DueTodayCardProps> = ({
                   className="w-full text-left flex items-center justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-800 last:border-b-0 hover:text-slate-950 dark:hover:text-white"
                 >
                   <span className="inline-flex items-center gap-1.5 min-w-0">
-                    <Receipt className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
+                    <Receipt className="w-3.5 h-3.5 text-ink-muted shrink-0" aria-hidden="true" />
                     <span className="truncate text-slate-800 dark:text-slate-200">
                       {pdc.partyName} · {formatBsDisplay(pdc.maturityDateBs, language)}
                     </span>
                   </span>
-                  <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
+                  <span className="font-mono tabular-nums text-ink-primary whitespace-nowrap shrink-0">
                     {formatNpr(pdc.amount, false, language)}
                   </span>
                 </button>
@@ -219,7 +219,7 @@ export const DueTodayCard: React.FC<DueTodayCardProps> = ({
         {/* Column 3: IRD NPR 20 Crore CBMS Mandate Turnover Watcher */}
         <div className="p-4 sm:p-5 space-y-3 text-xs">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
+            <span className="font-semibold text-ink-primary">
               {tx(language, 'CBMS Rs. 20 Cr Threshold', 'CBMS रु. २० करोड सीमा')}
             </span>
             {cbmsTurnover.tier === 'MANDATORY' ? (
@@ -239,10 +239,10 @@ export const DueTodayCard: React.FC<DueTodayCardProps> = ({
 
           <div className="space-y-1.5">
             <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
-              <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <span className="text-sm font-semibold text-ink-primary">
                 {formatNpr(cbmsTurnover.annualTurnoverNpr, true, language)}
               </span>
-              <span className="text-slate-500 dark:text-slate-400">
+              <span className="text-ink-muted">
                 {cbmsTurnover.percent.toFixed(1)}%
               </span>
             </div>
@@ -259,7 +259,7 @@ export const DueTodayCard: React.FC<DueTodayCardProps> = ({
                 style={{ width: `${Math.max(2, cbmsTurnover.percent)}%` }}
               />
             </div>
-            <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
+            <p className="text-ink-muted leading-relaxed">
               {tx(
                 language,
                 `FY ${cbmsTurnover.fiscalYear} active bills vs ${formatNpr(CBMS_TURNOVER_THRESHOLD_NPR, false, language)} IRD real-time CBMS mandate.`,

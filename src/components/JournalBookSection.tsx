@@ -275,13 +275,13 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
 
   return (
     <div className="space-y-4">
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+        <div className="px-5 py-4 border-b border-border-hairline flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base font-semibold text-ink-primary">
               {tx(language, 'General Journal Book & Manual Vouchers', 'जर्नल किताब र म्यानुअल भौचर')}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               {tx(
                 language,
                 'Append-only Dr/Cr ledger. Correct manual vouchers with one-click Reverse & Repost.',
@@ -320,8 +320,8 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                   onClick={() => setSourceFilter(f.id)}
                   className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap ${
                     sourceFilter === f.id
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      ? 'bg-surface-panel text-ink-primary shadow-xs'
+                      : 'text-ink-secondary hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   {f.label}
@@ -347,7 +347,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
         </div>
 
         {filteredEntries.length === 0 ? (
-          <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+          <div className="p-8 text-center text-xs text-ink-muted">
             <BookOpen className="w-6 h-6 mx-auto text-slate-400 dark:text-slate-500 mb-2" aria-hidden="true" />
             <p>{tx(language, 'No journal vouchers match the current filter.', 'छानिएको फिल्टरमा कुनै जर्नल भौचर भेटिएन।')}</p>
           </div>
@@ -360,8 +360,8 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
               return (
                 <div key={entry.id} className="p-4 sm:px-5 space-y-2.5 text-xs">
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-500 dark:text-slate-400">
-                      <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{entry.voucherNo}</span>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-muted">
+                      <span className="font-mono font-semibold text-ink-primary">{entry.voucherNo}</span>
                       <span aria-hidden="true">·</span>
                       <span>{formatBsDisplay(entry.dateBs, language)}</span>
                       <span aria-hidden="true">·</span>
@@ -382,7 +382,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                           {tx(language, 'Reverse & Repost', 'उल्टो र पुनः पोस्ट')}
                         </button>
                       )}
-                      <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+                      <span className="font-mono tabular-nums font-semibold text-ink-primary">
                         {formatNpr(entryDebit, true, language)}
                       </span>
                     </div>
@@ -400,7 +400,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                             <span className="font-mono text-slate-400 dark:text-slate-500 mr-1.5">{line.accountCode}</span>
                             {language === 'ne' ? (acc?.nameNe ?? acc?.name ?? line.accountCode) : (acc?.name ?? line.accountCode)}
                           </span>
-                          <span className="font-mono tabular-nums shrink-0 text-slate-900 dark:text-slate-100">
+                          <span className="font-mono tabular-nums shrink-0 text-ink-primary">
                             {line.debit > 0
                               ? `Dr ${formatNpr(line.debit, false, language)}`
                               : `Cr ${formatNpr(line.credit, false, language)}`}
@@ -426,7 +426,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                             const acc = accountMap.get(line.accountCode);
                             return (
                               <span className="text-slate-800 dark:text-slate-200">
-                                <span className="font-mono text-slate-500 dark:text-slate-400 mr-1.5">{line.accountCode}</span>
+                                <span className="font-mono text-ink-muted mr-1.5">{line.accountCode}</span>
                                 {language === 'ne' ? (acc?.nameNe ?? acc?.name ?? line.accountCode) : (acc?.name ?? line.accountCode)}
                               </span>
                             );
@@ -444,7 +444,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                           align: 'right',
                           numeric: true,
                           cell: (line) => (
-                            <span className="text-slate-900 dark:text-slate-100">
+                            <span className="text-ink-primary">
                               {line.debit > 0 ? formatNpr(line.debit, false, language) : '-'}
                             </span>
                           ),
@@ -455,7 +455,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                           align: 'right',
                           numeric: true,
                           cell: (line) => (
-                            <span className="text-slate-900 dark:text-slate-100">
+                            <span className="text-ink-primary">
                               {line.credit > 0 ? formatNpr(line.credit, false, language) : '-'}
                             </span>
                           ),
@@ -488,7 +488,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
         )}
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-slate-500 dark:text-slate-400">{tx(language, 'Quick Templates:', 'छिटो नमुना:')}</span>
+          <span className="text-ink-muted">{tx(language, 'Quick Templates:', 'छिटो नमुना:')}</span>
           <button
             type="button"
             onClick={() => applyPreset('CASH_BANK')}
@@ -539,7 +539,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                 value={narration}
                 onChange={(e) => setNarration(e.target.value)}
                 placeholder={tx(language, 'e.g. Cash deposited to Nabil Bank', 'उदा. नबिल बैंकमा नगद जम्मा')}
-                className="w-full h-10 px-3 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+                className="w-full h-10 px-3 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
               />
             </div>
           </div>
@@ -579,7 +579,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                     aria-label={`Account for line ${idx + 1}`}
                     value={line.accountCode}
                     onChange={(e) => handleUpdateLine(idx, { accountCode: e.target.value })}
-                    className="w-full h-9 px-2.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded"
+                    className="w-full h-9 px-2.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded"
                   >
                     {state.accounts.map((acc) => (
                       <option key={acc.code} value={acc.code}>
@@ -603,7 +603,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                         credit: val.trim() !== '' && val.trim() !== '0' ? '' : line.credit,
                       });
                     }}
-                    className="w-full h-9 px-2.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono tabular-nums text-right"
+                    className="w-full h-9 px-2.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono tabular-nums text-right"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -621,7 +621,7 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                         debit: val.trim() !== '' && val.trim() !== '0' ? '' : line.debit,
                       });
                     }}
-                    className="w-full h-9 px-2.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded font-mono tabular-nums text-right"
+                    className="w-full h-9 px-2.5 bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded font-mono tabular-nums text-right"
                   />
                 </div>
                 <div className="sm:col-span-3 flex items-center justify-end gap-2">

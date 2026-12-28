@@ -12,7 +12,14 @@ import {
   buildPluginAuditProjection,
   executeEnabledAuditPlugs,
   executeEnabledReportExtensions,
+  getRegisteredPlugins,
+  installSignedPackInLedger,
+  pinPublisherKeyInLedger,
+  removeSignedPackInLedger,
+  revokePublisherKeyInLedger,
+  runPluginConformanceSuite,
   runPreIssueValidators,
+  togglePluginInLedger,
 } from './harness';
 import { evaluateDeclarativeRulesCore, runSandboxedRuleValidator } from './ruleSandbox';
 import {
@@ -301,4 +308,88 @@ test('BYOS encrypted FY archive round-trips, redacts secrets, and rejects wrong 
   if (!badHash.ok) {
     assert.match(badHash.error, /SHA-256 mismatch/i);
   }
+});
+
+test('Installed signed pack runs live in pre-issue validator, supports trust pinning, toggling, shadowing guard, and removal', async () => {
+  const keys = await generatePublisherKeyPair();
+  const manifest: DeclarativePluginPackManifest = {
+    id: 'firm-min-line-guard',
+    name: 'Firm Minimum Line Guard',
+    nameNe: 'न्यूनतम पङ्क्ति जाँच',
+    version: '1.0.0',
+    slot: 'INVOICE_VALIDATOR',
+    capabilities: ['verify:pre-issue'],
+    rules: [
+      {
+        kind: 'MIN_ITEM_COUNT',
+        code: 'FIRM-MIN-2',
+        minCount: 2,
+        severity: 'BLOCK',
+        title: 'Minimum 2 lines required',
+      },
+    ],
+  };
+
+  const envelope = await signPluginPack(manifest, keys.privateKey, keys.publicKeySpkiBase64, 'partner-ca-key');
+  const verified = await verifyPluginPack(envelope);
+  assert.equal(verified.valid, true);
+
+  let state = createInitialKoshState();
+  state = installSignedPackInLedger(state, verified, 'Owner');
+
+  // Auto-enabled & classified CUSTOM_UNVERIFIED until pinned
+  assert.ok(state.company.enabledPluginIds?.includes('firm-min-line-guard'));
+  const installedDef = getRegisteredPlugins([], state.company).find((p) => p.manifest.id === 'firm-min-line-guard');
+  assert.equal(installedDef?.trustTier, 'CUSTOM_UNVERIFIED');
+
+  // Live pre-issue enforcement blocks single-line invoice draft
+  const draft: PreIssueDraft = {
+    fiscalYear: state.company.fiscalYear,
+    paymentMode: 'BANK_QR',
+    taxableAmount: 1000,
+    vatAmount: 130,
+    totalAmount: 1130,
+    buyerPan: '123456789',
+    itemCount: 1,
+  };
+  assert.ok(runPreIssueValidators(state, draft).some((f) => f.pluginId === 'firm-min-line-guard' && f.code === 'FIRM-MIN-2' && f.severity === 'BLOCK'));
+
+  // Pinning publisher key upgrades trust tier to SIGNED_COMMUNITY; revoking downgrades back
+  state = pinPublisherKeyInLedger(state, {
+    keyId: 'partner-ca-key',
+    label: 'Nepal CA Partner',
+    publicKeySpkiBase64: keys.publicKeySpkiBase64,
+  }, 'Owner');
+  assert.equal(
+    getRegisteredPlugins([], state.company).find((p) => p.manifest.id === 'firm-min-line-guard')?.trustTier,
+    'SIGNED_COMMUNITY'
+  );
+  state = revokePublisherKeyInLedger(state, 'partner-ca-key', 'Owner');
+  assert.equal(
+    getRegisteredPlugins([], state.company).find((p) => p.manifest.id === 'firm-min-line-guard')?.trustTier,
+    'CUSTOM_UNVERIFIED'
+  );
+
+  // Conformance suite stays green & Trial Balance stays sealed
+  const conf = runPluginConformanceSuite(state);
+  assert.equal(conf.passed, true);
+  assert.equal(conf.sealedCoreVerified, true);
+
+  // Disabling stops live enforcement
+  state = togglePluginInLedger(state, 'firm-min-line-guard', false, 'Owner');
+  assert.equal(runPreIssueValidators(state, draft).some((f) => f.pluginId === 'firm-min-line-guard'), false);
+
+  // Cannot shadow built-in plugin ID
+  const shadowManifest: DeclarativePluginPackManifest = {
+    ...manifest,
+    id: 'plug-ird-forensic-checks',
+  };
+  const shadowEnv = await signPluginPack(shadowManifest, keys.privateKey, keys.publicKeySpkiBase64, 'partner-ca-key');
+  const shadowVerified = await verifyPluginPack(shadowEnv);
+  assert.throws(() => installSignedPackInLedger(state, shadowVerified, 'Owner'), /conflicts with a built-in/i);
+
+  // Removal cleans up pack & enabledPluginIds
+  state = removeSignedPackInLedger(state, 'firm-min-line-guard', 'Owner');
+  assert.equal((state.company.installedSignedPacks ?? []).length, 0);
+  assert.equal(state.company.enabledPluginIds?.includes('firm-min-line-guard'), false);
 });

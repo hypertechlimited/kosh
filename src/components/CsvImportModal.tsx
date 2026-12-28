@@ -90,7 +90,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
       title={tx(language, titleEn, titleNe)}
       maxWidthClass="max-w-xl"
     >
-      <p className="text-xs text-slate-600 dark:text-slate-400 -mt-2">{tx(language, descriptionEn, descriptionNe)}</p>
+      <p className="text-xs text-ink-secondary -mt-2">{tx(language, descriptionEn, descriptionNe)}</p>
       <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md text-xs">
           <label className="inline-flex items-center gap-2 font-medium text-teal-800 dark:text-teal-300 cursor-pointer hover:underline">
             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
@@ -100,7 +100,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
           <button
             type="button"
             onClick={handleDownloadSample}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-surface-panel border border-slate-300 dark:border-slate-700 rounded hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
             {tx(language, 'Sample CSV', 'नमूना CSV')}
@@ -123,7 +123,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               )}
             </p>
             {resultSummary.skippedRows.length > 0 && (
-              <div className="max-h-32 overflow-y-auto space-y-1 text-xs text-amber-900 dark:text-amber-200 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded p-2">
+              <div className="max-h-32 overflow-y-auto space-y-1 text-xs text-amber-900 dark:text-amber-200 bg-surface-panel border border-amber-200 dark:border-amber-800 rounded p-2">
                 {resultSummary.skippedRows.map((row) => (
                   <p key={`${row.rowNumber}-${row.identifier}`}>
                     <span className="font-mono font-semibold">#{row.rowNumber} ({row.identifier}):</span> {row.reason}
@@ -145,7 +145,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
               placeholder={sampleCsv}
-              className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md"
+              className="w-full px-3 py-2 text-xs font-mono bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-700 rounded-md"
             />
           </div>
           <div className="flex justify-end gap-2">

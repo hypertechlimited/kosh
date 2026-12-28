@@ -18,13 +18,13 @@ export const Annex13Section: React.FC<Annex13SectionProps> = ({
   annexThresholdOnly,
   onToggleThreshold,
 }) => (
-  <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-    <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+  <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
+    <div className="px-5 py-4 border-b border-border-hairline flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+        <h2 className="text-base font-semibold text-ink-primary">
           {tx(language, 'Annex 13 — Counterparty Transaction Schedule', 'अनुसूची १३ — असामी कारोबार विवरण')}
         </h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+        <p className="text-xs text-ink-muted mt-0.5">
           {tx(
             language,
             'Annual PAN-grouped totals net of Credit Notes & Debit Notes. Rows marked ≥1L exceed the NPR 1,00,000 IRD disclosure threshold.',
@@ -58,7 +58,7 @@ export const Annex13Section: React.FC<Annex13SectionProps> = ({
             header: tx(language, 'Counterparty Name', 'असामीको नाम'),
             primary: true,
             cell: (row) => (
-              <span className="font-medium text-slate-900 dark:text-slate-100">
+              <span className="font-medium text-ink-primary">
                 {row.partyName}
                 {row.totalAmount >= 100000 ? (
                   <span className="ml-2 text-xs font-mono text-teal-800 dark:text-teal-300">· ≥1L Annex 13</span>
@@ -100,7 +100,7 @@ export const Annex13Section: React.FC<Annex13SectionProps> = ({
             header: tx(language, 'Net Total (NPR)', 'खुद जम्मा (रु)'),
             align: 'right',
             numeric: true,
-            cell: (row) => <span className="font-semibold text-slate-900 dark:text-slate-100">{formatNpr(row.totalAmount, false, language)}</span>,
+            cell: (row) => <span className="font-semibold text-ink-primary">{formatNpr(row.totalAmount, false, language)}</span>,
           },
         ]}
       />

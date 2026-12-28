@@ -295,10 +295,10 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
   const canRestore = canPerformAction(activeStaffRole, 'RESTORE_BACKUP');
 
   return (
-    <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-4">
+    <div className="pt-5 border-t border-border-hairline space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+          <h4 className="text-sm font-semibold text-ink-primary flex items-center gap-1.5">
             <Cloud className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
             {tx(
               language,
@@ -306,14 +306,14 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
               'आफ्नै सर्भरमा इन्क्रिप्टेड सिङ्क (Zero-Knowledge + Revision जाँच)'
             )}
           </h4>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-ink-muted mt-0.5">
             {tx(
               language,
               'Your browser encrypts the ledger with PBKDF2-SHA256 + AES-256-GCM before upload. Your server only stores opaque ciphertext and checks revisions so offline devices never silently overwrite each other.',
               'तपाईंको खाता अपलोड हुनुअघि नै ब्राउजरमा AES-256-GCM द्वारा इन्क्रिप्ट हुन्छ। सर्भरले केवल इन्क्रिप्टेड डेटा र संस्करण नम्बर मात्र जाँच्छ।'
             )}
           </p>
-          <p className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400 mt-1">
+          <p className="text-xs font-mono tabular-nums text-ink-secondary mt-1">
             {tx(language, 'Workspace:', 'कार्यक्षेत्र:')} {workspaceId} ·{' '}
             {tx(language, 'Server Rev:', 'सर्भर संस्करण:')} {config.lastServerRevision ?? 0} ·{' '}
             {tx(language, 'Last Synced:', 'अन्तिम सिङ्क:')}{' '}
@@ -346,7 +346,7 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
             value={endpointDraft}
             onChange={(e) => setEndpointDraft(e.target.value)}
             placeholder="/api/sync or https://sync.example.com/api/sync"
-            className="w-full h-10 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+            className="w-full h-10 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-ink-primary placeholder:text-slate-400 dark:placeholder:text-slate-500"
           />
         </div>
         <div>
@@ -362,7 +362,7 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
             value={passphrase}
             onChange={(e) => setPassphrase(e.target.value)}
             placeholder={tx(language, 'Min 8 chars (never sent to server)', 'कम्तीमा ८ अक्षर')}
-            className="w-full h-10 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+            className="w-full h-10 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-ink-primary placeholder:text-slate-400 dark:placeholder:text-slate-500"
           />
         </div>
         <div>
@@ -378,13 +378,13 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
             value={bearerToken}
             onChange={(e) => setBearerToken(e.target.value)}
             placeholder={tx(language, 'Matches KOSH_SYNC_TOKEN on server', 'सर्भरको KOSH_SYNC_TOKEN')}
-            className="w-full h-10 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+            className="w-full h-10 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-ink-primary placeholder:text-slate-400 dark:placeholder:text-slate-500"
           />
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
+        <label className="inline-flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
           <input
             type="checkbox"
             checked={allowLanHttp}
@@ -487,22 +487,22 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
       )}
 
       {historyOpen && (
-        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70 overflow-hidden text-xs">
-          <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-            <span className="font-semibold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1.5">
+        <div className="rounded-lg border border-border-hairline bg-slate-50/70 dark:bg-slate-900/70 overflow-hidden text-xs">
+          <div className="px-4 py-2.5 border-b border-border-hairline flex items-center justify-between gap-2">
+            <span className="font-semibold text-ink-primary inline-flex items-center gap-1.5">
               <History className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
               {tx(language, 'Server Snapshot History (Last 10 Revisions)', 'सर्भर स्न्यापसट इतिहास (पछिल्ला १०)')}
             </span>
             <button
               type="button"
               onClick={() => setHistoryOpen(false)}
-              className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 font-medium"
+              className="text-ink-muted hover:text-slate-900 dark:hover:text-slate-100 font-medium"
             >
               {tx(language, 'Hide', 'लुकाउनुहोस्')}
             </button>
           </div>
           {historyItems.length === 0 ? (
-            <p className="px-4 py-3 text-slate-500 dark:text-slate-400">
+            <p className="px-4 py-3 text-ink-muted">
               {tx(language, 'No snapshots stored yet for this workspace.', 'यस कार्यक्षेत्रको लागि अझै स्न्यापसट छैन।')}
             </p>
           ) : (
@@ -513,7 +513,7 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
                   className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <p className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                    <p className="font-mono font-semibold text-ink-primary">
                       {tx(language, 'Rev', 'संस्करण')} {snap.serverRevision}
                       {snap.isCurrent && (
                         <span className="ml-2 text-teal-700 dark:text-teal-400 font-sans font-medium">
@@ -521,7 +521,7 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
                         </span>
                       )}
                     </p>
-                    <p className="text-slate-500 dark:text-slate-400 font-mono">
+                    <p className="text-ink-muted font-mono">
                       {snap.updatedAtIso.slice(0, 19).replace('T', ' ')} ·{' '}
                       {(snap.byteSize / 1024).toFixed(1)} KB
                       {snap.meta?.fiscalYear ? ` · FY ${snap.meta.fiscalYear}` : ''}
@@ -614,7 +614,7 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
             </div>
           </div>
 
-          <div className="rounded-md border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 overflow-hidden">
+          <div className="rounded-md border border-emerald-200 dark:border-emerald-800 bg-surface-panel overflow-hidden">
             <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800/70 font-semibold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
               <span className="col-span-5">{tx(language, 'Metric', 'विवरण')}</span>
               <span className="col-span-3 text-right">{tx(language, 'Local', 'स्थानीय')}</span>

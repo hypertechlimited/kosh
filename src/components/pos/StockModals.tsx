@@ -325,7 +325,7 @@ export function StockModals({
         labelledBy="stock-adj-title"
         title={tx(language, 'Stock Adjustment / Physical Count', 'स्टक मिलान / भौतिक गणना')}
       >
-        <p className="text-xs text-slate-600 dark:text-slate-400">
+        <p className="text-xs text-ink-secondary">
           {tx(
             language,
             'Posts balanced adjustment vouchers between Merchandise Inventory (1300) and Shrinkage & Wastage (5060).',

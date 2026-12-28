@@ -87,8 +87,8 @@ export function FiscalYearSummaryPrintModal({
       maxWidthClass="max-w-3xl"
     >
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 no-print border-b border-slate-200 dark:border-slate-800 pb-3">
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 no-print border-b border-border-hairline pb-3">
+          <p className="text-xs text-ink-secondary">
             {tx(
               language,
               'A4 bilingual statutory summary formatted for your CA/Auditor and IRD annual filing.',

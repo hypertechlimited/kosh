@@ -55,7 +55,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   return (
     <nav
       aria-label={tx(language, 'Mobile quick navigation', 'मोबाइल मुख्य नेभिगेसन')}
-      className="sm:hidden shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe no-print z-30"
+      className="sm:hidden shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-border-hairline pb-safe no-print z-30"
     >
       <div className="flex items-stretch justify-around h-13 px-1">
         {primaryTabs.map((item) => {
@@ -70,7 +70,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               className={`flex-1 min-w-0 min-h-11 flex flex-col items-center justify-center gap-0.5 px-1 border-t-2 -mt-px transition-[color,border-color,transform] duration-(--duration-fast) active:scale-95 ${
                 active
                   ? 'border-slate-950 dark:border-slate-100 text-slate-950 dark:text-slate-50 font-semibold'
-                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  : 'border-transparent text-ink-muted hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" aria-hidden={true} />
@@ -88,7 +88,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           className={`flex-1 min-w-0 min-h-11 flex flex-col items-center justify-center gap-0.5 px-1 border-t-2 -mt-px transition-[color,border-color,transform] duration-(--duration-fast) active:scale-95 ${
             moreActive
               ? 'border-slate-950 dark:border-slate-100 text-slate-950 dark:text-slate-50 font-semibold'
-              : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              : 'border-transparent text-ink-muted hover:text-slate-900 dark:hover:text-slate-100'
           }`}
         >
           <Menu className="w-4 h-4 shrink-0" aria-hidden={true} />
