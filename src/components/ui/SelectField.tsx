@@ -2,12 +2,14 @@ import { forwardRef, useId, type SelectHTMLAttributes, type ReactNode } from 're
 
 export interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label: string;
+  hideLabel?: boolean;
+  wrapperClassName?: string;
   hint?: ReactNode;
   error?: string;
 }
 
 export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(function SelectField(
-  { label, hint, error, id: idProp, className = '', children, ...rest },
+  { label, hideLabel = false, wrapperClassName = '', hint, error, id: idProp, className = '', children, ...rest },
   ref
 ) {
   const autoId = useId();
@@ -15,8 +17,11 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
 
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block text-xs font-medium text-ink-secondary">
+    <div className={`${hideLabel ? '' : 'space-y-1'} ${wrapperClassName}`.trim()}>
+      <label
+        htmlFor={id}
+        className={hideLabel ? 'sr-only' : 'block text-xs font-medium text-ink-secondary'}
+      >
         {label}
       </label>
       <select

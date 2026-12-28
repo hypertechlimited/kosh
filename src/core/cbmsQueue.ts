@@ -74,7 +74,7 @@ export function loadCbmsQueue(storage: CbmsQueueStorage, workspaceId?: string): 
   try {
     const parsed = safeJsonParse<unknown>(raw, IMPORT_LIMITS.MAX_BACKUP_BYTES);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
+    const valid = parsed.filter(
       (item): item is CbmsQueueItem =>
         typeof item === 'object' &&
         item !== null &&
@@ -88,6 +88,19 @@ export function loadCbmsQueue(storage: CbmsQueueStorage, workspaceId?: string): 
         typeof (item as CbmsQueueItem).payload === 'object' &&
         (item as CbmsQueueItem).payload !== null
     );
+    const seen = new Set<string>();
+    const deduped: CbmsQueue = [];
+    for (const item of valid) {
+      const key = `${item.docType}:${item.docNo}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      deduped.push(
+        typeof item.lastError === 'string' && item.lastError.length > 500
+          ? { ...item, lastError: item.lastError.slice(0, 500) }
+          : item
+      );
+    }
+    return deduped;
   } catch {
     return [];
   }
@@ -246,10 +259,15 @@ export interface CbmsTransmitReport {
 export async function transmitCbmsQueue(
   queue: CbmsQueue,
   transmit: CbmsTransmitter,
-  options?: { syncedAtIso?: string; maxAttempts?: number }
+  options?: {
+    syncedAtIso?: string;
+    maxAttempts?: number;
+    validateOptions?: ValidateCbmsOptions;
+  }
 ): Promise<CbmsTransmitReport> {
   const nowIso = options?.syncedAtIso ?? new Date().toISOString();
   const maxAttempts = options?.maxAttempts ?? CBMS_MAX_ATTEMPTS;
+  const validateOptions = options?.validateOptions;
 
   const acks: CbmsAck[] = [];
   const rejected: CbmsTransmitReport['rejected'] = [];
@@ -263,10 +281,10 @@ export async function transmitCbmsQueue(
       continue;
     }
 
-    const errors = validateCbmsPayload(item.payload);
+    const errors = validateCbmsPayload(item.payload, validateOptions);
     if (errors.length > 0) {
       rejected.push({ docType: item.docType, docNo: item.docNo, errors });
-      remaining.push({ ...item, lastError: errors.join(' ') });
+      remaining.push({ ...item, lastError: errors.join(' ').slice(0, 500) });
       continue;
     }
 
@@ -284,13 +302,13 @@ export async function transmitCbmsQueue(
       remaining.push({
         ...item,
         attempts: item.attempts + 1,
-        lastError: outcome.error ?? 'CBMS endpoint returned no acknowledgement.',
+        lastError: (outcome.error ?? 'CBMS endpoint returned no acknowledgement.').slice(0, 500),
       });
     } catch (error) {
       remaining.push({
         ...item,
         attempts: item.attempts + 1,
-        lastError: error instanceof Error ? error.message : String(error),
+        lastError: (error instanceof Error ? error.message : String(error)).slice(0, 500),
       });
     }
   }

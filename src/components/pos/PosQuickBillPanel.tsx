@@ -6,6 +6,7 @@ import { getBusinessModeProfile, resolveItemPriceForParty } from '../../core/cus
 import { tx } from '../../core/i18n';
 import type { CreateInvoiceLineInput } from '../../core/irdEngine';
 import { getPaymentChannelMeta, isDigitalWalletQrChannel, PAYMENT_CHANNELS } from '../../core/paymentsEngine';
+import { parseStrictAmount } from '../../core/money';
 import type {
   GodownDefinition,
   InventoryItem,
@@ -17,17 +18,11 @@ import type {
   TaxInvoice,
 } from '../../core/types';
 import { DynamicPaymentQr } from '../DynamicPaymentQr';
-import { Button, Modal } from '../ui';
+import { Button, Modal, SelectField, TextField } from '../ui';
 
 const QrSandboxSimulator = lazy(() =>
   import('./QrSandboxSimulator').then((m) => ({ default: m.QrSandboxSimulator }))
 );
-
-const POS_LABEL_CLASS = 'block text-xs font-medium text-ink-secondary mb-1';
-const POS_SELECT_CLASS =
-  'w-full min-h-10 pl-3 pr-9 py-2 text-xs leading-normal bg-surface-panel text-ink-primary border border-border-strong rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring';
-const POS_INPUT_CLASS =
-  'w-full min-h-10 px-3 py-2 text-xs leading-normal bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring';
 
 export interface PosQuickBillPanelProps {
   state: KoshLedgerState;
@@ -145,11 +140,14 @@ export function PosQuickBillPanel({
             </div>
             <div className="relative w-full sm:w-64">
               <ScanBarcode
-                className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10"
                 aria-hidden="true"
               />
-              <input
+              <TextField
                 ref={scanInputRef}
+                id="pos-barcode-search"
+                label={tx(language, 'Scan barcode or filter POS items', 'बारकोड स्क्यान वा सामान खोज्नुहोस्')}
+                hideLabel
                 data-kosh-search="true"
                 type="text"
                 inputMode="search"
@@ -163,8 +161,7 @@ export function PosQuickBillPanel({
                   onBarcodeOrEnterAdd(e);
                 }}
                 placeholder={tx(language, 'Scan barcode / SKU + Enter...', 'बारकोड / SKU स्क्यान + Enter...')}
-                aria-label={tx(language, 'Scan barcode or filter POS items', 'बारकोड स्क्यान वा सामान खोज्नुहोस्')}
-                className="w-full min-h-10 pl-9 pr-11 py-2 text-xs leading-normal bg-surface-panel text-ink-primary placeholder:text-ink-muted border border-border-strong rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring"
+                className="min-h-10 pl-9 pr-11 py-2 text-xs"
               />
               <button
                 type="button"
@@ -307,58 +304,43 @@ export function PosQuickBillPanel({
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="pos-party" className={POS_LABEL_CLASS}>
-                {tx(language, 'Customer', 'ग्राहक')}
-              </label>
-              <select
-                id="pos-party"
-                value={partyId}
-                onChange={(e) => onSetPartyId(e.target.value)}
-                className={POS_SELECT_CLASS}
-              >
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="pos-mode" className={POS_LABEL_CLASS}>
-                {tx(language, 'Payment Mode', 'भुक्तानी माध्यम')}
-              </label>
-              <select
-                id="pos-mode"
-                value={paymentMode}
-                onChange={(e) => onSetPaymentMode(e.target.value as TaxInvoice['paymentMode'])}
-                className={POS_SELECT_CLASS}
-              >
-                <option value="CASH">{tx(language, 'Cash', 'नगद')}</option>
-                <option value="BANK_QR">{tx(language, 'QR / Wallet / Bank', 'QR / वालेट / बैंक')}</option>
-                <option value="UDHARO_CREDIT">{tx(language, 'Udharo Credit', 'उधारो')}</option>
-              </select>
-            </div>
+            <SelectField
+              id="pos-party"
+              label={tx(language, 'Customer', 'ग्राहक')}
+              value={partyId}
+              onChange={(e) => onSetPartyId(e.target.value)}
+            >
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              id="pos-mode"
+              label={tx(language, 'Payment Mode', 'भुक्तानी माध्यम')}
+              value={paymentMode}
+              onChange={(e) => onSetPaymentMode(e.target.value as TaxInvoice['paymentMode'])}
+            >
+              <option value="CASH">{tx(language, 'Cash', 'नगद')}</option>
+              <option value="BANK_QR">{tx(language, 'QR / Wallet / Bank', 'QR / वालेट / बैंक')}</option>
+              <option value="UDHARO_CREDIT">{tx(language, 'Udharo Credit', 'उधारो')}</option>
+            </SelectField>
           </div>
 
           {godowns.length > 1 && onSetDispatchGodownId && (
-            <div>
-              <label htmlFor="pos-godown" className={POS_LABEL_CLASS}>
-                {tx(language, 'Dispatch Godown / Store', 'सामान निकासा गोदाम / पसल')}
-              </label>
-              <select
-                id="pos-godown"
-                value={dispatchGodownId}
-                onChange={(e) => onSetDispatchGodownId(e.target.value)}
-                className={POS_SELECT_CLASS}
-              >
-                {godowns.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SelectField
+              id="pos-godown"
+              label={tx(language, 'Dispatch Godown / Store', 'सामान निकासा गोदाम / पसल')}
+              value={dispatchGodownId}
+              onChange={(e) => onSetDispatchGodownId(e.target.value)}
+            >
+              {godowns.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </SelectField>
           )}
 
           {isPanOnlyCompany && (
@@ -370,36 +352,27 @@ export function PosQuickBillPanel({
           {paymentMode === 'BANK_QR' && (
             <div className="p-2.5 bg-surface-muted border border-border-hairline rounded-md space-y-2">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label htmlFor="pos-channel" className={POS_LABEL_CLASS}>
-                    {tx(language, 'Sub-Channel', 'भुक्तानी च्यानल')}
-                  </label>
-                  <select
-                    id="pos-channel"
-                    value={paymentChannel}
-                    onChange={(e) => onSetPaymentChannel(e.target.value as PaymentChannel)}
-                    className={POS_SELECT_CLASS}
-                  >
-                    {PAYMENT_CHANNELS.filter((c) => c.settlementAccountCode === '1020').map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {language === 'ne' ? c.labelNe : c.labelEn}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="pos-prn" className={POS_LABEL_CLASS}>
-                    {tx(language, 'PRN / Txn ID', 'PRN / कारोबार नं.')}
-                  </label>
-                  <input
-                    id="pos-prn"
-                    type="text"
-                    value={paymentReferenceId}
-                    onChange={(e) => onSetPaymentReferenceId(e.target.value)}
-                    placeholder={getPaymentChannelMeta(paymentChannel).referencePlaceholder || 'Ref ID'}
-                    className={POS_INPUT_CLASS}
-                  />
-                </div>
+                <SelectField
+                  id="pos-channel"
+                  label={tx(language, 'Sub-Channel', 'भुक्तानी च्यानल')}
+                  value={paymentChannel}
+                  onChange={(e) => onSetPaymentChannel(e.target.value as PaymentChannel)}
+                >
+                  {PAYMENT_CHANNELS.filter((c) => c.settlementAccountCode === '1020').map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {language === 'ne' ? c.labelNe : c.labelEn}
+                    </option>
+                  ))}
+                </SelectField>
+                <TextField
+                  id="pos-prn"
+                  type="text"
+                  label={tx(language, 'PRN / Txn ID', 'PRN / कारोबार नं.')}
+                  value={paymentReferenceId}
+                  onChange={(e) => onSetPaymentReferenceId(e.target.value)}
+                  placeholder={getPaymentChannelMeta(paymentChannel).referencePlaceholder || 'Ref ID'}
+                  className="font-mono"
+                />
               </div>
               {(state.company.merchantQrImages?.[paymentChannel as MerchantQrChannel] ||
                 state.company.merchantEmvCoPayloads?.[paymentChannel as MerchantQrChannel]) && (
@@ -466,9 +439,11 @@ export function PosQuickBillPanel({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {invItem?.altUnit && invItem.conversionFactor && (
-                        <select
+                        <SelectField
+                          id={`pos-unit-${line.itemCode}`}
+                          label={`Unit for ${line.description}`}
+                          hideLabel
                           data-compact-select="true"
-                          aria-label={`Unit for ${line.description}`}
                           value={line.unit}
                           onChange={(e) => {
                             const nextUnit = e.target.value;
@@ -477,24 +452,28 @@ export function PosQuickBillPanel({
                             next[idx] = { ...line, unit: nextUnit, unitPrice: nextPrice };
                             onSetCart(next);
                           }}
-                          className="h-8 pl-2 pr-7 text-xs leading-normal bg-surface-panel text-ink-primary border border-border-strong rounded-md"
+                          className="min-h-8 h-8 pl-2 pr-7 py-1 text-xs"
                         >
                           <option value={invItem.unit}>{invItem.unit}</option>
                           <option value={invItem.altUnit}>{invItem.altUnit}</option>
-                        </select>
+                        </SelectField>
                       )}
-                      <input
+                      <TextField
+                        id={`pos-qty-${line.itemCode}`}
+                        label={`Quantity for ${line.description}`}
+                        hideLabel
+                        wrapperClassName="w-16"
                         type="number"
                         min="1"
-                        aria-label={`Quantity for ${line.description}`}
                         value={line.quantity}
                         onChange={(e) => {
-                          const qty = Math.max(1, Number(e.target.value) || 1);
+                          const parsed = parseStrictAmount(e.target.value, { allowEmpty: false, maxDecimals: 4 });
+                          if (!parsed.ok || parsed.value < 1) return;
                           const next = [...cart];
-                          next[idx] = { ...line, quantity: qty };
+                          next[idx] = { ...line, quantity: parsed.value };
                           onSetCart(next);
                         }}
-                        className="w-16 h-8 px-2 text-xs leading-normal bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono tabular-nums text-right"
+                        className="min-h-8 h-8 px-2 py-1 text-xs font-mono tabular-nums text-right"
                       />
                       <Button
                         size="xs"

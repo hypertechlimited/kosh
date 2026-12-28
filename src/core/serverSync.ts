@@ -1,3 +1,4 @@
+import { fromPaisa, toPaisa } from './money';
 import {
   decryptBackupPayload,
   encryptBackupPayload,
@@ -9,6 +10,31 @@ import {
 } from './security';
 import { verifyAndPrepareRestore } from './irdEngine';
 import type { KoshLedgerState } from './types';
+
+export const DEFAULT_SYNC_TIMEOUT_MS = 15_000;
+
+async function fetchWithTimeout(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit,
+  timeoutMs = DEFAULT_SYNC_TIMEOUT_MS
+): Promise<Response> {
+  if (typeof AbortController === 'undefined' || timeoutMs <= 0) {
+    return fetchImpl(url, init);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchImpl(url, { ...init, signal: init.signal ?? controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error(`Sync request timed out after ${Math.round(timeoutMs / 1000)}s. Check network connectivity.`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export type RestoreValidationResult = ReturnType<typeof verifyAndPrepareRestore>;
 
@@ -242,7 +268,7 @@ export async function pushEncryptedLedgerToServer(params: {
     }
 
     const doFetch = params.fetchImpl ?? fetch;
-    const response = await doFetch(requestUrl, {
+    const response = await fetchWithTimeout(doFetch, requestUrl, {
       method: 'PUT',
       headers,
       body: JSON.stringify({
@@ -335,7 +361,7 @@ export async function pullEncryptedLedgerFromServer(params: {
     }
 
     const doFetch = params.fetchImpl ?? fetch;
-    const response = await doFetch(requestUrl, {
+    const response = await fetchWithTimeout(doFetch, requestUrl, {
       method: 'GET',
       headers,
     });
@@ -421,7 +447,7 @@ export async function checkSyncServerHealth(params: {
       headers.Authorization = `Bearer ${token}`;
     }
 
-    const response = await doFetch(requestUrl, { method: 'GET', headers });
+    const response = await fetchWithTimeout(doFetch, requestUrl, { method: 'GET', headers });
     const latencyMs = Math.max(0, Date.now() - startedAt);
 
     if (response.status === 404) {
@@ -536,7 +562,7 @@ export async function listSyncSnapshotHistory(params: {
     }
 
     const doFetch = params.fetchImpl ?? fetch;
-    const response = await doFetch(requestUrl, { method: 'GET', headers });
+    const response = await fetchWithTimeout(doFetch, requestUrl, { method: 'GET', headers });
     const rawText = await response.text();
     const body = rawText
       ? safeJsonParse<Record<string, unknown>>(rawText, 1_048_576)
@@ -599,7 +625,7 @@ export async function pullSyncHistorySnapshot(params: {
     }
 
     const doFetch = params.fetchImpl ?? fetch;
-    const response = await doFetch(requestUrl, { method: 'GET', headers });
+    const response = await fetchWithTimeout(doFetch, requestUrl, { method: 'GET', headers });
     if (response.status === 404) {
       return { status: 'NOT_FOUND', message: `Snapshot revision ${params.revision} not found.` };
     }
@@ -671,15 +697,18 @@ export function compareLedgerSnapshots(
   local: KoshLedgerState,
   remote: KoshLedgerState
 ): SyncLedgerComparison {
-  const sumInvoiceAmount = (items: Array<{ totalAmount?: number }>): number =>
-    Math.round(items.reduce((acc, item) => acc + (item.totalAmount ?? 0), 0) * 100) / 100;
-  const sumPurchaseAmount = (items: Array<{ grossAmount?: number }>): number =>
-    Math.round(items.reduce((acc, item) => acc + (item.grossAmount ?? 0), 0) * 100) / 100;
+  const sumPaisa = (values: number[]): number =>
+    values.reduce((acc, v) => acc + (Number.isFinite(v) ? toPaisa(v, 'sync comparison') : 0), 0);
 
-  const localInvTotal = sumInvoiceAmount(local.invoices);
-  const remoteInvTotal = sumInvoiceAmount(remote.invoices);
-  const localPurchTotal = sumPurchaseAmount(local.purchases ?? []);
-  const remotePurchTotal = sumPurchaseAmount(remote.purchases ?? []);
+  const localInvPaisa = sumPaisa(local.invoices.map((i) => i.totalAmount ?? 0));
+  const remoteInvPaisa = sumPaisa(remote.invoices.map((i) => i.totalAmount ?? 0));
+  const localPurchPaisa = sumPaisa((local.purchases ?? []).map((p) => p.grossAmount ?? 0));
+  const remotePurchPaisa = sumPaisa((remote.purchases ?? []).map((p) => p.grossAmount ?? 0));
+
+  const localInvTotal = fromPaisa(localInvPaisa);
+  const remoteInvTotal = fromPaisa(remoteInvPaisa);
+  const localPurchTotal = fromPaisa(localPurchPaisa);
+  const remotePurchTotal = fromPaisa(remotePurchPaisa);
 
   const rows: SyncComparisonRow[] = [
     {
@@ -696,7 +725,7 @@ export function compareLedgerSnapshots(
       labelNe: 'बीजक कुल रकम (रु)',
       localValue: localInvTotal,
       remoteValue: remoteInvTotal,
-      delta: Math.round((remoteInvTotal - localInvTotal) * 100) / 100,
+      delta: fromPaisa(remoteInvPaisa - localInvPaisa),
       isCurrency: true,
     },
     {
@@ -721,7 +750,7 @@ export function compareLedgerSnapshots(
       labelNe: 'खरिद कुल रकम (रु)',
       localValue: localPurchTotal,
       remoteValue: remotePurchTotal,
-      delta: Math.round((remotePurchTotal - localPurchTotal) * 100) / 100,
+      delta: fromPaisa(remotePurchPaisa - localPurchPaisa),
       isCurrency: true,
     },
     {

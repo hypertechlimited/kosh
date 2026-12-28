@@ -20,7 +20,7 @@ import type { KoshLedgerState, Language } from '../core/types';
 import { MANUAL_CHAPTERS } from '../data/manualChapters';
 import { AnimatedWalkthroughPlayer } from './AnimatedWalkthroughPlayer';
 import { ManualArticleView } from './guide/ManualArticleView';
-import { DataTable } from './ui';
+import { DataTable, TextField } from './ui';
 
 interface ArchitectureViewProps {
   state: KoshLedgerState;
@@ -260,17 +260,20 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
           <div className="flex items-center gap-2 shrink-0 w-full md:w-auto">
             <div className="relative flex-1 md:w-64">
               <Search
-                className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2"
+                className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
-              <input
+              <TextField
+                id="guide-search"
+                label={tx(language, 'Search help topics', 'मद्दत विषय खोज्नुहोस्')}
+                hideLabel
                 type="search"
                 data-kosh-search="true"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={tx(language, 'Search VAT, Udharo, TDS...', 'भ्याट, उधारो, TDS खोज्नुहोस्...')}
-                className="w-full pl-9 pr-3 py-2 text-xs bg-surface-muted text-ink-primary border border-border-strong rounded-md focus:outline-none focus:border-teal-600 dark:focus:border-teal-500"
+                className="min-h-10 pl-9 pr-3 py-2 text-xs bg-surface-muted"
               />
             </div>
             <button
@@ -290,7 +293,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
 
         {/* Direct Short-Link Quick Strip */}
         <div className="pt-3 border-t border-border-hairline">
-          <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted mb-2">
+          <p className="text-xs font-semibold text-ink-muted mb-2">
             {tx(language, 'Quick-Jump Short Links', 'प्रत्यक्ष सर्ट लिङ्कहरू')}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -341,7 +344,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Chapter Navigation Rail */}
         <aside className="lg:col-span-4 xl:col-span-3 space-y-1.5 lg:sticky lg:top-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted px-1 pb-1">
+          <p className="text-xs font-semibold text-ink-muted px-1 pb-1">
             {tx(language, 'Chapters', 'अध्यायहरू')}
           </p>
           <nav aria-label={tx(language, 'Manual chapters', 'पुस्तिका अध्यायहरू')} className="space-y-1.5">

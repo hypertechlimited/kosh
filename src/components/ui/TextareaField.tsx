@@ -2,12 +2,14 @@ import { forwardRef, useId, type TextareaHTMLAttributes, type ReactNode } from '
 
 export interface TextareaFieldProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   label: string;
+  hideLabel?: boolean;
+  wrapperClassName?: string;
   hint?: ReactNode;
   error?: string;
 }
 
 export const TextareaField = forwardRef<HTMLTextAreaElement, TextareaFieldProps>(function TextareaField(
-  { label, hint, error, id: idProp, className = '', rows = 3, ...rest },
+  { label, hideLabel = false, wrapperClassName = '', hint, error, id: idProp, className = '', rows = 3, ...rest },
   ref
 ) {
   const autoId = useId();
@@ -15,8 +17,11 @@ export const TextareaField = forwardRef<HTMLTextAreaElement, TextareaFieldProps>
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
 
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block text-xs font-medium text-ink-secondary">
+    <div className={`${hideLabel ? '' : 'space-y-1'} ${wrapperClassName}`.trim()}>
+      <label
+        htmlFor={id}
+        className={hideLabel ? 'sr-only' : 'block text-xs font-medium text-ink-secondary'}
+      >
         {label}
       </label>
       <textarea

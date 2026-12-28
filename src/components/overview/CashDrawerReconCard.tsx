@@ -5,7 +5,7 @@ import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { parseStrictAmount } from '../../core/money';
 import type { KoshLedgerState, Language } from '../../core/types';
-import { Button, StatusLabel } from '../ui';
+import { Button, StatusLabel, TextField } from '../ui';
 
 export interface CashDrawerReconCardProps {
   state: KoshLedgerState;
@@ -165,18 +165,21 @@ export const CashDrawerReconCard: React.FC<CashDrawerReconCardProps> = ({
           >
             {tx(language, 'Physical Count (NPR):', 'वास्तविक नगद (रु):')}
           </label>
-          <input
+          <TextField
             id="overview-drawer-count"
+            label={tx(language, 'Physical Count (NPR)', 'वास्तविक नगद (रु)')}
+            hideLabel
+            wrapperClassName="w-36"
             type="text"
             inputMode="decimal"
             value={physicalInput}
             onChange={(e) => setPhysicalInput(e.target.value)}
             placeholder={summary.glCashBalance.toFixed(2)}
             aria-invalid={physicalInput.trim() !== '' && !parsedCount.ok}
-            className={`w-36 h-9 px-2.5 font-mono tabular-nums text-xs bg-surface-panel text-ink-primary border rounded-md transition-colors ${
+            className={`min-h-9 px-2.5 py-1.5 font-mono tabular-nums text-xs ${
               physicalInput.trim() !== '' && !parsedCount.ok
                 ? 'border-rose-500'
-                : 'border-border-strong'
+                : ''
             }`}
           />
           <button

@@ -63,7 +63,10 @@ export const HybridErpWorkbenchSection: React.FC<HybridErpWorkbenchSectionProps>
         sku: labelSku,
         barcode: labelSku,
         name: labelName,
-        priceNpr: Number(labelPrice) || 0,
+        priceNpr: (() => {
+          const parsed = Number(labelPrice.trim());
+          return labelPrice.trim() !== '' && Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+        })(),
       }),
     [state, labelSize, labelSku, labelName, labelPrice]
   );
@@ -189,7 +192,7 @@ export const HybridErpWorkbenchSection: React.FC<HybridErpWorkbenchSectionProps>
               </div>
               <p className="font-semibold text-ink-primary">{labelSpec?.title}</p>
               <p className="text-ink-secondary">{labelSpec?.subtitle}</p>
-              <p className="text-ink-muted tracking-widest pt-1 border-t border-border-hairline">
+              <p className="text-ink-muted tracking-wide pt-1 border-t border-border-hairline">
                 {labelSpec?.barcodeValue}
               </p>
             </div>

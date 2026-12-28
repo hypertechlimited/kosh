@@ -15,7 +15,7 @@ import { getSavedCustomBankParsers } from '../core/plugins/harness';
 import { runSandboxedBankParserSpec } from '../core/plugins/workerSandbox';
 import { IMPORT_LIMITS } from '../core/security';
 import { BankReconEntry, KoshLedgerState, Language } from '../core/types';
-import { Button, DataTable, SegmentedTabs, type DataTableColumn } from './ui';
+import { Button, DataTable, SegmentedTabs, SelectField, TextField, type DataTableColumn } from './ui';
 
 interface BankCsvReconPanelProps {
   state: KoshLedgerState;
@@ -338,7 +338,11 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
       cell: (m) => {
         const isInvalid = feeValidation.invalidRows.has(m.row.rowIndex);
         return (
-          <input
+          <TextField
+            id={`mdr-override-${m.row.rowIndex}`}
+            label={`MDR fee for ${m.row.referenceId}`}
+            hideLabel
+            wrapperClassName="w-24 ml-auto"
             type="text"
             inputMode="decimal"
             disabled={m.status === 'DUPLICATE'}
@@ -348,9 +352,8 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
               setError(null);
               setFeeOverrides((prev) => ({ ...prev, [m.row.rowIndex]: e.target.value }));
             }}
-            aria-label={`MDR fee for ${m.row.referenceId}`}
-            className={`w-24 text-right font-mono tabular-nums text-xs px-2 py-1 bg-surface-panel text-ink-primary border rounded disabled:bg-slate-50 dark:disabled:bg-slate-800 ${
-              isInvalid ? 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30' : 'border-border-strong'
+            className={`min-h-8 px-2 py-1 text-right font-mono tabular-nums text-xs ${
+              isInvalid ? 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30' : ''
             }`}
           />
         );
@@ -388,15 +391,12 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <div>
-          <label htmlFor="csv-preset" className="sr-only">
-            {tx(language, 'Statement provider preset', 'प्रदायक')}
-          </label>
-          <select
+        <div className="min-w-52">
+          <SelectField
             id="csv-preset"
+            label={tx(language, 'Statement provider preset', 'प्रदायक')}
             value={preset}
             onChange={(e) => setPreset(e.target.value)}
-            className="h-11 px-3 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary"
           >
             {STATEMENT_PRESET_META.map((meta) => (
               <option key={meta.code} value={meta.code}>
@@ -408,7 +408,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
                 {cp.name} ({tx(language, 'Custom Plug', 'कस्टम प्लग')})
               </option>
             ))}
-          </select>
+          </SelectField>
         </div>
 
         <label className="inline-flex items-center gap-2 h-11 px-4 text-xs font-medium text-ink-secondary bg-surface-muted border border-border-strong rounded-md cursor-pointer hover:bg-surface-muted">

@@ -3,6 +3,7 @@ import { ImagePlus, Trash2 } from 'lucide-react';
 import { tx } from '../../core/i18n';
 import { validateBrandingImageDataUrl } from '../../core/shareTemplates';
 import type { CompanyProfile, Language } from '../../core/types';
+import { Button, TextField } from '../ui';
 
 interface BrandingSettingsPanelProps {
   company: CompanyProfile;
@@ -149,31 +150,29 @@ export const BrandingSettingsPanel: React.FC<BrandingSettingsPanelProps> = ({
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-end gap-2 text-xs">
-        <div className="flex-1">
-          <label htmlFor="branding-bank-text" className="block font-medium text-ink-secondary mb-1">
-            {tx(language, 'Bank / QR Details Line (printed & shared via WhatsApp)', 'बैंक / QR विवरण (प्रिन्ट र WhatsApp को लागि)')}
-          </label>
-          <input
-            id="branding-bank-text"
-            type="text"
-            disabled={disabled}
-            value={bankText}
-            onChange={(e) => setBankText(e.target.value)}
-            placeholder="e.g. Nabil Bank 01234567890 · Fonepay ID: KOSH-KTM"
-            className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-          />
-        </div>
-        <button
+        <TextField
+          id="branding-bank-text"
+          label={tx(language, 'Bank / QR Details Line (printed & shared via WhatsApp)', 'बैंक / QR विवरण (प्रिन्ट र WhatsApp को लागि)')}
+          wrapperClassName="flex-1"
+          type="text"
+          disabled={disabled}
+          value={bankText}
+          onChange={(e) => setBankText(e.target.value)}
+          placeholder="e.g. Nabil Bank 01234567890 · Fonepay ID: KOSH-KTM"
+          className="text-xs"
+        />
+        <Button
           type="button"
+          size="md"
+          variant="primary"
           disabled={disabled}
           onClick={() => {
             onUpdateCompany({ bankDetailsText: bankText.trim() || undefined });
             setSavedMsg(tx(language, 'Bank details saved.', 'बैंक विवरण सुरक्षित भयो।'));
           }}
-          className="px-4 py-2 font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-50"
         >
           {tx(language, 'Save Line', 'सुरक्षित')}
-        </button>
+        </Button>
       </div>
     </div>
   );

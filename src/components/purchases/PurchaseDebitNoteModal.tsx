@@ -2,7 +2,7 @@ import React from 'react';
 import { formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import type { GodownDefinition, Language, PurchaseBill } from '../../core/types';
-import { Button, Modal } from '../ui';
+import { Button, Modal, SelectField, TextField } from '../ui';
 
 export interface PurchaseDebitNoteModalProps {
   dnTarget: PurchaseBill | null;
@@ -69,82 +69,65 @@ export const PurchaseDebitNoteModal: React.FC<PurchaseDebitNoteModalProps> = ({
         </div>
       )}
       <form onSubmit={onSubmit} className="space-y-3 text-xs">
-        <div>
-          <label htmlFor="dn-base" className="block font-medium text-ink-secondary mb-1">
-            {tx(language, 'Return Base Amount', 'फिर्ता आधार रकम')} ({tx(language, 'Max', 'अधिकतम')}{' '}
-            {formatNpr((dnTarget?.baseAmount ?? 0) - (dnTarget?.returnedAmount ?? 0), true, language)})
-          </label>
-          <input
-            id="dn-base"
-            type="number"
-            step="0.01"
-            value={dnBaseAmount}
-            onChange={(e) => onChangeBaseAmount(e.target.value)}
-            className="w-full min-h-10 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono"
-          />
-        </div>
+        <TextField
+          id="dn-base"
+          type="number"
+          step="0.01"
+          label={`${tx(language, 'Return Base Amount', 'फिर्ता आधार रकम')} (${tx(language, 'Max', 'अधिकतम')} ${formatNpr((dnTarget?.baseAmount ?? 0) - (dnTarget?.returnedAmount ?? 0), true, language)})`}
+          value={dnBaseAmount}
+          onChange={(e) => onChangeBaseAmount(e.target.value)}
+          className="font-mono"
+        />
         {dnTarget?.inventoryItemId && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="dn-qty" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Inventory Qty Returned', 'फिर्ता हुने स्टक परिमाण')}
-              </label>
-              <input
-                id="dn-qty"
-                type="number"
-                min="0"
-                max={dnMaxReturnQty}
-                step="0.01"
-                value={dnQtyReturned}
-                onChange={(e) => onChangeQtyReturned(e.target.value)}
-                className="w-full min-h-10 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono"
-              />
-              <p className="text-xs text-ink-muted mt-1 font-mono tabular-nums">
-                {tx(
-                  language,
-                  `Returnable: ${dnMaxReturnQty} of ${dnTarget.inventoryQty ?? 0} (${dnTarget.inventoryQtyReturned ?? 0} already returned)`,
-                  `फिर्ता योग्य: ${dnMaxReturnQty} / ${dnTarget.inventoryQty ?? 0} (${dnTarget.inventoryQtyReturned ?? 0} पहिले फिर्ता)`
-                )}
-              </p>
-            </div>
+            <TextField
+              id="dn-qty"
+              type="number"
+              min="0"
+              max={dnMaxReturnQty}
+              step="0.01"
+              label={tx(language, 'Inventory Qty Returned', 'फिर्ता हुने स्टक परिमाण')}
+              value={dnQtyReturned}
+              onChange={(e) => onChangeQtyReturned(e.target.value)}
+              className="font-mono"
+              hint={
+                <span className="font-mono tabular-nums">
+                  {tx(
+                    language,
+                    `Returnable: ${dnMaxReturnQty} of ${dnTarget.inventoryQty ?? 0} (${dnTarget.inventoryQtyReturned ?? 0} already returned)`,
+                    `फिर्ता योग्य: ${dnMaxReturnQty} / ${dnTarget.inventoryQty ?? 0} (${dnTarget.inventoryQtyReturned ?? 0} पहिले फिर्ता)`
+                  )}
+                </span>
+              }
+            />
             {godowns.length > 1 && (
-              <div>
-                <label htmlFor="dn-godown" className="block font-medium text-ink-secondary mb-1">
-                  {tx(language, 'Return from Godown', 'फिर्ता हुने गोदाम')}
-                </label>
-                <select
-                  id="dn-godown"
-                  value={dnGodownId}
-                  onChange={(e) => onChangeGodownId(e.target.value)}
-                  className="w-full min-h-10 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-                >
-                  {godowns.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <SelectField
+                id="dn-godown"
+                label={tx(language, 'Return from Godown', 'फिर्ता हुने गोदाम')}
+                value={dnGodownId}
+                onChange={(e) => onChangeGodownId(e.target.value)}
+              >
+                {godowns.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </SelectField>
             )}
           </div>
         )}
-        <div>
-          <label htmlFor="dn-reason" className="block font-medium text-ink-secondary mb-1">
-            {tx(language, 'Return Reason', 'फिर्ता कारण')}
-          </label>
-          <input
-            id="dn-reason"
-            type="text"
-            value={dnReason}
-            onChange={(e) => onChangeReason(e.target.value)}
-            placeholder={tx(
-              language,
-              'e.g. Defective batch returned to supplier',
-              'जस्तै बिग्रिएको सामान साहुलाई फिर्ता'
-            )}
-            className="w-full min-h-10 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-          />
-        </div>
+        <TextField
+          id="dn-reason"
+          type="text"
+          label={tx(language, 'Return Reason', 'फिर्ता कारण')}
+          value={dnReason}
+          onChange={(e) => onChangeReason(e.target.value)}
+          placeholder={tx(
+            language,
+            'e.g. Defective batch returned to supplier',
+            'जस्तै बिग्रिएको सामान साहुलाई फिर्ता'
+          )}
+        />
         <div className="flex justify-end gap-2 pt-2">
           <Button size="sm" variant="secondary" onClick={onClose}>
             {tx(language, 'Cancel', 'रद्द गर्नुहोस्')}

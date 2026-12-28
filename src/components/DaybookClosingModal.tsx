@@ -4,7 +4,7 @@ import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramS
 import { tx } from '../core/i18n';
 import { parseStrictAmount } from '../core/money';
 import { KoshLedgerState, Language } from '../core/types';
-import { Button, DualDateField, Modal } from './ui';
+import { Button, DualDateField, Modal, TextField } from './ui';
 
 interface DaybookClosingModalProps {
   open: boolean;
@@ -181,27 +181,30 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
           </div>
 
           {!useDenoms ? (
-            <input
+            <TextField
               id="daybook-cash"
               type="text"
               inputMode="decimal"
+              label={tx(language, 'Total Cash Counted (NPR)', 'जम्मा गनेको नगद (रु)')}
               value={manualCount}
-              aria-invalid={!manualCheck.ok}
+              error={!manualCheck.ok ? manualCheck.error : undefined}
               onChange={(e) => {
                 setManualCount(e.target.value);
                 setFormError(null);
               }}
               placeholder={summary.glCashBalance.toFixed(2)}
-              className={`w-full h-11 px-3 text-xs font-mono bg-surface-panel text-ink-primary border rounded-md ${
-                manualCheck.ok ? 'border-border-strong' : 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30'
-              }`}
+              className="font-mono"
             />
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {NPR_DENOMS.map((denom) => (
-                <label key={denom} className="flex items-center justify-between gap-2 border border-border-hairline rounded-md px-2.5 py-1.5 text-xs bg-surface-panel">
+                <div key={denom} className="flex items-center justify-between gap-2 border border-border-hairline rounded-md px-2.5 py-1.5 text-xs bg-surface-panel">
                   <span className="font-mono text-ink-secondary">Rs {denom}</span>
-                  <input
+                  <TextField
+                    id={`daybook-denom-${denom}`}
+                    label={tx(language, `Rs ${denom} note count`, `रु ${denom} नोट संख्या`)}
+                    hideLabel
+                    wrapperClassName="w-16"
                     type="text"
                     inputMode="numeric"
                     value={denomCounts[denom] ?? ''}
@@ -209,47 +212,36 @@ export const DaybookClosingModal: React.FC<DaybookClosingModalProps> = ({
                       setDenomCounts((prev) => ({ ...prev, [denom]: e.target.value }));
                       setFormError(null);
                     }}
-                    className="w-14 text-right font-mono bg-surface-panel text-ink-primary border border-slate-300 dark:border-slate-600 rounded px-1.5 py-0.5"
+                    className="min-h-8 px-1.5 py-0.5 text-right font-mono text-xs"
                   />
-                </label>
+                </div>
               ))}
             </div>
           )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="daybook-deposit" className="block text-xs font-medium text-ink-secondary mb-1">
-              {tx(language, 'Optional Deposit to Bank (NPR)', 'बैंक जम्मा (ऐच्छिक)')}
-            </label>
-            <input
-              id="daybook-deposit"
-              type="text"
-              inputMode="decimal"
-              value={depositAmt}
-              aria-invalid={!depositCheck.ok}
-              onChange={(e) => {
-                setDepositAmt(e.target.value);
-                setFormError(null);
-              }}
-              className={`w-full h-11 px-3 text-xs font-mono bg-surface-panel text-ink-primary border rounded-md ${
-                depositCheck.ok ? 'border-border-strong' : 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30'
-              }`}
-            />
-          </div>
-          <div>
-            <label htmlFor="daybook-note" className="block text-xs font-medium text-ink-secondary mb-1">
-              {tx(language, 'Closing Note', 'कैफियत')}
-            </label>
-            <input
-              id="daybook-note"
-              type="text"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder={tx(language, 'Handed over safe key...', 'सेफ साँचो बुझाइएको...')}
-              className="w-full h-11 px-3 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-            />
-          </div>
+          <TextField
+            id="daybook-deposit"
+            type="text"
+            inputMode="decimal"
+            label={tx(language, 'Optional Deposit to Bank (NPR)', 'बैंक जम्मा (ऐच्छिक)')}
+            value={depositAmt}
+            error={!depositCheck.ok ? depositCheck.error : undefined}
+            onChange={(e) => {
+              setDepositAmt(e.target.value);
+              setFormError(null);
+            }}
+            className="font-mono"
+          />
+          <TextField
+            id="daybook-note"
+            type="text"
+            label={tx(language, 'Closing Note', 'कैफियत')}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={tx(language, 'Handed over safe key...', 'सेफ साँचो बुझाइएको...')}
+          />
         </div>
 
         {formError && (

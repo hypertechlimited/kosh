@@ -262,7 +262,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         ownerName: ownerName.trim(),
         ownerPin,
         recoveryKey: recoveryKey || undefined,
-        autoLockMinutes: Number(autoLockMinutes) || 10,
+        autoLockMinutes: (() => {
+          const parsedLock = parseStrictAmount(autoLockMinutes, { allowEmpty: true, emptyValue: 10, allowZero: false, maxDecimals: 0 });
+          return parsedLock.ok ? Math.min(120, Math.max(1, parsedLock.value)) : 10;
+        })(),
         lockOnHide,
         initialStaff: staffList,
       });
@@ -830,7 +833,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       </Button>
                     </div>
                   </div>
-                  <p className="font-mono text-sm font-bold tracking-wider text-ink-primary select-all">
+                  <p className="font-mono text-sm font-bold tracking-wide text-ink-primary select-all">
                     {recoveryKey}
                   </p>
                   <p className="text-status-caution">

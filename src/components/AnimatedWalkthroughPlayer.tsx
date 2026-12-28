@@ -553,7 +553,7 @@ export const AnimatedWalkthroughPlayer: React.FC<AnimatedWalkthroughPlayerProps>
       {/* Top Player Toolbar */}
       <div className="px-4 py-2.5 bg-surface-panel border-b border-border-hairline flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs font-semibold text-teal-800 dark:text-teal-300 uppercase tracking-wider whitespace-nowrap">
+          <span className="text-xs font-semibold text-ink-primary whitespace-nowrap">
             {isNe ? 'अन्तरक्रियात्मक गाइड' : 'Animated Guide'}
           </span>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>

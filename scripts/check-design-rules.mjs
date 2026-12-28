@@ -98,13 +98,13 @@ let rounded2xlCount = 0;
 let tealCount = 0;
 
 // Decreasing-only ratchets (never raise without explicit justification).
-const RAW_INPUT_BASELINE = 120;
-const RAW_SELECT_BASELINE = 54;
-const RAW_TEXTAREA_BASELINE = 5;
-const UPPERCASE_BASELINE = 29;
-const SHADOW_ELEVATED_BASELINE = 5;
+const RAW_INPUT_BASELINE = 35;
+const RAW_SELECT_BASELINE = 4;
+const RAW_TEXTAREA_BASELINE = 1;
+const UPPERCASE_BASELINE = 12;
+const SHADOW_ELEVATED_BASELINE = 3;
 const ROUNDED_2XL_BASELINE = 0;
-const TEAL_BASELINE = 611;
+const TEAL_BASELINE = 498;
 
 for (const file of files) {
   const rel = relative(ROOT, file).replace(/\\/g, '/');

@@ -205,7 +205,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
       {reportMetrics.length > 0 && (
         <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
           <div className="px-5 py-3 border-b border-border-hairline flex items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-secondary">
+            <h3 className="text-xs font-semibold text-ink-secondary">
               {tx(language, 'Extension Management Ratios (Read-Only)', 'एक्सटेन्सन व्यवस्थापन अनुपात (हेर्ने मात्र)')}
             </h3>
             <span className="font-mono text-xs text-ink-muted">

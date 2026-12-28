@@ -3,7 +3,7 @@ import { Download } from 'lucide-react';
 import { tx } from '../core/i18n';
 import { Language } from '../core/types';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { Modal } from './ui';
+import { Button, Modal } from './ui';
 
 interface PWAInstallButtonProps {
   language?: Language;
@@ -19,27 +19,32 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ language = '
 
   if (isInstallable) {
     return (
-      <button
+      <Button
         type="button"
+        variant="secondary"
+        size="sm"
         onClick={install}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ink-secondary bg-surface-panel border border-border-strong rounded-md hover:bg-surface-muted transition-colors whitespace-nowrap shrink-0"
+        className="min-h-11 sm:min-h-9 whitespace-nowrap shrink-0"
       >
         <Download className="w-3.5 h-3.5" aria-hidden="true" />
         {tx(language, 'Install App', 'एप राख्नुहोस्')}
-      </button>
+      </Button>
     );
   }
 
   if (isIOS) {
     return (
       <>
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ink-secondary bg-surface-panel border border-border-strong rounded-md hover:bg-surface-muted whitespace-nowrap shrink-0"
+          className="min-h-11 sm:min-h-9 whitespace-nowrap shrink-0"
         >
+          <Download className="w-3.5 h-3.5" aria-hidden="true" />
           {tx(language, 'Install App', 'एप राख्नुहोस्')}
-        </button>
+        </Button>
 
         <Modal
           open={showIOSGuide}

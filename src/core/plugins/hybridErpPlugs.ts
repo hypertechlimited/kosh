@@ -5,6 +5,7 @@ import {
   runBsPlausibilityAudit,
 } from '../bsCalendarData';
 import { parseCsv } from '../csvParser';
+import { roundNpr } from '../money';
 import { validateWebhookTargetUrl } from '../offlineOutbox';
 import { IMPORT_LIMITS, safeJsonParse } from '../security';
 import type {
@@ -232,12 +233,16 @@ export const HYBRID_ERP_PLUGINS: readonly KoshPluginDefinition[] = [
               return;
             }
             const rawAmount = rec.sellingPrice ?? rec.price ?? rec.openingBalance ?? 0;
-            const amount = Number(rawAmount);
+            const amount = rawAmount === '' || rawAmount === null ? 0 : Number(rawAmount);
+            if (!Number.isFinite(amount) || amount < 0) {
+              errors.push(`Row ${idx + 1}: invalid amount "${String(rawAmount)}".`);
+              return;
+            }
             records.push({
               code,
               name,
               kind: rec.pan || rec.partyType ? 'PARTY' : 'SKU',
-              amount: Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) / 100 : 0,
+              amount: roundNpr(amount),
             });
           });
           return {
@@ -279,12 +284,17 @@ export const HYBRID_ERP_PLUGINS: readonly KoshPluginDefinition[] = [
           errors.push(`Row ${i + 1}: missing code or name.`);
           continue;
         }
-        const amt = amtIdx >= 0 ? Number((row[amtIdx] ?? '').replace(/,/g, '')) : 0;
+        const rawCell = amtIdx >= 0 ? (row[amtIdx] ?? '').replace(/,/g, '').trim() : '';
+        const amt = rawCell === '' ? 0 : Number(rawCell);
+        if (!Number.isFinite(amt) || amt < 0) {
+          errors.push(`Row ${i + 1}: invalid amount "${rawCell}".`);
+          continue;
+        }
         records.push({
           code,
           name,
           kind: headers[codeIdx].includes('pan') ? 'PARTY' : 'SKU',
-          amount: Number.isFinite(amt) && amt >= 0 ? Math.round(amt * 100) / 100 : 0,
+          amount: roundNpr(amt),
         });
       }
       return {

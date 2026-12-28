@@ -175,6 +175,10 @@ function isValidEncryptedEnvelope(value: unknown): boolean {
 
 const syncRateBuckets = new Map<string, {count: number; resetAtMs: number}>();
 const authFailBuckets = new Map<string, {count: number; resetAtMs: number}>();
+const snapshotMetaCache = new Map<
+  string,
+  {serverRevision: number; updatedAtIso: string; byteSize: number; meta?: Record<string, unknown>}
+>();
 
 function checkRateBucket(
   buckets: Map<string, {count: number; resetAtMs: number}>,
@@ -304,20 +308,34 @@ async function startServer() {
     const addRecordMeta = (recordPath: string, isCurrent: boolean) => {
       try {
         const stat = fs.statSync(recordPath);
-        const raw = fs.readFileSync(recordPath, 'utf8');
-        const parsed = JSON.parse(raw) as {
-          serverRevision: number;
-          updatedAtIso: string;
-          envelope?: {meta?: Record<string, unknown>};
-        };
-        if (typeof parsed.serverRevision === 'number') {
-          if (isCurrent) currentRevision = parsed.serverRevision;
+        const cacheKey = `${recordPath}|${stat.size}|${stat.mtimeMs}`;
+        let cached = snapshotMetaCache.get(cacheKey);
+        if (!cached) {
+          const raw = fs.readFileSync(recordPath, 'utf8');
+          const parsed = JSON.parse(raw) as {
+            serverRevision: number;
+            updatedAtIso: string;
+            envelope?: {meta?: Record<string, unknown>};
+          };
+          if (typeof parsed.serverRevision === 'number') {
+            cached = {
+              serverRevision: parsed.serverRevision,
+              updatedAtIso: parsed.updatedAtIso,
+              byteSize: stat.size,
+              meta: parsed.envelope?.meta,
+            };
+            if (snapshotMetaCache.size > 512) snapshotMetaCache.clear();
+            snapshotMetaCache.set(cacheKey, cached);
+          }
+        }
+        if (cached) {
+          if (isCurrent) currentRevision = cached.serverRevision;
           snapshots.push({
-            serverRevision: parsed.serverRevision,
-            updatedAtIso: parsed.updatedAtIso,
-            byteSize: stat.size,
+            serverRevision: cached.serverRevision,
+            updatedAtIso: cached.updatedAtIso,
+            byteSize: cached.byteSize,
             isCurrent,
-            meta: parsed.envelope?.meta,
+            meta: cached.meta,
           });
         }
       } catch {
@@ -364,7 +382,12 @@ async function startServer() {
           envelope: unknown;
         };
         if (current.serverRevision === targetRev) {
-          res.setHeader('ETag', `"${current.serverRevision}"`);
+          const etag = `"${current.serverRevision}"`;
+          res.setHeader('ETag', etag);
+          if (req.headers['if-none-match'] === etag) {
+            res.status(304).end();
+            return;
+          }
           res.json(current);
           return;
         }
@@ -385,7 +408,12 @@ async function startServer() {
         updatedAtIso: string;
         envelope: unknown;
       };
-      res.setHeader('ETag', `"${stored.serverRevision}"`);
+      const etag = `"${stored.serverRevision}"`;
+      res.setHeader('ETag', etag);
+      if (req.headers['if-none-match'] === etag) {
+        res.status(304).end();
+        return;
+      }
       res.json(stored);
     } catch {
       res.status(500).json({error: 'Unable to read archived snapshot.'});
@@ -410,7 +438,12 @@ async function startServer() {
         updatedAtIso: string;
         envelope: unknown;
       };
-      res.setHeader('ETag', `"${stored.serverRevision}"`);
+      const etag = `"${stored.serverRevision}"`;
+      res.setHeader('ETag', etag);
+      if (req.headers['if-none-match'] === etag) {
+        res.status(304).end();
+        return;
+      }
       res.json(stored);
     } catch {
       res.status(500).json({error: 'Unable to read stored encrypted snapshot.'});
@@ -480,15 +513,20 @@ async function startServer() {
         }
 
         const ifMatchHeader = req.headers['if-match'];
+        const normalizedIfMatch =
+          typeof ifMatchHeader === 'string' ? ifMatchHeader.trim().replace(/^"|"$/g, '') : '';
         const parsedIfMatch =
-          typeof ifMatchHeader === 'string'
-            ? Number(ifMatchHeader.replace(/^"|"$/g, ''))
+          normalizedIfMatch && /^\d+$/.test(normalizedIfMatch)
+            ? Number(normalizedIfMatch)
             : undefined;
-        const requestedBase = Number.isInteger(parsedIfMatch)
-          ? parsedIfMatch
-          : typeof body.baseRevision === 'number'
-            ? body.baseRevision
-            : 0;
+        const requestedBase =
+          parsedIfMatch !== undefined
+            ? parsedIfMatch
+            : typeof body.baseRevision === 'number' &&
+                Number.isInteger(body.baseRevision) &&
+                body.baseRevision >= 0
+              ? body.baseRevision
+              : 0;
 
         if (!force && existingRecord && requestedBase !== currentRevision) {
           res.status(409).json({

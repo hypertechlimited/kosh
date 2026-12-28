@@ -5,7 +5,7 @@ import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { downloadTextFile, escapeCsvCell, withUtf8Bom } from '../../core/excelExport';
 import { tx } from '../../core/i18n';
 import type { Account, Language } from '../../core/types';
-import { Button, DataTable, useDialogA11y } from '../ui';
+import { Button, DataTable, TextField, useDialogA11y } from '../ui';
 
 export interface AccountLedgerRow {
   entryId: string;
@@ -171,10 +171,13 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
         <div className="px-4 sm:px-6 py-3 border-b border-border-hairline shrink-0">
           <div className="relative">
             <Search
-              className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10"
               aria-hidden="true"
             />
-            <input
+            <TextField
+              id="ledger-drilldown-filter"
+              label={tx(language, 'Filter account ledger rows', 'लेजर प्रविष्टि खोज्नुहोस्')}
+              hideLabel
               type="search"
               value={filterQuery}
               onChange={(e) => setFilterQuery(e.target.value)}
@@ -183,8 +186,7 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
                 'Filter by voucher number, BS date, or narration…',
                 'भौचर नं., मिति वा विवरण खोज्नुहोस्…'
               )}
-              aria-label={tx(language, 'Filter account ledger rows', 'लेजर प्रविष्टि खोज्नुहोस्')}
-              className="w-full h-10 pl-9 pr-3 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+              className="min-h-10 pl-9 pr-3 py-2 text-xs"
             />
           </div>
         </div>

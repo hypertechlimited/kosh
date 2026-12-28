@@ -151,7 +151,11 @@ export const UdharoSettleModal: React.FC<UdharoSettleModalProps> = ({
             onClose={() => setShowQrSandbox(false)}
             language={language}
             initialChannel={settleChannel}
-            amountNpr={Number(settleAmount) || 0}
+            amountNpr={(() => {
+              const trimmed = settleAmount.trim();
+              const parsed = Number(trimmed);
+              return trimmed !== '' && Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+            })()}
             onApply={({ channel, referenceId, note }) => {
               onChangeChannel(channel);
               onChangeRefId(referenceId);

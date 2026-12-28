@@ -8,8 +8,6 @@ import {
   BarChart3,
   ShieldCheck,
   Workflow,
-  Lock,
-  Search,
   Truck,
 } from 'lucide-react';
 import {
@@ -18,16 +16,14 @@ import {
   recordDaybookOverrideAudit,
 } from './core/automationEngine';
 import {
-  adToBs,
   formatBsDisplay,
-  formatFiscalYear,
   getTodayAdIso,
   resolveActiveDateAd,
   resolveActiveDateBs,
 } from './core/bikramSambat';
 import { computeFinancialSummary, computePartyBalances, computeTrialBalance } from './core/doubleEntry';
 import { KOSH_I18N, tx } from './core/i18n';
-import { verifyAuditChain, appendAuditLog, createFreshBusinessLedger } from './core/irdEngine';
+import { verifyAuditChain } from './core/irdEngine';
 import {
   GuideTopicId,
   NavSection,
@@ -38,12 +34,9 @@ import {
 } from './core/navigation';
 import { createEmptyKoshState, isLedgerUnregistered } from './core/emptyLedger';
 import {
-  attachRecoveryKey,
   canAccessNav,
   canPerformAction,
-  changeOwnPin,
   clearPinLockConfig,
-  createPinLockConfig,
   getEffectiveRoleHomeNav,
   getStaffRoleLabel,
   isReadOnlyRole,
@@ -51,23 +44,22 @@ import {
   PinLockConfig,
   RestrictedAction,
   savePinLockConfig,
-  upsertStaffPinUser,
 } from './core/security';
-import { factoryWipeDevice } from './storage/deviceReset';
 import { CREATE_ACTIONS, KEYBOARD_SHORTCUTS } from './core/appConfig';
+import { buildHelpSetupChecks } from './core/setupChecks';
 import type { UnlockedStaffSession } from './components/PinLockScreen';
-import type { OnboardingCompleteInput } from './components/onboarding/OnboardingWizard';
 import { useSalesActions } from './hooks/useSalesActions';
 import { useUdharoPaymentActions } from './hooks/useUdharoPaymentActions';
 import { usePurchaseComplianceActions } from './hooks/usePurchaseComplianceActions';
 import { useWorkspaceActions } from './hooks/useWorkspaceActions';
 import { useOfflineOutbox } from './hooks/useOfflineOutbox';
-import {
-  AuditAction,
-  DaybookClosingRecord,
-  KoshLedgerState,
-  Language,
-} from './core/types';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { useTheme } from './hooks/useTheme';
+import { useAutoLock } from './hooks/useAutoLock';
+import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
+import { useServiceWorkerUpdate } from './hooks/useServiceWorkerUpdate';
+import { useSecurityOnboardingActions } from './hooks/useSecurityOnboardingActions';
+import { DaybookClosingRecord, KoshLedgerState, Language } from './core/types';
 import {
   computeBackupOverdueDays,
   ensureFirstSeenIso,
@@ -86,63 +78,14 @@ import {
   upsertWorkspaceMeta,
   WorkspaceMeta,
 } from './storage/koshStore';
-import { useOnlineStatus } from './hooks/useOnlineStatus';
-import { useTheme } from './hooks/useTheme';
-import { useAutoLock } from './hooks/useAutoLock';
-import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
-const OverviewView = lazy(() =>
-  import('./components/OverviewView').then((m) => ({ default: m.OverviewView }))
-);
-const InventoryPosView = lazy(() =>
-  import('./components/InventoryPosView').then((m) => ({ default: m.InventoryPosView }))
-);
-const InvoicesView = lazy(() =>
-  import('./components/InvoicesView').then((m) => ({ default: m.InvoicesView }))
-);
-const UdharoView = lazy(() =>
-  import('./components/UdharoView').then((m) => ({ default: m.UdharoView }))
-);
-const PurchasesTdsView = lazy(() =>
-  import('./components/PurchasesTdsView').then((m) => ({ default: m.PurchasesTdsView }))
-);
-const ReportsView = lazy(() =>
-  import('./components/ReportsView').then((m) => ({ default: m.ReportsView }))
-);
-const IrdComplianceView = lazy(() =>
-  import('./components/IrdComplianceView').then((m) => ({ default: m.IrdComplianceView }))
-);
-const TaxAdvisorView = lazy(() =>
-  import('./components/TaxAdvisorView').then((m) => ({ default: m.TaxAdvisorView }))
-);
-const AccountSettingsView = lazy(() =>
-  import('./components/settings/AccountSettingsView').then((m) => ({ default: m.AccountSettingsView }))
-);
-const ArchitectureView = lazy(() =>
-  import('./components/ArchitectureView').then((m) => ({ default: m.ArchitectureView }))
-);
-const PinLockScreen = lazy(() =>
-  import('./components/PinLockScreen').then((m) => ({ default: m.PinLockScreen }))
-);
-const CommandPalette = lazy(() =>
-  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
-);
-const OnboardingWizard = lazy(() =>
-  import('./components/onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard }))
-);
-const GatesDispatchView = lazy(() =>
-  import('./components/gates/GatesDispatchView').then((m) => ({ default: m.GatesDispatchView }))
-);
-const OfflineOutboxDrawer = lazy(() =>
-  import('./components/shell/OfflineOutboxDrawer').then((m) => ({ default: m.OfflineOutboxDrawer }))
-);
-import { PWAInstallButton } from './components/PWAInstallButton';
-import { ErrorBoundary, Skeleton, SkeletonText } from './components/ui';
+import { ErrorBoundary, Skeleton } from './components/ui';
 import { WorkspaceBanners } from './components/shell/WorkspaceBanners';
 import { WorkspaceModals } from './components/shell/WorkspaceModals';
 import { NavigationRail } from './components/shell/NavigationRail';
 import { MobileBottomNav } from './components/shell/MobileBottomNav';
 import { MobileNavDrawer } from './components/shell/MobileNavDrawer';
-import { ProfileMenuPopover } from './components/shell/ProfileMenuPopover';
+import { ShellHeader } from './components/shell/ShellHeader';
+import { MainViewRouter } from './components/shell/MainViewRouter';
 import {
   canSwitchLensFreely,
   getLensMobilePrimaryIds,
@@ -152,6 +95,16 @@ import {
   WORKSPACE_LENS_CONFIGS,
   type WorkspaceLensSetting,
 } from './core/workspaceLens';
+
+const PinLockScreen = lazy(() =>
+  import('./components/PinLockScreen').then((m) => ({ default: m.PinLockScreen }))
+);
+const OnboardingWizard = lazy(() =>
+  import('./components/onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard }))
+);
+const OfflineOutboxDrawer = lazy(() =>
+  import('./components/shell/OfflineOutboxDrawer').then((m) => ({ default: m.OfflineOutboxDrawer }))
+);
 
 const LANG_STORAGE_KEY = 'kosh_lang';
 const SIDEBAR_COLLAPSED_KEY = 'kosh_sidebar_collapsed';
@@ -217,8 +170,6 @@ export default function App() {
   const [firstSeenIso] = useState<string>(() => ensureFirstSeenIso());
   const [lastBackupIso, setLastBackupIso] = useState<string | null>(() => getLastBackupIso());
   const [dismissedBackupBanner, setDismissedBackupBanner] = useState(false);
-  const [updateAvailable, setUpdateAvailable] = useState(false);
-  const applyUpdateRef = useRef<(() => void) | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const revisionRef = useRef<number>(0);
   const lastSnapshotDayRef = useRef<string>('');
@@ -239,64 +190,11 @@ export default function App() {
     },
   });
   const { themeMode, setThemeMode } = useTheme();
+  const { updateAvailable, applyUpdate, dismissUpdate } = useServiceWorkerUpdate();
 
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
-
-  useEffect(() => {
-    const onPreloadError = (event: Event) => {
-      event.preventDefault();
-      applyUpdateRef.current = () => window.location.reload();
-      setUpdateAvailable(true);
-    };
-    window.addEventListener('vite:preloadError', onPreloadError);
-
-    let active = true;
-    let onControllerChange: (() => void) | null = null;
-    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-      const promptWithWaiting = (waiting: ServiceWorker) => {
-        if (!active) return;
-        applyUpdateRef.current = () => {
-          if (!onControllerChange) {
-            onControllerChange = () => window.location.reload();
-            navigator.serviceWorker.addEventListener('controllerchange', onControllerChange, { once: true });
-          }
-          waiting.postMessage({ type: 'SKIP_WAITING' });
-        };
-        setUpdateAvailable(true);
-      };
-
-      navigator.serviceWorker
-        .register(`${import.meta.env.BASE_URL}sw.js`)
-        .then((reg) => {
-          if (!active) return;
-          if (reg.waiting && navigator.serviceWorker.controller) {
-            promptWithWaiting(reg.waiting);
-          }
-          reg.addEventListener('updatefound', () => {
-            const installing = reg.installing;
-            if (!installing) return;
-            installing.addEventListener('statechange', () => {
-              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-                promptWithWaiting(installing);
-              }
-            });
-          });
-        })
-        .catch(() => {
-          // ignore SW registration failure in restricted environments
-        });
-    }
-
-    return () => {
-      active = false;
-      window.removeEventListener('vite:preloadError', onPreloadError);
-      if (onControllerChange) {
-        navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
-      }
-    };
-  }, []);
 
   const strings = KOSH_I18N[language];
   const backupStatus = useMemo(
@@ -365,7 +263,6 @@ export default function App() {
 
   const applyNavigationIntent = useCallback(
     (intent: NavigationIntent) => {
-      // Gracefully redirect legacy compliance sub-tabs into Account & Settings
       const legacyMap: Record<string, string> = {
         company: 'business',
         studio: 'print',
@@ -383,11 +280,7 @@ export default function App() {
         setNavIntent(null);
         mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
         setNotice(
-          tx(
-            language,
-            'Restricted section for your role.',
-            'तपाईंको भूमिकाको लागि यो खण्ड सीमित छ।'
-          )
+          tx(language, 'Restricted section for your role.', 'तपाईंको भूमिकाको लागि यो खण्ड सीमित छ।')
         );
         return;
       }
@@ -396,12 +289,8 @@ export default function App() {
       if (!resolvedIntent.focusId) {
         mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
       }
-      if (resolvedIntent.guideTopic) {
-        setGuideTopic(resolvedIntent.guideTopic);
-      }
-      if (resolvedIntent.openNewInvoice) {
-        setShowNewInvoiceModal(true);
-      }
+      if (resolvedIntent.guideTopic) setGuideTopic(resolvedIntent.guideTopic);
+      if (resolvedIntent.openNewInvoice) setShowNewInvoiceModal(true);
     },
     [activeStaff?.role, roleMatrix, language]
   );
@@ -482,17 +371,12 @@ export default function App() {
     });
 
     const initialHashIntent = parseKoshHash(window.location.hash);
-    if (initialHashIntent) {
-      applyNavigationIntent(initialHashIntent);
-    }
+    if (initialHashIntent) applyNavigationIntent(initialHashIntent);
 
     const onHashChange = () => {
       const parsed = parseKoshHash(window.location.hash);
-      if (parsed) {
-        applyNavigationIntent(parsed);
-      }
+      if (parsed) applyNavigationIntent(parsed);
     };
-
     window.addEventListener('hashchange', onHashChange);
     return () => {
       mounted = false;
@@ -507,9 +391,7 @@ export default function App() {
     const rafId = window.requestAnimationFrame(() => {
       timerId = window.setTimeout(() => {
         const el = document.getElementById(navIntent.focusId!);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 80);
     });
     return () => {
@@ -548,11 +430,7 @@ export default function App() {
         setMobileMenuOpen(false);
         mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
         setNotice(
-          tx(
-            language,
-            'Restricted section for your role.',
-            'तपाईंको भूमिकाको लागि यो खण्ड सीमित छ।'
-          )
+          tx(language, 'Restricted section for your role.', 'तपाईंको भूमिकाको लागि यो खण्ड सीमित छ।')
         );
         return;
       }
@@ -640,22 +518,10 @@ export default function App() {
       return true;
     }
     return false;
-  }, [
-    mobileMenuOpen,
-    showCommandPalette,
-    showHelpDrawer,
-    showManualDrawer,
-    showNewInvoiceModal,
-    showShortcutsModal,
-  ]);
+  }, [mobileMenuOpen, showCommandPalette, showHelpDrawer, showManualDrawer, showNewInvoiceModal, showShortcutsModal]);
 
-  const handleToggleCommandPalette = useCallback(() => {
-    setShowCommandPalette((curr) => !curr);
-  }, []);
-
-  const handleToggleShortcuts = useCallback(() => {
-    setShowShortcutsModal((curr) => !curr);
-  }, []);
+  const handleToggleCommandPalette = useCallback(() => setShowCommandPalette((curr) => !curr), []);
+  const handleToggleShortcuts = useCallback(() => setShowShortcutsModal((curr) => !curr), []);
 
   useGlobalShortcuts({
     onToggleCommandPalette: handleToggleCommandPalette,
@@ -715,11 +581,7 @@ export default function App() {
   const commitState = (next: KoshLedgerState, toastMsg?: string, options?: { force?: boolean }) => {
     if (isReadOnlyRole(activeStaff?.role)) {
       showToast(
-        tx(
-          language,
-          'Read-only Auditor access cannot modify accounting books.',
-          'अडिटर (हेर्ने मात्र) खाताबाट विवरण परिवर्तन गर्न मिल्दैन।'
-        ),
+        tx(language, 'Read-only Auditor access cannot modify accounting books.', 'अडिटर (हेर्ने मात्र) खाताबाट विवरण परिवर्तन गर्न मिल्दैन।'),
         4000
       );
       return;
@@ -749,23 +611,18 @@ export default function App() {
       }
     }
 
-    if (toastMsg) {
-      showToast(toastMsg);
-    }
+    if (toastMsg) showToast(toastMsg);
   };
 
   const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
-
   const todayBs = useMemo(
     () => formatBsDisplay(resolveActiveDateBs(activeDateAd), language),
     [activeDateAd, language]
   );
-
   const summary = useMemo(
     () => computeFinancialSummary(state.accounts, state.journalEntries, state.purchases),
     [state.accounts, state.journalEntries, state.purchases]
   );
-
   const partyBalances = useMemo(
     () =>
       computePartyBalances(
@@ -789,21 +646,17 @@ export default function App() {
       state.advances,
     ]
   );
-
   const tb = useMemo(
     () => computeTrialBalance(state.accounts, state.journalEntries),
     [state.accounts, state.journalEntries]
   );
-
   const auditCheck = useMemo(() => verifyAuditChain(state.auditLogs), [state.auditLogs]);
-
   const pendingCbmsCount = useMemo(
     () =>
       state.invoices.filter((i) => i.cbmsStatus === 'PENDING_SYNC').length +
       state.creditNotes.filter((c) => c.cbmsStatus === 'PENDING_SYNC').length,
     [state.invoices, state.creditNotes]
   );
-
   const dueRecurringCount = useMemo(
     () => getDueRecurringTemplates(state, activeDateAd).length,
     [state, activeDateAd]
@@ -814,12 +667,7 @@ export default function App() {
     setIsLocked(true);
   }, []);
 
-  // Idle timeout & optional tab-hide auto-lock when Session PIN lock is enabled
-  useAutoLock({
-    pinConfig,
-    isLocked,
-    onLock: lockWorkspace,
-  });
+  useAutoLock({ pinConfig, isLocked, onLock: lockWorkspace });
 
   const requirePermission = (action: RestrictedAction, labelEn?: string, labelNe?: string): boolean => {
     if (canPerformAction(activeStaff?.role, action, roleMatrix)) return true;
@@ -835,192 +683,25 @@ export default function App() {
     return false;
   };
 
-  const handleSavePinConfig = (config: PinLockConfig) => {
-    if (!requirePermission('MANAGE_SECURITY', 'Owner PIN required to update security.', 'सुरक्षा परिवर्तन गर्न मालिकको पिन चाहिन्छ।')) {
-      return;
-    }
-    savePinLockConfig(config, activeWorkspaceId);
-    setPinConfig(config);
-    showToast(tx(language, 'Session PIN lock saved on this device.', 'यन्त्रमा सत्र PIN लक सुरक्षित भयो।'));
-  };
-
-  const handleClearPinConfig = () => {
-    if (!requirePermission('MANAGE_SECURITY', 'Owner PIN required to disable PIN lock.', 'पिन लक हटाउन मालिकको पिन चाहिन्छ।')) {
-      return;
-    }
-    clearPinLockConfig(activeWorkspaceId);
-    setPinConfig(null);
-    setActiveStaff(null);
-    setIsLocked(false);
-    showToast(tx(language, 'Session PIN lock disabled.', 'सत्र PIN लक हटाइयो।'));
-  };
-
-  const appendSecurityAudit = useCallback(
-    (
-      action: AuditAction,
-      summary: string,
-      actorName: string,
-      meta?: Record<string, unknown>
-    ) => {
-      setState((prev) => {
-        if (isLedgerUnregistered(prev)) return prev;
-        const dateAd = resolveActiveDateAd(prev.company.activeDateAd);
-        const dateBs = adToBs(dateAd).formatted;
-        const next: KoshLedgerState = {
-          ...prev,
-          auditLogs: appendAuditLog(prev.auditLogs, {
-            timestampIso: new Date().toISOString(),
-            dateBs,
-            action,
-            entityType: 'SYSTEM',
-            entityRef: prev.company.panVatNo,
-            actor: actorName,
-            summary,
-            payloadSnapshot: JSON.stringify(meta ?? {}),
-          }),
-        };
-        void saveKoshState(next, activeWorkspaceId, { expectedRevision: revisionRef.current }).then((res) =>
-          handlePersistResult(res, false)
-        );
-        return next;
-      });
-    },
-    [activeWorkspaceId, handlePersistResult]
-  );
-
-  const handleAuditStaffEvent = useCallback(
-    (action: AuditAction, summary: string, meta?: Record<string, unknown>) => {
-      appendSecurityAudit(
-        action,
-        summary,
-        activeStaff?.name || state.company.operatorName || 'Owner',
-        meta
-      );
-    },
-    [activeStaff?.name, appendSecurityAudit, state.company.operatorName]
-  );
-
-  const handleChangeOwnPin = async (
-    currentPin: string,
-    newPin: string
-  ): Promise<{ ok: boolean; error?: string }> => {
-    if (!pinConfig || !activeStaff) {
-      return { ok: false, error: tx(language, 'No active PIN session.', 'सक्रिय पिन सत्र छैन।') };
-    }
-    try {
-      const updated = await changeOwnPin(pinConfig, activeStaff.id, currentPin, newPin);
-      savePinLockConfig(updated, activeWorkspaceId);
-      setPinConfig(updated);
-      appendSecurityAudit(
-        'STAFF_PIN_CHANGED',
-        `${activeStaff.name} (${activeStaff.role}) changed their own PIN`,
-        activeStaff.name,
-        { userId: activeStaff.id, staffName: activeStaff.name, role: activeStaff.role, selfChange: true }
-      );
-      showToast(tx(language, 'Your PIN has been updated.', 'तपाईंको पिन अपडेट भयो।'));
-      return { ok: true };
-    } catch (err) {
-      return {
-        ok: false,
-        error: err instanceof Error ? err.message : tx(language, 'Could not change PIN.', 'पिन बदल्न सकिएन।'),
-      };
-    }
-  };
-
-  const handleCompleteOnboarding = async (input: OnboardingCompleteInput) => {
-    const freshBase = createFreshBusinessLedger({
-      legalName: input.legalName,
-      tradeName: input.tradeName,
-      panVatNo: input.panVatNo,
-      address: input.address,
-      phone: input.phone,
-      operatorName: input.ownerName,
-      activeDateAd: input.activeDateAd,
-      openingCash: input.openingCash,
-      openingBank: input.openingBank,
-      taxSlabScheme: input.taxSlabScheme,
-      isVatRegistered: input.isVatRegistered,
-      businessMode: input.businessMode,
-    });
-    const dateBs = adToBs(input.activeDateAd).formatted;
-    const fresh: KoshLedgerState = {
-      ...freshBase,
-      auditLogs: appendAuditLog(freshBase.auditLogs, {
-        timestampIso: new Date().toISOString(),
-        dateBs,
-        action: 'ONBOARDING_COMPLETED',
-        entityType: 'COMPANY',
-        entityRef: input.panVatNo,
-        actor: input.ownerName,
-        summary: `Registered business ${input.legalName} with owner ${input.ownerName} and ${input.initialStaff.length} staff account(s)`,
-        payloadSnapshot: JSON.stringify({
-          panVatNo: input.panVatNo,
-          isVatRegistered: input.isVatRegistered,
-          businessMode: input.businessMode,
-          ownerName: input.ownerName,
-          staffCount: input.initialStaff.length,
-        }),
-      }),
-    };
-
-    let nextPin = await createPinLockConfig(
-      input.ownerPin,
-      input.autoLockMinutes,
-      input.ownerName,
-      input.lockOnHide
-    );
-    for (const member of input.initialStaff) {
-      nextPin = await upsertStaffPinUser(nextPin, {
-        name: member.name,
-        role: member.role,
-        pin: member.pin,
-      });
-    }
-
-    if (input.recoveryKey) {
-      nextPin = await attachRecoveryKey(nextPin, input.recoveryKey);
-    }
-
-    savePinLockConfig(nextPin, activeWorkspaceId);
-    setPinConfig(nextPin);
-    const saved = await saveKoshState(fresh, activeWorkspaceId, { force: true });
-    revisionRef.current = typeof saved.revision === 'number' ? saved.revision : 1;
-    const registry = upsertWorkspaceMeta(loadWorkspaceRegistry(), activeWorkspaceId, fresh);
-    saveWorkspaceRegistry(registry);
-    setWorkspaces(registry);
-    setState(fresh);
-    setActiveStaff({ id: 'owner_primary', name: input.ownerName, role: 'OWNER' });
-    setIsLocked(false);
-    setActiveNav('overview');
-    setNavIntent(null);
-    showToast(
-      tx(
-        language,
-        `Welcome to Kosh, ${input.ownerName}! ${input.legalName} is ready.`,
-        `कोषमा स्वागत छ, ${input.ownerName}! ${input.legalName} तयार भयो।`
-      ),
-      4500
-    );
-  };
-
-  const handleRestoreFromOnboarding = (restored: KoshLedgerState) => {
-    void saveKoshState(restored, activeWorkspaceId, { force: true }).then((res) => {
-      revisionRef.current = typeof res.revision === 'number' ? res.revision : 1;
-      const registry = upsertWorkspaceMeta(loadWorkspaceRegistry(), activeWorkspaceId, restored);
-      saveWorkspaceRegistry(registry);
-      setWorkspaces(registry);
-      setState(restored);
-      setActiveNav('overview');
-      showToast(
-        tx(
-          language,
-          `Restored verified ledger for ${restored.company.legalName}.`,
-          `${restored.company.legalName} को ब्याकअप पुनर्स्थापित भयो।`
-        ),
-        4500
-      );
-    });
-  };
+  const securityOnboarding = useSecurityOnboardingActions({
+    state,
+    setState,
+    language,
+    activeWorkspaceId,
+    pinConfig,
+    setPinConfig,
+    setIsLocked,
+    activeStaff,
+    setActiveStaff,
+    setWorkspaces,
+    setSnapshots,
+    setActiveNav,
+    setNavIntent,
+    revisionRef,
+    showToast,
+    requirePermission,
+    handlePersistResult,
+  });
 
   const handleReloadLatestWorkspace = async () => {
     const loaded = await loadKoshState(activeWorkspaceId);
@@ -1048,7 +729,13 @@ export default function App() {
 
   const handleConfirmDaybookOverride = (reason: string) => {
     if (!pendingOverride) return;
-    if (!requirePermission('DAYBOOK_OVERRIDE', 'Owner PIN required to override a closed daybook.', 'बन्द दिन खाता सच्याउन मालिकको पिन चाहिन्छ।')) {
+    if (
+      !requirePermission(
+        'DAYBOOK_OVERRIDE',
+        'Owner PIN required to override a closed daybook.',
+        'बन्द दिन खाता सच्याउन मालिकको पिन चाहिन्छ।'
+      )
+    ) {
       return;
     }
     try {
@@ -1093,101 +780,11 @@ export default function App() {
     runWithDaybookGuard,
   };
 
-  const {
-    handleCreateInvoice,
-    handleAddSku,
-    handleBulkImportSkus,
-    handlePostStockAdjustment,
-    handleAddGodown,
-    handleTransferGodown,
-    handleIssueChallan,
-    handleIssueChallanFromInvoice,
-    handleUpdateChallanStatus,
-    handleIssueGatePass,
-    handleUpdateGatePassStatus,
-    handleLogVehicleEntry,
-    handleMarkVehicleExit,
-    handleUpdateChallanVcts,
-    handleConvertChallanToInvoice,
-    handleCreateQuotation,
-    handleConvertQuotation,
-    handleCancelQuotation,
-    handleIssueCreditNote,
-    handlePrintInvoice,
-    handleSyncCbms,
-  } = useSalesActions(ledgerActionDeps);
-  syncCbmsRef.current = handleSyncCbms;
-
-  const {
-    handleAddParty,
-    handleUpdateParty,
-    handleBulkImportParties,
-    handleSettleUdharo,
-    handleRecordPdc,
-    handleDepositPdc,
-    handleClearPdc,
-    handleBouncePdc,
-    handleRecordAdvance,
-    handleApplyAdvance,
-    handleSaveMerchantQr,
-    handleSaveMerchantEmvCo,
-    handleRecordBankRecon,
-    handleReconcileCashDrawer,
-    handleRecordCrmFollowUp,
-    handleResolveCrmFollowUp,
-  } = useUdharoPaymentActions(ledgerActionDeps);
-
-  const {
-    handleRecordPurchase,
-    handleCreatePo,
-    handleReceiveGrn,
-    handleConvertGrn,
-    handleCancelPo,
-    handleIssueDebitNote,
-    handleDepositTds,
-    handleDepositPayrollStatutory,
-    handlePostPayroll,
-    handleAddFixedAsset,
-    handleRunDepreciation,
-    handleDisposeFixedAsset,
-    handleCreateCustomAccount,
-    handlePostManualJournal,
-    handleCloseFiscalYear,
-    handleApplyTaxRulePack,
-    handleTogglePlugin,
-    handleSaveCustomBankParser,
-    handleRemoveCustomBankParser,
-    handleInstallSignedPack,
-    handleRemoveSignedPack,
-    handlePinPublisherKey,
-    handleRevokePublisherKey,
-  } = usePurchaseComplianceActions(ledgerActionDeps);
-
-  const {
-    handleUpdateTerminalId,
-    handleUpdateCompany,
-    handleStartFreshLedger,
-    handleApplyRestoredState,
-    handleBackupExported,
-    handleDirectExportBackupJson,
-    handleVerifyHealth,
-    handleResetDemo,
-    handleSwitchWorkspace,
-    handleCreateWorkspace,
-    handleDeleteWorkspace,
-    handleCreateRecurring,
-    handleToggleRecurring,
-    handleDeleteRecurring,
-    handlePostRecurring,
-    handleUpdateBackupPolicy,
-    handleSaveSnapshotNow,
-    handleRestoreSnapshot,
-    handleConfirmCloseDaybook,
-    handleBatchBankRecon,
-    handleWriteOffBatch,
-    handlePostAllDueRecurring,
-    handleSaveOperatorName,
-  } = useWorkspaceActions({
+  const sales = useSalesActions(ledgerActionDeps);
+  syncCbmsRef.current = sales.handleSyncCbms;
+  const udharo = useUdharoPaymentActions(ledgerActionDeps);
+  const purchases = usePurchaseComplianceActions(ledgerActionDeps);
+  const workspace = useWorkspaceActions({
     state,
     setState,
     language,
@@ -1217,86 +814,19 @@ export default function App() {
     },
   });
 
-  const handleFactoryWipe = async () => {
-    if (!requirePermission('START_FRESH', 'Owner PIN required to wipe this device.', 'यन्त्र वाइप गर्न मालिकको पिन चाहिन्छ।')) {
-      return;
-    }
-    await factoryWipeDevice();
-    revisionRef.current = 0;
-    setWorkspaces([]);
-    setSnapshots([]);
-    setPinConfig(null);
-    setActiveStaff(null);
-    setIsLocked(false);
-    setActiveNav('overview');
-    setNavIntent(null);
-    setState(createEmptyKoshState());
-    showToast(
-      tx(
-        language,
-        'Device wiped cleanly. Register your business to begin again.',
-        'यन्त्र सफा भयो। पुन: सुरु गर्न व्यवसाय दर्ता गर्नुहोस्।'
-      ),
-      4500
-    );
-  };
-
   const helpSetupChecks = useMemo(
-    () => [
-      {
-        id: 'pan',
-        labelEn: '9-digit PAN/VAT configured',
-        labelNe: '९ अंकको PAN/VAT दर्ता',
-        ok: /^\d{9}$/.test(state.company.panVatNo),
-        slug: 'setup-company' as ShortLinkSlug,
-      },
-      {
-        id: 'pin',
-        labelEn: 'Session PIN lock enabled',
-        labelNe: 'सत्र पिन लक सक्रिय',
-        ok: Boolean(pinConfig?.enabled),
-        slug: 'security-pin' as ShortLinkSlug,
-      },
-      {
-        id: 'recovery',
-        labelEn: 'Owner Recovery Key configured',
-        labelNe: 'मालिक रिकभरी की सुरक्षित',
-        ok: Boolean(pinConfig?.recoveryHash),
-        slug: 'security-pin' as ShortLinkSlug,
-      },
-      {
-        id: 'backup',
-        labelEn: 'Recent offline backup',
-        labelNe: 'हालको अफलाइन ब्याकअप',
-        ok: !backupStatus.neverExported && !backupStatus.isOverdue,
-        detailEn: backupStatus.neverExported ? 'No backup exported yet' : `${backupStatus.daysSinceBackup}d ago`,
-        detailNe: backupStatus.neverExported ? 'ब्याकअप लिइएको छैन' : `${backupStatus.daysSinceBackup} दिनअघि`,
-        slug: 'backup-restore' as ShortLinkSlug,
-      },
-      {
-        id: 'tb',
-        labelEn: 'Trial balance balanced',
-        labelNe: 'सन्तुलन परीक्षण मिलेको',
-        ok: tb.isBalanced,
-        slug: 'khata-reports' as ShortLinkSlug,
-      },
-      {
-        id: 'audit',
-        labelEn: 'SHA-256 audit chain intact',
-        labelNe: 'SHA-256 अडिट चेन शुद्ध',
-        ok: auditCheck.valid,
-        slug: 'khata-reports' as ShortLinkSlug,
-      },
-      {
-        id: 'cbms',
-        labelEn: 'CBMS queue synced',
-        labelNe: 'CBMS कतार सिङ्क भएको',
-        ok: pendingCbmsCount === 0,
-        detailEn: pendingCbmsCount > 0 ? `${pendingCbmsCount} pending` : undefined,
-        detailNe: pendingCbmsCount > 0 ? `${pendingCbmsCount} बाँकी` : undefined,
-        slug: 'maskebari' as ShortLinkSlug,
-      },
-    ],
+    () =>
+      buildHelpSetupChecks({
+        panVatNo: state.company.panVatNo,
+        pinEnabled: Boolean(pinConfig?.enabled),
+        recoveryConfigured: Boolean(pinConfig?.recoveryHash),
+        neverExported: backupStatus.neverExported,
+        backupOverdue: backupStatus.isOverdue,
+        daysSinceBackup: backupStatus.daysSinceBackup,
+        trialBalanceBalanced: tb.isBalanced,
+        auditValid: auditCheck.valid,
+        pendingCbmsCount,
+      }),
     [
       state.company.panVatNo,
       pinConfig?.enabled,
@@ -1331,9 +861,7 @@ export default function App() {
     );
   };
 
-  const handlePrefillConsumed = useCallback(() => {
-    setPrefillPurchase(null);
-  }, []);
+  const handlePrefillConsumed = useCallback(() => setPrefillPurchase(null), []);
 
   const activeTitle =
     activeNav === 'settings'
@@ -1343,7 +871,6 @@ export default function App() {
         : (navItems.find((n) => n.id === activeNav)?.label ?? strings.nav.overview);
   const subTabProp = navIntent && navIntent.section === activeNav ? navIntent.subTab : undefined;
   const focusProp = navIntent && navIntent.section === activeNav ? navIntent.focusId : undefined;
-
   const needsOnboarding = hydrated && isLedgerUnregistered(state);
 
   if (!hydrated) {
@@ -1377,8 +904,8 @@ export default function App() {
             <OnboardingWizard
               language={language}
               onSetLanguage={handleSetLanguage}
-              onComplete={handleCompleteOnboarding}
-              onRestoreBackup={handleRestoreFromOnboarding}
+              onComplete={securityOnboarding.handleCompleteOnboarding}
+              onRestoreBackup={securityOnboarding.handleRestoreFromOnboarding}
             />
           </ErrorBoundary>
         </Suspense>
@@ -1405,7 +932,7 @@ export default function App() {
               setPinConfig(updated);
               setActiveStaff(user);
               setIsLocked(false);
-              appendSecurityAudit(
+              securityOnboarding.appendSecurityAudit(
                 'SESSION_UNLOCKED',
                 `Session unlocked by ${user.name} (${user.role})`,
                 user.name,
@@ -1481,77 +1008,36 @@ export default function App() {
         onSetLanguage={handleSetLanguage}
       />
 
-      {/* Main Content Shell */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
-        <header className="h-14 pt-safe shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between gap-4 no-print">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src={`${import.meta.env.BASE_URL}icon.svg`}
-              alt={strings.brand}
-              className="w-6 h-6 rounded sm:hidden shrink-0"
-              referrerPolicy="no-referrer"
-            />
-            <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-400 dark:text-slate-500 hidden sm:inline whitespace-nowrap">{strings.brand}</span>
-              <span className="text-slate-300 dark:text-slate-700 hidden sm:inline" aria-hidden="true">/</span>
-              <h1 className="font-semibold text-slate-950 dark:text-slate-50 truncate whitespace-nowrap">{activeTitle}</h1>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <span className="hidden md:inline text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap font-mono tabular-nums">
-              {todayBs} · {tx(language, 'FY', 'आ.व.')} {formatFiscalYear(state.company.fiscalYear, language)}
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowCommandPalette(true)}
-              aria-label={tx(language, 'Open quick search (Ctrl+K)', 'छिटो खोज खोल्नुहोस् (Ctrl+K)')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-slate-50 whitespace-nowrap transition-colors duration-(--duration-fast)"
-            >
-              <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-              <span className="hidden sm:inline">{tx(language, 'Search', 'खोज')}</span>
-              <kbd className="hidden lg:inline px-1 py-0.5 text-xs font-mono text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded">
-                Ctrl+K
-              </kbd>
-            </button>
-            <div className="inline-flex items-center gap-1.5">
-              <ProfileMenuPopover
-                language={language}
-                theme={themeMode === 'dark' ? 'dark' : 'light'}
-                activeStaffId={activeStaff?.id ?? null}
-                activeStaffName={activeStaff?.name ?? state.company.operatorName}
-                activeStaffRole={activeStaff?.role ?? null}
-                companyName={state.company.legalName}
-                pinConfig={pinConfig}
-                canAccessSettings={canAccessSettings}
-                outboxCount={outbox.summary.totalActive}
-                onOpenOutbox={() => setShowOutboxModal(true)}
-                onSetLanguage={handleSetLanguage}
-                onToggleTheme={() => setThemeMode(themeMode === 'dark' ? 'light' : 'dark')}
-                onOpenWorkspaces={() => setShowWorkspaceModal(true)}
-                onOpenSettings={() => applyNavigationIntent({ section: 'settings', subTab: 'profile', nonce: Date.now() })}
-                onLockNow={lockWorkspace}
-                onSavePinConfig={(next) => {
-                  savePinLockConfig(next, activeWorkspaceId);
-                  setPinConfig(next);
-                }}
-                onAuditStaffEvent={handleAuditStaffEvent}
-              />
-              {pinConfig?.enabled && (
-                <button
-                  type="button"
-                  onClick={lockWorkspace}
-                  aria-label={tx(language, 'Lock workspace with PIN', 'PIN द्वारा लक गर्नुहोस्')}
-                  title={tx(language, 'Lock workspace', 'लक गर्नुहोस्')}
-                  className="inline-flex items-center justify-center w-9 h-9 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 transition-colors duration-(--duration-fast)"
-                >
-                  <Lock className="w-4 h-4" aria-hidden="true" />
-                </button>
-              )}
-            </div>
-            <PWAInstallButton language={language} />
-          </div>
-        </header>
+        <ShellHeader
+          brand={strings.brand}
+          activeTitle={activeTitle}
+          language={language}
+          todayBs={todayBs}
+          fiscalYear={state.company.fiscalYear}
+          themeMode={themeMode}
+          activeStaffId={activeStaff?.id ?? null}
+          activeStaffName={activeStaff?.name ?? state.company.operatorName}
+          activeStaffRole={activeStaff?.role ?? null}
+          companyName={state.company.legalName}
+          pinConfig={pinConfig}
+          canAccessSettings={canAccessSettings}
+          outboxCount={outbox.summary.totalActive}
+          onOpenCommandPalette={() => setShowCommandPalette(true)}
+          onOpenOutbox={() => setShowOutboxModal(true)}
+          onSetLanguage={handleSetLanguage}
+          onToggleTheme={() => setThemeMode(themeMode === 'dark' ? 'light' : 'dark')}
+          onOpenWorkspaces={() => setShowWorkspaceModal(true)}
+          onOpenProfileSettings={() =>
+            applyNavigationIntent({ section: 'settings', subTab: 'profile', nonce: Date.now() })
+          }
+          onLockNow={lockWorkspace}
+          onSavePinConfig={(next) => {
+            savePinLockConfig(next, activeWorkspaceId);
+            setPinConfig(next);
+          }}
+          onAuditStaffEvent={securityOnboarding.handleAuditStaffEvent}
+        />
 
         <WorkspaceBanners
           language={language}
@@ -1559,7 +1045,7 @@ export default function App() {
           offlineBannerText={strings.status.offlineBanner}
           backupStatus={backupStatus}
           dismissedBackupBanner={dismissedBackupBanner}
-          onExportBackupJson={handleDirectExportBackupJson}
+          onExportBackupJson={workspace.handleDirectExportBackupJson}
           onDismissBackupBanner={() => setDismissedBackupBanner(true)}
           conflictBanner={conflictBanner}
           onReloadLatest={() => {
@@ -1572,362 +1058,71 @@ export default function App() {
           onBackToGuide={() => handleOpenGuide(guideTopic)}
           onDismissGuideReturn={() => setNavIntent(null)}
           updateAvailable={updateAvailable}
-          onApplyUpdate={() => {
-            if (applyUpdateRef.current) applyUpdateRef.current();
-            else window.location.reload();
-          }}
-          onDismissUpdate={() => setUpdateAvailable(false)}
+          onApplyUpdate={applyUpdate}
+          onDismissUpdate={dismissUpdate}
         />
 
         <main
           ref={mainRef}
-          className="flex-1 overflow-y-auto overscroll-y-contain print:overflow-visible p-4 pb-8 sm:p-6 lg:p-8"
+          className="flex-1 overflow-y-auto overscroll-y-contain print:overflow-visible p-4 pb-20 md:pb-8 sm:p-6 lg:p-8"
         >
           <div className="max-w-[1280px] w-full mx-auto">
-          <Suspense
-            fallback={
-              <div className="space-y-4" role="status" aria-label="Loading section">
-                <Skeleton className="h-24 w-full" />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Skeleton className="h-32 w-full" />
-                  <Skeleton className="h-32 w-full" />
-                </div>
-                <SkeletonText lines={4} />
-              </div>
-            }
-          >
-          <div key={activeNav} className="kosh-view-enter">
-          {activeNav === 'overview' && (
-            <ErrorBoundary sectionLabel="Overview">
-            <OverviewView
+            <MainViewRouter
+              activeNav={activeNav}
               state={state}
               strings={strings}
+              language={language}
+              activeWorkspaceId={activeWorkspaceId}
+              workspaceCount={workspaces.length}
+              themeMode={themeMode}
+              subTabProp={subTabProp}
+              focusProp={focusProp}
+              guideTopic={guideTopic}
               summary={summary}
               partyBalances={partyBalances}
               trialBalanceBalanced={tb.isBalanced}
               auditValid={auditCheck.valid}
               pendingCbmsCount={pendingCbmsCount}
               dueRecurringCount={dueRecurringCount}
-              language={language}
               activeStaff={activeStaff}
-              pinLockEnabled={Boolean(pinConfig?.enabled)}
-              onNavigate={(section, subTab) =>
-                subTab
-                  ? applyNavigationIntent({ section, subTab, nonce: Date.now() })
-                  : handleSelectNav(section)
-              }
+              pinConfig={pinConfig}
+              roleMatrix={roleMatrix}
+              canAccessSettings={canAccessSettings}
+              visibleCreateActions={visibleCreateActions}
+              backupStatus={backupStatus}
+              lastBackupIso={lastBackupIso}
+              snapshots={snapshots}
+              showNewInvoiceModal={showNewInvoiceModal}
+              showCommandPalette={showCommandPalette}
+              prefillPurchase={prefillPurchase}
+              sales={sales}
+              udharo={udharo}
+              purchases={purchases}
+              workspace={workspace}
+              onSelectNav={handleSelectNav}
+              onApplyNavigationIntent={applyNavigationIntent}
               onOpenNewInvoice={handleOpenNewInvoice}
-              onSyncCbms={handleSyncCbms}
-              onOpenAuditReport={() =>
-                applyNavigationIntent({ section: 'reports', subTab: 'audit', nonce: Date.now() })
-              }
-              onPostAllDueRecurring={handlePostAllDueRecurring}
+              onOpenNewInvoiceModal={() => setShowNewInvoiceModal(true)}
+              onCloseNewInvoiceModal={() => setShowNewInvoiceModal(false)}
+              onCloseCommandPalette={() => setShowCommandPalette(false)}
+              onOpenHelpDrawer={() => setShowHelpDrawer(true)}
+              onOpenDaybookModal={() => setShowDaybookModal(true)}
+              onOpenWorkspaceModal={() => setShowWorkspaceModal(true)}
               onOpenGuide={handleOpenGuide}
               onFollowShortLink={handleFollowShortLink}
-              createActions={visibleCreateActions}
               onQuickAction={handleQuickAction}
-              backupStatus={backupStatus}
-              onExportBackup={handleDirectExportBackupJson}
-              onVerifyHealth={handleVerifyHealth}
-              onOpenDaybookClose={() => setShowDaybookModal(true)}
-            />
-            </ErrorBoundary>
-          )}
-
-          {activeNav === 'pos' && (
-            <ErrorBoundary sectionLabel="Inventory & POS">
-            <InventoryPosView
-              state={state}
-              language={language}
-              activeStaffRole={activeStaff?.role ?? null}
-              activeOperatorName={activeStaff?.name ?? state.company.operatorName}
-              requestedSubTab={subTabProp}
-              focusTarget={focusProp}
-              onOpenGuide={handleOpenGuide}
-              onPostPosInvoice={handleCreateInvoice}
-              onAddSku={handleAddSku}
-              onBulkImportSkus={handleBulkImportSkus}
-              onPostStockAdjustment={handlePostStockAdjustment}
-              onWriteOffBatch={handleWriteOffBatch}
               onPrefillPurchase={handlePrefillPurchase}
-              onAddGodown={handleAddGodown}
-              onTransferGodown={handleTransferGodown}
-              onIssueTransferChallan={(input) => {
-                const item = state.inventory.find((i) => i.id === input.itemId);
-                const dest = (state.godowns ?? []).find((g) => g.id === input.toGodownId);
-                if (!item) return undefined;
-                return handleIssueChallan({
-                  dateAd: resolveActiveDateAd(state.company.activeDateAd),
-                  purpose: 'STOCK_TRANSFER',
-                  partyName: dest ? dest.name : input.toGodownId,
-                  partyAddress: dest?.location,
-                  partyPhone: dest?.phone,
-                  fromGodownId: input.fromGodownId,
-                  toGodownId: input.toGodownId,
-                  ...(input.note ? { deliveryInfo: { deliveryNote: input.note } } : {}),
-                  lines: [
-                    {
-                      itemId: item.id,
-                      itemCode: item.sku,
-                      description: item.name,
-                      unit: item.unit,
-                      quantity: input.qty,
-                      estimatedValue: Number((input.qty * item.weightedAvgCost).toFixed(2)),
-                    },
-                  ],
-                });
-              }}
-            />
-            </ErrorBoundary>
-          )}
-
-          {activeNav === 'invoices' && (
-            <ErrorBoundary sectionLabel="Invoices">
-            <InvoicesView
-              state={state}
-              language={language}
-              activeStaffRole={activeStaff?.role ?? null}
-              focusTarget={focusProp}
-              showNewModal={showNewInvoiceModal}
-              onCloseNewModal={() => setShowNewInvoiceModal(false)}
-              onOpenNewModal={() => setShowNewInvoiceModal(true)}
-              onOpenGuide={handleOpenGuide}
-              onCreateInvoice={handleCreateInvoice}
-              onCreateQuotation={handleCreateQuotation}
-              onConvertQuotation={handleConvertQuotation}
-              onCancelQuotation={handleCancelQuotation}
-              onIssueCreditNote={handleIssueCreditNote}
-              onPrintInvoice={handlePrintInvoice}
-              onIssueChallan={handleIssueChallan}
-              onIssueChallanFromInvoice={handleIssueChallanFromInvoice}
-              onUpdateChallanStatus={handleUpdateChallanStatus}
-              onIssueGatePass={handleIssueGatePass}
-              onUpdateGatePassStatus={handleUpdateGatePassStatus}
-            />
-            </ErrorBoundary>
-          )}
-
-          {activeNav === 'gates' && (
-            <ErrorBoundary sectionLabel="Gates & Dispatch">
-            <GatesDispatchView
-              state={state}
-              language={language}
-              activeStaffRole={activeStaff?.role ?? null}
-              roleMatrix={roleMatrix}
-              onLogVehicleEntry={handleLogVehicleEntry}
-              onMarkVehicleExit={handleMarkVehicleExit}
-              onIssueGatePass={handleIssueGatePass}
-              onUpdateGatePassStatus={handleUpdateGatePassStatus}
-              onIssueChallan={handleIssueChallan}
-              onUpdateChallanStatus={handleUpdateChallanStatus}
-              onUpdateChallanVcts={handleUpdateChallanVcts}
-              onConvertChallanToInvoice={handleConvertChallanToInvoice}
-            />
-            </ErrorBoundary>
-          )}
-
-          {activeNav === 'udharo' && (
-            <ErrorBoundary sectionLabel="Udharo Khata">
-            <UdharoView
-              state={state}
-              partyBalances={partyBalances}
-              language={language}
-              requestedSubTab={subTabProp}
-              focusTarget={focusProp}
-              onOpenGuide={handleOpenGuide}
-              onAddParty={handleAddParty}
-              onUpdateParty={handleUpdateParty}
-              onBulkImportParties={handleBulkImportParties}
-              onSettleUdharo={handleSettleUdharo}
-              onRecordBankRecon={handleRecordBankRecon}
-              onBatchBankRecon={handleBatchBankRecon}
-              onReconcileCashDrawer={handleReconcileCashDrawer}
-              onRecordPdc={handleRecordPdc}
-              onDepositPdc={handleDepositPdc}
-              onClearPdc={handleClearPdc}
-              onBouncePdc={handleBouncePdc}
-              onRecordAdvance={handleRecordAdvance}
-              onApplyAdvance={handleApplyAdvance}
-              onSaveMerchantQr={handleSaveMerchantQr}
-              onSaveMerchantEmvCo={handleSaveMerchantEmvCo}
-              onRecordCrmFollowUp={handleRecordCrmFollowUp}
-              onResolveCrmFollowUp={handleResolveCrmFollowUp}
-            />
-            </ErrorBoundary>
-          )}
-
-          {activeNav === 'purchases' && (
-            <ErrorBoundary sectionLabel="Purchases & TDS">
-            <PurchasesTdsView
-              state={state}
-              language={language}
-              requestedSubTab={subTabProp}
-              focusTarget={focusProp}
-              prefillPurchase={prefillPurchase}
               onPrefillConsumed={handlePrefillConsumed}
-              onOpenGuide={handleOpenGuide}
-              onRecordPurchase={handleRecordPurchase}
-              onIssueDebitNote={handleIssueDebitNote}
-              onDepositTds={handleDepositTds}
-              onDepositPayrollStatutory={handleDepositPayrollStatutory}
-              onPostPayroll={handlePostPayroll}
-              onCreatePo={handleCreatePo}
-              onReceiveGrn={handleReceiveGrn}
-              onConvertGrn={handleConvertGrn}
-              onCancelPo={handleCancelPo}
-              onApplyTaxRulePack={handleApplyTaxRulePack}
-              activeStaffRole={activeStaff?.role ?? null}
-            />
-            </ErrorBoundary>
-          )}
-
-          {activeNav === 'reports' && (
-            <ErrorBoundary sectionLabel="Reports & Assets">
-            <ReportsView
-              state={state}
-              language={language}
-              activeOperatorName={activeStaff?.name ?? state.company.operatorName}
-              activeStaffRoleLabel={getStaffRoleLabel(activeStaff?.role ?? 'OWNER', language)}
-              requestedSubTab={subTabProp}
-              focusTarget={focusProp}
-              onOpenGuide={handleOpenGuide}
-              onAddFixedAsset={handleAddFixedAsset}
-              onRunDepreciation={handleRunDepreciation}
-              onDisposeFixedAsset={handleDisposeFixedAsset}
-              onCreateCustomAccount={handleCreateCustomAccount}
-              onPostManualJournal={handlePostManualJournal}
-              onCloseFiscalYear={handleCloseFiscalYear}
-            />
-            </ErrorBoundary>
-          )}
-
-          {activeNav === 'compliance' && (
-            <ErrorBoundary sectionLabel="IRD Compliance">
-            <IrdComplianceView
-              state={state}
-              workspaceId={activeWorkspaceId}
-              pendingCbmsCount={pendingCbmsCount}
-              language={language}
-              requestedSubTab={subTabProp}
-              activeStaffRole={activeStaff?.role ?? null}
-              onOpenGuide={handleOpenGuide}
-              onOpenSettingsTab={(tab) =>
-                applyNavigationIntent({ section: 'settings', subTab: tab, nonce: Date.now() })
-              }
-              onNavigate={(section, subTab) =>
-                applyNavigationIntent({ section, subTab, nonce: Date.now() })
-              }
-              onSyncCbms={handleSyncCbms}
-            />
-            </ErrorBoundary>
-          )}
-
-          {activeNav === 'settings' && canAccessSettings && (
-            <ErrorBoundary sectionLabel="Account & Settings">
-            <AccountSettingsView
-              state={state}
-              workspaceId={activeWorkspaceId}
-              workspaceCount={workspaces.length}
-              language={language}
-              themeMode={themeMode}
-              requestedSubTab={subTabProp}
-              focusTarget={focusProp}
-              lastBackupIso={lastBackupIso ?? state.company.lastBackupExportIso ?? null}
-              snapshotCount={snapshots.length}
-              pinConfig={pinConfig}
-              activeStaffId={activeStaff?.id ?? null}
-              activeStaffName={activeStaff?.name ?? null}
-              activeStaffRole={activeStaff?.role ?? null}
               onSetLanguage={handleSetLanguage}
               onSetThemeMode={setThemeMode}
-              onSaveOperatorName={handleSaveOperatorName}
-              onOpenWorkspaceModal={() => setShowWorkspaceModal(true)}
-              onUpdateCompany={handleUpdateCompany}
-              onUpdateTerminalId={handleUpdateTerminalId}
-              onStartFreshLedger={handleStartFreshLedger}
-              onSavePinConfig={handleSavePinConfig}
-              onClearPinConfig={handleClearPinConfig}
-              onChangeOwnPin={handleChangeOwnPin}
-              onAuditStaffEvent={handleAuditStaffEvent}
-              onLockNow={lockWorkspace}
-              onBackupExported={handleBackupExported}
-              onApplyRestoredState={handleApplyRestoredState}
-              onSaveSnapshotNow={() => {
-                void handleSaveSnapshotNow();
-              }}
-              onTogglePlugin={handleTogglePlugin}
-              onSaveCustomBankParser={handleSaveCustomBankParser}
-              onRemoveCustomBankParser={handleRemoveCustomBankParser}
-              onInstallSignedPack={handleInstallSignedPack}
-              onRemoveSignedPack={handleRemoveSignedPack}
-              onPinPublisherKey={handlePinPublisherKey}
-              onRevokePublisherKey={handleRevokePublisherKey}
-              onOpenAuditReport={() =>
-                applyNavigationIntent({ section: 'reports', subTab: 'audit', nonce: Date.now() })
-              }
+              onSavePinConfig={securityOnboarding.handleSavePinConfig}
+              onClearPinConfig={securityOnboarding.handleClearPinConfig}
+              onChangeOwnPin={securityOnboarding.handleChangeOwnPin}
+              onAuditStaffEvent={securityOnboarding.handleAuditStaffEvent}
+              onLockWorkspace={lockWorkspace}
               onEnqueueOutbox={outbox.enqueue}
-              onExportBackup={handleDirectExportBackupJson}
-              onResetDemo={() => {
-                void handleResetDemo();
-              }}
-              onFactoryWipe={() => {
-                void handleFactoryWipe();
-              }}
+              onFactoryWipe={securityOnboarding.handleFactoryWipe}
             />
-            </ErrorBoundary>
-          )}
-
-          {activeNav === 'advisor' && canAccessNav(activeStaff?.role, 'advisor', roleMatrix) && (
-            <ErrorBoundary sectionLabel="Automation Hub">
-            <TaxAdvisorView
-              state={state}
-              language={language}
-              requestedSubTab={subTabProp}
-              focusTarget={focusProp}
-              snapshots={snapshots}
-              onOpenGuide={handleOpenGuide}
-              onNavigate={(section, subTab) => applyNavigationIntent({ section, subTab, nonce: Date.now() })}
-              onOpenDaybookClose={() => setShowDaybookModal(true)}
-              onCreateRecurring={handleCreateRecurring}
-              onToggleRecurring={handleToggleRecurring}
-              onDeleteRecurring={handleDeleteRecurring}
-              onPostRecurring={handlePostRecurring}
-              onUpdateBackupPolicy={handleUpdateBackupPolicy}
-              onSaveSnapshotNow={handleSaveSnapshotNow}
-              onRestoreSnapshot={handleRestoreSnapshot}
-              onExportBackupFile={handleDirectExportBackupJson}
-            />
-            </ErrorBoundary>
-          )}
-
-          {activeNav === 'architecture' && (
-            <ErrorBoundary sectionLabel="Architecture & Guide">
-            <ArchitectureView
-              state={state}
-              summary={summary}
-              language={language}
-              initialTopic={guideTopic}
-              onFollowShortLink={handleFollowShortLink}
-            />
-            </ErrorBoundary>
-          )}
-          </div>
-            {showCommandPalette && (
-          <CommandPalette
-            open={showCommandPalette}
-            onClose={() => setShowCommandPalette(false)}
-            state={state}
-            language={language}
-            onNavigate={(section, subTab, focusId) =>
-              applyNavigationIntent({ section, subTab, focusId, nonce: Date.now() })
-            }
-            onQuickAction={handleQuickAction}
-            onOpenNewInvoice={handleOpenNewInvoice}
-            onOpenDaybookClose={() => setShowDaybookModal(true)}
-            onOpenHelp={() => setShowHelpDrawer(true)}
-          />
-        )}
-          </Suspense>
           </div>
         </main>
 
@@ -1955,17 +1150,17 @@ export default function App() {
         onCloseWorkspace={() => setShowWorkspaceModal(false)}
         activeWorkspaceId={activeWorkspaceId}
         workspaces={workspaces}
-        onSwitchWorkspace={handleSwitchWorkspace}
+        onSwitchWorkspace={workspace.handleSwitchWorkspace}
         onCreateWorkspace={(input) => {
-          void handleCreateWorkspace(input);
+          void workspace.handleCreateWorkspace(input);
         }}
         onDeleteWorkspace={(id) => {
-          void handleDeleteWorkspace(id);
+          void workspace.handleDeleteWorkspace(id);
         }}
         showDaybookModal={showDaybookModal}
         onCloseDaybook={() => setShowDaybookModal(false)}
         onConfirmCloseDaybook={(input) => {
-          void handleConfirmCloseDaybook(input);
+          void workspace.handleConfirmCloseDaybook(input);
         }}
         pendingOverride={pendingOverride}
         onCloseOverride={() => setPendingOverride(null)}

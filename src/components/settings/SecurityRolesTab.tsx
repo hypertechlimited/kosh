@@ -250,15 +250,18 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
                 </button>
               );
             })}
-            <input
+            <TextField
+              id="custom-auto-lock-min"
+              label={tx(language, 'Custom auto-lock minutes', 'अनुकूल लक समय')}
+              hideLabel
+              wrapperClassName="w-20"
               type="number"
               min={1}
               max={120}
               disabled={!canManage}
-              aria-label={tx(language, 'Custom auto-lock minutes', 'अनुकूल लक समय')}
               value={autoLockMinutes}
               onChange={(e) => setAutoLockMinutes(e.target.value)}
-              className="w-20 h-9 px-2.5 font-mono rounded-md border border-border-strong bg-surface-panel text-ink-primary disabled:bg-slate-50 dark:disabled:bg-slate-800"
+              className="min-h-9 px-2.5 py-1.5 font-mono text-xs"
             />
           </div>
 

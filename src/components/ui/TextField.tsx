@@ -2,12 +2,14 @@ import { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from 'rea
 
 export interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
+  hideLabel?: boolean;
+  wrapperClassName?: string;
   hint?: ReactNode;
   error?: string;
 }
 
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
-  { label, hint, error, id: idProp, className = '', ...rest },
+  { label, hideLabel = false, wrapperClassName = '', hint, error, id: idProp, className = '', ...rest },
   ref
 ) {
   const autoId = useId();
@@ -15,8 +17,11 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
 
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block text-xs font-medium text-ink-secondary">
+    <div className={`${hideLabel ? '' : 'space-y-1'} ${wrapperClassName}`.trim()}>
+      <label
+        htmlFor={id}
+        className={hideLabel ? 'sr-only' : 'block text-xs font-medium text-ink-secondary'}
+      >
         {label}
       </label>
       <input

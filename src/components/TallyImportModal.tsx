@@ -10,7 +10,7 @@ import {
   TallyLedgerMapping,
 } from '../core/tallyImport';
 import { KoshLedgerState, Language } from '../core/types';
-import { Button, Modal } from './ui';
+import { Button, Modal, SelectField } from './ui';
 
 interface TallyImportModalProps {
   open: boolean;
@@ -159,12 +159,10 @@ export const TallyImportModal: React.FC<TallyImportModalProps> = ({
             </div>
             <div className="divide-y divide-border-hairline max-h-60 overflow-y-auto">
               {discoveredLedgers.map((ledger) => (
-                <div key={ledger} className="px-4 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <label htmlFor={`tally-map-${ledger}`} className="text-xs font-medium text-ink-primary">
-                    {ledger}
-                  </label>
-                  <select
+                <div key={ledger} className="px-4 py-2.5">
+                  <SelectField
                     id={`tally-map-${ledger}`}
+                    label={ledger}
                     value={mapping[ledger] ?? ''}
                     onChange={(e) =>
                       setMapping((prev) => ({
@@ -172,7 +170,6 @@ export const TallyImportModal: React.FC<TallyImportModalProps> = ({
                         [ledger]: e.target.value,
                       }))
                     }
-                    className="h-9 px-2.5 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary sm:w-72"
                   >
                     <option value="">{tx(language, '— Select Kosh GL Account —', '— खाता छान्नुहोस् —')}</option>
                     {state.accounts.map((acc) => (
@@ -180,7 +177,7 @@ export const TallyImportModal: React.FC<TallyImportModalProps> = ({
                         {acc.code} — {acc.name}
                       </option>
                     ))}
-                  </select>
+                  </SelectField>
                 </div>
               ))}
             </div>
@@ -198,18 +195,20 @@ export const TallyImportModal: React.FC<TallyImportModalProps> = ({
               {tx(language, 'Route remaining unmapped ledgers to:', 'बाँकी नमिलिएका खाता पठाउने:')}
             </label>
             {allowSuspense && (
-              <select
-                value={suspenseCode}
-                onChange={(e) => setSuspenseCode(e.target.value)}
-                aria-label="Suspense account code"
-                className="h-9 px-2.5 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary"
-              >
-                {state.accounts.map((acc) => (
-                  <option key={acc.code} value={acc.code}>
-                    {acc.code} — {acc.name}
-                  </option>
-                ))}
-              </select>
+              <div className="w-full sm:w-72">
+                <SelectField
+                  id="tally-suspense"
+                  label={tx(language, 'Suspense account code', 'सस्पेन्स खाता')}
+                  value={suspenseCode}
+                  onChange={(e) => setSuspenseCode(e.target.value)}
+                >
+                  {state.accounts.map((acc) => (
+                    <option key={acc.code} value={acc.code}>
+                      {acc.code} — {acc.name}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
             )}
           </div>
         )}

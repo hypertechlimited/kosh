@@ -5,7 +5,7 @@ import { tx } from '../../core/i18n';
 import { computeCreditNoteSplitReversalPaisa } from '../../core/ledger/subledgers';
 import { fromPaisa, mulQtyPricePaisa, mulRatePaisa, parseStrictAmount, toPaisa } from '../../core/money';
 import type { CreditNote, Language, TaxInvoice } from '../../core/types';
-import { Button, Modal } from '../ui';
+import { Button, Modal, SelectField, TextField, TextareaField } from '../ui';
 
 export interface CreditNoteModalProps {
   target: TaxInvoice | null;
@@ -119,13 +119,16 @@ export function CreditNoteModal({
                     {formatNpr(line.unitPrice, false, language)}
                   </p>
                 </div>
-                <input
+                <TextField
+                  id={`cn-qty-${line.id}`}
+                  label={`Return quantity for ${line.description}`}
+                  hideLabel
+                  wrapperClassName="w-24 shrink-0"
                   type="number"
                   min="0"
                   max={maxRem}
                   step="0.01"
                   disabled={maxRem <= 0}
-                  aria-label={`Return quantity for ${line.description}`}
                   value={cnQuantities[line.id] ?? 0}
                   onChange={(e) => {
                     const parsed = parseStrictAmount(e.target.value, {
@@ -181,40 +184,30 @@ export function CreditNoteModal({
           </div>
         )}
 
-        <div>
-          <label htmlFor="cn-reason-code" className="block text-xs font-medium text-ink-secondary mb-1">
-            {tx(language, 'IRD Reason Code', 'IRD कारण कोड')}
-          </label>
-          <select
-            id="cn-reason-code"
-            value={cnReasonCode}
-            onChange={(e) => onSetCnReasonCode(e.target.value as CreditNote['reasonCode'])}
-            className="w-full min-h-10 pl-3 pr-9 py-2 text-xs leading-normal bg-surface-panel text-ink-primary border border-border-strong rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring"
-          >
-            <option value="DAMAGED_GOODS">{tx(language, 'Damaged Goods Returned', 'बिग्रिएको सामान फिर्ता')}</option>
-            <option value="GOODS_RETURNED">{tx(language, 'Customer Sales Return', 'ग्राहक बिक्री फिर्ता')}</option>
-            <option value="BILLING_ERROR">{tx(language, 'Billing / PAN Entry Error', 'बिल वा PAN त्रुटि')}</option>
-            <option value="PRICE_ADJUSTMENT">{tx(language, 'Rate / Price Adjustment', 'दर / मूल्य मिलान')}</option>
-          </select>
-        </div>
+        <SelectField
+          id="cn-reason-code"
+          label={tx(language, 'IRD Reason Code', 'IRD कारण कोड')}
+          value={cnReasonCode}
+          onChange={(e) => onSetCnReasonCode(e.target.value as CreditNote['reasonCode'])}
+        >
+          <option value="DAMAGED_GOODS">{tx(language, 'Damaged Goods Returned', 'बिग्रिएको सामान फिर्ता')}</option>
+          <option value="GOODS_RETURNED">{tx(language, 'Customer Sales Return', 'ग्राहक बिक्री फिर्ता')}</option>
+          <option value="BILLING_ERROR">{tx(language, 'Billing / PAN Entry Error', 'बिल वा PAN त्रुटि')}</option>
+          <option value="PRICE_ADJUSTMENT">{tx(language, 'Rate / Price Adjustment', 'दर / मूल्य मिलान')}</option>
+        </SelectField>
 
-        <div>
-          <label htmlFor="cn-reason-detail" className="block text-xs font-medium text-ink-secondary mb-1">
-            {tx(language, 'Mandatory Reason Details', 'अनिवार्य कारण विवरण')}
-          </label>
-          <textarea
-            id="cn-reason-detail"
-            rows={2}
-            value={cnReasonDetail}
-            onChange={(e) => onSetCnReasonDetail(e.target.value)}
-            placeholder={tx(
-              language,
-              'Specify exact reason for IRD audit trail...',
-              'IRD अडिटको लागि स्पष्ट कारण लेख्नुहोस्...'
-            )}
-            className="w-full px-3 py-2 text-xs leading-relaxed bg-surface-panel text-ink-primary border border-border-strong rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring"
-          />
-        </div>
+        <TextareaField
+          id="cn-reason-detail"
+          rows={2}
+          label={tx(language, 'Mandatory Reason Details', 'अनिवार्य कारण विवरण')}
+          value={cnReasonDetail}
+          onChange={(e) => onSetCnReasonDetail(e.target.value)}
+          placeholder={tx(
+            language,
+            'Specify exact reason for IRD audit trail...',
+            'IRD अडिटको लागि स्पष्ट कारण लेख्नुहोस्...'
+          )}
+        />
 
         <div className="flex items-center justify-end gap-2">
           <Button size="sm" variant="secondary" onClick={onClose}>

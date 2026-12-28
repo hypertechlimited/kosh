@@ -4,7 +4,7 @@ import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { roundPaisa } from '../../core/doubleEntry';
 import { tx } from '../../core/i18n';
 import type { Language, PayrollRecord, PurchaseBill } from '../../core/types';
-import { Button, DataTable } from '../ui';
+import { Button, DataTable, TextField } from '../ui';
 
 export interface TdsChallanPanelProps {
   language: Language;
@@ -86,13 +86,16 @@ export const TdsChallanPanel: React.FC<TdsChallanPanelProps> = ({
             <label htmlFor="challan-ref-input" className="text-ink-secondary whitespace-nowrap">
               {tx(language, 'Bank / e-TDS Voucher Ref:', 'बैंक / e-TDS भौचर नं:')}
             </label>
-            <input
+            <TextField
               id="challan-ref-input"
+              label={tx(language, 'Bank / e-TDS Voucher Ref', 'बैंक / e-TDS भौचर नं')}
+              hideLabel
+              wrapperClassName="w-44"
               type="text"
               value={challanRef}
               onChange={(e) => onChangeChallanRef(e.target.value)}
               placeholder={tx(language, 'Optional Challan No', 'ऐच्छिक भौचर नं')}
-              className="min-h-10 px-2.5 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono w-44"
+              className="min-h-10 px-2.5 py-1.5 text-xs font-mono"
             />
           </div>
         </div>

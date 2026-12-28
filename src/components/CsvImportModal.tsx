@@ -3,7 +3,7 @@ import { Download, Upload } from 'lucide-react';
 import { CsvImportSkippedRow } from '../core/csvImport';
 import { tx } from '../core/i18n';
 import { Language } from '../core/types';
-import { Modal } from './ui';
+import { Button, Modal, TextareaField } from './ui';
 
 interface CsvImportModalProps {
   isOpen: boolean;
@@ -135,33 +135,22 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
         )}
 
         <form onSubmit={handleRunImport} className="space-y-3">
-          <div>
-            <label htmlFor="csv-raw-text" className="block text-xs font-medium text-ink-secondary mb-1">
-              {tx(language, 'CSV Data Preview / Paste', 'CSV डेटा पूर्वावलोकन / पेस्ट गर्नुहोस्')}
-            </label>
-            <textarea
-              id="csv-raw-text"
-              rows={7}
-              value={csvText}
-              onChange={(e) => setCsvText(e.target.value)}
-              placeholder={sampleCsv}
-              className="w-full px-3 py-2 text-xs font-mono bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-            />
-          </div>
+          <TextareaField
+            id="csv-raw-text"
+            label={tx(language, 'CSV Data Preview / Paste', 'CSV डेटा पूर्वावलोकन / पेस्ट गर्नुहोस्')}
+            rows={7}
+            value={csvText}
+            onChange={(e) => setCsvText(e.target.value)}
+            placeholder={sampleCsv}
+            className="text-xs font-mono"
+          />
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-medium text-ink-secondary bg-surface-panel border border-border-strong rounded-md hover:bg-surface-muted"
-            >
+            <Button type="button" size="sm" variant="secondary" onClick={onClose}>
               {tx(language, 'Close', 'बन्द गर्नुहोस्')}
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 text-xs font-medium text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500"
-            >
+            </Button>
+            <Button type="submit" size="sm" variant="primary">
               {tx(language, 'Import Valid Rows', 'मान्य पङ्क्ति आयात गर्नुहोस्')}
-            </button>
+            </Button>
           </div>
         </form>
     </Modal>

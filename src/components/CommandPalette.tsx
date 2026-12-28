@@ -3,7 +3,7 @@ import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { tx } from '../core/i18n';
 import type { NavSection, ShortLinkSlug } from '../core/navigation';
 import type { KoshLedgerState, Language } from '../core/types';
-import { Modal } from './ui';
+import { Modal, TextField } from './ui';
 
 export interface CommandPaletteProps {
   open: boolean;
@@ -284,7 +284,10 @@ export function CommandPalette({
       title={tx(language, 'Command & Record Jump', 'कमाण्ड र खाता खोज')}
       size="lg"
     >
-      <input
+      <TextField
+        id="command-palette-search"
+        label={isNe ? 'आदेश वा विवरण खोज्नुहोस्' : 'Search commands or ledger records'}
+        hideLabel
         type="text"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
@@ -294,8 +297,6 @@ export function CommandPalette({
             ? 'आदेश, बीजक नं., पार्टी, खाता वा सामान खोज्नुहोस्…'
             : 'Search actions, invoices, parties, GL accounts, or SKUs…'
         }
-        aria-label={isNe ? 'आदेश वा विवरण खोज्नुहोस्' : 'Search commands or ledger records'}
-        className="w-full h-11 rounded-md border border-border-strong bg-surface-panel px-3 text-sm text-ink-primary placeholder:text-ink-muted focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
       />
       <ul
         className="mt-2 max-h-80 overflow-y-auto divide-y divide-border-hairline"

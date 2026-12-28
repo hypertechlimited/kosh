@@ -5,7 +5,7 @@ import { ManualJournalLineInput, PostManualJournalInput } from '../core/fiscalCl
 import { tx } from '../core/i18n';
 import { fromPaisa, parseStrictAmount, toPaisa } from '../core/money';
 import { JournalEntry, KoshLedgerState, Language } from '../core/types';
-import { Button, DataTable, DualDateField, Modal } from './ui';
+import { Button, DataTable, DualDateField, Modal, SelectField, TextField } from './ui';
 
 interface JournalBookSectionProps {
   state: KoshLedgerState;
@@ -530,16 +530,13 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
               />
             </div>
             <div className="sm:col-span-2">
-              <label htmlFor="jv-narration" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Narration / Explanation', 'विवरण / कैफियत')}
-              </label>
-              <input
+              <TextField
                 id="jv-narration"
                 type="text"
+                label={tx(language, 'Narration / Explanation', 'विवरण / कैफियत')}
                 value={narration}
                 onChange={(e) => setNarration(e.target.value)}
                 placeholder={tx(language, 'e.g. Cash deposited to Nabil Bank', 'उदा. नबिल बैंकमा नगद जम्मा')}
-                className="w-full h-10 px-3 bg-surface-panel text-ink-primary border border-border-strong rounded-md"
               />
             </div>
           </div>
@@ -570,30 +567,31 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
             {lines.map((line, idx) => (
               <div
                 key={idx}
-                className={`grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 border rounded-md ${
+                className={`grid grid-cols-1 sm:grid-cols-12 gap-2 items-end p-2.5 border rounded-md ${
                   parsedLines.lineInvalid[idx] ? 'bg-rose-50/40 dark:bg-rose-950/30 border-rose-300 dark:border-rose-700' : 'bg-surface-muted border-border-hairline'
                 }`}
               >
                 <div className="sm:col-span-5">
-                  <select
-                    aria-label={`Account for line ${idx + 1}`}
+                  <SelectField
+                    id={`jv-acc-${idx}`}
+                    label={tx(language, `Account #${idx + 1}`, `खाता #${idx + 1}`)}
                     value={line.accountCode}
                     onChange={(e) => handleUpdateLine(idx, { accountCode: e.target.value })}
-                    className="w-full h-9 px-2.5 bg-surface-panel text-ink-primary border border-border-strong rounded"
                   >
                     {state.accounts.map((acc) => (
                       <option key={acc.code} value={acc.code}>
                         {acc.code} — {language === 'ne' ? acc.nameNe : acc.name}
                       </option>
                     ))}
-                  </select>
+                  </SelectField>
                 </div>
                 <div className="sm:col-span-2">
-                  <input
+                  <TextField
+                    id={`jv-dr-${idx}`}
                     type="text"
                     inputMode="decimal"
-                    aria-label={`Debit amount line ${idx + 1}`}
-                    placeholder={tx(language, 'Debit', 'डेबिट')}
+                    label={tx(language, 'Debit', 'डेबिट')}
+                    placeholder="0.00"
                     value={line.debit}
                     onKeyDown={(e) => handleCellKeyDown(e, idx)}
                     onChange={(e) => {
@@ -603,15 +601,16 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                         credit: val.trim() !== '' && val.trim() !== '0' ? '' : line.credit,
                       });
                     }}
-                    className="w-full h-9 px-2.5 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono tabular-nums text-right"
+                    className="font-mono tabular-nums text-right"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <input
+                  <TextField
+                    id={`jv-cr-${idx}`}
                     type="text"
                     inputMode="decimal"
-                    aria-label={`Credit amount line ${idx + 1}`}
-                    placeholder={tx(language, 'Credit', 'क्रेडिट')}
+                    label={tx(language, 'Credit', 'क्रेडिट')}
+                    placeholder="0.00"
                     value={line.credit}
                     onKeyDown={(e) => handleCellKeyDown(e, idx)}
                     onChange={(e) => {
@@ -621,10 +620,10 @@ export const JournalBookSection: React.FC<JournalBookSectionProps> = ({
                         debit: val.trim() !== '' && val.trim() !== '0' ? '' : line.debit,
                       });
                     }}
-                    className="w-full h-9 px-2.5 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono tabular-nums text-right"
+                    className="font-mono tabular-nums text-right"
                   />
                 </div>
-                <div className="sm:col-span-3 flex items-center justify-end gap-2">
+                <div className="sm:col-span-3 flex items-center justify-end gap-2 pb-2">
                   {parsedLines.diffPaisa !== 0 && (
                     <button
                       type="button"

@@ -3,7 +3,7 @@ import { formatNpr } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { SCHEDULE_2_POOL_RATES } from '../../core/nepalTaxSuite';
 import type { FixedAsset, Language, TaxAssetPool } from '../../core/types';
-import { Button, DualDateField, Modal } from '../ui';
+import { Button, DualDateField, Modal, SelectField, TextField } from '../ui';
 
 export interface FixedAssetModalsProps {
   language: Language;
@@ -82,36 +82,26 @@ export const FixedAssetModals: React.FC<FixedAssetModalsProps> = ({
           </div>
         )}
         <form onSubmit={onSubmitAddAsset} className="space-y-3 text-xs">
-          <div>
-            <label htmlFor="fa-name" className="block font-medium text-ink-secondary mb-1">
-              {tx(language, 'Asset Name', 'सम्पत्तिको नाम')}
-            </label>
-            <input
-              id="fa-name"
-              type="text"
-              value={assetName}
-              onChange={(e) => onChangeAssetName(e.target.value)}
-              placeholder="Laptop Dell Latitude"
-              className="w-full min-h-10 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-            />
-          </div>
-          <div>
-            <label htmlFor="fa-pool" className="block font-medium text-ink-secondary mb-1">
-              {tx(language, 'Tax Depreciation Pool', 'कर ह्रासकट्टी समूह')}
-            </label>
-            <select
-              id="fa-pool"
-              value={assetPool}
-              onChange={(e) => onChangeAssetPool(e.target.value as TaxAssetPool)}
-              className="w-full min-h-10 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-            >
-              {(Object.keys(SCHEDULE_2_POOL_RATES) as TaxAssetPool[]).map((p) => (
-                <option key={p} value={p}>
-                  {SCHEDULE_2_POOL_RATES[p].label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <TextField
+            id="fa-name"
+            type="text"
+            label={tx(language, 'Asset Name', 'सम्पत्तिको नाम')}
+            value={assetName}
+            onChange={(e) => onChangeAssetName(e.target.value)}
+            placeholder="Laptop Dell Latitude"
+          />
+          <SelectField
+            id="fa-pool"
+            label={tx(language, 'Tax Depreciation Pool', 'कर ह्रासकट्टी समूह')}
+            value={assetPool}
+            onChange={(e) => onChangeAssetPool(e.target.value as TaxAssetPool)}
+          >
+            {(Object.keys(SCHEDULE_2_POOL_RATES) as TaxAssetPool[]).map((p) => (
+              <option key={p} value={p}>
+                {SCHEDULE_2_POOL_RATES[p].label}
+              </option>
+            ))}
+          </SelectField>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <DualDateField
@@ -123,34 +113,26 @@ export const FixedAssetModals: React.FC<FixedAssetModalsProps> = ({
                 compact
               />
             </div>
-            <div>
-              <label htmlFor="fa-cost" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Cost Basis (NPR)', 'लागत मूल्य (रू)')}
-              </label>
-              <input
-                id="fa-cost"
-                type="number"
-                step="0.01"
-                value={assetCost}
-                onChange={(e) => onChangeAssetCost(e.target.value)}
-                className="w-full min-h-10 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono"
-              />
-            </div>
+            <TextField
+              id="fa-cost"
+              type="number"
+              step="0.01"
+              label={tx(language, 'Cost Basis (NPR)', 'लागत मूल्य (रू)')}
+              value={assetCost}
+              onChange={(e) => onChangeAssetCost(e.target.value)}
+              className="font-mono"
+            />
           </div>
           {assetPool === 'E' && (
-            <div>
-              <label htmlFor="fa-life" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Useful Life (Years for SLM)', 'उपयोगी आयु (वर्ष)')}
-              </label>
-              <input
-                id="fa-life"
-                type="number"
-                min="1"
-                value={assetLife}
-                onChange={(e) => onChangeAssetLife(e.target.value)}
-                className="w-full min-h-10 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono"
-              />
-            </div>
+            <TextField
+              id="fa-life"
+              type="number"
+              min="1"
+              label={tx(language, 'Useful Life (Years for SLM)', 'उपयोगी आयु (वर्ष)')}
+              value={assetLife}
+              onChange={(e) => onChangeAssetLife(e.target.value)}
+              className="font-mono"
+            />
           )}
           <div className="flex justify-end gap-2 pt-2">
             <Button size="sm" variant="secondary" onClick={onCloseAddAsset}>
@@ -202,48 +184,34 @@ export const FixedAssetModals: React.FC<FixedAssetModalsProps> = ({
         )}
         <form onSubmit={onSubmitDispose} className="space-y-3 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="disp-proceeds" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Sale Proceeds (NPR, 0 if Scrap)', 'बिक्री रकम (कबाडी भए ०)')}
-              </label>
-              <input
-                id="disp-proceeds"
-                type="number"
-                min="0"
-                step="0.01"
-                value={disposeProceeds}
-                onChange={(e) => onChangeDisposeProceeds(e.target.value)}
-                className="w-full min-h-10 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono"
-              />
-            </div>
-            <div>
-              <label htmlFor="disp-mode" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Proceeds Received In', 'रकम प्राप्त माध्यम')}
-              </label>
-              <select
-                id="disp-mode"
-                value={disposeMode}
-                onChange={(e) => onChangeDisposeMode(e.target.value as 'CASH' | 'BANK_QR')}
-                className="w-full min-h-10 px-3 py-2 border border-border-strong rounded-md bg-surface-panel text-ink-primary"
-              >
-                <option value="BANK_QR">{tx(language, 'Bank Account (GL 1020)', 'बैंक खाता (GL १०२०)')}</option>
-                <option value="CASH">{tx(language, 'Cash in Hand (GL 1010)', 'नगद खाता (GL १०१०)')}</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <label htmlFor="disp-reason" className="block font-medium text-ink-secondary mb-1">
-              {tx(language, 'Disposal Reason / Buyer Ref', 'निस्कासन कारण / खरिदकर्ता')}
-            </label>
-            <input
-              id="disp-reason"
-              type="text"
-              value={disposeReason}
-              onChange={(e) => onChangeDisposeReason(e.target.value)}
-              placeholder={tx(language, 'e.g. Sold old laptop to staff / scrapped', 'उदा. पुरानो ल्यापटप बिक्री')}
-              className="w-full min-h-10 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md"
+            <TextField
+              id="disp-proceeds"
+              type="number"
+              min="0"
+              step="0.01"
+              label={tx(language, 'Sale Proceeds (NPR, 0 if Scrap)', 'बिक्री रकम (कबाडी भए ०)')}
+              value={disposeProceeds}
+              onChange={(e) => onChangeDisposeProceeds(e.target.value)}
+              className="font-mono"
             />
+            <SelectField
+              id="disp-mode"
+              label={tx(language, 'Proceeds Received In', 'रकम प्राप्त माध्यम')}
+              value={disposeMode}
+              onChange={(e) => onChangeDisposeMode(e.target.value as 'CASH' | 'BANK_QR')}
+            >
+              <option value="BANK_QR">{tx(language, 'Bank Account (GL 1020)', 'बैंक खाता (GL १०२०)')}</option>
+              <option value="CASH">{tx(language, 'Cash in Hand (GL 1010)', 'नगद खाता (GL १०१०)')}</option>
+            </SelectField>
           </div>
+          <TextField
+            id="disp-reason"
+            type="text"
+            label={tx(language, 'Disposal Reason / Buyer Ref', 'निस्कासन कारण / खरिदकर्ता')}
+            value={disposeReason}
+            onChange={(e) => onChangeDisposeReason(e.target.value)}
+            placeholder={tx(language, 'e.g. Sold old laptop to staff / scrapped', 'उदा. पुरानो ल्यापटप बिक्री')}
+          />
           <div className="flex justify-end gap-2 pt-2">
             <Button size="sm" variant="secondary" onClick={onCloseDispose}>
               {tx(language, 'Cancel', 'रद्द')}

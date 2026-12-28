@@ -173,7 +173,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
           <div
             role="group"
             aria-label={tx(language, 'Workspace lens', 'कार्यक्षेत्र दृष्टिकोण')}
-            className="grid grid-cols-3 gap-0.5 p-0.5 bg-surface-muted rounded-md"
+            className="flex items-center gap-0.5 p-0.5 bg-surface-muted rounded-md"
           >
             {SWITCHABLE_LENSES.map((lensId) => {
               const cfg = WORKSPACE_LENS_CONFIGS[lensId as EffectiveWorkspaceLens];
@@ -185,7 +185,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
                   aria-pressed={active}
                   title={language === 'ne' ? cfg.summaryNe : cfg.summaryEn}
                   onClick={() => onSelectLens(lensId)}
-                  className={`px-1.5 py-1 text-xs font-medium rounded whitespace-nowrap transition-colors duration-(--duration-fast) ${
+                  className={`flex-1 min-h-8 px-1.5 py-1 text-xs font-medium text-center rounded whitespace-nowrap transition-colors duration-(--duration-fast) ${
                     active
                       ? 'bg-surface-panel text-ink-primary shadow-xs'
                       : 'text-ink-muted hover:text-ink-primary'
@@ -214,7 +214,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
                   type="button"
                   aria-expanded={showSecondary}
                   onClick={() => setMoreExpanded((prev) => !prev)}
-                  className="hidden lg:flex w-full items-center justify-between px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:text-ink-primary rounded-md whitespace-nowrap"
+                  className="hidden lg:flex w-full min-h-9 items-center justify-between px-2.5 py-2 text-xs font-medium text-ink-muted hover:text-ink-primary rounded-md whitespace-nowrap"
                 >
                   <span>{tx(language, 'More modules', 'थप खण्डहरू')}</span>
                   <ChevronDown

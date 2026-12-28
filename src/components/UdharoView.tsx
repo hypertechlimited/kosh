@@ -20,7 +20,6 @@ import {
 } from '../core/doubleEntry';
 import {
   getCustomFieldsForEntity,
-  PRICE_TIER_OPTIONS,
   sanitizeCustomFieldValues,
 } from '../core/customization';
 import {
@@ -44,8 +43,10 @@ import {
 import { runPreFilingChecks } from '../core/ird/preFilingChecks';
 import { HowItWorksLink } from './HowItWorksLink';
 import { PartyDirectoryPanel } from './udharo/PartyDirectoryPanel';
+import { PartyEditorModal } from './udharo/PartyEditorModal';
+import { BankQrReconModal } from './udharo/BankQrReconModal';
 import { UdharoSettleModal } from './udharo/UdharoSettleModal';
-import { Button, DataTable, Modal, SegmentedTabs, SelectField, Skeleton, TextField } from './ui';
+import { Button, DataTable, SegmentedTabs, Skeleton } from './ui';
 import type { RecordCrmFollowUpInput } from '../core/crmEngine';
 
 const CsvImportModal = lazy(() =>
@@ -425,9 +426,9 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
     e.preventDefault();
     if (!settleTarget) return;
     setSettleError('');
-    const amt = Number(settleAmount);
-    if (!amt || amt <= 0) {
-      setSettleError(tx(language, 'Enter a valid positive settlement amount.', 'मान्य भुक्तानी रकम प्रविष्ट गर्नुहोस्।'));
+    const parsedAmt = parseStrictAmount(settleAmount, { allowZero: false });
+    if (!parsedAmt.ok) {
+      setSettleError(tx(language, `Settlement amount: ${parsedAmt.error}`, `भुक्तानी रकम: ${parsedAmt.error}`));
       return;
     }
     try {
@@ -435,7 +436,7 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
         dateAd: activeDateAd,
         partyId: settleTarget.party.id,
         direction: settleDirection,
-        amount: amt,
+        amount: parsedAmt.value,
         method: settleMethod,
         paymentChannel: settleMethod === 'BANK_QR' ? settleChannel : settleMethod === 'CASH' ? 'CASH' : 'CHEQUE',
         referenceId: settleRefId.trim() || undefined,
@@ -1124,139 +1125,35 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
         onSubmit={handleConfirmSettle}
       />
 
-      {/* Add / Edit Party Modal */}
-      <Modal
+      <PartyEditorModal
         open={showPartyModal}
+        editingParty={editingParty}
+        language={language}
+        name={name}
+        onChangeName={setName}
+        panVatNo={panVatNo}
+        onChangePanVatNo={setPanVatNo}
+        role={role}
+        onChangeRole={setRole}
+        phone={phone}
+        onChangePhone={setPhone}
+        creditLimitNpr={creditLimitNpr}
+        onChangeCreditLimitNpr={setCreditLimitNpr}
+        address={address}
+        onChangeAddress={setAddress}
+        priceTier={priceTier}
+        onChangePriceTier={setPriceTier}
+        partySalesman={partySalesman}
+        onChangePartySalesman={setPartySalesman}
+        partyArea={partyArea}
+        onChangePartyArea={setPartyArea}
+        customPartyFieldsDef={customPartyFieldsDef}
+        partyCustomFields={partyCustomFields}
+        onChangePartyCustomFields={setPartyCustomFields}
+        partyError={partyError}
         onClose={() => setShowPartyModal(false)}
-        labelledBy="add-party-title"
-        title={
-          editingParty
-            ? tx(language, `Edit Party: ${editingParty.name}`, `असामी सम्पादन: ${editingParty.name}`)
-            : tx(language, 'Add Customer or Supplier', 'नयाँ ग्राहक वा आपूर्तिकर्ता थप्नुहोस्')
-        }
-      >
-        {partyError && (
-          <div className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border/60 rounded">
-            {partyError}
-          </div>
-        )}
-        <form onSubmit={handleSaveParty} className="space-y-3">
-          <TextField
-            id="party-name"
-            type="text"
-            label={tx(language, 'Business / Person Name', 'व्यवसाय वा व्यक्तिको नाम')}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Lumbini Hardware Suppliers"
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <TextField
-              id="party-pan"
-              type="text"
-              maxLength={9}
-              label={tx(language, '9-Digit PAN / VAT (Optional)', '९-अङ्के PAN / VAT (ऐच्छिक)')}
-              value={panVatNo}
-              onChange={(e) => setPanVatNo(e.target.value)}
-              placeholder="601234567"
-              className="font-mono"
-            />
-            <SelectField
-              id="party-role"
-              label={tx(language, 'Account Role', 'खाताको प्रकार')}
-              value={role}
-              onChange={(e) => setRole(e.target.value as Party['role'])}
-            >
-              <option value="CUSTOMER">{tx(language, 'Customer', 'ग्राहक')}</option>
-              <option value="SUPPLIER">{tx(language, 'Supplier', 'आपूर्तिकर्ता')}</option>
-              <option value="BOTH">{tx(language, 'Both', 'दुवै')}</option>
-            </SelectField>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <TextField
-              id="party-phone"
-              type="text"
-              label={tx(language, 'Phone', 'फोन नम्बर')}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="98XXXXXXXX"
-              className="font-mono"
-            />
-            <TextField
-              id="party-limit"
-              type="number"
-              min="0"
-              step="1000"
-              label={tx(language, 'Credit Limit (NPR, 0 = Unlimited)', 'उधारो सीमा (रू, ० = असीमित)')}
-              value={creditLimitNpr}
-              onChange={(e) => setCreditLimitNpr(e.target.value)}
-              className="font-mono tabular-nums"
-            />
-          </div>
-          <TextField
-            id="party-addr"
-            type="text"
-            label={tx(language, 'Address', 'ठेगाना')}
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder={tx(language, 'City / District', 'शहर / जिल्ला')}
-          />
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <SelectField
-              id="party-tier"
-              label={tx(language, 'Price Tier', 'मूल्य श्रेणी')}
-              value={priceTier}
-              onChange={(e) => setPriceTier(e.target.value as PriceTier)}
-            >
-              {PRICE_TIER_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {language === 'ne' ? opt.labelNe : opt.labelEn}
-                </option>
-              ))}
-            </SelectField>
-            <TextField
-              id="party-salesman"
-              type="text"
-              label={tx(language, 'Salesman', 'बिक्रीकर्ता')}
-              value={partySalesman}
-              onChange={(e) => setPartySalesman(e.target.value)}
-              placeholder={tx(language, 'Optional', 'ऐच्छिक')}
-            />
-            <TextField
-              id="party-area"
-              type="text"
-              label={tx(language, 'Area / Route', 'क्षेत्र / रुट')}
-              value={partyArea}
-              onChange={(e) => setPartyArea(e.target.value)}
-              placeholder={tx(language, 'Optional', 'ऐच्छिक')}
-            />
-          </div>
-          {customPartyFieldsDef.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {customPartyFieldsDef.map((cf) => (
-                <TextField
-                  key={cf.id}
-                  id={`party-cf-${cf.id}`}
-                  type="text"
-                  label={language === 'ne' && cf.labelNe ? cf.labelNe : cf.label}
-                  value={partyCustomFields[cf.id] ?? ''}
-                  onChange={(e) =>
-                    setPartyCustomFields({ ...partyCustomFields, [cf.id]: e.target.value })
-                  }
-                  placeholder={cf.placeholder ?? ''}
-                />
-              ))}
-            </div>
-          )}
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" size="sm" variant="secondary" onClick={() => setShowPartyModal(false)}>
-              {tx(language, 'Cancel', 'रद्द')}
-            </Button>
-            <Button type="submit" size="sm" variant="primary">
-              {editingParty ? tx(language, 'Save Changes', 'परिवर्तन सुरक्षित गर्नुहोस्') : tx(language, 'Save Party', 'असामी सुरक्षित गर्नुहोस्')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleSaveParty}
+      />
 
       {/* Bulk CSV Import Modal for Party Contacts */}
       {onBulkImportParties && showImportPartyCsv && (
@@ -1288,119 +1185,31 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
         </Suspense>
       )}
 
-      {/* Bank & QR Recon Modal */}
-      <Modal
+      <BankQrReconModal
         open={showReconModal}
+        language={language}
+        unmatchedBankQrDocs={unmatchedBankQrDocs}
+        reconLinkedDoc={reconLinkedDoc}
+        onChangeLinkedDoc={(val, matchedAmount) => {
+          setReconLinkedDoc(val);
+          if (matchedAmount !== undefined) {
+            setReconGross(String(matchedAmount));
+          }
+        }}
+        reconChannel={reconChannel}
+        onChangeChannel={setReconChannel}
+        reconRef={reconRef}
+        onChangeRef={setReconRef}
+        reconGross={reconGross}
+        onChangeGross={setReconGross}
+        reconMdr={reconMdr}
+        onChangeMdr={setReconMdr}
+        reconSettleClearing={reconSettleClearing}
+        onChangeSettleClearing={setReconSettleClearing}
+        reconError={reconError}
         onClose={() => setShowReconModal(false)}
-        labelledBy="recon-modal-title"
-        title={tx(language, 'Log Bank / QR Settlement', 'बैंक / QR राफसाफ दर्ता')}
-      >
-        <p className="text-xs text-ink-secondary">
-          {tx(
-            language,
-            'Records gateway settlement and posts any MDR fee cleanly (Dr 5080 / Cr 1020) so your bank book matches statement net credits.',
-            'बैंक/गेटवे राफसाफ र शुल्क (Dr 5080 / Cr 1020) दर्ता गरी बैंक खाता र स्टेटमेन्ट मिलाउँछ।'
-          )}
-        </p>
-        {reconError && (
-          <div className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border/60 rounded">
-            {reconError}
-          </div>
-        )}
-        <form onSubmit={handleConfirmRecon} className="space-y-3 text-xs">
-          <SelectField
-            id="recon-link"
-            label={tx(language, 'Link to Unmatched Bill / Udharo QR Receipt (Optional)', 'मिलान नभएको बिल / QR रसिद लिङ्क (ऐच्छिक)')}
-            value={reconLinkedDoc}
-            onChange={(e) => {
-              const val = e.target.value;
-              setReconLinkedDoc(val);
-              const match = unmatchedBankQrDocs.find((d) => d.docNo === val);
-              if (match) {
-                setReconGross(String(match.amount));
-              }
-            }}
-          >
-            <option value="">{tx(language, 'General Batch / No Specific Document', 'सामान्य ब्याच / विशेष बिल छैन')}</option>
-            {unmatchedBankQrDocs.map((d) => (
-              <option key={d.docNo} value={d.docNo}>
-                {d.label}
-              </option>
-            ))}
-          </SelectField>
-          <SelectField
-            id="recon-channel"
-            label={tx(language, 'Settlement Channel', 'भुक्तानी माध्यम')}
-            value={reconChannel}
-            onChange={(e) =>
-              setReconChannel(e.target.value as BankReconEntry['channel'])
-            }
-          >
-            <option value="FONEPAY_QR">Fonepay QR</option>
-            <option value="ESEWA">eSewa Merchant</option>
-            <option value="KHALTI">Khalti Merchant</option>
-            <option value="IME_PAY">IME Pay</option>
-            <option value="CONNECTIPS">connectIPS</option>
-            <option value="CARD_POS">Card / POS Terminal</option>
-            <option value="BANK_TRANSFER">Bank Transfer / IPS</option>
-            <option value="BANK_DEPOSIT">{tx(language, 'Bank Deposit / Cheque Clearing', 'बैंक जम्मा / चेक क्लियरिङ')}</option>
-          </SelectField>
-          <TextField
-            id="recon-ref"
-            type="text"
-            label={tx(language, 'Statement Reference ID', 'स्टेटमेन्ट सन्दर्भ नं.')}
-            value={reconRef}
-            onChange={(e) => setReconRef(e.target.value)}
-            placeholder="FP-830902-119"
-            className="font-mono"
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <TextField
-              id="recon-gross"
-              type="number"
-              step="0.01"
-              label={tx(language, 'Gross Settlement (NPR)', 'कुल राफसाफ (रू)')}
-              value={reconGross}
-              onChange={(e) => setReconGross(e.target.value)}
-              className="font-mono tabular-nums"
-            />
-            <TextField
-              id="recon-mdr"
-              type="number"
-              step="0.01"
-              label={tx(language, 'MDR / Gateway Fee', 'गेटवे शुल्क (MDR)')}
-              value={reconMdr}
-              onChange={(e) => setReconMdr(e.target.value)}
-              className="font-mono tabular-nums"
-            />
-          </div>
-          {reconChannel !== 'BANK_DEPOSIT' && (
-            <label className="flex items-start gap-2 text-xs text-ink-secondary cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                checked={reconSettleClearing}
-                onChange={(e) => setReconSettleClearing(e.target.checked)}
-                className="mt-0.5 rounded border-border-strong text-ink-primary"
-              />
-              <span>
-                {tx(
-                  language,
-                  'Settle from Digital Wallet / QR Clearing (GL 1025 → Dr 1020 net + Dr 5080 MDR / Cr 1025 gross)',
-                  'डिजिटल वालेट क्लियरिङबाट राफसाफ गर्नुहोस् (GL 1025 → Dr 1020 खुद + Dr 5080 शुल्क / Cr 1025 कुल)'
-                )}
-              </span>
-            </label>
-          )}
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" size="sm" variant="secondary" onClick={() => setShowReconModal(false)}>
-              {tx(language, 'Cancel', 'रद्द')}
-            </Button>
-            <Button type="submit" size="sm" variant="primary">
-              {tx(language, 'Reconcile Entry', 'मिलान प्रविष्ट गर्नुहोस्')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleConfirmRecon}
+      />
     </div>
   );
 };

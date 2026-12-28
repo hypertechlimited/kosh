@@ -5,7 +5,7 @@ import { computeAccountLedger } from '../../core/doubleEntry';
 import { tx } from '../../core/i18n';
 import type { BankReconEntry, KoshLedgerState, Language } from '../../core/types';
 import { BankCsvReconPanel } from '../BankCsvReconPanel';
-import { Button, DataTable } from '../ui';
+import { Button, DataTable, TextField } from '../ui';
 
 export interface BankQrReconSectionProps {
   state: KoshLedgerState;
@@ -172,42 +172,35 @@ export function BankQrReconSection({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
                 {[1000, 500, 100, 50, 20, 10, 5].map((denom) => (
-                  <div key={denom}>
-                    <label htmlFor={`denom-${denom}`} className="block text-xs font-medium text-ink-secondary mb-1">
-                      {tx(language, `NPR ${denom}`, `रू ${denom}`)}
-                    </label>
-                    <input
-                      id={`denom-${denom}`}
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={noteCounts[denom] ?? ''}
-                      onChange={(e) =>
-                        setNoteCounts((prev) => ({ ...prev, [denom]: e.target.value }))
-                      }
-                      placeholder="0"
-                      className="w-full px-2.5 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono tabular-nums text-xs"
-                    />
-                  </div>
-                ))}
-                <div>
-                  <label htmlFor="denom-coins" className="block text-xs font-medium text-ink-secondary mb-1">
-                    {tx(language, 'Coins (NPR)', 'सिक्का (रू)')}
-                  </label>
-                  <input
-                    id="denom-coins"
+                  <TextField
+                    key={denom}
+                    id={`denom-${denom}`}
                     type="number"
                     min="0"
-                    step="0.01"
-                    value={coinsAmount}
-                    onChange={(e) => setCoinsAmount(e.target.value)}
-                    placeholder="0.00"
-                    className="w-full px-2.5 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono tabular-nums text-xs"
+                    step="1"
+                    label={tx(language, `NPR ${denom}`, `रू ${denom}`)}
+                    value={noteCounts[denom] ?? ''}
+                    onChange={(e) =>
+                      setNoteCounts((prev) => ({ ...prev, [denom]: e.target.value }))
+                    }
+                    placeholder="0"
+                    className="font-mono tabular-nums"
                   />
-                </div>
+                ))}
+                <TextField
+                  id="denom-coins"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  label={tx(language, 'Coins (NPR)', 'सिक्का (रू)')}
+                  value={coinsAmount}
+                  onChange={(e) => setCoinsAmount(e.target.value)}
+                  placeholder="0.00"
+                  className="font-mono tabular-nums"
+                />
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 bg-surface-muted border border-border-hairline rounded-md">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 bg-surface-muted border border-border-hairline rounded-md items-center">
                 <div>
                   <p className="text-xs text-ink-muted">
                     {tx(language, 'Physical Cash Counted', 'गनेको नगद')}
@@ -233,36 +226,35 @@ export function BankQrReconSection({
                     {formatNpr(cashVariance, true, language)}
                   </p>
                 </div>
-                <div>
-                  <label htmlFor="cash-deposit-amt" className="block text-xs font-medium text-ink-secondary mb-1">
-                    {tx(language, 'Deposit Cash to Bank 1020 (NPR)', 'बैंक १०२० मा जम्मा (रू)')}
-                  </label>
-                  <input
-                    id="cash-deposit-amt"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={cashDepositAmt}
-                    onChange={(e) => setCashDepositAmt(e.target.value)}
-                    placeholder={tx(language, 'Optional deposit', 'ऐच्छिक जम्मा')}
-                    className="w-full px-2.5 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono tabular-nums text-xs"
-                  />
-                </div>
+                <TextField
+                  id="cash-deposit-amt"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  label={tx(language, 'Deposit Cash to Bank 1020 (NPR)', 'बैंक १०२० मा जम्मा (रू)')}
+                  value={cashDepositAmt}
+                  onChange={(e) => setCashDepositAmt(e.target.value)}
+                  placeholder={tx(language, 'Optional deposit', 'ऐच्छिक जम्मा')}
+                  className="font-mono tabular-nums"
+                />
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
-                <input
-                  type="text"
-                  value={cashReconNote}
-                  onChange={(e) => setCashReconNote(e.target.value)}
-                  placeholder={tx(
-                    language,
-                    'Shift close note or bank deposit slip number',
-                    'शिफ्ट बन्द कैफियत वा बैंक भौचर नं.'
-                  )}
-                  className="flex-1 px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md text-xs"
-                />
-                <Button type="submit" size="sm" variant="primary" className="whitespace-nowrap">
+              <div className="flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
+                <div className="flex-1">
+                  <TextField
+                    id="cash-recon-note"
+                    type="text"
+                    label={tx(language, 'Shift / Deposit Note', 'शिफ्ट / भौचर कैफियत')}
+                    value={cashReconNote}
+                    onChange={(e) => setCashReconNote(e.target.value)}
+                    placeholder={tx(
+                      language,
+                      'Shift close note or bank deposit slip number',
+                      'शिफ्ट बन्द कैफियत वा बैंक भौचर नं.'
+                    )}
+                  />
+                </div>
+                <Button type="submit" size="md" variant="primary" className="whitespace-nowrap">
                   {tx(language, 'Post Cash Count / Deposit', 'नगद मिलान / जम्मा प्रविष्ट गर्नुहोस्')}
                 </Button>
               </div>

@@ -170,6 +170,20 @@ test('sync server HTTP API enforces auth, revision concurrency, validation, hist
   assert.equal(get1.serverRevision, 1);
   assert.equal(get1.envelope.meta.note, 'rev1');
 
+  // 8b. Matching If-None-Match returns 304 Not Modified (zero payload transfer on mobile/3G)
+  const notModRes = await fetch(`${baseUrl}/api/sync/shop_a`, {
+    headers: { Authorization: `Bearer ${TEST_TOKEN}`, 'If-None-Match': '"1"' },
+  });
+  assert.equal(notModRes.status, 304);
+
+  // 8c. Empty If-Match header must NOT be coerced to 0; falls back safely to body.baseRevision
+  const emptyIfMatchRes = await fetch(`${baseUrl}/api/sync/shop_a`, {
+    method: 'PUT',
+    headers: { ...authHeaders, 'If-Match': '""' },
+    body: JSON.stringify({ baseRevision: -5, envelope: makeValidEnvelope('bad-base') }),
+  });
+  assert.equal(emptyIfMatchRes.status, 409);
+
   // 9. Stale baseRevision triggers 409 conflict
   const conflictRes = await fetch(`${baseUrl}/api/sync/shop_a`, {
     method: 'PUT',

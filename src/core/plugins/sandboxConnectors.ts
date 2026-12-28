@@ -1,3 +1,4 @@
+import { fromPaisa, roundNpr, toPaisa } from '../money';
 import { runSandboxedRuleValidator } from './ruleSandbox';
 import type { DeclarativeValidatorRule, PreIssueDraft, PreIssueFinding } from './types';
 import type { KoshLedgerState } from '../types';
@@ -140,8 +141,8 @@ export function simulateQrPaymentIntent(input: {
   seed?: string;
 }): QrSandboxSimulationResult {
   const safeNpr = Number.isFinite(input.amountNpr) && input.amountNpr > 0 ? input.amountNpr : 0;
-  const amountPaisa = Math.round(safeNpr * 100);
-  const amountNpr = amountPaisa / 100;
+  const amountPaisa = toPaisa(safeNpr, 'sandbox amount');
+  const amountNpr = fromPaisa(amountPaisa);
   const merchantPan = (input.merchantPan || '300000000').replace(/\D/g, '').slice(0, 9) || '300000000';
   const status: QrSandboxOutcome = input.outcome ?? 'SIMULATED_PAID';
   const rawSeed = input.seed?.trim() || `${Date.now().toString(36).toUpperCase()}-${amountPaisa}`;
@@ -323,24 +324,56 @@ export async function runCbmsPluginSandboxTest(
   pluginId = 'studio-sandbox'
 ): Promise<CbmsSandboxTestResult> {
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const amountPaisa = Math.round((Number(payload.total_sales) || 0) * 100);
-  const vatPaisa = Math.round((Number(payload.vat) || 0) * 100);
+  const finiteOrReport = (val: unknown, label: string): number => {
+    const n = typeof val === 'number' ? val : Number(val);
+    if (!Number.isFinite(n)) {
+      throw new Error(`Invalid non-finite ${label} in CBMS sandbox payload.`);
+    }
+    return n;
+  };
+  let totalSales = 0;
+  let taxableSales = 0;
+  let vatSales = 0;
+  let itemCount = 0;
+  let inputError: string | null = null;
+  try {
+    totalSales = finiteOrReport(payload.total_sales, 'total_sales');
+    taxableSales = finiteOrReport(payload.taxable_sales_vat, 'taxable_sales_vat');
+    vatSales = finiteOrReport(payload.vat, 'vat');
+    const rawCount = finiteOrReport(payload.item_count, 'item_count');
+    itemCount = Math.max(0, Math.trunc(rawCount));
+  } catch (err) {
+    inputError = err instanceof Error ? err.message : 'Invalid numeric field in payload.';
+  }
+
+  const amountPaisa = inputError ? 0 : toPaisa(totalSales, 'total_sales');
+  const vatPaisa = inputError ? 0 : toPaisa(vatSales, 'vat');
   const panDigits = String(payload.buyer_pan || '').replace(/\D/g, '').length;
 
   const wasm = validatePaisaAndPanWasm(amountPaisa, vatPaisa, panDigits);
   const draft: PreIssueDraft = {
     fiscalYear: String(payload.fiscal_year || '2082/83'),
     paymentMode: payload.payment_mode || 'BANK_QR',
-    taxableAmount: Number(payload.taxable_sales_vat) || 0,
-    vatAmount: Number(payload.vat) || 0,
-    totalAmount: Number(payload.total_sales) || 0,
+    taxableAmount: taxableSales,
+    vatAmount: vatSales,
+    totalAmount: totalSales,
     buyerPan: String(payload.buyer_pan || '').trim(),
-    itemCount: Math.max(0, Math.trunc(Number(payload.item_count) || 0)),
+    itemCount,
     hasBatchExpiryMissing: Boolean(payload.has_batch_expiry_missing),
   };
 
   const workerRes = await runSandboxedRuleValidator(rules, draft, pluginId);
   const findings: PreIssueFinding[] = [...workerRes.findings];
+
+  if (inputError) {
+    findings.unshift({
+      pluginId: 'cbms-sandbox-input',
+      code: 'SANDBOX-NUMERIC-INVALID',
+      severity: 'BLOCK',
+      title: 'Invalid numeric payload field',
+      detail: inputError,
+    });
+  }
 
   if (wasm.supported && !wasm.ok) {
     findings.unshift({
@@ -360,7 +393,7 @@ export async function runCbmsPluginSandboxTest(
     wasmCode: wasm.code,
     wasmLabel: wasm.label,
     workerExecuted: workerRes.executedInWorker,
-    durationMs: Math.max(0, Math.round((endedAt - startedAt) * 100) / 100),
+    durationMs: Math.max(0, roundNpr(endedAt - startedAt)),
     findings,
     rejectedRules: workerRes.rejectedRules,
     passed: !hasBlock && (!wasm.supported || wasm.ok),

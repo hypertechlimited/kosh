@@ -30,7 +30,7 @@ import type {
   PaymentChannel,
 } from '../core/types';
 import { DynamicPaymentQr } from './DynamicPaymentQr';
-import { Button, DataTable, DualDateField, Modal, type DataTableColumn } from './ui';
+import { Button, DataTable, DualDateField, Modal, SelectField, TextareaField, TextField, type DataTableColumn } from './ui';
 
 export interface PaymentsToolsPanelProps {
   state: KoshLedgerState;
@@ -658,16 +658,14 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
                   </label>
                   {onSaveMerchantEmvCo && (
                     <div className="pt-2 border-t border-border-hairline space-y-1.5">
-                      <label htmlFor={`emv-${ch}`} className="block text-xs font-medium text-ink-secondary">
-                        {tx(language, 'Dynamic EMVCo Base String', 'डायनामिक EMVCo आधार स्ट्रिङ')}
-                      </label>
-                      <input
+                      <TextField
                         id={`emv-${ch}`}
                         type="text"
+                        label={tx(language, 'Dynamic EMVCo Base String', 'डायनामिक EMVCo आधार स्ट्रिङ')}
                         value={draftEmv}
                         onChange={(e) => setEmvDrafts((prev) => ({ ...prev, [ch]: e.target.value }))}
                         placeholder="000201010211...5303524...6304XXXX"
-                        className="w-full px-2.5 py-2 text-xs font-mono bg-surface-panel text-ink-primary border border-border-strong rounded-md min-h-10"
+                        className="font-mono"
                       />
                       <div className="flex gap-2">
                         <Button
@@ -706,15 +704,14 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
           </div>
 
           <div className="bg-surface-panel border border-border-hairline rounded-lg p-4 space-y-2.5">
-            <h4 className="text-sm font-semibold text-ink-primary">
-              {tx(language, 'Offline EMVCo QR Payload Inspector (Fonepay / NepalPay)', 'अफलाइन EMVCo QR जाँच (फोनपे / नेपालपे)')}
-            </h4>
-            <textarea
+            <TextareaField
+              id="emv-inspector-input"
               rows={2}
+              label={tx(language, 'Offline EMVCo QR Payload Inspector (Fonepay / NepalPay)', 'अफलाइन EMVCo QR जाँच (फोनपे / नेपालपे)')}
               value={emvInput}
               onChange={(e) => setEmvInput(e.target.value)}
               placeholder="00020101021126...53035245802NP59...6304XXXX"
-              className="w-full px-3 py-2 text-xs font-mono bg-surface-panel text-ink-primary border border-border-strong rounded-md"
+              className="font-mono"
             />
             {emvResult && (
               <div className="text-xs p-3 rounded-md bg-surface-muted border border-border-hairline text-ink-primary space-y-1 font-mono">
@@ -746,66 +743,47 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
         title={tx(language, 'Record Post-Dated Cheque (PDC)', 'PDC चेक दर्ता गर्नुहोस्')}
       >
         <form onSubmit={handleSubmitPdc} className="space-y-3 text-xs">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="pdc-dir" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Direction', 'प्रकार')}
-              </label>
-              <select
-                id="pdc-dir"
-                value={pdcDirection}
-                onChange={(e) => setPdcDirection(e.target.value as 'RECEIVED' | 'ISSUED')}
-                className="w-full px-3 py-2 border border-border-strong rounded-md bg-surface-panel text-ink-primary min-h-11"
-              >
-                <option value="RECEIVED">{tx(language, 'Received from Customer', 'ग्राहकबाट प्राप्त')}</option>
-                <option value="ISSUED">{tx(language, 'Issued to Supplier', 'आपूर्तिकर्तालाई जारी')}</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="pdc-party" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Party', 'पार्टी')}
-              </label>
-              <select
-                id="pdc-party"
-                value={pdcPartyId}
-                onChange={(e) => setPdcPartyId(e.target.value)}
-                className="w-full px-3 py-2 border border-border-strong rounded-md bg-surface-panel text-ink-primary min-h-11"
-              >
-                {state.parties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <SelectField
+              id="pdc-dir"
+              label={tx(language, 'Direction', 'प्रकार')}
+              value={pdcDirection}
+              onChange={(e) => setPdcDirection(e.target.value as 'RECEIVED' | 'ISSUED')}
+            >
+              <option value="RECEIVED">{tx(language, 'Received from Customer', 'ग्राहकबाट प्राप्त')}</option>
+              <option value="ISSUED">{tx(language, 'Issued to Supplier', 'आपूर्तिकर्तालाई जारी')}</option>
+            </SelectField>
+            <SelectField
+              id="pdc-party"
+              label={tx(language, 'Party', 'पार्टी')}
+              value={pdcPartyId}
+              onChange={(e) => setPdcPartyId(e.target.value)}
+            >
+              {state.parties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </SelectField>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="pdc-no" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Cheque Number', 'चेक नम्बर')}
-              </label>
-              <input
-                id="pdc-no"
-                required
-                value={pdcChequeNo}
-                onChange={(e) => setPdcChequeNo(e.target.value)}
-                placeholder="00451234"
-                className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono min-h-11"
-              />
-            </div>
-            <div>
-              <label htmlFor="pdc-bank" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Bank Name', 'बैंकको नाम')}
-              </label>
-              <input
-                id="pdc-bank"
-                required
-                value={pdcBankName}
-                onChange={(e) => setPdcBankName(e.target.value)}
-                placeholder="Nabil Bank"
-                className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md min-h-11"
-              />
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <TextField
+              id="pdc-no"
+              required
+              label={tx(language, 'Cheque Number', 'चेक नम्बर')}
+              value={pdcChequeNo}
+              onChange={(e) => setPdcChequeNo(e.target.value)}
+              placeholder="00451234"
+              className="font-mono"
+            />
+            <TextField
+              id="pdc-bank"
+              required
+              label={tx(language, 'Bank Name', 'बैंकको नाम')}
+              value={pdcBankName}
+              onChange={(e) => setPdcBankName(e.target.value)}
+              placeholder="Nabil Bank"
+            />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -831,34 +809,23 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
               />
             </div>
           </div>
-          <div>
-            <div>
-              <label htmlFor="pdc-amt" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Amount (NPR)', 'रकम')}
-              </label>
-              <input
-                id="pdc-amt"
-                type="number"
-                step="0.01"
-                min="0.01"
-                required
-                value={pdcAmount}
-                onChange={(e) => setPdcAmount(e.target.value)}
-                className="w-full px-2 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono min-h-11"
-              />
-            </div>
-          </div>
-          <div>
-            <label htmlFor="pdc-note" className="block font-medium text-ink-secondary mb-1">
-              {tx(language, 'Note (Optional)', 'कैफियत (ऐच्छिक)')}
-            </label>
-            <input
-              id="pdc-note"
-              value={pdcNote}
-              onChange={(e) => setPdcNote(e.target.value)}
-              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md min-h-11"
-            />
-          </div>
+          <TextField
+            id="pdc-amt"
+            type="number"
+            step="0.01"
+            min="0.01"
+            required
+            label={tx(language, 'Amount (NPR)', 'रकम')}
+            value={pdcAmount}
+            onChange={(e) => setPdcAmount(e.target.value)}
+            className="font-mono"
+          />
+          <TextField
+            id="pdc-note"
+            label={tx(language, 'Note (Optional)', 'कैफियत (ऐच्छिक)')}
+            value={pdcNote}
+            onChange={(e) => setPdcNote(e.target.value)}
+          />
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" type="button" onClick={() => setShowPdcModal(false)}>
               {tx(language, 'Cancel', 'रद्द')}
@@ -885,32 +852,23 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
                 `चेक #${bounceTarget.chequeNo} (${formatNpr(bounceTarget.amount, true, 'ne')}) ${bounceTarget.partyName} को खातामा फिर्ता गरिनेछ।`
               )}
           </p>
-          <div>
-            <label htmlFor="bounce-penalty" className="block font-medium text-ink-secondary mb-1">
-              {tx(language, 'Bank Bounce Charge / Penalty (NPR)', 'बैंक बाउन्स शुल्क (NPR)')}
-            </label>
-            <input
-              id="bounce-penalty"
-              type="number"
-              step="0.01"
-              min="0"
-              value={bouncePenalty}
-              onChange={(e) => setBouncePenalty(e.target.value)}
-              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono min-h-11"
-            />
-          </div>
-          <div>
-            <label htmlFor="bounce-reason" className="block font-medium text-ink-secondary mb-1">
-              {tx(language, 'Reason', 'कारण')}
-            </label>
-            <input
-              id="bounce-reason"
-              value={bounceReason}
-              onChange={(e) => setBounceReason(e.target.value)}
-              placeholder={tx(language, 'e.g. Insufficient funds / signature mismatch', 'उदा. खातामा रकम अपुग')}
-              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md min-h-11"
-            />
-          </div>
+          <TextField
+            id="bounce-penalty"
+            type="number"
+            step="0.01"
+            min="0"
+            label={tx(language, 'Bank Bounce Charge / Penalty (NPR)', 'बैंक बाउन्स शुल्क (NPR)')}
+            value={bouncePenalty}
+            onChange={(e) => setBouncePenalty(e.target.value)}
+            className="font-mono"
+          />
+          <TextField
+            id="bounce-reason"
+            label={tx(language, 'Reason', 'कारण')}
+            value={bounceReason}
+            onChange={(e) => setBounceReason(e.target.value)}
+            placeholder={tx(language, 'e.g. Insufficient funds / signature mismatch', 'उदा. खातामा रकम अपुग')}
+          />
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" type="button" onClick={() => setBounceTarget(null)}>
               {tx(language, 'Cancel', 'रद्द')}
@@ -929,38 +887,28 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
         title={tx(language, 'Record Advance Deposit', 'पेस्की रकम दर्ता गर्नुहोस्')}
       >
         <form onSubmit={handleSubmitAdvance} className="space-y-3 text-xs">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="adv-dir" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Type', 'प्रकार')}
-              </label>
-              <select
-                id="adv-dir"
-                value={advDirection}
-                onChange={(e) => setAdvDirection(e.target.value as 'CUSTOMER_ADVANCE' | 'SUPPLIER_ADVANCE')}
-                className="w-full px-3 py-2 border border-border-strong rounded-md bg-surface-panel text-ink-primary min-h-11"
-              >
-                <option value="CUSTOMER_ADVANCE">{tx(language, 'Customer Advance', 'ग्राहक पेस्की')}</option>
-                <option value="SUPPLIER_ADVANCE">{tx(language, 'Supplier Advance', 'आपूर्तिकर्ता पेस्की')}</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="adv-party" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Party', 'पार्टी')}
-              </label>
-              <select
-                id="adv-party"
-                value={advPartyId}
-                onChange={(e) => setAdvPartyId(e.target.value)}
-                className="w-full px-3 py-2 border border-border-strong rounded-md bg-surface-panel text-ink-primary min-h-11"
-              >
-                {state.parties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <SelectField
+              id="adv-dir"
+              label={tx(language, 'Type', 'प्रकार')}
+              value={advDirection}
+              onChange={(e) => setAdvDirection(e.target.value as 'CUSTOMER_ADVANCE' | 'SUPPLIER_ADVANCE')}
+            >
+              <option value="CUSTOMER_ADVANCE">{tx(language, 'Customer Advance', 'ग्राहक पेस्की')}</option>
+              <option value="SUPPLIER_ADVANCE">{tx(language, 'Supplier Advance', 'आपूर्तिकर्ता पेस्की')}</option>
+            </SelectField>
+            <SelectField
+              id="adv-party"
+              label={tx(language, 'Party', 'पार्टी')}
+              value={advPartyId}
+              onChange={(e) => setAdvPartyId(e.target.value)}
+            >
+              {state.parties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </SelectField>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -974,63 +922,45 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
                 compact
               />
             </div>
-            <div>
-              <label htmlFor="adv-amount" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Amount (NPR)', 'रकम')}
-              </label>
-              <input
-                id="adv-amount"
-                type="number"
-                step="0.01"
-                min="0.01"
-                required
-                value={advAmount}
-                onChange={(e) => setAdvAmount(e.target.value)}
-                className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono min-h-11"
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="adv-ch" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'Payment Channel', 'भुक्तानी माध्यम')}
-              </label>
-              <select
-                id="adv-ch"
-                value={advChannel}
-                onChange={(e) => setAdvChannel(e.target.value as PaymentChannel)}
-                className="w-full px-3 py-2 border border-border-strong rounded-md bg-surface-panel text-ink-primary min-h-11"
-              >
-                {PAYMENT_CHANNELS.filter((c) => c.code !== 'CHEQUE').map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {language === 'ne' ? c.labelNe : c.labelEn}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="adv-ref" className="block font-medium text-ink-secondary mb-1">
-                {tx(language, 'PRN / Ref ID', 'PRN / रिफरेन्स')}
-              </label>
-              <input
-                id="adv-ref"
-                value={advRef}
-                onChange={(e) => setAdvRef(e.target.value)}
-                className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono min-h-11"
-              />
-            </div>
-          </div>
-          <div>
-            <label htmlFor="adv-note" className="block font-medium text-ink-secondary mb-1">
-              {tx(language, 'Note (Optional)', 'कैफियत')}
-            </label>
-            <input
-              id="adv-note"
-              value={advNote}
-              onChange={(e) => setAdvNote(e.target.value)}
-              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md min-h-11"
+            <TextField
+              id="adv-amount"
+              type="number"
+              step="0.01"
+              min="0.01"
+              required
+              label={tx(language, 'Amount (NPR)', 'रकम')}
+              value={advAmount}
+              onChange={(e) => setAdvAmount(e.target.value)}
+              className="font-mono"
             />
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <SelectField
+              id="adv-ch"
+              label={tx(language, 'Payment Channel', 'भुक्तानी माध्यम')}
+              value={advChannel}
+              onChange={(e) => setAdvChannel(e.target.value as PaymentChannel)}
+            >
+              {PAYMENT_CHANNELS.filter((c) => c.code !== 'CHEQUE').map((c) => (
+                <option key={c.code} value={c.code}>
+                  {language === 'ne' ? c.labelNe : c.labelEn}
+                </option>
+              ))}
+            </SelectField>
+            <TextField
+              id="adv-ref"
+              label={tx(language, 'PRN / Ref ID', 'PRN / रिफरेन्स')}
+              value={advRef}
+              onChange={(e) => setAdvRef(e.target.value)}
+              className="font-mono"
+            />
+          </div>
+          <TextField
+            id="adv-note"
+            label={tx(language, 'Note (Optional)', 'कैफियत')}
+            value={advNote}
+            onChange={(e) => setAdvNote(e.target.value)}
+          />
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" type="button" onClick={() => setShowAdvModal(false)}>
               {tx(language, 'Cancel', 'रद्द')}
@@ -1058,33 +988,25 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
               )}
             </p>
           )}
-          <div>
-            <label htmlFor="apply-amt" className="block font-medium text-ink-secondary mb-1">
-              {tx(language, 'Amount to Apply (NPR)', 'समायोजन रकम')}
-            </label>
-            <input
-              id="apply-amt"
-              type="number"
-              step="0.01"
-              min="0.01"
-              required
-              value={applyAmount}
-              onChange={(e) => setApplyAmount(e.target.value)}
-              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono min-h-11"
-            />
-          </div>
-          <div>
-            <label htmlFor="apply-ref" className="block font-medium text-ink-secondary mb-1">
-              {tx(language, 'Invoice / Bill Ref (Optional)', 'बिल नम्बर (ऐच्छिक)')}
-            </label>
-            <input
-              id="apply-ref"
-              value={applyRef}
-              onChange={(e) => setApplyRef(e.target.value)}
-              placeholder="INV-2083/84-0001"
-              className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono min-h-11"
-            />
-          </div>
+          <TextField
+            id="apply-amt"
+            type="number"
+            step="0.01"
+            min="0.01"
+            required
+            label={tx(language, 'Amount to Apply (NPR)', 'समायोजन रकम')}
+            value={applyAmount}
+            onChange={(e) => setApplyAmount(e.target.value)}
+            className="font-mono"
+          />
+          <TextField
+            id="apply-ref"
+            label={tx(language, 'Invoice / Bill Ref (Optional)', 'बिल नम्बर (ऐच्छिक)')}
+            value={applyRef}
+            onChange={(e) => setApplyRef(e.target.value)}
+            placeholder="INV-2083/84-0001"
+            className="font-mono"
+          />
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" type="button" onClick={() => setApplyTarget(null)}>
               {tx(language, 'Cancel', 'रद्द')}

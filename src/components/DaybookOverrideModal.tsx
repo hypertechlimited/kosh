@@ -3,7 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import { formatBsDisplay } from '../core/bikramSambat';
 import { tx } from '../core/i18n';
 import { DaybookClosingRecord, Language } from '../core/types';
-import { Button, Modal } from './ui';
+import { Button, Modal, TextareaField } from './ui';
 
 interface DaybookOverrideModalProps {
   open: boolean;
@@ -79,24 +79,20 @@ export const DaybookOverrideModal: React.FC<DaybookOverrideModalProps> = ({
           </div>
         </div>
 
-        <div>
-          <label htmlFor="override-reason" className="block font-medium text-ink-secondary mb-1">
-            {tx(language, 'Mandatory Audit Reason', 'अडिट कारण (अनिवार्य)')}
-          </label>
-          <textarea
-            id="override-reason"
-            rows={3}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder={tx(
-              language,
-              'e.g. Late supplier VAT bill received after evening cash count',
-              'जस्तै: साँझ हिसाब बन्दपछि प्राप्त आपूर्तिकर्ता भ्याट बिल'
-            )}
-            className="w-full px-3 py-2 bg-surface-panel text-ink-primary border border-border-strong rounded-md text-xs"
-          />
-          {error && <p className="text-status-critical mt-1">{error}</p>}
-        </div>
+        <TextareaField
+          id="override-reason"
+          label={tx(language, 'Mandatory Audit Reason', 'अडिट कारण (अनिवार्य)')}
+          rows={3}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder={tx(
+            language,
+            'e.g. Late supplier VAT bill received after evening cash count',
+            'जस्तै: साँझ हिसाब बन्दपछि प्राप्त आपूर्तिकर्ता भ्याट बिल'
+          )}
+          error={error || undefined}
+          className="text-xs min-h-20"
+        />
 
         <div className="flex justify-end gap-2 pt-2 border-t border-border-hairline">
           <Button type="button" variant="secondary" onClick={onClose}>

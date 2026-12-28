@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Plus, RotateCcw, Trash2, X, Landmark } from 'lucide-react';
+import { Plus, RotateCcw } from 'lucide-react';
 import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
-import { calculateTdsBreakdown, NEPAL_TDS_RULES, roundPaisa } from '../core/doubleEntry';
+import { calculateTdsBreakdown, roundPaisa } from '../core/doubleEntry';
 import { getGodownList } from '../core/irdEngine';
 import type { PurchaseBillLineInput } from '../core/ird/purchasesAndParties';
 import { type SalaryTdsInput } from '../core/nepalTaxSuite';
@@ -15,8 +15,9 @@ import { runPreFilingChecks } from '../core/ird/preFilingChecks';
 import { parseKoshQrPayload, type KoshQrPayload } from '../core/koshQr';
 import { HowItWorksLink } from './HowItWorksLink';
 import { PreFilingBadge } from './compliance/PreFilingBadge';
-import { Button, DataTable, DualDateField, Modal, SegmentedTabs, Skeleton, StatusLabel } from './ui';
+import { Button, DataTable, SegmentedTabs, Skeleton, StatusLabel } from './ui';
 import { ScanModal } from './ScanModal';
+import { PurchaseBillModal } from './purchases/PurchaseBillModal';
 import { PurchaseDebitNoteModal } from './purchases/PurchaseDebitNoteModal';
 import { TdsChallanPanel } from './purchases/TdsChallanPanel';
 
@@ -454,8 +455,15 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
       return;
     }
 
-    const qtyNum = Number(inventoryQty);
-    if (inventoryItemId && (!qtyNum || qtyNum <= 0)) {
+    const parsedBase = parseStrictAmount(baseAmount, { allowZero: false });
+    if (!parsedBase.ok) {
+      setFormError(tx(language, `Base amount: ${parsedBase.error}`, `आधार रकम: ${parsedBase.error}`));
+      return;
+    }
+    const parsedQty = inventoryItemId
+      ? parseStrictAmount(inventoryQty, { allowZero: false, maxDecimals: 4 })
+      : null;
+    if (parsedQty && !parsedQty.ok) {
       setFormError(
         tx(
           language,
@@ -471,14 +479,14 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
         partyId,
         supplierInvoiceNo,
         expenseAccountCode: inventoryItemId ? '1300' : expenseAccountCode,
-        baseAmount: Number(baseAmount),
+        baseAmount: parsedBase.value,
         hasVatInvoice,
         tdsCategory,
         paymentStatus: resolvedPaymentStatus,
         paymentMethod,
         godownId: inventoryItemId && purchaseGodownId ? purchaseGodownId : undefined,
         inventoryItemId: inventoryItemId || undefined,
-        inventoryQty: inventoryItemId ? qtyNum : undefined,
+        inventoryQty: parsedQty && parsedQty.ok ? parsedQty.value : undefined,
         purchaseUnit: inventoryItemId ? purchaseUnit || selectedRestockSku?.unit : undefined,
         landedCostAmount: inventoryItemId ? parsedLanded.value : undefined,
         landedCostAccountCode: inventoryItemId && parsedLanded.value > 0 ? landedCostAccountCode : undefined,
@@ -880,468 +888,93 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
         </Suspense>
       )}
 
-      {/* Record Purchase Modal */}
-      <Modal
+      <PurchaseBillModal
         open={showModal}
         onClose={() => setShowModal(false)}
-        labelledBy="new-purchase-title"
-        title={tx(language, 'Record Purchase / Expense & TDS', 'खरिद / खर्च र TDS दर्ता गर्नुहोस्')}
-        maxWidthClass={multiLineMode ? 'max-w-3xl' : 'max-w-lg'}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 -mt-2">
-          <Button
-            type="button"
-            size="xs"
-            variant={multiLineMode ? 'primary' : 'secondary'}
-            onClick={() => {
-              setFormError('');
-              setMultiLineMode((prev) => {
-                const next = !prev;
-                if (next && purchaseLines.length === 1 && (inventoryItemId || Number(baseAmount) > 0)) {
-                  setPurchaseLines([
-                    {
-                      itemId: inventoryItemId,
-                      expenseAccountCode,
-                      qty: inventoryQty || '1',
-                      baseAmount: baseAmount || '0',
-                      batchNo,
-                      isVatApplicable: true,
-                    },
-                  ]);
-                }
-                return next;
-              });
-            }}
-          >
-            {multiLineMode
-              ? tx(language, 'Switch to Single-line', 'एकल-लाइन मोडमा जानुहोस्')
-              : tx(language, 'Expand Multi-line Bill', 'बहु-लाइन बिल खोल्नुहोस्')}
-          </Button>
-          <Button
-            size="sm"
-            variant="subtle"
-            onClick={() => setScanOpen(true)}
-          >
-            <Landmark className="w-3.5 h-3.5" aria-hidden="true" />
-            {tx(language, 'Scan Kosh QR', 'कोश QR स्क्यान')}
-          </Button>
-        </div>
-
-            {formError && (
-              <div className="p-2.5 text-xs text-status-critical bg-status-critical-soft border border-status-critical-border rounded">{formError}</div>
-            )}
-
-            {scannedBill && (
-              <div className="p-2.5 text-xs text-teal-900 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium">
-                    {tx(language, 'Scanned Kosh bill', 'स्क्यान गरिएको कोश बिल')}: {scannedBill.bill}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setScannedBill(null);
-                      setScanNotice('');
-                    }}
-                    className="text-teal-700 dark:text-teal-300 hover:text-teal-900 dark:hover:text-teal-100"
-                    aria-label={tx(language, 'Clear scanned bill', 'स्क्यान गरिएको बिल मेटाउनुहोस्')}
-                  >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-                <p>
-                  {scannedBill.seller || tx(language, 'Unknown seller', 'अज्ञात विक्रेता')}
-                  {scannedBill.pan ? ` · PAN ${scannedBill.pan}` : ''}
-                </p>
-                <p className="tabular-nums">
-                  {tx(language, 'Taxable', 'करयोग्य')} NPR {scannedBill.taxable.toFixed(2)} · VAT NPR{' '}
-                  {scannedBill.vat.toFixed(2)} · {tx(language, 'Total', 'जम्मा')} NPR {scannedBill.total.toFixed(2)}
-                </p>
-                {scanNotice ? <p className="text-teal-800 dark:text-teal-300">{scanNotice}</p> : null}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmitPurchase} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="pur-supplier" className="block text-xs font-medium text-ink-secondary mb-1">
-                    {tx(language, 'Supplier / Vendor', 'आपूर्तिकर्ता / साहु')}
-                  </label>
-                  <select id="pur-supplier" value={partyId} onChange={(e) => setPartyId(e.target.value)} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md">
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="pur-billno" className="block text-xs font-medium text-ink-secondary mb-1">
-                    {tx(language, 'Supplier Invoice No', 'आपूर्तिकर्ता बिल नं')}
-                  </label>
-                  <input id="pur-billno" type="text" value={supplierInvoiceNo} onChange={(e) => setSupplierInvoiceNo(e.target.value)} placeholder="e.g. RENT-POUSH-83" className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono" />
-                </div>
-              </div>
-
-              {multiLineMode ? (
-                <div className="space-y-2.5 border border-border-hairline rounded-md p-3 bg-surface-muted">
-                  <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink-secondary">
-                    <span>{tx(language, 'Bill Line Items (SKU or Expense)', 'बिल लाइन विवरण (सामान वा खर्च)')}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPurchaseLines((prev) => [
-                          ...prev,
-                          {
-                            itemId: '',
-                            expenseAccountCode: '5020',
-                            qty: '1',
-                            baseAmount: '0',
-                            batchNo: '',
-                            isVatApplicable: true,
-                          },
-                        ])
-                      }
-                      className="text-teal-700 dark:text-teal-400 hover:underline font-medium"
-                    >
-                      + {tx(language, 'Add line', 'लाइन थप्नुहोस्')}
-                    </button>
-                  </div>
-                  {purchaseLines.map((line, idx) => (
-                    <div key={idx} className="grid grid-cols-12 gap-2 items-center text-xs">
-                      <select
-                        aria-label={tx(language, `Line ${idx + 1} SKU`, `लाइन ${idx + 1} SKU`)}
-                        value={line.itemId}
-                        onChange={(e) =>
-                          setPurchaseLines((prev) =>
-                            prev.map((l, i) => (i === idx ? { ...l, itemId: e.target.value } : l))
-                          )
-                        }
-                        className="col-span-4 px-2 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded"
-                      >
-                        <option value="">{tx(language, 'Expense Head', 'खर्च शीर्षक')}</option>
-                        {state.inventory.map((it) => (
-                          <option key={it.id} value={it.id}>
-                            {it.sku} · {it.name}
-                          </option>
-                        ))}
-                      </select>
-                      {line.itemId ? (
-                        <input
-                          type="number"
-                          min="0.01"
-                          step="any"
-                          aria-label={tx(language, `Line ${idx + 1} quantity`, `लाइन ${idx + 1} परिमाण`)}
-                          value={line.qty}
-                          onChange={(e) =>
-                            setPurchaseLines((prev) =>
-                              prev.map((l, i) => (i === idx ? { ...l, qty: e.target.value } : l))
-                            )
-                          }
-                          placeholder={tx(language, 'Qty', 'परिमाण')}
-                          className="col-span-2 px-2 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono text-right"
-                        />
-                      ) : (
-                        <select
-                          aria-label={tx(language, `Line ${idx + 1} expense account`, `लाइन ${idx + 1} खर्च खाता`)}
-                          value={line.expenseAccountCode}
-                          onChange={(e) =>
-                            setPurchaseLines((prev) =>
-                              prev.map((l, i) =>
-                                i === idx ? { ...l, expenseAccountCode: e.target.value } : l
-                              )
-                            )
-                          }
-                          className="col-span-2 px-2 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded"
-                        >
-                          {expenseAccounts.map((acc) => (
-                            <option key={acc.code} value={acc.code}>
-                              {acc.code}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      <input
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        aria-label={tx(language, `Line ${idx + 1} amount`, `लाइन ${idx + 1} रकम`)}
-                        value={line.baseAmount}
-                        onChange={(e) =>
-                          setPurchaseLines((prev) =>
-                            prev.map((l, i) => (i === idx ? { ...l, baseAmount: e.target.value } : l))
-                          )
-                        }
-                        placeholder={tx(language, 'Amount', 'रकम')}
-                        className="col-span-3 px-2 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono text-right"
-                      />
-                      <label className="col-span-2 inline-flex items-center gap-1 text-ink-secondary whitespace-nowrap">
-                        <input
-                          type="checkbox"
-                          disabled={!hasVatInvoice}
-                          checked={hasVatInvoice && line.isVatApplicable}
-                          onChange={(e) =>
-                            setPurchaseLines((prev) =>
-                              prev.map((l, i) =>
-                                i === idx ? { ...l, isVatApplicable: e.target.checked } : l
-                              )
-                            )
-                          }
-                        />
-                        {tx(language, 'VAT', 'भ्याट')}
-                      </label>
-                      <button
-                        type="button"
-                        disabled={purchaseLines.length === 1}
-                        onClick={() => setPurchaseLines((prev) => prev.filter((_, i) => i !== idx))}
-                        aria-label={tx(language, 'Remove line', 'लाइन हटाउनुहोस्')}
-                        className="col-span-1 flex justify-center text-status-critical disabled:opacity-30"
-                      >
-                        <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  ))}
-                  {purchaseLines.some((l) => Boolean(l.itemId)) && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-border-hairline">
-                      {godowns.length > 1 && (
-                        <div>
-                          <label htmlFor="pur-ml-godown" className="block text-xs font-medium text-ink-secondary mb-1">
-                            {tx(language, 'Destination Godown', 'प्राप्त हुने गोदाम')}
-                          </label>
-                          <select
-                            id="pur-ml-godown"
-                            value={purchaseGodownId}
-                            onChange={(e) => setPurchaseGodownId(e.target.value)}
-                            className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded"
-                          >
-                            {godowns.map((g) => (
-                              <option key={g.id} value={g.id}>
-                                {g.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-                      <div>
-                        <label htmlFor="pur-ml-landed" className="block text-xs font-medium text-ink-secondary mb-1">
-                          {tx(language, 'Landed Freight (NPR)', 'ढुवानी खर्च (रु.)')}
-                        </label>
-                        <input
-                          id="pur-ml-landed"
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={landedCostAmount}
-                          onChange={(e) => setLandedCostAmount(e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded font-mono"
-                        />
-                      </div>
-                      {Number(landedCostAmount) > 0 && (
-                        <div>
-                          <label htmlFor="pur-ml-landed-acc" className="block text-xs font-medium text-ink-secondary mb-1">
-                            {tx(language, 'Freight Paid From', 'ढुवानी भुक्तान खाता')}
-                          </label>
-                          <select
-                            id="pur-ml-landed-acc"
-                            value={landedCostAccountCode}
-                            onChange={(e) => setLandedCostAccountCode(e.target.value as '1010' | '1020')}
-                            className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded"
-                          >
-                            <option value="1020">{tx(language, 'Bank (GL 1020)', 'बैंक (GL 1020)')}</option>
-                            <option value="1010">{tx(language, 'Cash (GL 1010)', 'नगद (GL 1010)')}</option>
-                          </select>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="pur-sku" className="block text-xs font-medium text-ink-secondary mb-1">
-                        {tx(language, 'Inventory Stock Restock (Optional)', 'स्टक सामान थप (ऐच्छिक)')}
-                      </label>
-                      <select
-                        id="pur-sku"
-                        value={inventoryItemId}
-                        onChange={(e) => {
-                          const nextId = e.target.value;
-                          setInventoryItemId(nextId);
-                          const skuObj = state.inventory.find((i) => i.id === nextId);
-                          setPurchaseUnit(skuObj?.unit ?? '');
-                        }}
-                        className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-                      >
-                        <option value="">{tx(language, 'Expense / Non-Inventory Bill', 'सामान्य खर्च / गैर-स्टक बिल')}</option>
-                        {state.inventory.map((item) => (
-                          <option key={item.id} value={item.id}>{item.sku} · {item.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                    {inventoryItemId ? (
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label htmlFor="pur-qty" className="block text-xs font-medium text-ink-secondary mb-1">
-                            {tx(language, 'Restock Qty', 'थप परिमाण')}
-                          </label>
-                          <input id="pur-qty" type="number" min="1" step="1" value={inventoryQty} onChange={(e) => setInventoryQty(e.target.value)} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono" />
-                        </div>
-                        <div>
-                          <label htmlFor="pur-unit" className="block text-xs font-medium text-ink-secondary mb-1">
-                            {tx(language, 'Unit', 'इकाइ')}
-                          </label>
-                          <select id="pur-unit" value={purchaseUnit} onChange={(e) => setPurchaseUnit(e.target.value)} className="w-full px-2.5 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md">
-                            {selectedRestockSku && <option value={selectedRestockSku.unit}>{selectedRestockSku.unit}</option>}
-                            {selectedRestockSku?.altUnit && (
-                              <option value={selectedRestockSku.altUnit}>{selectedRestockSku.altUnit}</option>
-                            )}
-                          </select>
-                        </div>
-                      </div>
-                    ) : (
-                      <div>
-                        <label htmlFor="pur-expense" className="block text-xs font-medium text-ink-secondary mb-1">
-                          {tx(language, 'Expense / Purchase Head', 'खर्च / खरिद शीर्षक')}
-                        </label>
-                        <select id="pur-expense" value={expenseAccountCode} onChange={(e) => setExpenseAccountCode(e.target.value)} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md">
-                          {expenseAccounts.map((acc) => (
-                            <option key={acc.code} value={acc.code}>{acc.code} · {acc.name}</option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-                  </div>
-
-                  {inventoryItemId && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-surface-muted border border-border-hairline rounded-md">
-                      <div>
-                        <label htmlFor="pur-landed" className="block text-xs font-medium text-ink-secondary mb-1">
-                          {tx(language, 'Landed Freight (NPR)', 'ढुवानी खर्च (रु.)')}
-                        </label>
-                        <input id="pur-landed" type="number" min="0" step="0.01" value={landedCostAmount} onChange={(e) => setLandedCostAmount(e.target.value)} className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded font-mono" />
-                      </div>
-                      <div>
-                        <label htmlFor="pur-batch" className="block text-xs font-medium text-ink-secondary mb-1">
-                          {tx(language, 'Batch / Lot No', 'ब्याच / लट नं')}
-                        </label>
-                        <input id="pur-batch" type="text" value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="LOT-83" className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded font-mono" />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <DualDateField
-                          id="pur-exp"
-                          label={tx(language, 'Expiry Date (Optional)', 'म्याद मिति (ऐच्छिक)')}
-                          value={expiryDateAd}
-                          onChange={setExpiryDateAd}
-                          language={language}
-                          allowEmpty
-                          compact
-                        />
-                      </div>
-                      {godowns.length > 1 && (
-                        <div>
-                          <label htmlFor="pur-godown" className="block text-xs font-medium text-ink-secondary mb-1">
-                            {tx(language, 'Destination Godown', 'प्राप्त हुने गोदाम')}
-                          </label>
-                          <select id="pur-godown" value={purchaseGodownId} onChange={(e) => setPurchaseGodownId(e.target.value)} className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded">
-                            {godowns.map((g) => (
-                              <option key={g.id} value={g.id}>{g.name}</option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-                      {Number(landedCostAmount) > 0 && (
-                        <div>
-                          <label htmlFor="pur-landed-acc" className="block text-xs font-medium text-ink-secondary mb-1">
-                            {tx(language, 'Freight Paid From', 'ढुवानी भुक्तान खाता')}
-                          </label>
-                          <select id="pur-landed-acc" value={landedCostAccountCode} onChange={(e) => setLandedCostAccountCode(e.target.value as '1010' | '1020')} className="w-full px-2.5 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded">
-                            <option value="1020">{tx(language, 'Bank (GL 1020)', 'बैंक (GL 1020)')}</option>
-                            <option value="1010">{tx(language, 'Cash (GL 1010)', 'नगद (GL 1010)')}</option>
-                          </select>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <DualDateField
-                    id="pur-date"
-                    label={tx(language, 'Bill Date', 'बिल मिति')}
-                    value={dateAd}
-                    onChange={setDateAd}
-                    language={language}
-                    compact
-                  />
-                </div>
-                {!multiLineMode && (
-                  <div>
-                    <label htmlFor="pur-amount" className="block text-xs font-medium text-ink-secondary mb-1">
-                      {tx(language, 'Base Amount (Excl. VAT)', 'आधार रकम (भ्याट बाहेक)')}
-                    </label>
-                    <input id="pur-amount" type="number" min="1" step="0.01" value={baseAmount} onChange={(e) => setBaseAmount(e.target.value)} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md font-mono" />
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label htmlFor="pur-tds" className="block text-xs font-medium text-ink-secondary mb-1">
-                  {tx(language, 'Nepal TDS Category', 'नेपाल TDS वर्ग')}
-                </label>
-                <select id="pur-tds" value={tdsCategory} onChange={(e) => setTdsCategory(e.target.value as TdsCategoryCode | 'NONE')} className="w-full px-3 py-2 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md">
-                  <option value="NONE">{tx(language, 'No TDS Applicable (0%)', 'TDS नलाग्ने (०%)')}</option>
-                  {Object.values(NEPAL_TDS_RULES).map((rule) => (
-                    <option key={rule.code} value={rule.code}>{rule.label}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <label className="inline-flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
-                  <input type="checkbox" checked={hasVatInvoice} onChange={(e) => setHasVatInvoice(e.target.checked)} />
-                  {tx(language, 'Supplier issued 13% VAT Tax Invoice', 'आपूर्तिकर्ताले १३% भ्याट बिल दिएको छ')}
-                </label>
-
-                <select
-                  aria-label={tx(language, 'Payment method', 'भुक्तानी विधि')}
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value as 'PAYABLE' | 'CASH' | 'BANK')}
-                  className="px-3 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-                >
-                  <option value="PAYABLE">{tx(language, 'Credit (Payable)', 'उधारो (तिर्न बाँकी)')}</option>
-                  <option value="CASH">{tx(language, 'Paid via Cash (GL 1010)', 'नगद भुक्तान (GL 1010)')}</option>
-                  <option value="BANK">{tx(language, 'Paid via Bank (GL 1020)', 'बैंक मार्फत भुक्तान (GL 1020)')}</option>
-                </select>
-              </div>
-
-              {liveBreakdown && (
-                <div className="p-3 bg-surface-muted border border-border-hairline rounded-md space-y-1 text-xs">
-                  <div className="flex justify-between text-ink-secondary">
-                    <span>{tx(language, 'Gross Bill (Base + 13% Input VAT)', 'कुल बिल (आधार + १३% खरिद भ्याट)')}</span>
-                    <span className="font-mono tabular-nums">{formatNpr(liveBreakdown.grossAmount, true, language)}</span>
-                  </div>
-                  <div className="flex justify-between text-status-caution">
-                    <span>{tx(language, `TDS Deduction (${liveBreakdown.tdsRatePercent}% on Base)`, `TDS कट्टी (${liveBreakdown.tdsRatePercent}%)`)}</span>
-                    <span className="font-mono tabular-nums">-{formatNpr(liveBreakdown.tdsAmount, true, language)}</span>
-                  </div>
-                  <div className="flex justify-between font-semibold text-ink-primary border-t border-border-hairline pt-1">
-                    <span>{tx(language, 'Net Payable to Supplier', 'आपूर्तिकर्तालाई तिर्नुपर्ने खुद')}</span>
-                    <span className="font-mono tabular-nums">{formatNpr(liveBreakdown.netPayable, true, language)}</span>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button size="sm" variant="secondary" onClick={() => setShowModal(false)}>
-                  {tx(language, 'Cancel', 'रद्द गर्नुहोस्')}
-                </Button>
-                <Button type="submit" size="sm" variant="primary">
-                  {tx(language, 'Post Purchase & TDS', 'खरिद र TDS पोस्ट गर्नुहोस्')}
-                </Button>
-              </div>
-            </form>
-      </Modal>
+        language={language}
+        multiLineMode={multiLineMode}
+        onToggleMultiLineMode={() => {
+          setFormError('');
+          setMultiLineMode((prev) => {
+            const next = !prev;
+            const parsedSingleBase = parseStrictAmount(baseAmount, {
+              allowEmpty: true,
+              emptyValue: 0,
+              allowZero: true,
+            });
+            if (
+              next &&
+              purchaseLines.length === 1 &&
+              (inventoryItemId || (parsedSingleBase.ok && parsedSingleBase.value > 0))
+            ) {
+              setPurchaseLines([
+                {
+                  itemId: inventoryItemId,
+                  expenseAccountCode,
+                  qty: inventoryQty || '1',
+                  baseAmount: baseAmount || '0',
+                  batchNo,
+                  isVatApplicable: true,
+                },
+              ]);
+            }
+            return next;
+          });
+        }}
+        onOpenScan={() => setScanOpen(true)}
+        formError={formError}
+        scannedBill={scannedBill}
+        scanNotice={scanNotice}
+        onClearScan={() => {
+          setScannedBill(null);
+          setScanNotice('');
+        }}
+        suppliers={suppliers}
+        partyId={partyId}
+        onChangePartyId={setPartyId}
+        supplierInvoiceNo={supplierInvoiceNo}
+        onChangeSupplierInvoiceNo={setSupplierInvoiceNo}
+        inventory={state.inventory}
+        expenseAccounts={expenseAccounts}
+        godowns={godowns}
+        purchaseLines={purchaseLines}
+        onChangePurchaseLines={setPurchaseLines}
+        inventoryItemId={inventoryItemId}
+        onSelectInventoryItem={(nextId) => {
+          setInventoryItemId(nextId);
+          const skuObj = state.inventory.find((i) => i.id === nextId);
+          setPurchaseUnit(skuObj?.unit ?? '');
+        }}
+        inventoryQty={inventoryQty}
+        onChangeInventoryQty={setInventoryQty}
+        purchaseUnit={purchaseUnit}
+        onChangePurchaseUnit={setPurchaseUnit}
+        selectedRestockSku={selectedRestockSku}
+        expenseAccountCode={expenseAccountCode}
+        onChangeExpenseAccountCode={setExpenseAccountCode}
+        purchaseGodownId={purchaseGodownId}
+        onChangePurchaseGodownId={setPurchaseGodownId}
+        landedCostAmount={landedCostAmount}
+        onChangeLandedCostAmount={setLandedCostAmount}
+        landedCostAccountCode={landedCostAccountCode}
+        onChangeLandedCostAccountCode={setLandedCostAccountCode}
+        batchNo={batchNo}
+        onChangeBatchNo={setBatchNo}
+        expiryDateAd={expiryDateAd}
+        onChangeExpiryDateAd={setExpiryDateAd}
+        dateAd={dateAd}
+        onChangeDateAd={setDateAd}
+        baseAmount={baseAmount}
+        onChangeBaseAmount={setBaseAmount}
+        tdsCategory={tdsCategory}
+        onChangeTdsCategory={setTdsCategory}
+        hasVatInvoice={hasVatInvoice}
+        onChangeHasVatInvoice={setHasVatInvoice}
+        paymentMethod={paymentMethod}
+        onChangePaymentMethod={setPaymentMethod}
+        liveBreakdown={liveBreakdown}
+        onSubmit={handleSubmitPurchase}
+      />
 
       <ScanModal
         open={scanOpen}

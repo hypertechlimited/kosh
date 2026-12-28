@@ -28,7 +28,7 @@ import {
 } from '../../core/serverSync';
 import { canPerformAction, type StaffRole } from '../../core/security';
 import type { KoshLedgerState, Language } from '../../core/types';
-import { Button } from '../ui';
+import { Button, TextField } from '../ui';
 
 export interface ServerSyncPanelProps {
   state: KoshLedgerState;
@@ -333,54 +333,30 @@ export const ServerSyncPanel: React.FC<ServerSyncPanelProps> = ({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-        <div>
-          <label
-            htmlFor="sync-endpoint-url"
-            className="block font-medium text-ink-secondary mb-1"
-          >
-            {tx(language, 'Server Sync Endpoint', 'सर्भर सिङ्क ठेगाना')}
-          </label>
-          <input
-            id="sync-endpoint-url"
-            type="text"
-            value={endpointDraft}
-            onChange={(e) => setEndpointDraft(e.target.value)}
-            placeholder="/api/sync or https://sync.example.com/api/sync"
-            className="w-full h-10 px-3 rounded-md border border-border-strong bg-surface-panel text-ink-primary placeholder:text-ink-muted"
-          />
-        </div>
-        <div>
-          <label
-            htmlFor="sync-passphrase"
-            className="block font-medium text-ink-secondary mb-1"
-          >
-            {tx(language, 'Encryption Passphrase (Client-Only)', 'इन्क्रिप्सन पासफ्रेज')}
-          </label>
-          <input
-            id="sync-passphrase"
-            type="password"
-            value={passphrase}
-            onChange={(e) => setPassphrase(e.target.value)}
-            placeholder={tx(language, 'Min 8 chars (never sent to server)', 'कम्तीमा ८ अक्षर')}
-            className="w-full h-10 px-3 rounded-md border border-border-strong bg-surface-panel text-ink-primary placeholder:text-ink-muted"
-          />
-        </div>
-        <div>
-          <label
-            htmlFor="sync-bearer-token"
-            className="block font-medium text-ink-secondary mb-1"
-          >
-            {tx(language, 'Server Bearer Token (Session Memory)', 'सर्भर Bearer टोकन')}
-          </label>
-          <input
-            id="sync-bearer-token"
-            type="password"
-            value={bearerToken}
-            onChange={(e) => setBearerToken(e.target.value)}
-            placeholder={tx(language, 'Matches KOSH_SYNC_TOKEN on server', 'सर्भरको KOSH_SYNC_TOKEN')}
-            className="w-full h-10 px-3 rounded-md border border-border-strong bg-surface-panel text-ink-primary placeholder:text-ink-muted"
-          />
-        </div>
+        <TextField
+          id="sync-endpoint-url"
+          type="text"
+          label={tx(language, 'Server Sync Endpoint', 'सर्भर सिङ्क ठेगाना')}
+          value={endpointDraft}
+          onChange={(e) => setEndpointDraft(e.target.value)}
+          placeholder="/api/sync or https://sync.example.com/api/sync"
+        />
+        <TextField
+          id="sync-passphrase"
+          type="password"
+          label={tx(language, 'Encryption Passphrase (Client-Only)', 'इन्क्रिप्सन पासफ्रेज')}
+          value={passphrase}
+          onChange={(e) => setPassphrase(e.target.value)}
+          placeholder={tx(language, 'Min 8 chars (never sent to server)', 'कम्तीमा ८ अक्षर')}
+        />
+        <TextField
+          id="sync-bearer-token"
+          type="password"
+          label={tx(language, 'Server Bearer Token (Session Memory)', 'सर्भर Bearer टोकन')}
+          value={bearerToken}
+          onChange={(e) => setBearerToken(e.target.value)}
+          placeholder={tx(language, 'Matches KOSH_SYNC_TOKEN on server', 'सर्भरको KOSH_SYNC_TOKEN')}
+        />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">

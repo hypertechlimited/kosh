@@ -57,7 +57,7 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
             <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
           </div>
           <div className="min-w-0 space-y-1">
-            <p className="text-xs font-mono font-semibold text-teal-700 dark:text-teal-400 uppercase tracking-wider">
+            <p className="text-xs font-mono font-semibold text-teal-700 dark:text-teal-400">
               {tx(language, `Chapter ${chapter.order} of 8`, `अध्याय ${chapter.order} / ८`)}
             </p>
             <h2 className="text-lg sm:text-xl font-semibold text-ink-primary leading-snug">
@@ -172,7 +172,7 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
             <div className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-status-positive-border flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-status-positive shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
               <div className="space-y-0.5">
-                <p className="text-xs font-semibold text-status-positive uppercase tracking-wide">
+                <p className="text-xs font-semibold text-status-positive">
                   {tx(language, 'Do', 'गर्नुहोस्')}
                 </p>
                 <p className="text-xs text-emerald-900/90 dark:text-emerald-200/90 leading-relaxed">
@@ -183,7 +183,7 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
             <div className="p-3.5 rounded-lg bg-status-critical-soft border border-status-critical-border flex items-start gap-2.5">
               <XCircle className="w-4 h-4 text-status-critical shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
               <div className="space-y-0.5">
-                <p className="text-xs font-semibold text-status-critical uppercase tracking-wide">
+                <p className="text-xs font-semibold text-status-critical">
                   {tx(language, 'Don’t', 'नगर्नुहोस्')}
                 </p>
                 <p className="text-xs text-rose-900/90 dark:text-rose-200/90 leading-relaxed">
@@ -222,7 +222,7 @@ export const ManualArticleView: React.FC<ManualArticleViewProps> = ({
           <div className="px-5 sm:px-6 pb-6 pt-1 space-y-5 border-t border-border-hairline">
             {/* GL Posting Reference */}
             <div className="space-y-2">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary pt-3">
+              <h4 className="text-xs font-semibold text-ink-secondary pt-3">
                 {tx(language, 'Typical Double-Entry Posting', 'सामान्य दोहोरो लेखा पोस्टिङ')}
               </h4>
               <div className="border border-border-hairline rounded-md overflow-hidden bg-surface-panel">

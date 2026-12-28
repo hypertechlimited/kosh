@@ -31,7 +31,7 @@ import { CreditNoteModal } from './invoices/CreditNoteModal';
 import { InvoiceComposerModal } from './invoices/InvoiceComposerModal';
 import { InvoicePrintModal } from './invoices/InvoicePrintModal';
 import { QuotationsRegister } from './invoices/QuotationsRegister';
-import { Button, DataTable, EmptyState, SegmentedTabs, Skeleton, StatusLabel } from './ui';
+import { Button, DataTable, EmptyState, SegmentedTabs, Skeleton, StatusLabel, TextField } from './ui';
 
 const DispatchRegister = lazy(() =>
   import('./invoices/DispatchRegister').then((m) => ({ default: m.DispatchRegister }))
@@ -507,18 +507,19 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="relative flex-1 min-w-[220px] max-w-sm">
             <Search
-              className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10"
               aria-hidden="true"
             />
-            <input
+            <TextField
               id="invoice-search"
+              label={tx(language, 'Search tax invoices', 'कर बीजक खोज्नुहोस्')}
+              hideLabel
               data-kosh-search="true"
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={tx(language, 'Search bill no, party, PAN...', 'बिल नं., ग्राहक वा PAN खोज्नुहोस्...')}
-              aria-label={tx(language, 'Search tax invoices', 'कर बीजक खोज्नुहोस्')}
-              className="w-full min-h-9 pl-9 pr-3 py-1.5 text-xs leading-normal bg-surface-panel text-ink-primary placeholder:text-ink-muted border border-border-strong rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring"
+              className="min-h-9 pl-9 pr-3 py-1.5 text-xs"
             />
           </div>
           {!readOnlyAuditor && (

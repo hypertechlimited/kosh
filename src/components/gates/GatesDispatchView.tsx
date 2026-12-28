@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Camera,
-  CheckCircle2,
   ClipboardCopy,
   FilePlus2,
   LogOut,
@@ -22,6 +21,7 @@ import {
 } from '../../core/dispatchEngine';
 import { tx } from '../../core/i18n';
 import { getGodownList } from '../../core/ird/inventoryOps';
+import { parseStrictAmount } from '../../core/money';
 import type { OcrScanResult } from '../../core/ocrEngine';
 import {
   canPerformAction,
@@ -43,18 +43,18 @@ import type {
   VehicleEntry,
 } from '../../core/types';
 import { ScanModal } from '../ScanModal';
+import { ChallanCreateModal } from './ChallanCreateModal';
+import { GatePassCreateModal } from './GatePassCreateModal';
+import { GatePassPrintModal } from './GatePassPrintModal';
+import { VctsEditModal } from './VctsEditModal';
+import { VehicleEntryModal, VehicleExitModal } from './VehicleEntryModal';
 import {
   Button,
   type DataTableColumn,
   DataTable,
-  DualDateField,
   EmptyState,
-  Modal,
   SegmentedTabs,
-  SelectField,
   StatusLabel,
-  TextareaField,
-  TextField,
 } from '../ui';
 
 type GatesTab = 'vehicles' | 'gatepasses' | 'challans' | 'vcts';
@@ -244,6 +244,16 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
     setVehicleModalOpen(true);
   };
 
+  const parseOptionalPositiveNumber = (raw: string, labelEn: string, labelNe: string): number | undefined => {
+    const trimmed = raw.trim();
+    if (!trimmed) return undefined;
+    const parsed = parseStrictAmount(trimmed, { allowZero: labelEn === 'tare weight', maxDecimals: 3 });
+    if (!parsed.ok) {
+      throw new Error(tx(language, `Enter a valid ${labelEn}.`, `मान्य ${labelNe} प्रविष्ट गर्नुहोस्।`));
+    }
+    return parsed.value;
+  };
+
   const handleSubmitVehicle = (e: React.FormEvent) => {
     e.preventDefault();
     clearFeedback();
@@ -260,9 +270,9 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
         driverLicenseNo: veDriverLicense,
         transporterName: veTransporter,
         transporterPan: veTransporterPan,
-        grossWeightKg: veGrossKg ? Number(veGrossKg) : undefined,
-        tareWeightKg: veTareKg ? Number(veTareKg) : undefined,
-        packageCount: vePackages ? Number(vePackages) : undefined,
+        grossWeightKg: parseOptionalPositiveNumber(veGrossKg, 'gross weight', 'कुल तौल'),
+        tareWeightKg: parseOptionalPositiveNumber(veTareKg, 'tare weight', 'खाली तौल'),
+        packageCount: parseOptionalPositiveNumber(vePackages, 'package count', 'प्याकेज संख्या'),
         linkedPoNo: veDirection === 'INWARD' && veRefNo ? veRefNo : undefined,
         linkedBillNo: veDirection === 'OUTWARD' && veRefNo ? veRefNo : undefined,
         remarks: veRemarks,
@@ -291,8 +301,8 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
     try {
       onMarkVehicleExit({
         vehicleEntryId: exitModalEntry.id,
-        grossWeightKg: exitGrossKg ? Number(exitGrossKg) : undefined,
-        tareWeightKg: exitTareKg ? Number(exitTareKg) : undefined,
+        grossWeightKg: parseOptionalPositiveNumber(exitGrossKg, 'gross weight', 'कुल तौल'),
+        tareWeightKg: parseOptionalPositiveNumber(exitTareKg, 'tare weight', 'खाली तौल'),
         remarks: exitRemarks,
       });
       setInfoMsg(tx(language, `Marked ${exitModalEntry.vehicleNo} exited.`, `${exitModalEntry.vehicleNo} बाहिरियो।`));
@@ -307,7 +317,11 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
     clearFeedback();
     try {
       const selectedChallan = challans.find((c) => c.id === gpChallanId);
-      const qty = Number(gpItemQty) || 1;
+      const parsedGpQty = parseStrictAmount(gpItemQty, { allowZero: false, maxDecimals: 3 });
+      if (!selectedChallan && !parsedGpQty.ok) {
+        setErrorMsg(tx(language, 'Enter a valid positive quantity.', 'मान्य धनात्मक परिमाण प्रविष्ट गर्नुहोस्।'));
+        return;
+      }
       const lines: Array<Omit<ChallanLine, 'id'>> = selectedChallan
         ? selectedChallan.lines.map((l) => ({
             itemId: l.itemId,
@@ -324,7 +338,7 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
               itemCode: 'GP-ITEM',
               description: gpItemDesc.trim() || 'Dispatched Goods',
               unit: gpItemUnit.trim() || 'Pcs',
-              quantity: qty,
+              quantity: parsedGpQty.ok ? parsedGpQty.value : 1,
             },
           ];
 
@@ -356,9 +370,19 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
   };
 
   const handleAddChallanLine = () => {
+    clearFeedback();
     const sku = state.inventory.find((i) => i.id === dcItemId);
-    const qty = Number(dcItemQty);
-    if (!Number.isFinite(qty) || qty <= 0) return;
+    const qty = Number(dcItemQty.trim());
+    if (!Number.isFinite(qty) || qty <= 0) {
+      setErrorMsg(tx(language, 'Enter a valid positive quantity.', 'मान्य धनात्मक परिमाण प्रविष्ट गर्नुहोस्।'));
+      return;
+    }
+    const rawVal = dcItemValue.trim();
+    const parsedVal = rawVal === '' ? 0 : Number(rawVal);
+    if (!Number.isFinite(parsedVal) || parsedVal < 0) {
+      setErrorMsg(tx(language, 'Enter a valid non-negative estimated value.', 'मान्य अनुमानित मूल्य प्रविष्ट गर्नुहोस्।'));
+      return;
+    }
     const desc = sku?.name || dcItemDesc.trim();
     if (!desc) return;
     setDcDraftLines((prev) => [
@@ -370,7 +394,7 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
         description: desc,
         unit: sku?.unit || dcItemUnit.trim() || 'Pcs',
         quantity: qty,
-        estimatedValue: Number(dcItemValue) || (sku ? sku.sellingPrice * qty : 0),
+        estimatedValue: parsedVal > 0 ? parsedVal : sku ? sku.sellingPrice * qty : 0,
       },
     ]);
     setDcItemId('');
@@ -384,20 +408,29 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
     clearFeedback();
     try {
       const party = state.parties.find((p) => p.id === dcPartyId);
-      const finalLines =
-        dcDraftLines.length > 0
-          ? dcDraftLines
-          : dcItemDesc.trim()
-            ? [
-                {
-                  itemCode: 'DC-1',
-                  description: dcItemDesc.trim(),
-                  unit: dcItemUnit.trim() || 'Pcs',
-                  quantity: Number(dcItemQty) || 1,
-                  estimatedValue: Number(dcItemValue) || 0,
-                },
-              ]
-            : [];
+      let finalLines = dcDraftLines;
+      if (finalLines.length === 0 && dcItemDesc.trim()) {
+        const qty = Number(dcItemQty.trim());
+        if (!Number.isFinite(qty) || qty <= 0) {
+          setErrorMsg(tx(language, 'Enter a valid positive quantity.', 'मान्य धनात्मक परिमाण प्रविष्ट गर्नुहोस्।'));
+          return;
+        }
+        const rawVal = dcItemValue.trim();
+        const estVal = rawVal === '' ? 0 : Number(rawVal);
+        if (!Number.isFinite(estVal) || estVal < 0) {
+          setErrorMsg(tx(language, 'Enter a valid non-negative estimated value.', 'मान्य अनुमानित मूल्य प्रविष्ट गर्नुहोस्।'));
+          return;
+        }
+        finalLines = [
+          {
+            itemCode: 'DC-1',
+            description: dcItemDesc.trim(),
+            unit: dcItemUnit.trim() || 'Pcs',
+            quantity: qty,
+            estimatedValue: estVal,
+          },
+        ];
+      }
       const challan = onIssueChallan({
         dateAd: dcDateAd,
         purpose: dcPurpose,
@@ -1051,713 +1084,178 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
           ))}
       </div>
 
-      {/* Vehicle Entry Modal */}
-      <Modal
+      <VehicleEntryModal
         open={vehicleModalOpen}
+        language={language}
+        veDateAd={veDateAd}
+        setVeDateAd={setVeDateAd}
+        veDirection={veDirection}
+        setVeDirection={setVeDirection}
+        vePlate={vePlate}
+        setVePlate={setVePlate}
+        veType={veType}
+        setVeType={setVeType}
+        vePartyName={vePartyName}
+        setVePartyName={setVePartyName}
+        vePurpose={vePurpose}
+        setVePurpose={setVePurpose}
+        veDriverName={veDriverName}
+        setVeDriverName={setVeDriverName}
+        veDriverPhone={veDriverPhone}
+        setVeDriverPhone={setVeDriverPhone}
+        veDriverLicense={veDriverLicense}
+        setVeDriverLicense={setVeDriverLicense}
+        veTransporter={veTransporter}
+        setVeTransporter={setVeTransporter}
+        veTransporterPan={veTransporterPan}
+        setVeTransporterPan={setVeTransporterPan}
+        veRefNo={veRefNo}
+        setVeRefNo={setVeRefNo}
+        veGrossKg={veGrossKg}
+        setVeGrossKg={setVeGrossKg}
+        veTareKg={veTareKg}
+        setVeTareKg={setVeTareKg}
+        vePackages={vePackages}
+        setVePackages={setVePackages}
+        veRemarks={veRemarks}
+        setVeRemarks={setVeRemarks}
         onClose={() => setVehicleModalOpen(false)}
-        labelledBy="ve-modal-title"
-        title={tx(language, 'Log Vehicle Entry', 'सवारी प्रवेश दर्ता')}
-      >
-        <form onSubmit={handleSubmitVehicle} className="space-y-3 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <DualDateField
-              id="ve-date"
-              label={tx(language, 'Date (BS / AD)', 'मिति')}
-              value={veDateAd}
-              onChange={setVeDateAd}
-              language={language}
-            />
-            <SelectField
-              id="ve-dir"
-              label={tx(language, 'Movement Direction', 'प्रवाह प्रकार')}
-              value={veDirection}
-              onChange={(e) => setVeDirection(e.target.value as VehicleDirection)}
-            >
-              <option value="INWARD">{tx(language, 'Inward (Supplier / Return)', 'भित्री (आयात / फिर्ता)')}</option>
-              <option value="OUTWARD">{tx(language, 'Outward (Dispatch)', 'बाहिरी (चलानी)')}</option>
-            </SelectField>
-            <TextField
-              id="ve-plate"
-              label={tx(language, 'Vehicle Registration Plate *', 'सवारी नम्बर प्लेट *')}
-              value={vePlate}
-              onChange={(e) => setVePlate(e.target.value.toUpperCase())}
-              placeholder="BA 01-024 CHA 1234"
-              className="font-mono"
-            />
-            <SelectField
-              id="ve-type"
-              label={tx(language, 'Vehicle Type', 'सवारी प्रकार')}
-              value={veType}
-              onChange={(e) => setVeType(e.target.value)}
-            >
-              <option value="Truck">Truck / Cargo</option>
-              <option value="Pickup / Bolero">Pickup / Bolero</option>
-              <option value="Van / Tata">Van / Mini Truck</option>
-              <option value="Motorbike">Motorbike / Courier</option>
-              <option value="Tanker">Tanker / Container</option>
-            </SelectField>
-            <TextField
-              id="ve-party"
-              label={tx(language, 'Party / Supplier / Customer *', 'पार्टी / साहु / ग्राहक *')}
-              value={vePartyName}
-              onChange={(e) => setVePartyName(e.target.value)}
-            />
-            <TextField
-              id="ve-purpose"
-              label={tx(language, 'Purpose *', 'उद्देश्य *')}
-              value={vePurpose}
-              onChange={(e) => setVePurpose(e.target.value)}
-            />
-            <TextField
-              id="ve-driver"
-              label={tx(language, 'Driver Name', 'चालकको नाम')}
-              value={veDriverName}
-              onChange={(e) => setVeDriverName(e.target.value)}
-            />
-            <TextField
-              id="ve-phone"
-              label={tx(language, 'Driver Phone', 'चालक फोन')}
-              value={veDriverPhone}
-              onChange={(e) => setVeDriverPhone(e.target.value)}
-              className="font-mono"
-            />
-            <TextField
-              id="ve-license"
-              label={tx(language, 'Driver License No', 'लाइसेन्स नम्बर')}
-              value={veDriverLicense}
-              onChange={(e) => setVeDriverLicense(e.target.value)}
-              className="font-mono"
-            />
-            <TextField
-              id="ve-transporter"
-              label={tx(language, 'Transporter Name', 'ढुवानी कम्पनी')}
-              value={veTransporter}
-              onChange={(e) => setVeTransporter(e.target.value)}
-            />
-            <TextField
-              id="ve-trans-pan"
-              label={tx(language, 'Transporter PAN (9-digit)', 'ढुवानी PAN')}
-              value={veTransporterPan}
-              onChange={(e) => setVeTransporterPan(e.target.value)}
-              className="font-mono"
-            />
-            <TextField
-              id="ve-ref"
-              label={tx(language, 'PO / GRN / Bill Reference', 'PO / GRN / बिल नम्बर')}
-              value={veRefNo}
-              onChange={(e) => setVeRefNo(e.target.value)}
-              className="font-mono"
-            />
-            <TextField
-              id="ve-gross"
-              label={tx(language, 'Gross Weight (kg)', 'कुल तौल (केजी)')}
-              type="number"
-              value={veGrossKg}
-              onChange={(e) => setVeGrossKg(e.target.value)}
-              className="font-mono tabular-nums"
-            />
-            <TextField
-              id="ve-tare"
-              label={tx(language, 'Tare Weight (kg)', 'खाली तौल (केजी)')}
-              type="number"
-              value={veTareKg}
-              onChange={(e) => setVeTareKg(e.target.value)}
-              className="font-mono tabular-nums"
-            />
-            <TextField
-              id="ve-pkg"
-              label={tx(language, 'Package Count', 'प्याकेज संख्या')}
-              type="number"
-              value={vePackages}
-              onChange={(e) => setVePackages(e.target.value)}
-              className="font-mono tabular-nums"
-            />
-          </div>
-          <TextareaField
-            id="ve-remarks"
-            label={tx(language, 'Gate Remarks', 'कैफियत')}
-            value={veRemarks}
-            onChange={(e) => setVeRemarks(e.target.value)}
-          />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" size="sm" onClick={() => setVehicleModalOpen(false)}>
-              {tx(language, 'Cancel', 'रद्द')}
-            </Button>
-            <Button type="submit" variant="primary" size="sm">
-              {tx(language, 'Save Entry', 'दर्ता गर्नुहोस्')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleSubmitVehicle}
+      />
 
-      {/* Vehicle Exit Modal */}
-      <Modal
-        open={Boolean(exitModalEntry)}
+      <VehicleExitModal
+        entry={exitModalEntry}
+        language={language}
+        exitGrossKg={exitGrossKg}
+        setExitGrossKg={setExitGrossKg}
+        exitTareKg={exitTareKg}
+        setExitTareKg={setExitTareKg}
+        exitRemarks={exitRemarks}
+        setExitRemarks={setExitRemarks}
         onClose={() => setExitModalEntry(null)}
-        labelledBy="ve-exit-title"
-        title={tx(language, `Mark Vehicle Exit · ${exitModalEntry?.vehicleNo ?? ''}`, `सवारी बाहिरियो · ${exitModalEntry?.vehicleNo ?? ''}`)}
-      >
-        <form onSubmit={handleSubmitExit} className="space-y-3 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <TextField
-              id="exit-gross"
-              label={tx(language, 'Gross Weight (kg)', 'कुल तौल (केजी)')}
-              type="number"
-              value={exitGrossKg}
-              onChange={(e) => setExitGrossKg(e.target.value)}
-              className="font-mono tabular-nums"
-            />
-            <TextField
-              id="exit-tare"
-              label={tx(language, 'Tare Weight (kg)', 'खाली तौल (केजी)')}
-              type="number"
-              value={exitTareKg}
-              onChange={(e) => setExitTareKg(e.target.value)}
-              className="font-mono tabular-nums"
-            />
-          </div>
-          <TextareaField
-            id="exit-remarks"
-            label={tx(language, 'Security Exit Remark', 'गेट कैफियत')}
-            value={exitRemarks}
-            onChange={(e) => setExitRemarks(e.target.value)}
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={() => setExitModalEntry(null)}>
-              {tx(language, 'Cancel', 'रद्द')}
-            </Button>
-            <Button type="submit" variant="primary" size="sm">
-              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx(language, 'Confirm Exit', 'पुष्टि')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleSubmitExit}
+      />
 
-      {/* Issue Gate Pass Modal */}
-      <Modal
+      <GatePassCreateModal
         open={gpModalOpen}
+        language={language}
+        challans={challans}
+        vehicleEntries={vehicleEntries}
+        gpDateAd={gpDateAd}
+        setGpDateAd={setGpDateAd}
+        gpPurpose={gpPurpose}
+        setGpPurpose={setGpPurpose}
+        gpChallanId={gpChallanId}
+        setGpChallanId={setGpChallanId}
+        gpVehicleEntryId={gpVehicleEntryId}
+        setGpVehicleEntryId={setGpVehicleEntryId}
+        gpPartyName={gpPartyName}
+        setGpPartyName={setGpPartyName}
+        gpDestination={gpDestination}
+        setGpDestination={setGpDestination}
+        gpVehicleNo={gpVehicleNo}
+        setGpVehicleNo={setGpVehicleNo}
+        setGpDriverName={setGpDriverName}
+        setGpDriverPhone={setGpDriverPhone}
+        gpReturnable={gpReturnable}
+        setGpReturnable={setGpReturnable}
+        gpItemDesc={gpItemDesc}
+        setGpItemDesc={setGpItemDesc}
+        gpItemQty={gpItemQty}
+        setGpItemQty={setGpItemQty}
+        gpItemUnit={gpItemUnit}
+        setGpItemUnit={setGpItemUnit}
+        gpRemark={gpRemark}
+        setGpRemark={setGpRemark}
         onClose={() => setGpModalOpen(false)}
-        labelledBy="gp-modal-title"
-        title={tx(language, 'Issue Gate Pass', 'गेटपास जारी गर्नुहोस्')}
-      >
-        <form onSubmit={handleSubmitGatePass} className="space-y-3 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <DualDateField
-              id="gp-date"
-              label={tx(language, 'Date', 'मिति')}
-              value={gpDateAd}
-              onChange={setGpDateAd}
-              language={language}
-            />
-            <SelectField
-              id="gp-purpose"
-              label={tx(language, 'Purpose', 'उद्देश्य')}
-              value={gpPurpose}
-              onChange={(e) => setGpPurpose(e.target.value as ChallanPurpose)}
-            >
-              <option value="SALES_DISPATCH">{tx(language, 'Sales Dispatch', 'बिक्री पठाउने')}</option>
-              <option value="STOCK_TRANSFER">{tx(language, 'Stock Transfer', 'गोदाम सरुवा')}</option>
-              <option value="RETURNABLE_SAMPLE">{tx(language, 'Returnable Sample', 'फिर्ता हुने नमुना')}</option>
-              <option value="JOB_WORK">{tx(language, 'Job Work / Repair', 'मर्मत / काम')}</option>
-            </SelectField>
-            <SelectField
-              id="gp-challan"
-              label={tx(language, 'Link Delivery Challan (optional)', 'चलानी जोड्नुहोस् (ऐच्छिक)')}
-              value={gpChallanId}
-              onChange={(e) => {
-                const id = e.target.value;
-                setGpChallanId(id);
-                const found = challans.find((c) => c.id === id);
-                if (found) {
-                  setGpPartyName(found.partyName);
-                  setGpDestination(found.deliveryInfo.destinationAddress || found.partyAddress || '');
-                  setGpVehicleNo(found.deliveryInfo.vehicleNo || '');
-                  setGpDriverName(found.deliveryInfo.driverName || '');
-                  setGpDriverPhone(found.deliveryInfo.driverPhone || '');
-                }
-              }}
-            >
-              <option value="">{tx(language, 'Standalone pass', 'स्वतन्त्र पास')}</option>
-              {challans.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.challanNo} — {c.partyName}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField
-              id="gp-vehicle-ref"
-              label={tx(language, 'Link Vehicle Entry (optional)', 'सवारी लग जोड्नुहोस्')}
-              value={gpVehicleEntryId}
-              onChange={(e) => {
-                const id = e.target.value;
-                setGpVehicleEntryId(id);
-                const ve = vehicleEntries.find((v) => v.id === id);
-                if (ve) {
-                  setGpVehicleNo(ve.vehicleNo);
-                  setGpDriverName(ve.driverName || '');
-                  setGpDriverPhone(ve.driverPhone || '');
-                }
-              }}
-            >
-              <option value="">{tx(language, 'None', 'कुनै होइन')}</option>
-              {vehicleEntries.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.entryNo} — {v.vehicleNo}
-                </option>
-              ))}
-            </SelectField>
-            <TextField
-              id="gp-party"
-              label={tx(language, 'Party / Carrier *', 'पार्टी / वाहक *')}
-              value={gpPartyName}
-              onChange={(e) => setGpPartyName(e.target.value)}
-            />
-            <TextField
-              id="gp-dest"
-              label={tx(language, 'Destination *', 'गन्तव्य *')}
-              value={gpDestination}
-              onChange={(e) => setGpDestination(e.target.value)}
-            />
-            <TextField
-              id="gp-vehicle"
-              label={tx(language, 'Vehicle No', 'सवारी नम्बर')}
-              value={gpVehicleNo}
-              onChange={(e) => setGpVehicleNo(e.target.value.toUpperCase())}
-              className="font-mono"
-            />
-            <SelectField
-              id="gp-ret"
-              label={tx(language, 'Pass Type', 'पास प्रकार')}
-              value={gpReturnable ? 'YES' : 'NO'}
-              onChange={(e) => setGpReturnable(e.target.value === 'YES')}
-            >
-              <option value="NO">{tx(language, 'Non-Returnable (One-Way)', 'फिर्ता नहुने')}</option>
-              <option value="YES">{tx(language, 'Returnable', 'फिर्ता हुने')}</option>
-            </SelectField>
-          </div>
-          {!gpChallanId && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <TextField
-                id="gp-desc"
-                label={tx(language, 'Item Description', 'सामान विवरण')}
-                value={gpItemDesc}
-                onChange={(e) => setGpItemDesc(e.target.value)}
-              />
-              <TextField
-                id="gp-qty"
-                label={tx(language, 'Quantity', 'परिमाण')}
-                type="number"
-                value={gpItemQty}
-                onChange={(e) => setGpItemQty(e.target.value)}
-                className="font-mono"
-              />
-              <TextField
-                id="gp-unit"
-                label={tx(language, 'Unit', 'एकाइ')}
-                value={gpItemUnit}
-                onChange={(e) => setGpItemUnit(e.target.value)}
-              />
-            </div>
-          )}
-          <TextareaField
-            id="gp-remark"
-            label={tx(language, 'Security Remark', 'सुरक्षा कैफियत')}
-            value={gpRemark}
-            onChange={(e) => setGpRemark(e.target.value)}
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={() => setGpModalOpen(false)}>
-              {tx(language, 'Cancel', 'रद्द')}
-            </Button>
-            <Button type="submit" variant="primary" size="sm">
-              {tx(language, 'Issue Pass', 'जारी गर्नुहोस्')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleSubmitGatePass}
+      />
 
-      {/* Print Gate Pass Slip Modal */}
-      <Modal
-        open={Boolean(printGatePass)}
+      <GatePassPrintModal
+        gatePass={printGatePass}
+        company={state.company}
+        language={language}
         onClose={() => setPrintGatePass(null)}
-        labelledBy="gp-print-title"
-        title={printGatePass ? `${printGatePass.gatePassNo} · Gate Pass` : 'Gate Pass'}
-      >
-        {printGatePass && (
-          <div className="space-y-3 text-xs">
-            <div className="p-3.5 rounded-lg border border-border-hairline bg-surface-muted/40 space-y-1.5 font-mono">
-              <p className="font-bold text-ink-primary">{state.company.legalName}</p>
-              <p>PAN: {state.company.panVatNo}</p>
-              <p>Pass: {printGatePass.gatePassNo} · {printGatePass.dateBs} BS</p>
-              <p>Party: {printGatePass.partyName}</p>
-              <p>Destination: {printGatePass.destination}</p>
-              <p>Vehicle: {printGatePass.vehicleNo || '-'} · Driver: {printGatePass.driverName || '-'}</p>
-              <p>Type: {printGatePass.returnable ? 'RETURNABLE' : 'ONE-WAY'} · Status: {printGatePass.status}</p>
-              <div className="pt-2 border-t border-border-hairline space-y-1">
-                {printGatePass.lines.map((l) => (
-                  <p key={l.id}>
-                    {l.description} — {l.quantity} {l.unit}
-                  </p>
-                ))}
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 no-print">
-              <Button type="button" variant="secondary" size="sm" onClick={() => window.print()}>
-                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'Print Slip', 'प्रिन्ट')}
-              </Button>
-              <Button type="button" variant="primary" size="sm" onClick={() => setPrintGatePass(null)}>
-                {tx(language, 'Close', 'बन्द')}
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      />
 
-      {/* New Challan Modal */}
-      <Modal
+      <ChallanCreateModal
         open={challanModalOpen}
+        language={language}
+        parties={state.parties}
+        inventory={state.inventory}
+        godowns={godowns}
+        vehicleEntries={vehicleEntries}
+        dcDateAd={dcDateAd}
+        setDcDateAd={setDcDateAd}
+        dcPurpose={dcPurpose}
+        setDcPurpose={setDcPurpose}
+        dcPartyId={dcPartyId}
+        setDcPartyId={setDcPartyId}
+        dcPartyName={dcPartyName}
+        setDcPartyName={setDcPartyName}
+        dcPartyPan={dcPartyPan}
+        setDcPartyPan={setDcPartyPan}
+        dcPartyAddress={dcPartyAddress}
+        setDcPartyAddress={setDcPartyAddress}
+        dcFromGodownId={dcFromGodownId}
+        setDcFromGodownId={setDcFromGodownId}
+        dcVehicleEntryId={dcVehicleEntryId}
+        setDcVehicleEntryId={setDcVehicleEntryId}
+        dcVehicleNo={dcVehicleNo}
+        setDcVehicleNo={setDcVehicleNo}
+        dcDriverName={dcDriverName}
+        setDcDriverName={setDcDriverName}
+        setDcDriverPhone={setDcDriverPhone}
+        setDcDriverLicense={setDcDriverLicense}
+        dcItemId={dcItemId}
+        setDcItemId={setDcItemId}
+        dcItemDesc={dcItemDesc}
+        setDcItemDesc={setDcItemDesc}
+        setDcItemUnit={setDcItemUnit}
+        dcItemQty={dcItemQty}
+        setDcItemQty={setDcItemQty}
+        setDcItemValue={setDcItemValue}
+        dcDraftLines={dcDraftLines}
+        setDcDraftLines={setDcDraftLines}
+        onAddLine={handleAddChallanLine}
         onClose={() => setChallanModalOpen(false)}
-        labelledBy="dc-modal-title"
-        title={tx(language, 'Create Delivery Challan', 'नयाँ चलानी जारी')}
-      >
-        <form onSubmit={handleSubmitChallan} className="space-y-3 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <DualDateField
-              id="dc-date"
-              label={tx(language, 'Date', 'मिति')}
-              value={dcDateAd}
-              onChange={setDcDateAd}
-              language={language}
-            />
-            <SelectField
-              id="dc-purpose"
-              label={tx(language, 'Purpose', 'उद्देश्य')}
-              value={dcPurpose}
-              onChange={(e) => setDcPurpose(e.target.value as ChallanPurpose)}
-            >
-              <option value="SALES_DISPATCH">{tx(language, 'Sales Dispatch', 'बिक्री पठाउने')}</option>
-              <option value="STOCK_TRANSFER">{tx(language, 'Stock Transfer', 'गोदाम सरुवा')}</option>
-              <option value="RETURNABLE_SAMPLE">{tx(language, 'Returnable Sample', 'नमुना')}</option>
-              <option value="JOB_WORK">{tx(language, 'Job Work', 'जब वर्क')}</option>
-            </SelectField>
-            <SelectField
-              id="dc-party-pick"
-              label={tx(language, 'Select Party (optional)', 'पार्टी छान्नुहोस्')}
-              value={dcPartyId}
-              onChange={(e) => {
-                const id = e.target.value;
-                setDcPartyId(id);
-                const found = state.parties.find((p) => p.id === id);
-                if (found) {
-                  setDcPartyName(found.name);
-                  setDcPartyPan(found.panVatNo);
-                  setDcPartyAddress(found.address);
-                }
-              }}
-            >
-              <option value="">{tx(language, 'Enter manually', 'नयाँ नाम लेख्नुहोस्')}</option>
-              {state.parties.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </SelectField>
-            <TextField
-              id="dc-party-name"
-              label={tx(language, 'Receiver Name *', 'प्राप्तकर्ता नाम *')}
-              value={dcPartyName}
-              onChange={(e) => setDcPartyName(e.target.value)}
-            />
-            <TextField
-              id="dc-party-pan"
-              label={tx(language, 'Buyer PAN (9-digit)', 'क्रेता PAN')}
-              value={dcPartyPan}
-              onChange={(e) => setDcPartyPan(e.target.value)}
-              className="font-mono"
-            />
-            <TextField
-              id="dc-party-addr"
-              label={tx(language, 'Destination Address', 'गन्तव्य ठेगाना')}
-              value={dcPartyAddress}
-              onChange={(e) => setDcPartyAddress(e.target.value)}
-            />
-            <SelectField
-              id="dc-godown"
-              label={tx(language, 'Origin Godown', 'स्रोत गोदाम')}
-              value={dcFromGodownId}
-              onChange={(e) => setDcFromGodownId(e.target.value)}
-            >
-              {godowns.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField
-              id="dc-ve-link"
-              label={tx(language, 'Link Vehicle Entry', 'सवारी लग जोड्नुहोस्')}
-              value={dcVehicleEntryId}
-              onChange={(e) => {
-                const id = e.target.value;
-                setDcVehicleEntryId(id);
-                const ve = vehicleEntries.find((v) => v.id === id);
-                if (ve) {
-                  setDcVehicleNo(ve.vehicleNo);
-                  setDcDriverName(ve.driverName || '');
-                  setDcDriverPhone(ve.driverPhone || '');
-                  setDcDriverLicense(ve.driverLicenseNo || '');
-                }
-              }}
-            >
-              <option value="">{tx(language, 'None', 'कुनै होइन')}</option>
-              {vehicleEntries.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.entryNo} — {v.vehicleNo}
-                </option>
-              ))}
-            </SelectField>
-            <TextField
-              id="dc-veh"
-              label={tx(language, 'Vehicle Plate', 'सवारी नम्बर')}
-              value={dcVehicleNo}
-              onChange={(e) => setDcVehicleNo(e.target.value.toUpperCase())}
-              className="font-mono"
-            />
-            <TextField
-              id="dc-drv"
-              label={tx(language, 'Driver Name', 'चालक नाम')}
-              value={dcDriverName}
-              onChange={(e) => setDcDriverName(e.target.value)}
-            />
-          </div>
-
-          {/* Line entry */}
-          <div className="p-3 rounded-lg border border-border-hairline bg-surface-muted/40 space-y-2">
-            <p className="font-semibold text-ink-primary">{tx(language, 'Goods Lines', 'सामान विवरण')}</p>
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-              <div className="sm:col-span-4">
-                <SelectField
-                  id="dc-sku"
-                  label={tx(language, 'Inventory SKU', 'सामान छान्नुहोस्')}
-                  value={dcItemId}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    setDcItemId(id);
-                    const sku = state.inventory.find((i) => i.id === id);
-                    if (sku) {
-                      setDcItemDesc(sku.name);
-                      setDcItemUnit(sku.unit);
-                      setDcItemValue(String(sku.sellingPrice * (Number(dcItemQty) || 1)));
-                    }
-                  }}
-                >
-                  <option value="">{tx(language, 'Custom item', 'नयाँ सामान')}</option>
-                  {state.inventory.map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {i.sku} — {i.name}
-                    </option>
-                  ))}
-                </SelectField>
-              </div>
-              <div className="sm:col-span-3">
-                <TextField
-                  id="dc-line-desc"
-                  label={tx(language, 'Description', 'विवरण')}
-                  value={dcItemDesc}
-                  onChange={(e) => setDcItemDesc(e.target.value)}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <TextField
-                  id="dc-line-qty"
-                  label={tx(language, 'Qty', 'परिमाण')}
-                  type="number"
-                  value={dcItemQty}
-                  onChange={(e) => setDcItemQty(e.target.value)}
-                  className="font-mono"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <Button type="button" size="sm" variant="secondary" className="w-full h-11" onClick={handleAddChallanLine}>
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  {tx(language, 'Add Line', 'थप्नुहोस्')}
-                </Button>
-              </div>
-            </div>
-            {dcDraftLines.length > 0 && (
-              <div className="divide-y divide-border-hairline pt-1">
-                {dcDraftLines.map((l, idx) => (
-                  <div key={`${l.itemCode}-${idx}`} className="py-1.5 flex items-center justify-between gap-2">
-                    <span className="truncate text-ink-primary">
-                      {l.description} ({l.quantity} {l.unit})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setDcDraftLines((prev) => prev.filter((_, i) => i !== idx))}
-                      className="text-xs text-ink-muted hover:text-status-critical"
-                    >
-                      {tx(language, 'Remove', 'हटाउनु')}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={() => setChallanModalOpen(false)}>
-              {tx(language, 'Cancel', 'रद्द')}
-            </Button>
-            <Button type="submit" variant="primary" size="sm">
-              {tx(language, 'Issue Challan', 'चलानी जारी')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleSubmitChallan}
+      />
 
       {/* DRI VCTS Compliance Editor Modal */}
-      <Modal
-        open={Boolean(vctsEditChallan)}
+      <VctsEditModal
+        challan={vctsEditChallan}
+        sellerPan={state.company.panVatNo}
+        language={language}
+        vctsDocType={vctsDocType}
+        setVctsDocType={setVctsDocType}
+        vctsStatus={vctsStatus}
+        setVctsStatus={setVctsStatus}
+        vctsTrackingCode={vctsTrackingCode}
+        setVctsTrackingCode={setVctsTrackingCode}
+        vctsOrigin={vctsOrigin}
+        setVctsOrigin={setVctsOrigin}
+        vctsVehicleNo={vctsVehicleNo}
+        setVctsVehicleNo={setVctsVehicleNo}
+        vctsVehicleType={vctsVehicleType}
+        setVctsVehicleType={setVctsVehicleType}
+        vctsDriverName={vctsDriverName}
+        setVctsDriverName={setVctsDriverName}
+        vctsDriverPhone={vctsDriverPhone}
+        setVctsDriverPhone={setVctsDriverPhone}
+        vctsDriverLicense={vctsDriverLicense}
+        setVctsDriverLicense={setVctsDriverLicense}
+        vctsTransporterName={vctsTransporterName}
+        setVctsTransporterName={setVctsTransporterName}
+        vctsTransporterPan={vctsTransporterPan}
+        setVctsTransporterPan={setVctsTransporterPan}
+        vctsCustomsRef={vctsCustomsRef}
+        setVctsCustomsRef={setVctsCustomsRef}
+        vctsDestinationsText={vctsDestinationsText}
+        setVctsDestinationsText={setVctsDestinationsText}
         onClose={() => setVctsEditChallan(null)}
-        labelledBy="vcts-modal-title"
-        title={vctsEditChallan ? `DRI VCTS · ${vctsEditChallan.challanNo}` : 'DRI VCTS'}
-      >
-        {vctsEditChallan && (
-          <form onSubmit={handleSaveVcts} className="space-y-3 text-xs">
-            {(() => {
-              const check = validateVctsReadiness(vctsEditChallan, state.company.panVatNo);
-              return (
-                <div
-                  className={`p-2.5 rounded-md border text-xs ${
-                    check.ready
-                      ? 'bg-status-positive-soft border-status-positive-border text-status-positive'
-                      : 'bg-status-caution-soft border-status-caution-border text-status-caution'
-                  }`}
-                >
-                  {check.ready
-                    ? tx(language, 'All mandatory DRI VCTS fields complete.', 'सबै अनिवार्य VCTS विवरण पूरा छन्।')
-                    : tx(
-                        language,
-                        `Missing: ${check.missing.join(', ')}`,
-                        `बाँकी विवरण: ${check.missing.join(', ')}`
-                      )}
-                </div>
-              );
-            })()}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <SelectField
-                id="vcts-doc"
-                label={tx(language, 'Document Type', 'कागजात प्रकार')}
-                value={vctsDocType}
-                onChange={(e) => setVctsDocType(e.target.value as VctsDocumentType)}
-              >
-                <option value="TAX_INVOICE">Tax Invoice</option>
-                <option value="DELIVERY_CHALLAN">Delivery Challan</option>
-                <option value="STOCK_TRANSFER">Stock Transfer</option>
-                <option value="CUSTOMS_DECLARATION">Customs Declaration</option>
-              </SelectField>
-              <SelectField
-                id="vcts-status"
-                label={tx(language, 'VCTS Lifecycle Status', 'VCTS स्थिति')}
-                value={vctsStatus}
-                onChange={(e) => setVctsStatus(e.target.value as VctsStatus)}
-              >
-                <option value="DRAFT">DRAFT</option>
-                <option value="VCTS_READY">VCTS_READY</option>
-                <option value="IN_TRANSIT">IN_TRANSIT</option>
-                <option value="DELIVERED">DELIVERED</option>
-                <option value="CLOSED">CLOSED</option>
-              </SelectField>
-              <TextField
-                id="vcts-code"
-                label={tx(language, 'DRI VCTS Tracking Code', 'VCTS ट्र्याकिङ कोड')}
-                value={vctsTrackingCode}
-                onChange={(e) => setVctsTrackingCode(e.target.value)}
-                className="font-mono"
-              />
-              <TextField
-                id="vcts-origin"
-                label={tx(language, 'Origin Godown / Address', 'उत्पत्ति ठेगाना')}
-                value={vctsOrigin}
-                onChange={(e) => setVctsOrigin(e.target.value)}
-              />
-              <TextField
-                id="vcts-veh"
-                label={tx(language, 'Vehicle Registration Plate', 'सवारी नम्बर प्लेट')}
-                value={vctsVehicleNo}
-                onChange={(e) => setVctsVehicleNo(e.target.value.toUpperCase())}
-                className="font-mono"
-              />
-              <TextField
-                id="vcts-vtype"
-                label={tx(language, 'Vehicle Type', 'सवारी प्रकार')}
-                value={vctsVehicleType}
-                onChange={(e) => setVctsVehicleType(e.target.value)}
-              />
-              <TextField
-                id="vcts-drv"
-                label={tx(language, 'Driver Name', 'चालक नाम')}
-                value={vctsDriverName}
-                onChange={(e) => setVctsDriverName(e.target.value)}
-              />
-              <TextField
-                id="vcts-dphone"
-                label={tx(language, 'Driver Mobile', 'चालक फोन')}
-                value={vctsDriverPhone}
-                onChange={(e) => setVctsDriverPhone(e.target.value)}
-                className="font-mono"
-              />
-              <TextField
-                id="vcts-dlic"
-                label={tx(language, 'Driver License No', 'लाइसेन्स नम्बर')}
-                value={vctsDriverLicense}
-                onChange={(e) => setVctsDriverLicense(e.target.value)}
-                className="font-mono"
-              />
-              <TextField
-                id="vcts-tname"
-                label={tx(language, 'Transporter Enterprise', 'ढुवानी कम्पनी')}
-                value={vctsTransporterName}
-                onChange={(e) => setVctsTransporterName(e.target.value)}
-              />
-              <TextField
-                id="vcts-tpan"
-                label={tx(language, 'Transporter PAN', 'ढुवानी PAN')}
-                value={vctsTransporterPan}
-                onChange={(e) => setVctsTransporterPan(e.target.value)}
-                className="font-mono"
-              />
-              <TextField
-                id="vcts-customs"
-                label={tx(language, 'Customs Ref (if import/export)', 'भन्सार नम्बर (ऐच्छिक)')}
-                value={vctsCustomsRef}
-                onChange={(e) => setVctsCustomsRef(e.target.value)}
-                className="font-mono"
-              />
-            </div>
-            <TextareaField
-              id="vcts-dests"
-              label={tx(
-                language,
-                'Destinations — one per line (DRI rule: list FINAL destination FIRST)',
-                'गन्तव्यहरू — प्रति लाइन एक (DRI नियम: अन्तिम गन्तव्य पहिले)'
-              )}
-              value={vctsDestinationsText}
-              onChange={(e) => setVctsDestinationsText(e.target.value)}
-            />
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" size="sm" onClick={() => setVctsEditChallan(null)}>
-                {tx(language, 'Cancel', 'रद्द')}
-              </Button>
-              <Button type="submit" variant="primary" size="sm">
-                {tx(language, 'Save VCTS', 'सेभ गर्नुहोस्')}
-              </Button>
-            </div>
-          </form>
-        )}
-      </Modal>
+        onSubmit={handleSaveVcts}
+      />
 
       {/* Vehicle Plate OCR Scanner */}
       <ScanModal

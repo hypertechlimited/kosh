@@ -20,8 +20,8 @@ import {
   getNextStatutoryDueSummary,
 } from '../core/automationEngine';
 import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
-import { NEPAL_TDS_RULES } from '../core/doubleEntry';
 import { tx } from '../core/i18n';
+import { parseStrictAmount } from '../core/money';
 import { GuideTopicId, NavSection } from '../core/navigation';
 import {
   answerOfflineTaxQuery,
@@ -39,8 +39,9 @@ import {
 } from '../core/types';
 import { LocalBackupSnapshot } from '../storage/koshStore';
 import { MonthEndClosePanel } from './compliance/MonthEndClosePanel';
+import { RecurringTemplateModal } from './compliance/RecurringTemplateModal';
 import { HowItWorksLink } from './HowItWorksLink';
-import { Button, DataTable, DualDateField, Modal, SegmentedTabs, type DataTableColumn } from './ui';
+import { Button, DataTable, SegmentedTabs, SelectField, TextField, type DataTableColumn } from './ui';
 
 interface TaxAdvisorViewProps {
   state: KoshLedgerState;
@@ -186,21 +187,27 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
     e.preventDefault();
     setTplError('');
     if (!onCreateRecurring) return;
-    const numericAmt = Number(tplAmount);
+    const parsedAmt = parseStrictAmount(tplAmount, { allowZero: false });
     if (!tplName.trim()) {
       setTplError(tx(language, 'Enter a template name.', 'टेम्प्लेटको नाम लेख्नुहोस्।'));
       return;
     }
-    if (!Number.isFinite(numericAmt) || numericAmt <= 0) {
+    if (!parsedAmt.ok) {
       setTplError(tx(language, 'Enter a positive NPR amount.', 'मान्य रकम लेख्नुहोस्।'));
       return;
     }
+    const parsedDay = parseStrictAmount(tplDay, { allowEmpty: true, emptyValue: 1, allowZero: false, maxDecimals: 0 });
+    if (!parsedDay.ok || parsedDay.value > 28) {
+      setTplError(tx(language, 'Enter a BS day between 1 and 28.', '१ देखि २८ भित्रको गते राख्नुहोस्।'));
+      return;
+    }
+    const numericAmt = parsedAmt.value;
     try {
       const base: Omit<RecurringTemplate, 'id' | 'createdAtIso' | 'nextDueDateBs'> = {
         name: tplName.trim(),
         kind: tplKind,
         cadence: tplCadence,
-        dayOfMonth: Math.min(28, Math.max(1, Number(tplDay) || 1)),
+        dayOfMonth: parsedDay.value,
         enabled: true,
         autoRemind: true,
         nextDueDateAd: tplNextDateAd,
@@ -243,10 +250,14 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
   const handleSavePolicy = (e: React.FormEvent) => {
     e.preventDefault();
     if (!onUpdateBackupPolicy) return;
+    const parsedEveryN = parseStrictAmount(policyEveryN, { allowEmpty: true, emptyValue: 15, allowZero: false, maxDecimals: 0 });
+    const parsedMaxSnaps = parseStrictAmount(policyMaxSnaps, { allowEmpty: true, emptyValue: 14, allowZero: false, maxDecimals: 0 });
+    const everyNVouchers = parsedEveryN.ok ? Math.max(5, Math.min(500, parsedEveryN.value)) : 15;
+    const maxSnapshots = parsedMaxSnaps.ok ? Math.max(3, Math.min(50, parsedMaxSnaps.value)) : 14;
     onUpdateBackupPolicy({
       schedule: policySchedule,
-      everyNVouchers: Math.max(5, Math.min(500, Number(policyEveryN) || 15)),
-      maxSnapshots: Math.max(3, Math.min(50, Number(policyMaxSnaps) || 14)),
+      everyNVouchers,
+      maxSnapshots,
       lastAutoBackupIso: state.autoBackupPolicy?.lastAutoBackupIso,
       vouchersSinceLastSnapshot: state.autoBackupPolicy?.vouchersSinceLastSnapshot ?? 0,
     });
@@ -663,52 +674,39 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
             </div>
 
             <form onSubmit={handleSavePolicy} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-              <div>
-                <label htmlFor="backup-schedule" className="block text-xs font-medium text-ink-secondary mb-1">
-                  {tx(language, 'Auto-Snapshot Trigger', 'स्न्यापसट तालिका')}
-                </label>
-                <select
-                  id="backup-schedule"
-                  value={policySchedule}
-                  onChange={(e) => setPolicySchedule(e.target.value as AutoBackupSchedule)}
-                  className="w-full h-11 px-3 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary"
-                >
-                  <option value="ON_DAYBOOK_CLOSE">{tx(language, 'On Daybook Close', 'दिन खाता बन्द हुँदा')}</option>
-                  <option value="DAILY">{tx(language, 'Once Per Day', 'दिनको एक पटक')}</option>
-                  <option value="EVERY_N_VOUCHERS">{tx(language, 'Every N Vouchers', 'हरेक N भौचरमा')}</option>
-                  <option value="MANUAL">{tx(language, 'Manual Only', 'म्यानुअल मात्र')}</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="backup-every-n" className="block text-xs font-medium text-ink-secondary mb-1">
-                  {tx(language, 'Voucher Interval (N)', 'भौचर अन्तराल')}
-                </label>
-                <input
-                  id="backup-every-n"
-                  type="number"
-                  min={5}
-                  max={500}
-                  disabled={policySchedule !== 'EVERY_N_VOUCHERS'}
-                  value={policyEveryN}
-                  onChange={(e) => setPolicyEveryN(e.target.value)}
-                  className="w-full h-11 px-3 text-xs font-mono bg-surface-panel text-ink-primary border border-border-strong rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50"
-                />
-              </div>
-              <div>
-                <label htmlFor="backup-max-snaps" className="block text-xs font-medium text-ink-secondary mb-1">
-                  {tx(language, 'Max Retained Snapshots', 'अधिकतम स्न्यापसट')}
-                </label>
-                <input
-                  id="backup-max-snaps"
-                  type="number"
-                  min={3}
-                  max={50}
-                  value={policyMaxSnaps}
-                  onChange={(e) => setPolicyMaxSnaps(e.target.value)}
-                  className="w-full h-11 px-3 text-xs font-mono bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-                />
-              </div>
-              <Button type="submit" variant="secondary">
+              <SelectField
+                id="backup-schedule"
+                label={tx(language, 'Auto-Snapshot Trigger', 'स्न्यापसट तालिका')}
+                value={policySchedule}
+                onChange={(e) => setPolicySchedule(e.target.value as AutoBackupSchedule)}
+              >
+                <option value="ON_DAYBOOK_CLOSE">{tx(language, 'On Daybook Close', 'दिन खाता बन्द हुँदा')}</option>
+                <option value="DAILY">{tx(language, 'Once Per Day', 'दिनको एक पटक')}</option>
+                <option value="EVERY_N_VOUCHERS">{tx(language, 'Every N Vouchers', 'हरेक N भौचरमा')}</option>
+                <option value="MANUAL">{tx(language, 'Manual Only', 'म्यानुअल मात्र')}</option>
+              </SelectField>
+              <TextField
+                id="backup-every-n"
+                type="number"
+                min={5}
+                max={500}
+                disabled={policySchedule !== 'EVERY_N_VOUCHERS'}
+                label={tx(language, 'Voucher Interval (N)', 'भौचर अन्तराल')}
+                value={policyEveryN}
+                onChange={(e) => setPolicyEveryN(e.target.value)}
+                className="font-mono"
+              />
+              <TextField
+                id="backup-max-snaps"
+                type="number"
+                min={3}
+                max={50}
+                label={tx(language, 'Max Retained Snapshots', 'अधिकतम स्न्यापसट')}
+                value={policyMaxSnaps}
+                onChange={(e) => setPolicyMaxSnaps(e.target.value)}
+                className="font-mono"
+              />
+              <Button type="submit" variant="secondary" className="min-h-11">
                 {tx(language, 'Save Policy', 'नीति सेभ')}
               </Button>
             </form>
@@ -768,23 +766,22 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
             })}
           </div>
 
-          <form onSubmit={handleRunRuleQuery} className="flex flex-col sm:flex-row gap-2">
-            <label htmlFor="offline-tax-query" className="sr-only">
-              {tx(language, 'Evaluate Nepal tax rule', 'नेपाल कर नियम जाँच गर्नुहोस्')}
-            </label>
-            <input
-              id="offline-tax-query"
-              type="text"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder={tx(
-                language,
-                'Query VAT, TDS rates, Annex 13, Credit Notes, Salary Slabs, or Stock Valuation...',
-                'भ्याट, TDS दर, अनुसूची १३, क्रेडिट नोट, तलब कर वा स्टक मूल्यांकन जाँच गर्नुहोस्...'
-              )}
-              className="flex-1 h-11 px-3 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700 dark:focus:ring-teal-500"
-            />
-            <Button type="submit" variant="primary">
+          <form onSubmit={handleRunRuleQuery} className="flex flex-col sm:flex-row sm:items-end gap-2">
+            <div className="flex-1">
+              <TextField
+                id="offline-tax-query"
+                type="text"
+                label={tx(language, 'Evaluate Nepal tax rule', 'नेपाल कर नियम जाँच गर्नुहोस्')}
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                placeholder={tx(
+                  language,
+                  'Query VAT, TDS rates, Annex 13, Credit Notes, Salary Slabs, or Stock Valuation...',
+                  'भ्याट, TDS दर, अनुसूची १३, क्रेडिट नोट, तलब कर वा स्टक मूल्यांकन जाँच गर्नुहोस्...'
+                )}
+              />
+            </div>
+            <Button type="submit" variant="primary" className="min-h-11">
               <Search className="w-3.5 h-3.5" aria-hidden="true" />
               {tx(language, 'Evaluate Rules', 'नियम जाँच')}
             </Button>
@@ -796,250 +793,44 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
         </section>
       )}
 
-      {/* New Recurring Schedule Modal */}
-      <Modal
+      <RecurringTemplateModal
         open={showNewTemplate}
         onClose={() => setShowNewTemplate(false)}
-        title={tx(language, 'New Recurring Schedule', 'नयाँ नियमित तालिका')}
-        size="lg"
-      >
-        <form onSubmit={handleSaveTemplate} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="sm:col-span-2">
-              <label htmlFor="tpl-name" className="block text-xs font-medium text-ink-secondary mb-1">
-                {tx(language, 'Schedule Name', 'नाम')}
-              </label>
-              <input
-                id="tpl-name"
-                type="text"
-                value={tplName}
-                onChange={(e) => setTplName(e.target.value)}
-                placeholder="e.g. Shop Rent (Putalisadak)"
-                className="w-full h-11 px-3 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-              />
-            </div>
-            <div>
-              <label htmlFor="tpl-kind" className="block text-xs font-medium text-ink-secondary mb-1">
-                {tx(language, 'Document Type', 'प्रकार')}
-              </label>
-              <select
-                id="tpl-kind"
-                value={tplKind}
-                onChange={(e) => setTplKind(e.target.value as RecurringKind)}
-                className="w-full h-11 px-3 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary"
-              >
-                <option value="PURCHASE_TDS">{tx(language, 'Purchase / Expense with TDS', 'खरिद / खर्च (TDS सहित)')}</option>
-                <option value="TAX_INVOICE">{tx(language, 'Recurring Sales Invoice', 'नियमित बिक्री बीजक')}</option>
-                <option value="MANUAL_JOURNAL">{tx(language, 'Balanced Journal Voucher', 'म्यानुअल भौचर')}</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="tpl-cadence" className="block text-xs font-medium text-ink-secondary mb-1">
-                {tx(language, 'Frequency', 'आवृत्ति')}
-              </label>
-              <select
-                id="tpl-cadence"
-                value={tplCadence}
-                onChange={(e) => setTplCadence(e.target.value as RecurringCadence)}
-                className="w-full h-11 px-3 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary"
-              >
-                <option value="MONTHLY">{tx(language, 'Monthly (BS)', 'मासिक (BS)')}</option>
-                <option value="QUARTERLY">{tx(language, 'Quarterly (BS)', 'त्रैमासिक (BS)')}</option>
-                <option value="WEEKLY">{tx(language, 'Weekly', 'साप्ताहिक')}</option>
-              </select>
-            </div>
-            <div>
-              <DualDateField
-                id="tpl-next-date"
-                label={tx(language, 'First / Next Due Date', 'अर्को मिति')}
-                value={tplNextDateAd}
-                onChange={setTplNextDateAd}
-                language={language}
-              />
-            </div>
-            <div>
-              <label htmlFor="tpl-day" className="block text-xs font-medium text-ink-secondary mb-1">
-                {tx(language, 'Day of BS Month (1–28)', 'महिनाको गते (१–२८)')}
-              </label>
-              <input
-                id="tpl-day"
-                type="number"
-                min={1}
-                max={28}
-                value={tplDay}
-                onChange={(e) => setTplDay(e.target.value)}
-                className="w-full h-11 px-3 text-xs font-mono bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-              />
-            </div>
-            {tplKind !== 'MANUAL_JOURNAL' && (
-              <div>
-                <label htmlFor="tpl-party" className="block text-xs font-medium text-ink-secondary mb-1">
-                  {tx(language, 'Party', 'पार्टी')}
-                </label>
-                <select
-                  id="tpl-party"
-                  value={tplPartyId}
-                  onChange={(e) => setTplPartyId(e.target.value)}
-                  className="w-full h-11 px-3 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary"
-                >
-                  {state.parties.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.role})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            <div>
-              <label htmlFor="tpl-amount" className="block text-xs font-medium text-ink-secondary mb-1">
-                {tx(language, 'Base Amount (NPR)', 'आधार रकम (NPR)')}
-              </label>
-              <input
-                id="tpl-amount"
-                type="number"
-                step="0.01"
-                value={tplAmount}
-                onChange={(e) => setTplAmount(e.target.value)}
-                placeholder="25000"
-                className="w-full h-11 px-3 text-xs font-mono bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-              />
-            </div>
-
-            {tplKind === 'PURCHASE_TDS' && (
-              <>
-                <div>
-                  <label htmlFor="tpl-exp" className="block text-xs font-medium text-ink-secondary mb-1">
-                    {tx(language, 'Expense Account', 'खर्च खाता')}
-                  </label>
-                  <select
-                    id="tpl-exp"
-                    value={tplExpenseCode}
-                    onChange={(e) => setTplExpenseCode(e.target.value)}
-                    className="w-full h-11 px-3 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary"
-                  >
-                    {expenseAccounts.map((a) => (
-                      <option key={a.code} value={a.code}>
-                        {a.code} — {a.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="tpl-tds" className="block text-xs font-medium text-ink-secondary mb-1">
-                    {tx(language, 'TDS Category', 'TDS वर्ग')}
-                  </label>
-                  <select
-                    id="tpl-tds"
-                    value={tplTds}
-                    onChange={(e) => setTplTds(e.target.value as TdsCategoryCode | 'NONE')}
-                    className="w-full h-11 px-3 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary"
-                  >
-                    <option value="NONE">No TDS</option>
-                    {Object.values(NEPAL_TDS_RULES).map((r) => (
-                      <option key={r.code} value={r.code}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </>
-            )}
-
-            {tplKind === 'TAX_INVOICE' && (
-              <>
-                <div>
-                  <label htmlFor="tpl-desc" className="block text-xs font-medium text-ink-secondary mb-1">
-                    {tx(language, 'Line Description', 'विवरण')}
-                  </label>
-                  <input
-                    id="tpl-desc"
-                    type="text"
-                    value={tplDesc}
-                    onChange={(e) => setTplDesc(e.target.value)}
-                    className="w-full h-11 px-3 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="tpl-mode" className="block text-xs font-medium text-ink-secondary mb-1">
-                    {tx(language, 'Payment Mode', 'भुक्तानी माध्यम')}
-                  </label>
-                  <select
-                    id="tpl-mode"
-                    value={tplPaymentMode}
-                    onChange={(e) => setTplPaymentMode(e.target.value as 'CASH' | 'BANK_QR' | 'UDHARO_CREDIT')}
-                    className="w-full h-11 px-3 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary"
-                  >
-                    <option value="UDHARO_CREDIT">Udharo Credit</option>
-                    <option value="BANK_QR">Bank / QR</option>
-                    <option value="CASH">Cash</option>
-                  </select>
-                </div>
-              </>
-            )}
-
-            {tplKind === 'MANUAL_JOURNAL' && (
-              <>
-                <div>
-                  <label htmlFor="tpl-dr" className="block text-xs font-medium text-ink-secondary mb-1">
-                    {tx(language, 'Debit Account', 'डेबिट खाता')}
-                  </label>
-                  <select
-                    id="tpl-dr"
-                    value={tplDrCode}
-                    onChange={(e) => setTplDrCode(e.target.value)}
-                    className="w-full h-11 px-3 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary"
-                  >
-                    {state.accounts.map((a) => (
-                      <option key={a.code} value={a.code}>
-                        {a.code} — {a.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="tpl-cr" className="block text-xs font-medium text-ink-secondary mb-1">
-                    {tx(language, 'Credit Account', 'क्रेडिट खाता')}
-                  </label>
-                  <select
-                    id="tpl-cr"
-                    value={tplCrCode}
-                    onChange={(e) => setTplCrCode(e.target.value)}
-                    className="w-full h-11 px-3 text-xs border border-border-strong rounded-md bg-surface-panel text-ink-primary"
-                  >
-                    {state.accounts.map((a) => (
-                      <option key={a.code} value={a.code}>
-                        {a.code} — {a.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </>
-            )}
-
-            {tplKind !== 'MANUAL_JOURNAL' && (
-              <label className="flex items-center gap-2 text-xs text-ink-secondary sm:col-span-2">
-                <input
-                  type="checkbox"
-                  checked={tplVat}
-                  onChange={(e) => setTplVat(e.target.checked)}
-                />
-                {tx(language, 'Apply 13% Nepal VAT', '१३% भ्याट लागू गर्नुहोस्')}
-              </label>
-            )}
-          </div>
-
-          {tplError && <p className="text-xs text-status-critical">{tplError}</p>}
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-border-hairline">
-            <Button type="button" variant="secondary" onClick={() => setShowNewTemplate(false)}>
-              {tx(language, 'Cancel', 'रद्द')}
-            </Button>
-            <Button type="submit" variant="primary">
-              {tx(language, 'Save Schedule', 'तालिका सेभ')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        language={language}
+        parties={state.parties}
+        accounts={state.accounts}
+        expenseAccounts={expenseAccounts}
+        tplName={tplName}
+        onChangeTplName={setTplName}
+        tplKind={tplKind}
+        onChangeTplKind={setTplKind}
+        tplCadence={tplCadence}
+        onChangeTplCadence={setTplCadence}
+        tplNextDateAd={tplNextDateAd}
+        onChangeTplNextDateAd={setTplNextDateAd}
+        tplDay={tplDay}
+        onChangeTplDay={setTplDay}
+        tplPartyId={tplPartyId}
+        onChangeTplPartyId={setTplPartyId}
+        tplAmount={tplAmount}
+        onChangeTplAmount={setTplAmount}
+        tplExpenseCode={tplExpenseCode}
+        onChangeTplExpenseCode={setTplExpenseCode}
+        tplTds={tplTds}
+        onChangeTplTds={setTplTds}
+        tplDesc={tplDesc}
+        onChangeTplDesc={setTplDesc}
+        tplPaymentMode={tplPaymentMode}
+        onChangeTplPaymentMode={setTplPaymentMode}
+        tplDrCode={tplDrCode}
+        onChangeTplDrCode={setTplDrCode}
+        tplCrCode={tplCrCode}
+        onChangeTplCrCode={setTplCrCode}
+        tplVat={tplVat}
+        onChangeTplVat={setTplVat}
+        tplError={tplError}
+        onSubmit={handleSaveTemplate}
+      />
     </div>
   );
 };

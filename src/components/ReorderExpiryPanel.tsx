@@ -10,7 +10,7 @@ import { formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
 import { buildReorderDraftCsv, downloadTextFile } from '../core/excelExport';
 import { tx } from '../core/i18n';
 import { KoshLedgerState, Language } from '../core/types';
-import { Button, DataTable, Modal, type DataTableColumn } from './ui';
+import { Button, DataTable, Modal, TextField, type DataTableColumn } from './ui';
 
 interface ReorderExpiryPanelProps {
   state: KoshLedgerState;
@@ -275,19 +275,15 @@ export const ReorderExpiryPanel: React.FC<ReorderExpiryPanelProps> = ({
                 {writeOffTarget.batch.qty} {writeOffTarget.unit} · {formatNpr(writeOffTarget.stockValue, true, language)}
               </p>
             </div>
-            <div>
-              <label htmlFor="wo-reason" className="block text-xs font-medium text-ink-secondary mb-1">
-                {tx(language, 'Reason / Audit Note', 'कारण / कैफियत')}
-              </label>
-              <input
-                id="wo-reason"
-                type="text"
-                value={writeOffReason}
-                onChange={(e) => setWriteOffReason(e.target.value)}
-                placeholder={`Expired batch ${writeOffTarget.batch.batchNo} disposal`}
-                className="w-full h-11 px-3 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-              />
-            </div>
+            <TextField
+              id="wo-reason"
+              label={tx(language, 'Reason / Audit Note', 'कारण / कैफियत')}
+              type="text"
+              value={writeOffReason}
+              onChange={(e) => setWriteOffReason(e.target.value)}
+              placeholder={`Expired batch ${writeOffTarget.batch.batchNo} disposal`}
+              className="text-xs"
+            />
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setWriteOffTarget(null)}>
                 {tx(language, 'Cancel', 'रद्द')}

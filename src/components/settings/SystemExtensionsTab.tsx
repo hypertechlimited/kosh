@@ -238,9 +238,9 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
             id="wipe-confirm-phrase"
             label={tx(language, 'Type WIPE to unlock actions', 'पुष्टि गर्न WIPE लेख्नुहोस्')}
             value={wipePhrase}
-            onChange={(e) => setWipePhrase(e.target.value)}
+            onChange={(e) => setWipePhrase(e.target.value.toUpperCase())}
             placeholder="WIPE"
-            className="font-mono uppercase"
+            className="font-mono"
           />
           {pinConfig?.enabled && (
             <TextField

@@ -1,7 +1,6 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Plus, Eye, Printer } from 'lucide-react';
 import {
-  formatBsDisplay,
   formatFiscalYear,
   formatNpr,
   getFiscalYearBsMonths,
@@ -33,8 +32,11 @@ import { GuideTopicId } from '../core/navigation';
 import { AccountDrillDownDrawer } from './reports/AccountDrillDownDrawer';
 import { AddGlAccountModal } from './reports/AddGlAccountModal';
 import { Annex13Section } from './reports/Annex13Section';
+import { BalanceSheetSection } from './reports/BalanceSheetSection';
 import { FilingExportsBar } from './reports/FilingExportsBar';
 import { FixedAssetModals } from './reports/FixedAssetModals';
+import { MaskebariSection } from './reports/MaskebariSection';
+import { PurchaseVatBookSection, SalesVatBookSection } from './reports/VatBooksSection';
 import { calculateSchedule2Depreciation } from '../core/nepalTaxSuite';
 import {
   Account,
@@ -44,7 +46,7 @@ import {
   TaxAssetPool,
 } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
-import { Button, DataTable, SegmentedTabs, Skeleton, StatusLabel } from './ui';
+import { Button, DataTable, SegmentedTabs, SelectField, Skeleton, StatusLabel } from './ui';
 
 const FiscalYearSummaryPrintModal = lazy(() =>
   import('./reports/FiscalYearSummaryPrintModal').then((m) => ({
@@ -532,19 +534,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2.5">
             {(tab === 'trial' || tab === 'pnl' || tab === 'profitability') && (
-              <select
-                aria-label={tx(language, 'Filter report by Fiscal Year', 'आर्थिक वर्ष छान्नुहोस्')}
-                value={fyFilter}
-                onChange={(e) => setFyFilter(e.target.value)}
-                className="px-3 py-1.5 text-xs bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-              >
-                <option value="ALL">{tx(language, 'All Cumulative', 'सबै एकीकृत')}</option>
-                {availableFys.map((fy) => (
-                  <option key={fy} value={fy}>
-                    {tx(language, `FY ${fy} (Pre-Close)`, `आ.व. ${fy}`)}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-44">
+                <SelectField
+                  id="rep-fy-filter"
+                  label={tx(language, 'Fiscal Year', 'आर्थिक वर्ष')}
+                  value={fyFilter}
+                  onChange={(e) => setFyFilter(e.target.value)}
+                >
+                  <option value="ALL">{tx(language, 'All Cumulative', 'सबै एकीकृत')}</option>
+                  {availableFys.map((fy) => (
+                    <option key={fy} value={fy}>
+                      {tx(language, `FY ${fy} (Pre-Close)`, `आ.व. ${fy}`)}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
             )}
             {onOpenGuide && (
               <HowItWorksLink
@@ -600,241 +604,63 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               )}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <select
-              aria-label={tx(language, 'VAT Period Fiscal Year', 'आर्थिक वर्ष')}
-              value={maskebariFy}
-              onChange={(e) => {
-                setMaskebariFy(e.target.value);
-                setMaskebariMonth('ALL');
-              }}
-              className="px-3 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-            >
-              {availableFys.map((fy) => (
-                <option key={fy} value={fy}>
-                  FY {fy}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label={tx(language, 'VAT Period BS Month', 'बि.सं. महिना')}
-              value={maskebariMonth}
-              onChange={(e) => setMaskebariMonth(e.target.value)}
-              className="px-3 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded-md"
-            >
-              <option value="ALL">{tx(language, 'Full Fiscal Year (12 Months)', 'पूरा आर्थिक वर्ष (१२ महिना)')}</option>
-              {bsMonthOptions.map((m) => (
-                <option key={m.prefix} value={m.prefix}>
-                  {m.label} ({m.prefix})
-                </option>
-              ))}
-            </select>
+          <div className="flex flex-wrap items-end gap-2 text-xs">
+            <div className="min-w-32">
+              <SelectField
+                id="rep-vat-fy"
+                label={tx(language, 'Fiscal Year', 'आर्थिक वर्ष')}
+                value={maskebariFy}
+                onChange={(e) => {
+                  setMaskebariFy(e.target.value);
+                  setMaskebariMonth('ALL');
+                }}
+              >
+                {availableFys.map((fy) => (
+                  <option key={fy} value={fy}>
+                    FY {fy}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+            <div className="min-w-52">
+              <SelectField
+                id="rep-vat-month"
+                label={tx(language, 'BS Tax Month', 'बि.सं. महिना')}
+                value={maskebariMonth}
+                onChange={(e) => setMaskebariMonth(e.target.value)}
+              >
+                <option value="ALL">{tx(language, 'Full Fiscal Year (12 Months)', 'पूरा आर्थिक वर्ष (१२ महिना)')}</option>
+                {bsMonthOptions.map((m) => (
+                  <option key={m.prefix} value={m.prefix}>
+                    {m.label} ({m.prefix})
+                  </option>
+                ))}
+              </SelectField>
+            </div>
           </div>
         </section>
       )}
 
-      {/* Dedicated IRD Sales VAT Book (बिक्री खाता / Annex 5) */}
       {tab === 'sales_vat_book' && (
-        <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
-          <div className="px-5 py-4 border-b border-border-hairline flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-ink-primary">
-                {tx(language, 'IRD Sales VAT Book (Bikri Khata — Annex 5)', 'आन्तरिक राजस्व बिक्री खाता (Bikri Khata — अनुसूची ५)')}
-              </h2>
-              <p className="text-xs text-ink-muted mt-0.5">
-                {state.company.legalName} · PAN/VAT: <span className="font-mono">{state.company.panVatNo}</span> · FY {maskebariFy}
-                {maskebariMonth !== 'ALL' ? ` · ${maskebariMonth}` : ''}
-              </p>
-            </div>
-            <div className="text-xs font-mono tabular-nums text-ink-secondary">
-              {salesVatBook.totals.invoiceCount} {tx(language, 'Invoices', 'बीजक')} · {salesVatBook.totals.creditNoteCount} {tx(language, 'CN', 'क्रेडिट नोट')}
-            </div>
-          </div>
-
-          <div className="p-3 md:p-0">
-            <DataTable
-              size="xs"
-              showFooter
-              caption={tx(language, 'IRD Sales VAT Book', 'आन्तरिक राजस्व बिक्री खाता')}
-              rows={salesVatBook.rows}
-              rowKey={(r) => r.id}
-              emptyTitle={tx(language, 'No sales invoices or credit notes in the selected BS period.', 'छानिएको अवधिमा कुनै बिक्री बीजक वा क्रेडिट नोट छैन।')}
-              columns={[
-                {
-                  key: 'date',
-                  header: tx(language, 'Date (BS / AD)', 'मिति (बि.सं.)'),
-                  muted: true,
-                  footer: tx(language, 'Net Sales Totals', 'खुद बिक्री जम्मा'),
-                  footerColSpan: 4,
-                  cell: (r) => (
-                    <div className="whitespace-nowrap">
-                      <div>{formatBsDisplay(r.dateBs, language)}</div>
-                      <div className="font-mono text-xs text-ink-muted">{r.dateAd}</div>
-                    </div>
-                  ),
-                },
-                {
-                  key: 'bill',
-                  header: tx(language, 'Bill / CN No', 'बीजक / CN नं.'),
-                  primary: true,
-                  cell: (r) => (
-                    <div className={`font-mono whitespace-nowrap ${r.documentType === 'CREDIT_NOTE' ? 'text-status-critical' : ''}`}>
-                      <div className="font-medium">{r.billNo}</div>
-                      {r.originalRef ? <div className="text-xs">{tx(language, 'Ref:', 'सन्दर्भ:')} {r.originalRef}</div> : null}
-                    </div>
-                  ),
-                },
-                {
-                  key: 'buyer',
-                  header: tx(language, 'Buyer Name', 'खरिदकर्ताको नाम'),
-                  cell: (r) => <span className={`font-medium ${r.documentType === 'CREDIT_NOTE' ? 'text-status-critical' : ''}`}>{r.customerName}</span>,
-                },
-                {
-                  key: 'pan',
-                  header: tx(language, 'Buyer PAN', 'खरिदकर्ताको PAN'),
-                  hideOnMobile: true,
-                  cell: (r) => <span className="font-mono">{r.customerPan}</span>,
-                },
-                {
-                  key: 'total',
-                  header: tx(language, 'Total Sales', 'जम्मा बिक्री'),
-                  align: 'right',
-                  numeric: true,
-                  footer: formatNpr(salesVatBook.totals.totalSales, language === 'ne', language),
-                  cell: (r) => formatNpr(r.totalSales, false, language),
-                },
-                {
-                  key: 'exempt',
-                  header: tx(language, 'Exempt Sales', 'कर नलाग्ने बिक्री'),
-                  align: 'right',
-                  numeric: true,
-                  hideOnMobile: true,
-                  footer: formatNpr(salesVatBook.totals.nonTaxableSales, language === 'ne', language),
-                  cell: (r) => formatNpr(r.nonTaxableSales, false, language),
-                },
-                {
-                  key: 'taxable',
-                  header: tx(language, 'Taxable Sales', 'करयोग्य बिक्री'),
-                  align: 'right',
-                  numeric: true,
-                  hideOnMobile: true,
-                  footer: formatNpr(salesVatBook.totals.taxableSales, language === 'ne', language),
-                  cell: (r) => formatNpr(r.taxableSales, false, language),
-                },
-                {
-                  key: 'vat',
-                  header: tx(language, '13% VAT', 'कर (१३% भ्याट)'),
-                  align: 'right',
-                  numeric: true,
-                  footer: <span className="text-teal-800 dark:text-teal-300">{formatNpr(salesVatBook.totals.vatAmount, language === 'ne', language)}</span>,
-                  cell: (r) => <span className="font-medium">{formatNpr(r.vatAmount, false, language)}</span>,
-                },
-              ]}
-            />
-          </div>
-        </section>
+        <SalesVatBookSection
+          legalName={state.company.legalName}
+          panVatNo={state.company.panVatNo}
+          maskebariFy={maskebariFy}
+          maskebariMonth={maskebariMonth}
+          language={language}
+          salesVatBook={salesVatBook}
+        />
       )}
 
-      {/* Dedicated IRD Purchase VAT Book (खरिद खाता / Annex 6) */}
       {tab === 'purchase_vat_book' && (
-        <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
-          <div className="px-5 py-4 border-b border-border-hairline flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-ink-primary">
-                {tx(language, 'IRD Purchase VAT Book (Kharid Khata — Annex 6)', 'आन्तरिक राजस्व खरिद खाता (Kharid Khata — अनुसूची ६)')}
-              </h2>
-              <p className="text-xs text-ink-muted mt-0.5">
-                {state.company.legalName} · PAN/VAT: <span className="font-mono">{state.company.panVatNo}</span> · FY {maskebariFy}
-                {maskebariMonth !== 'ALL' ? ` · ${maskebariMonth}` : ''}
-              </p>
-            </div>
-            <div className="text-xs font-mono tabular-nums text-ink-secondary">
-              {purchaseVatBook.totals.purchaseCount} {tx(language, 'Bills', 'बिल')} · {purchaseVatBook.totals.debitNoteCount} {tx(language, 'DN', 'डेबिट नोट')}
-            </div>
-          </div>
-
-          <div className="p-3 md:p-0">
-            <DataTable
-              size="xs"
-              showFooter
-              caption={tx(language, 'IRD Purchase VAT Book', 'आन्तरिक राजस्व खरिद खाता')}
-              rows={purchaseVatBook.rows}
-              rowKey={(r) => r.id}
-              emptyTitle={tx(language, 'No purchase bills or debit notes in the selected BS period.', 'छानिएको अवधिमा कुनै खरिद बिल वा डेबिट नोट छैन।')}
-              columns={[
-                {
-                  key: 'date',
-                  header: tx(language, 'Date (BS / AD)', 'मिति (बि.सं.)'),
-                  muted: true,
-                  footer: tx(language, 'Net Purchase Totals', 'खुद खरिद जम्मा'),
-                  footerColSpan: 4,
-                  cell: (r) => (
-                    <div className="whitespace-nowrap">
-                      <div>{formatBsDisplay(r.dateBs, language)}</div>
-                      <div className="font-mono text-xs text-ink-muted">{r.dateAd}</div>
-                    </div>
-                  ),
-                },
-                {
-                  key: 'ref',
-                  header: tx(language, 'Ref / Supplier Bill', 'बिल / सन्दर्भ नं.'),
-                  primary: true,
-                  cell: (r) => (
-                    <div className={`font-mono whitespace-nowrap ${r.documentType === 'DEBIT_NOTE' ? 'text-status-caution' : ''}`}>
-                      <div className="font-medium">{r.internalRef}</div>
-                      <div className="text-xs text-ink-muted">{r.supplierInvoiceNo}</div>
-                    </div>
-                  ),
-                },
-                {
-                  key: 'supplier',
-                  header: tx(language, 'Supplier Name', 'आपूर्तिकर्ताको नाम'),
-                  cell: (r) => <span className={`font-medium ${r.documentType === 'DEBIT_NOTE' ? 'text-status-caution' : ''}`}>{r.supplierName}</span>,
-                },
-                {
-                  key: 'pan',
-                  header: tx(language, 'Supplier PAN', 'आपूर्तिकर्ता PAN'),
-                  hideOnMobile: true,
-                  cell: (r) => <span className="font-mono">{r.supplierPan}</span>,
-                },
-                {
-                  key: 'total',
-                  header: tx(language, 'Total Purchase', 'जम्मा खरिद'),
-                  align: 'right',
-                  numeric: true,
-                  footer: formatNpr(purchaseVatBook.totals.totalPurchase, language === 'ne', language),
-                  cell: (r) => formatNpr(r.totalPurchase, false, language),
-                },
-                {
-                  key: 'exempt',
-                  header: tx(language, 'Non-VAT / Exempt', 'भ्याट नलाग्ने'),
-                  align: 'right',
-                  numeric: true,
-                  hideOnMobile: true,
-                  footer: formatNpr(purchaseVatBook.totals.nonTaxablePurchase, language === 'ne', language),
-                  cell: (r) => formatNpr(r.nonTaxablePurchase, false, language),
-                },
-                {
-                  key: 'taxable',
-                  header: tx(language, 'Taxable Purchase', 'करयोग्य खरिद'),
-                  align: 'right',
-                  numeric: true,
-                  hideOnMobile: true,
-                  footer: formatNpr(purchaseVatBook.totals.taxablePurchase, language === 'ne', language),
-                  cell: (r) => formatNpr(r.taxablePurchase, false, language),
-                },
-                {
-                  key: 'vat',
-                  header: tx(language, '13% Input VAT', 'खरिद कर (१३%)'),
-                  align: 'right',
-                  numeric: true,
-                  footer: <span className="text-teal-800 dark:text-teal-300">{formatNpr(purchaseVatBook.totals.vatAmount, language === 'ne', language)}</span>,
-                  cell: (r) => <span className="font-medium">{formatNpr(r.vatAmount, false, language)}</span>,
-                },
-              ]}
-            />
-          </div>
-        </section>
+        <PurchaseVatBookSection
+          legalName={state.company.legalName}
+          panVatNo={state.company.panVatNo}
+          maskebariFy={maskebariFy}
+          maskebariMonth={maskebariMonth}
+          language={language}
+          purchaseVatBook={purchaseVatBook}
+        />
       )}
 
       {tab === 'trial' && (
@@ -1012,123 +838,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       )}
 
       {tab === 'balance' && (
-        <div className="space-y-4">
-          <div className="bg-surface-panel border border-border-hairline rounded-lg px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-ink-primary">
-              {tx(
-                language,
-                `Statement of Financial Position (Balance Sheet — FY ${formatFiscalYear(state.company.fiscalYear, language)})`,
-                `वित्तीय अवस्थाको विवरण (वासलात — आ.व. ${formatFiscalYear(state.company.fiscalYear, language)})`
-              )}
-            </span>
-            <StatusLabel tone={balanceSheet.isBalanced ? 'positive' : 'critical'}>
-              {balanceSheet.isBalanced
-                ? tx(
-                    language,
-                    `Balanced: Assets (${formatNpr(balanceSheet.totalAssets, true, language)}) = Liabilities + Equity (${formatNpr(balanceSheet.totalLiabilitiesAndEquity, true, language)})`,
-                    `सन्तुलित: सम्पत्ति (${formatNpr(balanceSheet.totalAssets, true, language)}) = दायित्व + पूँजी (${formatNpr(balanceSheet.totalLiabilitiesAndEquity, true, language)})`
-                  )
-                : tx(language, 'Imbalance Detected', 'असन्तुलन देखियो')}
-            </StatusLabel>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-            <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-3">
-              <h3 className="text-sm font-semibold text-ink-primary border-b border-border-hairline pb-2">
-                {tx(language, 'Assets', 'सम्पत्तिहरू (Assets)')}
-              </h3>
-              <div className="divide-y divide-border-hairline text-xs">
-                {balanceSheet.assets.map((line) => (
-                  <button
-                    key={line.code}
-                    type="button"
-                    onClick={() => setKhataCode(line.code)}
-                    className="w-full py-2.5 flex justify-between gap-3 text-left hover:bg-surface-muted/60 px-1 rounded"
-                  >
-                    <span className="text-ink-secondary">
-                      <span className="font-mono text-ink-muted mr-2">{line.code}</span>
-                      {line.name}
-                    </span>
-                    <span
-                      className={`font-mono tabular-nums ${
-                        line.amount < 0 ? 'text-status-critical' : 'text-ink-primary'
-                      }`}
-                    >
-                      {formatNpr(line.amount, true, language)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <div className="pt-3 border-t-2 border-border-strong flex justify-between text-sm font-bold text-ink-primary">
-                <span>{tx(language, 'Total Assets', 'जम्मा सम्पत्ति')}</span>
-                <span className="font-mono tabular-nums">
-                  {formatNpr(balanceSheet.totalAssets, true, language)}
-                </span>
-              </div>
-            </section>
-
-            <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-5">
-              <div>
-                <h3 className="text-sm font-semibold text-ink-primary border-b border-border-hairline pb-2">
-                  {tx(language, 'Liabilities', 'दायित्वहरू (Liabilities)')}
-                </h3>
-                <div className="divide-y divide-border-hairline text-xs mt-1">
-                  {balanceSheet.liabilities.length === 0 ? (
-                    <p className="py-3 text-ink-muted">{tx(language, 'No outstanding liabilities', 'बाँकी दायित्व छैन')}</p>
-                  ) : (
-                    balanceSheet.liabilities.map((line) => (
-                      <button
-                        key={line.code}
-                        type="button"
-                        onClick={() => setKhataCode(line.code)}
-                        className="w-full py-2.5 flex justify-between gap-3 text-left hover:bg-surface-muted/60 px-1 rounded"
-                      >
-                        <span className="text-ink-secondary">
-                          <span className="font-mono text-ink-muted mr-2">{line.code}</span>
-                          {line.name}
-                        </span>
-                        <span className="font-mono tabular-nums text-ink-primary">
-                          {formatNpr(line.amount, true, language)}
-                        </span>
-                      </button>
-                    ))
-                  )}
-                </div>
-                <div className="pt-2 border-t border-border-hairline flex justify-between text-xs font-semibold text-ink-primary">
-                  <span>{tx(language, 'Total Liabilities', 'जम्मा दायित्व')}</span>
-                  <span className="font-mono tabular-nums">
-                    {formatNpr(balanceSheet.totalLiabilities, true, language)}
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <h3 className="text-sm font-semibold text-ink-primary border-b border-border-hairline pb-2">
-                  {tx(language, 'Equity & Reserves', 'पूँजी र जगेडा')}
-                </h3>
-                <div className="divide-y divide-border-hairline text-xs mt-1">
-                  {balanceSheet.equity.map((line) => (
-                    <div key={line.code} className="py-2.5 flex justify-between gap-3 px-1">
-                      <span className="text-ink-secondary">
-                        <span className="font-mono text-ink-muted mr-2">{line.code}</span>
-                        {line.name}
-                      </span>
-                      <span className="font-mono tabular-nums text-ink-primary">
-                        {formatNpr(line.amount, true, language)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <div className="pt-3 border-t-2 border-border-strong flex justify-between text-sm font-bold text-ink-primary">
-                  <span>{tx(language, 'Total Liabilities & Equity', 'जम्मा दायित्व र पूँजी')}</span>
-                  <span className="font-mono tabular-nums">
-                    {formatNpr(balanceSheet.totalLiabilitiesAndEquity, true, language)}
-                  </span>
-                </div>
-              </div>
-            </section>
-          </div>
-        </div>
+        <BalanceSheetSection
+          fiscalYear={state.company.fiscalYear}
+          language={language}
+          balanceSheet={balanceSheet}
+          onSelectAccount={setKhataCode}
+        />
       )}
 
       {tab === 'journal' && (
@@ -1138,200 +853,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       )}
 
       {tab === 'maskebari' && (
-        <div
-          id="vat-maskebari-card"
-          className={`space-y-6 ${focusTarget === 'vat-maskebari-card' ? 'kosh-focus-highlight rounded-lg' : ''}`}
-        >
-          <section className="bg-surface-panel border border-border-hairline rounded-lg p-5 space-y-4">
-            <div className="border-b border-border-hairline pb-3">
-              <h2 className="text-sm font-semibold text-ink-primary">
-                {tx(
-                  language,
-                  'Monthly BS VAT Maskebari Return (Due 25th of Following Month)',
-                  'मासिक बि.सं. भ्याट मास्केबारी विवरण (अर्को महिनाको २५ गते भित्र दाखिला)'
-                )}
-              </h2>
-              <p className="text-xs text-ink-muted mt-0.5">
-                {tx(
-                  language,
-                  'Filters Bikri Khata, Credit Notes, Kharid Khata, and Debit Notes by Nepali Bikram Sambat tax period.',
-                  'नेपाली विक्रम सम्वत् कर अवधि अनुसार बिक्री खाता, क्रेडिट नोट, खरिद खाता र डेबिट नोट देखाउँछ।'
-                )}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
-              <div>
-                <p className="text-ink-muted">
-                  {tx(language, `Net Taxable Sales (${maskebariReport.invoiceCount} bills)`, `खुद करयोग्य बिक्री (${maskebariReport.invoiceCount} बिल)`)}
-                </p>
-                <p className="mt-1 text-base font-semibold font-mono tabular-nums text-ink-primary">
-                  {formatNpr(maskebariReport.netTaxableSales, true, language)}
-                </p>
-              </div>
-              <div>
-                <p className="text-ink-muted">
-                  {tx(language, `Net Output VAT (After ${maskebariReport.creditNoteCount} CN)`, `खुद बिक्री भ्याट (${maskebariReport.creditNoteCount} CN पछि)`)}
-                </p>
-                <p className="mt-1 text-base font-semibold font-mono tabular-nums text-ink-primary">
-                  {formatNpr(maskebariReport.netOutputVat, true, language)}
-                </p>
-              </div>
-              <div>
-                <p className="text-ink-muted">
-                  {tx(language, `Net Input VAT Credit (${maskebariReport.purchaseCount} bills)`, `खुद खरिद भ्याट क्रेडिट (${maskebariReport.purchaseCount} बिल)`)}
-                </p>
-                <p className="mt-1 text-base font-semibold font-mono tabular-nums text-ink-primary">
-                  {formatNpr(maskebariReport.netInputVat, true, language)}
-                </p>
-              </div>
-              <div>
-                <p className="text-ink-muted">{tx(language, 'Period Net VAT Payable / (Credit)', 'अवधिमा तिर्नुपर्ने खुद भ्याट / (क्रेडिट)')}</p>
-                <p className="mt-1 text-lg font-bold font-mono tabular-nums text-teal-800 dark:text-teal-300">
-                  {formatNpr(maskebariReport.netVatPayable, true, language)}
-                </p>
-              </div>
-            </div>
-
-            {(maskebariReport.salesExport !== 0 ||
-              maskebariReport.exciseDutyNet !== 0 ||
-              maskebariReport.hstEsfNet !== 0) && (
-              <div className="pt-3 border-t border-border-hairline grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                <div>
-                  <span className="text-ink-muted">{tx(language, '0% Export Sales:', '०% निर्यात बिक्री:')}</span>{' '}
-                  <span className="font-mono font-semibold text-ink-primary">
-                    {formatNpr(maskebariReport.salesExport, true, language)}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-ink-muted">{tx(language, 'Net Excise Duty (GL 2110):', 'खुद अन्तःशुल्क (GL 2110):')}</span>{' '}
-                  <span className="font-mono font-semibold text-ink-primary">
-                    {formatNpr(maskebariReport.exciseDutyNet, true, language)}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-ink-muted">{tx(language, 'Net 5% HST / ESF (GL 2120):', 'खुद HST / ESF (GL 2120):')}</span>{' '}
-                  <span className="font-mono font-semibold text-ink-primary">
-                    {formatNpr(maskebariReport.hstEsfNet, true, language)}
-                  </span>
-                </div>
-              </div>
-            )}
-          </section>
-
-          <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-border-hairline">
-              <h3 className="text-sm font-semibold text-ink-primary">
-                {tx(
-                  language,
-                  `Sales Register (Bikri Khata) — ${maskebariFiltered.invoices.length} Invoices, ${maskebariFiltered.creditNotes.length} CN`,
-                  `बिक्री खाता — ${maskebariFiltered.invoices.length} बीजक, ${maskebariFiltered.creditNotes.length} क्रेडिट नोट`
-                )}
-              </h3>
-            </div>
-            <div className="p-3 md:p-0">
-              <DataTable
-                size="xs"
-                caption={tx(language, 'Maskebari sales register', 'मास्केबारी बिक्री खाता')}
-                rows={[
-                  ...maskebariFiltered.invoices.map((inv) => ({
-                    id: inv.id,
-                    dateBs: inv.dateBs,
-                    docNo: inv.billNo,
-                    party: `${inv.customerName} (${inv.customerPan || 'N/A'})`,
-                    taxable: inv.taxableAmount,
-                    exempt: inv.nonTaxableAmount,
-                    vat: inv.vatAmount,
-                    total: inv.totalAmount,
-                    negative: false,
-                    muted: inv.status === 'REVERSED',
-                  })),
-                  ...maskebariFiltered.creditNotes.map((cn) => ({
-                    id: cn.id,
-                    dateBs: cn.dateBs,
-                    docNo: cn.creditNoteNo,
-                    party: `${cn.customerName} (${tx(language, 'Against', 'सन्दर्भ')} ${cn.originalBillNo})`,
-                    taxable: cn.taxableAmount,
-                    exempt: cn.nonTaxableAmount,
-                    vat: cn.vatAmount,
-                    total: cn.totalAmount,
-                    negative: true,
-                    muted: false,
-                  })),
-                ]}
-                rowKey={(r) => r.id}
-                emptyTitle={tx(language, 'No sales documents in this period.', 'यो अवधिमा कुनै बिक्री विवरण छैन।')}
-                columns={[
-                  { key: 'date', header: tx(language, 'Date (BS)', 'मिति (बि.सं.)'), muted: true, cell: (r) => formatBsDisplay(r.dateBs, language) },
-                  {
-                    key: 'docNo',
-                    header: tx(language, 'Bill No', 'बिल नं.'),
-                    primary: true,
-                    cell: (r) => <span className={`font-mono ${r.negative ? 'text-status-critical font-medium' : r.muted ? 'text-ink-muted' : ''}`}>{r.docNo}</span>,
-                  },
-                  { key: 'party', header: tx(language, 'Buyer & PAN', 'ग्राहक र PAN'), cell: (r) => <span className={r.negative ? 'text-status-critical' : r.muted ? 'text-ink-muted' : ''}>{r.party}</span> },
-                  { key: 'taxable', header: tx(language, 'Taxable', 'करयोग्य'), align: 'right', numeric: true, hideOnMobile: true, cell: (r) => `${r.negative ? '-' : ''}${formatNpr(r.taxable, false, language)}` },
-                  { key: 'exempt', header: tx(language, 'Exempt', 'करछुट'), align: 'right', numeric: true, hideOnMobile: true, cell: (r) => `${r.negative ? '-' : ''}${formatNpr(r.exempt, false, language)}` },
-                  { key: 'vat', header: tx(language, '13% VAT', '१३% भ्याट'), align: 'right', numeric: true, cell: (r) => `${r.negative ? '-' : ''}${formatNpr(r.vat, false, language)}` },
-                  { key: 'total', header: tx(language, 'Gross Total', 'कुल जम्मा'), align: 'right', numeric: true, cell: (r) => <span className={`font-medium ${r.negative ? 'text-status-critical' : ''}`}>{r.negative ? '-' : ''}{formatNpr(r.total, false, language)}</span> },
-                ]}
-              />
-            </div>
-          </section>
-
-          <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-border-hairline">
-              <h3 className="text-sm font-semibold text-ink-primary">
-                {tx(
-                  language,
-                  `Purchase Register (Kharid Khata) — ${maskebariFiltered.purchases.length} Bills, ${maskebariFiltered.debitNotes.length} DN`,
-                  `खरिद खाता — ${maskebariFiltered.purchases.length} बिल, ${maskebariFiltered.debitNotes.length} डेबिट नोट`
-                )}
-              </h3>
-            </div>
-            <div className="p-3 md:p-0">
-              <DataTable
-                size="xs"
-                caption={tx(language, 'Maskebari purchase register', 'मास्केबारी खरिद खाता')}
-                rows={[
-                  ...maskebariFiltered.purchases.map((p) => ({
-                    id: p.id,
-                    dateBs: p.dateBs,
-                    docNo: `${p.billRefNo} (${p.supplierInvoiceNo})`,
-                    party: `${p.supplierName} (${p.supplierPan || 'N/A'})`,
-                    taxable: p.vatAmount > 0 ? p.baseAmount : 0,
-                    nonVat: p.vatAmount === 0 ? p.baseAmount : 0,
-                    vat: p.vatAmount,
-                    total: p.grossAmount,
-                    negative: false,
-                  })),
-                  ...maskebariFiltered.debitNotes.map((dn) => ({
-                    id: dn.id,
-                    dateBs: dn.dateBs,
-                    docNo: dn.debitNoteNo,
-                    party: `${dn.supplierName} (${tx(language, 'Against', 'सन्दर्भ')} ${dn.originalBillRefNo})`,
-                    taxable: dn.vatAmount > 0 ? dn.baseAmount : 0,
-                    nonVat: dn.vatAmount === 0 ? dn.baseAmount : 0,
-                    vat: dn.vatAmount,
-                    total: dn.totalAmount,
-                    negative: true,
-                  })),
-                ]}
-                rowKey={(r) => r.id}
-                emptyTitle={tx(language, 'No purchase documents in this period.', 'यो अवधिमा कुनै खरिद विवरण छैन।')}
-                columns={[
-                  { key: 'date', header: tx(language, 'Date (BS)', 'मिति (बि.सं.)'), muted: true, cell: (r) => formatBsDisplay(r.dateBs, language) },
-                  { key: 'docNo', header: tx(language, 'Ref / Supplier Bill', 'सन्दर्भ / आपूर्तिकर्ता बिल'), primary: true, cell: (r) => <span className={`font-mono ${r.negative ? 'text-status-caution font-medium' : ''}`}>{r.docNo}</span> },
-                  { key: 'party', header: tx(language, 'Supplier & PAN', 'आपूर्तिकर्ता र PAN'), cell: (r) => <span className={r.negative ? 'text-status-caution' : ''}>{r.party}</span> },
-                  { key: 'taxable', header: tx(language, 'Taxable', 'करयोग्य'), align: 'right', numeric: true, hideOnMobile: true, cell: (r) => `${r.negative ? '-' : ''}${formatNpr(r.taxable, false, language)}` },
-                  { key: 'nonVat', header: tx(language, 'Non-VAT', 'गैर-भ्याट'), align: 'right', numeric: true, hideOnMobile: true, cell: (r) => `${r.negative ? '-' : ''}${formatNpr(r.nonVat, false, language)}` },
-                  { key: 'vat', header: tx(language, '13% Input VAT', 'खरिद भ्याट (१३%)'), align: 'right', numeric: true, cell: (r) => `${r.negative ? '-' : ''}${formatNpr(r.vat, false, language)}` },
-                  { key: 'total', header: tx(language, 'Gross Total', 'कुल जम्मा'), align: 'right', numeric: true, cell: (r) => <span className={`font-medium ${r.negative ? 'text-status-caution' : ''}`}>{r.negative ? '-' : ''}{formatNpr(r.total, false, language)}</span> },
-                ]}
-              />
-            </div>
-          </section>
-        </div>
+        <MaskebariSection
+          language={language}
+          focusTarget={focusTarget}
+          maskebariReport={maskebariReport}
+          maskebariFiltered={maskebariFiltered}
+        />
       )}
 
       {tab === 'annex13' && (

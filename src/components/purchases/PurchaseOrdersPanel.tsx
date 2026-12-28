@@ -97,7 +97,11 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
       setLines([{ ...EMPTY_PO_LINE }]);
       setNote('');
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not create PO.');
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : tx(language, 'Could not create PO.', 'खरिद आदेश बनाउन सकिएन।')
+      );
     }
   };
 
@@ -121,7 +125,11 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
       onReceiveGrn({ poId: grnTarget.id, dateAd: grnDateAd, quantitiesByLineId: grnQtys });
       setGrnTarget(null);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not receive GRN.');
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : tx(language, 'Could not receive GRN.', 'GRN दर्ता गर्न सकिएन।')
+      );
     }
   };
 
@@ -381,8 +389,11 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
           <div className="space-y-2">
             {lines.map((line, idx) => (
               <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                <select
-                  aria-label="Pick SKU"
+                <SelectField
+                  id={`po-line-sku-${idx}`}
+                  label={tx(language, `PO line ${idx + 1} SKU`, `PO लाइन ${idx + 1} SKU`)}
+                  hideLabel
+                  wrapperClassName="col-span-3"
                   value={line.itemId ?? ''}
                   onChange={(e) => {
                     const invItem = state.inventory.find((i) => i.id === e.target.value);
@@ -404,41 +415,57 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                       )
                     );
                   }}
-                  className="col-span-3 px-2 py-1.5 border border-border-strong rounded bg-surface-panel text-ink-primary"
+                  className="min-h-9 px-2 py-1.5 text-xs"
                 >
                   <option value="">{tx(language, 'Custom Item', 'अन्य सामान')}</option>
                   {state.inventory.map((i) => (
                     <option key={i.id} value={i.id}>{i.sku}</option>
                   ))}
-                </select>
-                <input
+                </SelectField>
+                <TextField
+                  id={`po-line-desc-${idx}`}
+                  label={tx(language, `PO line ${idx + 1} description`, `PO लाइन ${idx + 1} विवरण`)}
+                  hideLabel
+                  wrapperClassName="col-span-4"
                   type="text"
                   placeholder={tx(language, 'Description', 'विवरण')}
                   value={line.description}
                   onChange={(e) =>
                     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, description: e.target.value } : l)))
                   }
-                  className="col-span-4 px-2 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded"
+                  className="min-h-9 px-2 py-1.5 text-xs"
                 />
-                <input
+                <TextField
+                  id={`po-line-qty-${idx}`}
+                  label={tx(language, `PO line ${idx + 1} ordered qty`, `PO लाइन ${idx + 1} परिमाण`)}
+                  hideLabel
+                  wrapperClassName="col-span-2"
                   type="number"
                   min={0.01}
                   step="any"
                   value={line.orderedQty}
-                  onChange={(e) =>
-                    setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, orderedQty: Number(e.target.value) } : l)))
-                  }
-                  className="col-span-2 px-2 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono text-right"
+                  onChange={(e) => {
+                    const parsed = parseStrictAmount(e.target.value, { allowEmpty: true, emptyValue: 0, allowZero: true, maxDecimals: 4 });
+                    if (!parsed.ok) return;
+                    setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, orderedQty: parsed.value } : l)));
+                  }}
+                  className="min-h-9 px-2 py-1.5 text-xs font-mono text-right"
                 />
-                <input
+                <TextField
+                  id={`po-line-cost-${idx}`}
+                  label={tx(language, `PO line ${idx + 1} unit cost`, `PO लाइन ${idx + 1} दर`)}
+                  hideLabel
+                  wrapperClassName="col-span-2"
                   type="number"
                   min={0}
                   step="any"
                   value={line.unitCost}
-                  onChange={(e) =>
-                    setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, unitCost: Number(e.target.value) } : l)))
-                  }
-                  className="col-span-2 px-2 py-1.5 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono text-right"
+                  onChange={(e) => {
+                    const parsed = parseStrictAmount(e.target.value, { allowEmpty: true, emptyValue: 0, allowZero: true });
+                    if (!parsed.ok) return;
+                    setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, unitCost: parsed.value } : l)));
+                  }}
+                  className="min-h-9 px-2 py-1.5 text-xs font-mono text-right"
                 />
                 <button
                   type="button"
@@ -506,14 +533,22 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
                       {tx(language, 'Remaining:', 'बाँकी:')} {rem} {l.unit}
                     </p>
                   </div>
-                  <input
+                  <TextField
+                    id={`grn-qty-${l.id}`}
+                    label={tx(language, `Received qty for ${l.description}`, `${l.description} प्राप्त परिमाण`)}
+                    hideLabel
+                    wrapperClassName="w-24"
                     type="number"
                     min={0}
                     max={rem}
                     step="any"
                     value={grnQtys[l.id] ?? 0}
-                    onChange={(e) => setGrnQtys((prev) => ({ ...prev, [l.id]: Number(e.target.value) }))}
-                    className="w-24 px-2 py-1 bg-surface-panel text-ink-primary border border-border-strong rounded font-mono text-right"
+                    onChange={(e) => {
+                      const parsed = parseStrictAmount(e.target.value, { allowEmpty: true, emptyValue: 0, allowZero: true, maxDecimals: 4 });
+                      if (!parsed.ok) return;
+                      setGrnQtys((prev) => ({ ...prev, [l.id]: Math.min(rem, parsed.value) }));
+                    }}
+                    className="min-h-8 px-2 py-1 text-xs font-mono text-right"
                   />
                 </div>
               );
