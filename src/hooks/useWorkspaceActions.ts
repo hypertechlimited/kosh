@@ -4,6 +4,7 @@ import {
   createRecurringTemplate,
   getDueRecurringTemplates,
   postDueRecurringBatch,
+  postRecurringTemplate,
   writeOffExpiredBatch,
 } from '../core/automationEngine';
 import { postMatchedBankReconBatch } from '../core/bankCsvImport';
@@ -314,10 +315,23 @@ export function useWorkspaceActions(deps: WorkspaceActionDeps) {
   };
 
   const handleCreateRecurring = (
-    input: Omit<RecurringTemplate, 'id' | 'createdAtIso' | 'nextDueDateBs'>
+    input: Omit<RecurringTemplate, 'id' | 'createdAtIso' | 'nextDueDateBs'>,
+    options?: { postNow?: boolean }
   ) => {
     if (!ensureMutable()) return;
     const res = createRecurringTemplate(state, input);
+    if (options?.postNow) {
+      const posted = postRecurringTemplate(res.state, res.template.id);
+      commitState(
+        posted.state,
+        tx(
+          language,
+          `Scheduled "${res.template.name}" & posted ${posted.refNo}.`,
+          `"${res.template.name}" तालिका थपियो र भौचर ${posted.refNo} पोस्ट भयो।`
+        )
+      );
+      return;
+    }
     commitState(
       res.state,
       tx(language, `Scheduled recurring: ${res.template.name}`, `आवर्ती तालिका थपियो: ${res.template.name}`)

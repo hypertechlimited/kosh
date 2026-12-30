@@ -141,8 +141,25 @@ function archivePreviousSnapshot(workspaceId: string, existingRecord: {
   }
 }
 
+const FORBIDDEN_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_HISTORY_SCAN = 200;
+
+function hasForbiddenObjectKey(value: unknown, depth = 0): boolean {
+  if (depth > 8 || !value || typeof value !== 'object') return false;
+  if (Array.isArray(value)) {
+    return value.some((item) => hasForbiddenObjectKey(item, depth + 1));
+  }
+  const obj = value as Record<string, unknown>;
+  for (const key of Object.getOwnPropertyNames(obj)) {
+    if (FORBIDDEN_JSON_KEYS.has(key)) return true;
+    if (hasForbiddenObjectKey(obj[key], depth + 1)) return true;
+  }
+  return false;
+}
+
 function isValidEncryptedEnvelope(value: unknown): boolean {
-  if (!value || typeof value !== 'object') return false;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  if (hasForbiddenObjectKey(value)) return false;
   const env = value as Record<string, unknown>;
   if (
     env.format !== 'KOSH_ENCRYPTED_BACKUP' ||
@@ -211,6 +228,9 @@ function checkSyncRateLimit(clientKey: string, nowMs = Date.now()): {allowed: bo
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
+  httpServer.keepAliveTimeout = 5_000;
+  httpServer.headersTimeout = 15_000;
+  httpServer.requestTimeout = 30_000;
 
   if (TRUST_PROXY_ENABLED) {
     app.set('trust proxy', 1);
@@ -220,6 +240,8 @@ async function startServer() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     if (isProduction) {
       res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
       const proto = req.headers['x-forwarded-proto'];
@@ -347,7 +369,8 @@ async function startServer() {
       addRecordMeta(filePath, true);
     }
     if (fs.existsSync(histDir)) {
-      for (const name of fs.readdirSync(histDir)) {
+      const names = fs.readdirSync(histDir).slice(0, MAX_HISTORY_SCAN);
+      for (const name of names) {
         if (/^rev-\d+\.enc\.json$/.test(name)) {
           addRecordMeta(path.resolve(histDir, name), false);
         }

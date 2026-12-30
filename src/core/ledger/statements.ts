@@ -16,6 +16,8 @@ export interface TrialBalanceRow {
 export interface TrialBalanceOptions {
   fiscalYear?: string;
   excludeClosingEntries?: boolean;
+  fromDateAd?: string;
+  toDateAd?: string;
 }
 
 export function computeTrialBalance(
@@ -36,6 +38,8 @@ export function computeTrialBalance(
   for (const entry of journalEntries) {
     if (options?.fiscalYear && entry.fiscalYear !== options.fiscalYear) continue;
     if (options?.excludeClosingEntries && entry.sourceType === 'FISCAL_CLOSING') continue;
+    if (options?.fromDateAd && entry.dateAd < options.fromDateAd) continue;
+    if (options?.toDateAd && entry.dateAd > options.toDateAd) continue;
     for (const line of entry.lines) {
       const curr = totals.get(line.accountCode) ?? { debitCents: 0, creditCents: 0 };
       curr.debitCents += toPaisa(line.debit, 'Journal debit');
@@ -267,34 +271,58 @@ export interface AccountLedgerRow {
   runningBalance: number; // positive = debit, negative = credit
 }
 
+export interface AccountLedgerOptions {
+  fiscalYear?: string;
+  fromDateAd?: string;
+  toDateAd?: string;
+}
+
 export function computeAccountLedger(
   accountCode: string,
   accounts: Account[],
   journalEntries: JournalEntry[],
-  fiscalYear?: string
+  fiscalYearOrOptions?: string | AccountLedgerOptions
 ): {
   account: Account | undefined;
+  openingBalance: number;
   rows: AccountLedgerRow[];
   totalDebit: number;
   totalCredit: number;
   closingBalance: number;
 } {
+  const opts: AccountLedgerOptions =
+    typeof fiscalYearOrOptions === 'string'
+      ? { fiscalYear: fiscalYearOrOptions }
+      : (fiscalYearOrOptions ?? {});
+
   const account = accounts.find((a) => a.code === accountCode);
-  const filtered = journalEntries
-    .filter((je) => (!fiscalYear || je.fiscalYear === fiscalYear) && je.lines.some((l) => l.accountCode === accountCode))
+  const matching = journalEntries
+    .filter(
+      (je) =>
+        (!opts.fiscalYear || je.fiscalYear === opts.fiscalYear) &&
+        je.lines.some((l) => l.accountCode === accountCode)
+    )
     .slice()
     .sort((a, b) => a.dateAd.localeCompare(b.dateAd) || a.createdAtIso.localeCompare(b.createdAtIso));
 
+  let openingCents = 0;
   let runningCents = 0;
   let totalDebitCents = 0;
   let totalCreditCents = 0;
   const rows: AccountLedgerRow[] = [];
 
-  for (const je of filtered) {
+  for (const je of matching) {
+    if (opts.toDateAd && je.dateAd > opts.toDateAd) continue;
+    const isBeforeStart = Boolean(opts.fromDateAd && je.dateAd < opts.fromDateAd);
     for (const line of je.lines) {
       if (line.accountCode !== accountCode) continue;
       const dCents = toPaisa(line.debit, 'Ledger debit');
       const cCents = toPaisa(line.credit, 'Ledger credit');
+      if (isBeforeStart) {
+        openingCents += dCents - cCents;
+        runningCents += dCents - cCents;
+        continue;
+      }
       totalDebitCents += dCents;
       totalCreditCents += cCents;
       runningCents += dCents - cCents;
@@ -314,10 +342,67 @@ export function computeAccountLedger(
 
   return {
     account,
+    openingBalance: openingCents / 100,
     rows,
     totalDebit: totalDebitCents / 100,
     totalCredit: totalCreditCents / 100,
     closingBalance: runningCents / 100,
+  };
+}
+
+export interface GeneralLedgerAccountSection {
+  account: Account;
+  openingBalance: number;
+  rows: AccountLedgerRow[];
+  totalDebit: number;
+  totalCredit: number;
+  closingBalance: number;
+}
+
+export interface GeneralLedgerReport {
+  sections: GeneralLedgerAccountSection[];
+  totalDebit: number;
+  totalCredit: number;
+  entryCount: number;
+}
+
+/**
+ * Builds the complete account-by-account General Ledger with opening balances
+ * strictly prior to `fromDateAd`, chronological running lines within range,
+ * and reconciled period totals.
+ */
+export function buildGeneralLedgerReport(
+  accounts: Account[],
+  journalEntries: JournalEntry[],
+  options?: AccountLedgerOptions
+): GeneralLedgerReport {
+  const sections: GeneralLedgerAccountSection[] = [];
+  let totalDebitCents = 0;
+  let totalCreditCents = 0;
+  let entryCount = 0;
+
+  const sortedAccounts = accounts.slice().sort((a, b) => a.code.localeCompare(b.code));
+  for (const account of sortedAccounts) {
+    const ledger = computeAccountLedger(account.code, accounts, journalEntries, options);
+    if (ledger.rows.length === 0 && Math.abs(ledger.openingBalance) < 0.005) continue;
+    sections.push({
+      account,
+      openingBalance: ledger.openingBalance,
+      rows: ledger.rows,
+      totalDebit: ledger.totalDebit,
+      totalCredit: ledger.totalCredit,
+      closingBalance: ledger.closingBalance,
+    });
+    totalDebitCents += toPaisa(ledger.totalDebit, 'GL total debit');
+    totalCreditCents += toPaisa(ledger.totalCredit, 'GL total credit');
+    entryCount += ledger.rows.length;
+  }
+
+  return {
+    sections,
+    totalDebit: totalDebitCents / 100,
+    totalCredit: totalCreditCents / 100,
+    entryCount,
   };
 }
 

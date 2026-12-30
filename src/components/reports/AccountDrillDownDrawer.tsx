@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, Search, X } from 'lucide-react';
+import { Download, Printer, Search, X } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { downloadTextFile, escapeCsvCell, withUtf8Bom } from '../../core/excelExport';
 import { tx } from '../../core/i18n';
-import type { Account, Language } from '../../core/types';
+import type { Account, CompanyProfile, Language } from '../../core/types';
 import { Button, DataTable, TextField, useDialogA11y } from '../ui';
 
 export interface AccountLedgerRow {
@@ -26,6 +26,9 @@ export interface AccountDrillDownDrawerProps {
   totalDebit: number;
   totalCredit: number;
   fiscalYearLabel: string;
+  openingBalance?: number | undefined;
+  company?: CompanyProfile | undefined;
+  dateAd?: string | undefined;
   language?: Language;
 }
 
@@ -42,6 +45,9 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
   totalDebit,
   totalCredit,
   fiscalYearLabel,
+  openingBalance,
+  company,
+  dateAd,
   language = 'en',
 }) => {
   const [filterQuery, setFilterQuery] = useState('');
@@ -92,6 +98,27 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
     );
   };
 
+  const handleExportPdf = async () => {
+    if (!account) return;
+    const { buildAccountLedgerPdfHtml, printSanitizedHtmlReport } = await import('../../core/ledgerPdfExport');
+    const html = buildAccountLedgerPdfHtml({
+      company,
+      language,
+      account,
+      scopeLabel: fiscalYearLabel,
+      openingBalance,
+      rows: filteredRows,
+      totalDebit,
+      totalCredit,
+      dateAd,
+    });
+    printSanitizedHtmlReport({
+      rawHtml: html,
+      title: `kosh-ledger-${account.code}-${fiscalYearLabel}`,
+      format: 'a4',
+    });
+  };
+
   if (!open || !account || typeof document === 'undefined') return null;
 
   return createPortal(
@@ -132,6 +159,17 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               CSV
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="primary"
+              onClick={() => void handleExportPdf()}
+              disabled={filteredRows.length === 0}
+              className="whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+              PDF
             </Button>
             <button
               ref={closeBtnRef}

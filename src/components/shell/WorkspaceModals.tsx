@@ -34,7 +34,7 @@ export interface PendingOverrideState {
 export interface WorkspaceModalsProps {
   language: Language;
   state: KoshLedgerState;
-  shortcuts: { key: string; en: string; ne: string }[] & readonly ShortcutEntry[];
+  shortcuts: readonly ShortcutEntry[];
   shortcutsTitleLabel: string;
   activeNav: string;
   activeStaffRole: StaffRole | null;

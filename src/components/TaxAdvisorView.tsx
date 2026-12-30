@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -43,6 +43,12 @@ import { RecurringTemplateModal } from './compliance/RecurringTemplateModal';
 import { HowItWorksLink } from './HowItWorksLink';
 import { Button, DataTable, SegmentedTabs, SelectField, TextField, type DataTableColumn } from './ui';
 
+const RecurringExpenseWizardModal = lazy(() =>
+  import('./compliance/RecurringExpenseWizardModal').then((m) => ({
+    default: m.RecurringExpenseWizardModal,
+  }))
+);
+
 interface TaxAdvisorViewProps {
   state: KoshLedgerState;
   language: Language;
@@ -52,7 +58,10 @@ interface TaxAdvisorViewProps {
   onOpenGuide?: (topic: GuideTopicId) => void;
   onNavigate?: (section: NavSection, subTab?: string) => void;
   onOpenDaybookClose?: () => void;
-  onCreateRecurring?: (input: Omit<RecurringTemplate, 'id' | 'createdAtIso' | 'nextDueDateBs'>) => void;
+  onCreateRecurring?: (
+    input: Omit<RecurringTemplate, 'id' | 'createdAtIso' | 'nextDueDateBs'>,
+    options?: { postNow?: boolean }
+  ) => void;
   onToggleRecurring?: (templateId: string) => void;
   onDeleteRecurring?: (templateId: string) => void;
   onPostRecurring?: (templateIds: string[]) => void;
@@ -123,8 +132,9 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
   const [question, setQuestion] = useState(SAMPLE_QUESTIONS[0].en);
   const [answer, setAnswer] = useState(() => answerOfflineTaxQuery(SAMPLE_QUESTIONS[0].en, state));
 
-  // New Recurring Template modal state
+  // New Recurring Template & Expense Wizard modal state
   const [showNewTemplate, setShowNewTemplate] = useState(false);
+  const [showExpenseWizard, setShowExpenseWizard] = useState(false);
   const [tplName, setTplName] = useState('');
   const [tplKind, setTplKind] = useState<RecurringKind>('PURCHASE_TDS');
   const [tplCadence, setTplCadence] = useState<RecurringCadence>('MONTHLY');
@@ -618,9 +628,13 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
                   {tx(language, `Post All Due (${dueTemplates.length})`, `सबै बाँकी पोस्ट (${dueTemplates.length})`)}
                 </Button>
               )}
-              <Button size="sm" variant="primary" onClick={() => setShowNewTemplate(true)}>
+              <Button size="sm" variant="secondary" onClick={() => setShowNewTemplate(true)}>
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'New Schedule', 'नयाँ तालिका')}
+                {tx(language, 'Custom Schedule', 'कस्टम तालिका')}
+              </Button>
+              <Button size="sm" variant="primary" onClick={() => setShowExpenseWizard(true)}>
+                <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'Expense Wizard', 'खर्च विजार्ड')}
               </Button>
             </div>
           </div>
@@ -831,6 +845,22 @@ export const TaxAdvisorView: React.FC<TaxAdvisorViewProps> = ({
         tplError={tplError}
         onSubmit={handleSaveTemplate}
       />
+
+      {showExpenseWizard && (
+        <Suspense fallback={null}>
+          <RecurringExpenseWizardModal
+            open={showExpenseWizard}
+            onClose={() => setShowExpenseWizard(false)}
+            language={language}
+            activeDateAd={state.company.activeDateAd}
+            parties={state.parties}
+            accounts={state.accounts}
+            onComplete={(input, opts) => {
+              onCreateRecurring?.(input, opts);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

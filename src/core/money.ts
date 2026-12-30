@@ -5,6 +5,22 @@
  */
 
 export type Paisa = number;
+export type PaisaBranded = number & { readonly __brand: 'Paisa' };
+
+export function assertSafePaisa(value: number, label = 'Paisa'): PaisaBranded {
+  if (!Number.isInteger(value) || !Number.isSafeInteger(value)) {
+    throw new Error(`${label} must be a safe integer paisa value (got ${String(value)}).`);
+  }
+  return (Object.is(value, -0) ? 0 : value) as PaisaBranded;
+}
+
+export function addPaisa(a: PaisaBranded, b: PaisaBranded): PaisaBranded {
+  return assertSafePaisa(a + b, 'Paisa sum');
+}
+
+export function subPaisa(a: PaisaBranded, b: PaisaBranded): PaisaBranded {
+  return assertSafePaisa(a - b, 'Paisa difference');
+}
 
 export function assertFiniteNumber(value: number, label: string): number {
   if (!Number.isFinite(value)) {
@@ -18,7 +34,8 @@ function decimalToScaledBigInt(value: number): { digits: bigint; scale: number }
   const raw = String(value).trim();
   const neg = raw.startsWith('-');
   const unsigned = neg || raw.startsWith('+') ? raw.slice(1) : raw;
-  const [mantissa, expPart] = unsigned.toLowerCase().split('e');
+  const [rawMantissa, expPart] = unsigned.toLowerCase().split('e');
+  const mantissa = rawMantissa ?? '0';
   const exp = expPart ? Number(expPart) : 0;
   const dotIdx = mantissa.indexOf('.');
   const fracLen = dotIdx === -1 ? 0 : mantissa.length - dotIdx - 1;
@@ -140,12 +157,14 @@ export function allocatePaisaByWeights(totalPaisa: Paisa, weights: number[]): Pa
 
   const extra = new Array<number>(weights.length).fill(0);
   for (let i = 0; i < sortedByRem.length && remaining > 0; i++) {
-    extra[sortedByRem[i].index] += 1;
+    const share = sortedByRem[i];
+    if (!share) break;
+    extra[share.index] = (extra[share.index] ?? 0) + 1;
     remaining -= 1;
   }
 
   return shares.map((s) => {
-    const val = sign * (s.floorVal + extra[s.index]);
+    const val = sign * (s.floorVal + (extra[s.index] ?? 0));
     return Object.is(val, -0) ? 0 : val;
   });
 }

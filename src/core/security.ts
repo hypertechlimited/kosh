@@ -1,5 +1,5 @@
 import type { KoshLedgerState } from './types';
-import type { RolePermissionMatrix, StaffPinUser, StaffRole } from './securityRbac';
+import { ALL_STAFF_ROLES, type RolePermissionMatrix, type StaffPinUser, type StaffRole } from './securityRbac';
 
 export const IMPORT_LIMITS = {
   MAX_BACKUP_BYTES: 10 * 1024 * 1024, // 10 MB
@@ -107,15 +107,15 @@ export function redactSensitiveLedgerFields(state: KoshLedgerState): KoshLedgerS
 /**
  * Base64 helpers that work identically in browser and Node.js test environments.
  */
-function bytesToBase64(bytes: Uint8Array): string {
+export function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
+    binary += String.fromCharCode(bytes[i] ?? 0);
   }
   return btoa(binary);
 }
 
-function base64ToBytes(b64: string): Uint8Array {
+export function base64ToBytes(b64: string): Uint8Array {
   const binary = atob(b64);
   const out = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
@@ -124,7 +124,7 @@ function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+export function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   return copy.buffer;
@@ -139,7 +139,7 @@ function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function deriveAesKey(passphrase: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
+export async function deriveAesKey(passphrase: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
   const baseKey = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(passphrase),
@@ -338,7 +338,7 @@ export function generateRecoveryKey(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   let chars = '';
   for (let i = 0; i < bytes.length; i += 1) {
-    chars += RECOVERY_ALPHABET[bytes[i] % RECOVERY_ALPHABET.length];
+    chars += RECOVERY_ALPHABET[(bytes[i] ?? 0) % RECOVERY_ALPHABET.length] ?? 'A';
   }
   return `${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}-${chars.slice(12, 16)}`;
 }
@@ -666,8 +666,10 @@ export async function verifyPinAttempt(
   };
 }
 
+const VALID_PIN_ROLES = new Set<string>(ALL_STAFF_ROLES);
+
 export function pinStorageKey(workspaceId?: string): string {
-  const clean = workspaceId?.trim();
+  const clean = (workspaceId ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
   if (!clean || clean === 'default') return PIN_STORAGE_KEY;
   return `${PIN_STORAGE_KEY}::${clean}`;
 }
@@ -681,16 +683,44 @@ export function loadPinLockConfig(workspaceId?: string): PinLockConfig | null {
         ? null
         : window.localStorage.getItem(PIN_STORAGE_KEY));
     if (!raw) return null;
-    const parsed = safeJsonParse<PinLockConfig>(raw, 16_384);
-    if (
-      !parsed ||
-      typeof parsed.enabled !== 'boolean' ||
-      typeof parsed.salt !== 'string' ||
-      typeof parsed.hash !== 'string'
-    ) {
+    const isStr = (v: unknown, max: number, min = 1): v is string =>
+      typeof v === 'string' && v.length >= min && v.length <= max;
+    const clampInt = (v: unknown, min: number, max: number, fallback: number): number =>
+      typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.floor(v))) : fallback;
+
+    const parsed = safeJsonParse<Partial<PinLockConfig>>(raw, 16_384);
+    if (!parsed || typeof parsed.enabled !== 'boolean' || !isStr(parsed.salt, 256) || !isStr(parsed.hash, 256)) {
       return null;
     }
-    return parsed;
+    const staffUsers = Array.isArray(parsed.staffUsers)
+      ? parsed.staffUsers.filter(
+          (u): u is StaffPinUser =>
+            Boolean(u) &&
+            typeof u === 'object' &&
+            isStr(u.id, 64) &&
+            isStr(u.name, 120, 0) &&
+            typeof u.role === 'string' &&
+            VALID_PIN_ROLES.has(u.role) &&
+            isStr(u.salt, 256) &&
+            isStr(u.hash, 256) &&
+            typeof u.iterations === 'number' &&
+            Number.isFinite(u.iterations) &&
+            u.iterations >= 10_000
+        )
+      : undefined;
+    return {
+      ...parsed,
+      enabled: parsed.enabled,
+      salt: parsed.salt,
+      hash: parsed.hash,
+      iterations: typeof parsed.iterations === 'number' && Number.isFinite(parsed.iterations) && parsed.iterations >= 10_000
+        ? Math.min(2_000_000, Math.floor(parsed.iterations))
+        : PBKDF2_PIN_ITERATIONS,
+      autoLockMinutes: clampInt(parsed.autoLockMinutes, 1, 1440, 15),
+      failedAttempts: clampInt(parsed.failedAttempts, 0, 1000, 0),
+      lockedUntilMs: clampInt(parsed.lockedUntilMs, 0, Number.MAX_SAFE_INTEGER, 0),
+      ...(staffUsers ? { staffUsers } : {}),
+    };
   } catch {
     return null;
   }

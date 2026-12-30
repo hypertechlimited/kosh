@@ -12,8 +12,11 @@
     "lint": "tsc --noEmit",
     "lint:eslint": "eslint src server.ts scripts",
     "test": "tsx --test \"src/**/*.test.ts\"",
-    "verify": "npm run lint && npm run lint:eslint && npm run design && npm run check:docs && npm test && npm run build && npm run budget",
+    "verify": "npm run lint && npm run check:strict-core && npm run lint:eslint && npm run design && npm run health && npm run check:docs && npm test && npm run build && npm run budget",
     "design": "node scripts/check-design-rules.mjs",
+    "health": "node scripts/check-code-health.mjs",
+    "check:strict": "node scripts/check-strict-ts-ratchet.mjs",
+    "check:strict-core": "node scripts/check-strict-core.mjs",
     "check:docs": "node scripts/check-docs.mjs",
     "metrics": "node scripts/update-metrics.mjs",
     "budget": "node scripts/check-bundle-budget.mjs"

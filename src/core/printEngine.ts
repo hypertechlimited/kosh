@@ -10,50 +10,23 @@ export interface PrintPageSpec {
   labelNe: string;
 }
 
+const PAGE_SPECS: Record<ExtendedPrintFormat, [string, string, string, string]> = {
+  '58mm': ['58mm auto; margin: 1.5mm;', '55mm', '58mm Thermal', '५८ मिमी थर्मल'],
+  '80mm': ['80mm auto; margin: 2mm;', '76mm', '80mm Thermal', '८० मिमी थर्मल'],
+  a5: ['A5 portrait; margin: 7mm;', '134mm', 'A5 Half', 'A5 आधा'],
+  'a5-2up': ['A4 landscape; margin: 6mm;', '100%', '2-up A5 on A4', 'A4 मा २-प्रति A5'],
+  a4: ['A4 portrait; margin: 9mm;', '100%; max-width: 192mm', 'A4 B2B', 'A4 B2B'],
+};
+
 export function getPrintPageSpec(format: ExtendedPrintFormat): PrintPageSpec {
-  switch (format) {
-    case '58mm':
-      return {
-        format: '58mm',
-        pageCss: '@page { size: 58mm auto; margin: 1.5mm; }',
-        bodyWidthCss: 'width: 55mm; margin: 0 auto;',
-        labelEn: '58mm Thermal',
-        labelNe: '५८ मिमी थर्मल',
-      };
-    case '80mm':
-      return {
-        format: '80mm',
-        pageCss: '@page { size: 80mm auto; margin: 2mm; }',
-        bodyWidthCss: 'width: 76mm; margin: 0 auto;',
-        labelEn: '80mm Thermal',
-        labelNe: '८० मिमी थर्मल',
-      };
-    case 'a5':
-      return {
-        format: 'a5',
-        pageCss: '@page { size: A5 portrait; margin: 7mm; }',
-        bodyWidthCss: 'width: 134mm; margin: 0 auto;',
-        labelEn: 'A5 Half',
-        labelNe: 'A5 आधा',
-      };
-    case 'a5-2up':
-      return {
-        format: 'a5-2up',
-        pageCss: '@page { size: A4 landscape; margin: 6mm; }',
-        bodyWidthCss: 'width: 100%; margin: 0 auto;',
-        labelEn: '2-up A5 on A4',
-        labelNe: 'A4 मा २-प्रति A5',
-      };
-    case 'a4':
-    default:
-      return {
-        format: 'a4',
-        pageCss: '@page { size: A4 portrait; margin: 9mm; }',
-        bodyWidthCss: 'width: 100%; max-width: 192mm; margin: 0 auto;',
-        labelEn: 'A4 B2B',
-        labelNe: 'A4 B2B',
-      };
-  }
+  const [page, width, labelEn, labelNe] = PAGE_SPECS[format] ?? PAGE_SPECS.a4;
+  return {
+    format: PAGE_SPECS[format] ? format : 'a4',
+    pageCss: `@page { size: ${page} }`,
+    bodyWidthCss: `width: ${width}; margin: 0 auto;`,
+    labelEn,
+    labelNe,
+  };
 }
 
 export function getCopyLabels(
@@ -99,49 +72,75 @@ export function escapePrintHtmlText(raw: string): string {
  * before injecting into the isolated print iframe. Pure string sanitizer so it is
  * directly unit- and fuzz-testable in Node without jsdom.
  */
-export function sanitizePrintHtmlFragment(rawHtml: string): string {
-  const activeTagRe =
-    /<\s*(script|iframe|object|embed|applet|base|link|meta|template|noscript|foreignobject|animate|animatemotion|animatetransform|set|handler)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi;
-  const activeOpenTagRe =
-    /<\s*(script|iframe|object|embed|applet|base|link|meta|template|noscript|foreignobject|animate|animatemotion|animatetransform|set|handler)\b[^>]*\/?\s*>/gi;
-  const eventAttrRe = /\s+on[a-z0-9_-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
-  const dangerousSchemeAttrRe =
-    /\s+(href|src|xlink:href|action|formaction|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
-  const srcdocAttrRe = /\s+srcdoc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+const BLOCKED_TAGS =
+  'script|iframe|object|embed|applet|base|link|meta|template|noscript|foreignobject|animate|animatemotion|animatetransform|set|handler|math|maction|style';
+const ACTIVE_TAG_RE = new RegExp(`<\\s*(${BLOCKED_TAGS})\\b[^>]*>[\\s\\S]*?<\\s*\\/\\s*\\1\\s*>`, 'gi');
+const ACTIVE_OPEN_TAG_RE = new RegExp(`<\\s*(${BLOCKED_TAGS}|use)\\b[^>]*\\/?\\s*>`, 'gi');
+const COMMENT_RE = /<!--[\s\S]*?-->/g;
+const EVENT_ATTR_RE = /\s+on[a-z0-9_-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+const DANGEROUS_ATTR_RE = /\s+(href|src|srcset|background|xlink:href|action|formaction|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+const STYLE_ATTR_RE = /\s+style\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+const SRCDOC_ATTR_RE = /\s+srcdoc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+const BAD_URL_TOKENS = ['javascript:', 'vbscript:', 'data:text/html', 'data:image/svg+xml'];
+const BAD_STYLE_TOKENS = ['expression(', 'javascript:', 'vbscript:', 'data:text/html', '@import'];
 
-  const isDangerousUrl = (rawUrl: string): boolean => {
-    const entityDecoded = rawUrl
-      .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-      .replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)));
-    let decoded = '';
-    for (let i = 0; i < entityDecoded.length; i += 1) {
-      const ch = entityDecoded.charCodeAt(i);
-      if (ch > 0x20) decoded += entityDecoded[i];
-    }
-    const lower = decoded.toLowerCase();
-    return (
-      lower.startsWith('javascript:') ||
-      lower.startsWith('vbscript:') ||
-      lower.startsWith('data:text/html') ||
-      lower.startsWith('data:image/svg+xml')
-    );
+function normalizeForCheck(rawVal: string): string {
+  const dec = rawVal
+    .replace(/&#x([0-9a-f]+);?/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/&#(\d+);?/g, (_, d: string) => String.fromCharCode(parseInt(d, 10)));
+  let out = '';
+  for (let i = 0; i < dec.length; i += 1) {
+    if (dec.charCodeAt(i) > 0x20) out += dec[i];
+  }
+  return out.toLowerCase();
+}
+
+export function sanitizePrintHtmlFragment(rawHtml: string): string {
+  const stripIfBad = (tokens: readonly string[]) => (full: string, _a: string, dq?: string, sq?: string, bare?: string) => {
+    const low = normalizeForCheck(dq ?? sq ?? bare ?? '');
+    return tokens.some((t) => low.includes(t)) ? '' : full;
   };
+  const dropUrl = stripIfBad(BAD_URL_TOKENS);
+  const dropStyle = (full: string, dq?: string, sq?: string, bare?: string) =>
+    stripIfBad(BAD_STYLE_TOKENS)(full, 'style', dq, sq, bare);
 
   let clean = String(rawHtml ?? '');
-  for (let pass = 0; pass < 4; pass += 1) {
+  for (let pass = 0; pass < 5; pass += 1) {
     const before = clean;
     clean = clean
-      .replace(activeTagRe, '')
-      .replace(activeOpenTagRe, '')
-      .replace(eventAttrRe, '')
-      .replace(srcdocAttrRe, '')
-      .replace(dangerousSchemeAttrRe, (full, _attr, dq, sq, bare) => {
-        const val = dq ?? sq ?? bare ?? '';
-        return isDangerousUrl(val) ? '' : full;
-      });
+      .replace(COMMENT_RE, '')
+      .replace(ACTIVE_TAG_RE, '')
+      .replace(ACTIVE_OPEN_TAG_RE, '')
+      .replace(EVENT_ATTR_RE, '')
+      .replace(SRCDOC_ATTR_RE, '')
+      .replace(DANGEROUS_ATTR_RE, dropUrl)
+      .replace(STYLE_ATTR_RE, dropStyle);
     if (clean === before) break;
   }
   return clean;
+}
+
+function collectSafeHostStyles(): string {
+  const parts: string[] = [];
+  const nodes = document.querySelectorAll('style, link[rel="stylesheet"]');
+  for (const node of Array.from(nodes)) {
+    if (node.tagName === 'STYLE') {
+      const css = (node.textContent ?? '').replace(/<\s*\/\s*style/gi, '<\\/style');
+      if (css.trim()) parts.push(`<style>${css}</style>`);
+    } else if (node.tagName === 'LINK') {
+      const rawHref = node.getAttribute('href') ?? '';
+      if (!rawHref) continue;
+      try {
+        const resolved = new URL(rawHref, window.location.href);
+        if (resolved.origin === window.location.origin && (resolved.protocol === 'http:' || resolved.protocol === 'https:')) {
+          parts.push(`<link rel="stylesheet" href="${escapePrintHtmlText(resolved.href)}" />`);
+        }
+      } catch {
+        // drop unparseable stylesheet URLs
+      }
+    }
+  }
+  return parts.join('\n');
 }
 
 /**
@@ -160,10 +159,8 @@ export function printElementIsolated(params: {
   const safeTitle = escapePrintHtmlText(sanitizePrintFileTitle(params.title));
   const safeBodyHtml = sanitizePrintHtmlFragment(params.element.innerHTML);
 
-  // Clone stylesheets from the host document so Tailwind classes & self-hosted Devanagari fonts carry into the print frame
-  const styleNodes = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
-    .map((node) => node.outerHTML)
-    .join('\n');
+  // Transfer only same-origin stylesheets & breakout-escaped inline styles into the print frame
+  const styleNodes = collectSafeHostStyles();
 
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');

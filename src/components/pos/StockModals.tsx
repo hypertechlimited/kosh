@@ -1,4 +1,5 @@
 import type React from 'react';
+import { Camera } from 'lucide-react';
 import { getCustomFieldsForEntity } from '../../core/customization';
 import { tx } from '../../core/i18n';
 import { getItemGodownStockMap } from '../../core/irdEngine';
@@ -64,6 +65,8 @@ export interface StockModalsProps {
   onSetAdjReason: (v: string) => void;
   adjError: string;
   onSubmitAdj: (e: React.FormEvent) => void;
+  onOpenStockVerifyScan?: (() => void) | undefined;
+  verifiedScanSummary?: string | undefined;
 }
 
 export function StockModals({
@@ -125,6 +128,8 @@ export function StockModals({
   onSetAdjReason,
   adjError,
   onSubmitAdj,
+  onOpenStockVerifyScan,
+  verifiedScanSummary,
 }: StockModalsProps) {
   const adjSelectedItem = inventory.find((i) => i.id === adjItemId);
   const adjGodownStockMap =
@@ -337,7 +342,23 @@ export function StockModals({
             {adjError}
           </div>
         )}
+        {verifiedScanSummary && (
+          <div className="p-2.5 text-xs font-mono text-status-positive bg-status-positive-soft border border-status-positive-border rounded">
+            {verifiedScanSummary}
+          </div>
+        )}
         <form onSubmit={onSubmitAdj} className="space-y-3">
+          {onOpenStockVerifyScan && (
+            <div className="flex items-center justify-between gap-2 pb-1">
+              <span className="text-xs text-ink-muted">
+                {tx(language, 'Verify SKU & count via camera barcode scan.', 'क्यामेरा बारकोड स्क्यानबाट SKU र संख्या प्रमाणित गर्नुहोस्।')}
+              </span>
+              <Button type="button" size="xs" variant="secondary" onClick={onOpenStockVerifyScan}>
+                <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'Scan Barcode', 'बारकोड स्क्यान')}
+              </Button>
+            </div>
+          )}
           <SelectField
             id="adj-sku"
             label={tx(language, 'Inventory SKU', 'सामान (SKU)')}

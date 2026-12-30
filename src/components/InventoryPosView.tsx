@@ -171,6 +171,10 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   const [scanFeedback, setScanFeedback] = useState<{ type: 'added' | 'error'; text: string } | null>(null);
   const [unknownScannedCode, setUnknownScannedCode] = useState<string | null>(null);
   const [cameraScanOpen, setCameraScanOpen] = useState(false);
+  const [lookupScanOpen, setLookupScanOpen] = useState(false);
+  const [stockVerifyScanOpen, setStockVerifyScanOpen] = useState(false);
+  const [lookupItemId, setLookupItemId] = useState<string | null>(null);
+  const [verifiedScanSummary, setVerifiedScanSummary] = useState('');
   const [productAddScanOpen, setProductAddScanOpen] = useState(false);
   const [cart, setCart] = useState<CreateInvoiceLineInput[]>([]);
   const [partyId, setPartyId] = useState(
@@ -385,6 +389,70 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
     scanInputRef.current?.focus();
     return Boolean(added);
   };
+
+  const lookupScannedCode = (raw: string): boolean => {
+    const q = raw.trim().toLowerCase();
+    if (!q) return false;
+    const matched =
+      state.inventory.find((i) => i.barcode && i.barcode.trim().toLowerCase() === q) ??
+      state.inventory.find((i) => i.sku.trim().toLowerCase() === q);
+    if (!matched) {
+      setUnknownScannedCode(raw.trim());
+      setScanFeedback({
+        type: 'error',
+        text: tx(language, `Lookup: no item matches "${raw}"`, `खोज: "${raw}" सँग मिल्ने सामान भेटिएन`),
+      });
+      return false;
+    }
+    setUnknownScannedCode(null);
+    setLookupItemId(matched.id);
+    setScanFeedback(null);
+    return true;
+  };
+
+  const verifyStockInScannedCode = (raw: string): boolean => {
+    const q = raw.trim().toLowerCase();
+    if (!q) return false;
+    const matched =
+      state.inventory.find((i) => i.barcode && i.barcode.trim().toLowerCase() === q) ??
+      state.inventory.find((i) => i.sku.trim().toLowerCase() === q);
+    if (!matched) {
+      setAdjError(tx(language, `No inventory SKU matches barcode "${raw}".`, `"${raw}" बारकोड सँग मिल्ने SKU भेटिएन।`));
+      return false;
+    }
+    setAdjError('');
+    setAdjDirection('ADJUSTMENT_IN');
+    if (adjItemId === matched.id && showAdjModal) {
+      const nextQty = Math.max(1, (Number(adjQty) || 0) + 1);
+      setAdjQty(String(nextQty));
+      setVerifiedScanSummary(
+        tx(
+          language,
+          `Verified ${matched.sku} (${matched.name}) · Count: ${nextQty} ${matched.unit}`,
+          `प्रमाणित ${matched.sku} (${matched.name}) · गणना: ${nextQty} ${matched.unit}`
+        )
+      );
+    } else {
+      setAdjItemId(matched.id);
+      setAdjBatchNo('');
+      setAdjQty('1');
+      if (!adjReason) {
+        setAdjReason(tx(language, 'Barcode stock-in verification', 'बारकोड स्टक-इन प्रमाणिकरण'));
+      }
+      if (!adjGodownId && godowns[0]) setAdjGodownId(godowns[0].id);
+      setVerifiedScanSummary(
+        tx(
+          language,
+          `Verified ${matched.sku} (${matched.name}) · Current stock: ${matched.stockQty} ${matched.unit}`,
+          `प्रमाणित ${matched.sku} (${matched.name}) · हालको स्टक: ${matched.stockQty} ${matched.unit}`
+        )
+      );
+      setShowAdjModal(true);
+    }
+    return true;
+  };
+
+  const lookupItem = lookupItemId ? state.inventory.find((i) => i.id === lookupItemId) ?? null : null;
 
   const submitPosCheckout = (allowOverride: boolean) => {
     setPosError('');
@@ -652,6 +720,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
             disabled={readOnlyAuditor}
             onClick={() => {
               setAdjError('');
+              setVerifiedScanSummary('');
               if (!adjItemId && state.inventory[0]) setAdjItemId(state.inventory[0].id);
               if (!adjGodownId && godowns[0]) setAdjGodownId(godowns[0].id);
               setShowAdjModal(true);
@@ -659,6 +728,21 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           >
             <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
             {tx(language, 'Stock Adjustment', 'स्टक मिलान')}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={readOnlyAuditor}
+            onClick={() => {
+              setAdjError('');
+              setVerifiedScanSummary('');
+              setAdjDirection('ADJUSTMENT_IN');
+              if (!adjGodownId && godowns[0]) setAdjGodownId(godowns[0].id);
+              setStockVerifyScanOpen(true);
+            }}
+          >
+            <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+            {tx(language, 'Verify Stock-In', 'स्टक-इन स्क्यान')}
           </Button>
           {onBulkImportSkus && (
             <Button size="sm" variant="secondary" disabled={readOnlyAuditor} onClick={() => setShowImportSkuCsv(true)}>
@@ -714,6 +798,18 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
             addScannedCode(raw);
           }}
           onOpenCameraScan={() => setCameraScanOpen(true)}
+          onOpenLookupScan={() => setLookupScanOpen(true)}
+          lookupItem={lookupItem}
+          onClearLookup={() => setLookupItemId(null)}
+          onAdjustLookupStock={(itemId) => {
+            setAdjError('');
+            setVerifiedScanSummary('');
+            setAdjItemId(itemId);
+            setAdjDirection('ADJUSTMENT_IN');
+            setAdjQty('1');
+            if (!adjGodownId && godowns[0]) setAdjGodownId(godowns[0].id);
+            setShowAdjModal(true);
+          }}
           scanFeedback={scanFeedback}
           unknownBarcode={unknownScannedCode}
           onQuickAddUnknownBarcode={(code) => {
@@ -1039,6 +1135,8 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
             onSetAdjReason={setAdjReason}
             adjError={adjError}
             onSubmitAdj={handleConfirmAdjustment}
+            onOpenStockVerifyScan={() => setStockVerifyScanOpen(true)}
+            verifiedScanSummary={verifiedScanSummary || undefined}
           />
         </Suspense>
       )}
@@ -1125,6 +1223,31 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           setSkuError('');
           setShowAddSku(true);
         }}
+      />
+      <ScanModal
+        open={lookupScanOpen}
+        onClose={() => setLookupScanOpen(false)}
+        onDetected={lookupScannedCode}
+        language={language}
+        title={tx(language, 'POS Price & Stock Lookup', 'POS मूल्य र मौज्दात जाँच')}
+        hint={tx(
+          language,
+          'Scan any barcode (EAN, UPC, Code 128/39, QR) to inspect retail rate, stock on hand, rack location, and tax status without adding to the bill.',
+          'बिलमा नथपी खुद्रा दर, मौज्दात, र्‍याक र कर स्थिति हेर्न बारकोड स्क्यान गर्नुहोस्।'
+        )}
+      />
+      <ScanModal
+        open={stockVerifyScanOpen}
+        onClose={() => setStockVerifyScanOpen(false)}
+        onDetected={verifyStockInScannedCode}
+        allowContinuous
+        language={language}
+        title={tx(language, 'Verify Stock-In Barcode', 'स्टक-इन बारकोड प्रमाणिकरण')}
+        hint={tx(
+          language,
+          'Scan incoming cartons or units to auto-select the SKU for Stock-In (+). Enable Multi-scan to increment the verified quantity with each scan.',
+          'सामान स्क्यान गरी स्टक-इन (+) को लागि SKU छान्नुहोस्। हरेक स्क्यानमा संख्या बढाउन Multi-scan खोल्नुहोस्।'
+        )}
       />
       {transferChallan && (
         <Suspense fallback={null}>

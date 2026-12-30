@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client", "vite-plugin-pwa/client"],
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true
+  },
+  "include": [
+    "src/core/result.ts",
+    "src/core/money.ts",
+    "src/core/hash.ts",
+    "src/core/security.ts",
+    "src/core/printEngine.ts",
+    "src/core/xlsxWriter.ts",
+    "src/core/ird/auditAndSeq.ts",
+    "src/core/ledgerWorker.worker.ts",
+    "src/core/ledgerWorkerClient.ts",
+    "src/storage/ledgerCrypto.ts",
+    "src/core/waveA_hardening.test.ts",
+    "src/core/waveB_workerAndCrypto.test.ts"
+  ]
+}

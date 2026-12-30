@@ -44,9 +44,11 @@ export function sha256Hex(message: string): string {
       w[i] = view.getUint32(offset + i * 4, false);
     }
     for (let i = 16; i < 64; i++) {
-      const s0 = rotr(7, w[i - 15]) ^ rotr(18, w[i - 15]) ^ (w[i - 15] >>> 3);
-      const s1 = rotr(17, w[i - 2]) ^ rotr(19, w[i - 2]) ^ (w[i - 2] >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      const w15 = w[i - 15] ?? 0;
+      const w2 = w[i - 2] ?? 0;
+      const s0 = rotr(7, w15) ^ rotr(18, w15) ^ (w15 >>> 3);
+      const s1 = rotr(17, w2) ^ rotr(19, w2) ^ (w2 >>> 10);
+      w[i] = ((w[i - 16] ?? 0) + s0 + (w[i - 7] ?? 0) + s1) >>> 0;
     }
 
     let a = h0;
@@ -61,7 +63,7 @@ export function sha256Hex(message: string): string {
     for (let i = 0; i < 64; i++) {
       const S1 = rotr(6, e) ^ rotr(11, e) ^ rotr(25, e);
       const ch = (e & f) ^ (~e & g);
-      const temp1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+      const temp1 = (h + S1 + ch + (K[i] ?? 0) + (w[i] ?? 0)) >>> 0;
       const S0 = rotr(2, a) ^ rotr(13, a) ^ rotr(22, a);
       const maj = (a & b) ^ (a & c) ^ (b & c);
       const temp2 = (S0 + maj) >>> 0;

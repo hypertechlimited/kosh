@@ -315,7 +315,7 @@ export function CommandPalette({
                 role="option"
                 className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 text-left text-sm transition-colors ${
                   active
-                    ? 'bg-teal-700 text-white'
+                    ? 'bg-accent-primary text-white dark:text-slate-950'
                     : 'text-ink-primary hover:bg-surface-muted'
                 }`}
               >
@@ -326,7 +326,7 @@ export function CommandPalette({
                   {(cmd.metaEn || cmd.metaNe) && (
                     <div
                       className={`truncate text-xs font-mono tabular-nums mt-0.5 ${
-                        active ? 'text-teal-100' : 'text-ink-muted'
+                        active ? 'text-slate-300 dark:text-slate-600' : 'text-ink-muted'
                       }`}
                     >
                       {isNe ? cmd.metaNe : cmd.metaEn}
@@ -335,7 +335,7 @@ export function CommandPalette({
                 </div>
                 <span
                   className={`shrink-0 text-xs ${
-                    active ? 'text-teal-100' : 'text-slate-500'
+                    active ? 'text-slate-300 dark:text-slate-600' : 'text-ink-muted'
                   }`}
                 >
                   {isNe ? cmd.hintNe : cmd.hintEn}

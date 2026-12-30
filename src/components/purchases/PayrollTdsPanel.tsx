@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Printer, Upload } from 'lucide-react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Download, Printer, SlidersHorizontal, Upload } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { downloadTextFile } from '../../core/excelExport';
 import { tx } from '../../core/i18n';
@@ -7,6 +7,10 @@ import { parseStrictAmount } from '../../core/money';
 import { calculateNepalSalaryTds2083, getDefaultTaxRulePack, SalaryTdsInput } from '../../core/nepalTaxSuite';
 import { KoshLedgerState, Language, PayrollRecord, TaxSlabScheme } from '../../core/types';
 import { Button, DataTable, SelectField, StatusLabel, TextField } from '../ui';
+
+const TaxSlabConfigModal = lazy(() =>
+  import('./TaxSlabConfigModal').then((m) => ({ default: m.TaxSlabConfigModal }))
+);
 
 export interface PayrollTdsPanelProps {
   state: KoshLedgerState;
@@ -40,6 +44,7 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
   onApplyTaxRulePack,
 }) => {
   const [rulePackMsg, setRulePackMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [showSlabConfig, setShowSlabConfig] = useState(false);
   const [empName, setEmpName] = useState('');
   const [empPan, setEmpPan] = useState('');
   const [annualGross, setAnnualGross] = useState('840000');
@@ -84,6 +89,37 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
       rulePack: state.taxRulePack,
     });
   }, [annualGross, isCouple, isSsf, isFemale, annualRet, annualLifeIns, annualHealthIns, taxSlabScheme, state.taxRulePack]);
+
+  const altScheme: TaxSlabScheme =
+    taxSlabScheme === 'FY_2083_84_UNIFIED' ? 'FY_2082_83_CLASSIC' : 'FY_2083_84_UNIFIED';
+
+  const altSalary = useMemo(() => {
+    const gross = parseStrictAmount(annualGross, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    const ret = parseStrictAmount(annualRet, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    const life = parseStrictAmount(annualLifeIns, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    const health = parseStrictAmount(annualHealthIns, { allowEmpty: true, emptyValue: 0, allowZero: true });
+    return calculateNepalSalaryTds2083({
+      annualGrossSalary: gross.ok ? gross.value : 0,
+      isMarriedCouple: isCouple,
+      isSsfEnrolled: isSsf,
+      isFemaleResident: isFemale,
+      annualRetirementContribution: ret.ok ? ret.value : 0,
+      annualLifeInsurancePremium: life.ok ? life.value : 0,
+      annualHealthInsurancePremium: health.ok ? health.value : 0,
+      taxSlabScheme: altScheme,
+      ...(state.taxRulePack ? { rulePack: state.taxRulePack } : {}),
+    });
+  }, [annualGross, isCouple, isSsf, isFemale, annualRet, annualLifeIns, annualHealthIns, altScheme, state.taxRulePack]);
+
+  const effectiveRatePct =
+    liveSalary.annualGrossSalary > 0
+      ? (liveSalary.netAnnualTax / liveSalary.annualGrossSalary) * 100
+      : 0;
+  const takeHomePct =
+    liveSalary.monthlyGross > 0
+      ? (liveSalary.monthlyNetPay / liveSalary.monthlyGross) * 100
+      : 0;
+  const regimeDeltaAnnual = liveSalary.netAnnualTax - altSalary.netAnnualTax;
 
   const handleSubmitPayroll = (e: React.FormEvent) => {
     e.preventDefault();
@@ -265,6 +301,20 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
                 {formatNpr(liveSalary.monthlyNetPay, true, language)}
               </span>
             </div>
+            <div className="flex flex-wrap justify-between gap-2 pt-1.5 border-t border-border-hairline text-ink-muted font-mono tabular-nums">
+              <span>
+                {tx(language, 'Eff. Tax', 'प्रभावी कर')}: <strong className="text-ink-primary">{effectiveRatePct.toFixed(1)}%</strong>
+              </span>
+              <span>
+                {tx(language, 'Take-Home', 'हातमा आउने')}: <strong className="text-ink-primary">{takeHomePct.toFixed(1)}%</strong>
+              </span>
+              <span>
+                {tx(language, 'vs', 'बनाम')} {altScheme === 'FY_2083_84_UNIFIED' ? '2083/84' : '2082/83'}:{' '}
+                <strong className={regimeDeltaAnnual <= 0 ? 'text-status-positive' : 'text-status-caution'}>
+                  {regimeDeltaAnnual <= 0 ? '-' : '+'}{formatNpr(Math.abs(regimeDeltaAnnual), false, language)}/yr
+                </strong>
+              </span>
+            </div>
           </div>
 
           <Button type="submit" size="sm" variant="primary" className="w-full" disabled={readOnlyAuditor}>
@@ -316,6 +366,20 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
           )}
 
           <div className="flex flex-wrap items-center gap-2">
+            {onApplyTaxRulePack && !readOnlyAuditor && (
+              <Button
+                type="button"
+                size="xs"
+                variant="primary"
+                onClick={() => {
+                  setRulePackMsg(null);
+                  setShowSlabConfig(true);
+                }}
+              >
+                <SlidersHorizontal className="w-3 h-3" aria-hidden="true" />
+                {tx(language, 'Configure Slabs', 'स्ल्याब कन्फिग')}
+              </Button>
+            )}
             <Button
               type="button"
               size="xs"
@@ -471,6 +535,30 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
           />
         </div>
       </section>
+
+      {showSlabConfig && onApplyTaxRulePack && (
+        <Suspense fallback={null}>
+          <TaxSlabConfigModal
+            open={showSlabConfig}
+            onClose={() => setShowSlabConfig(false)}
+            language={language}
+            company={state.company}
+            activePack={state.taxRulePack}
+            fiscalYear={state.company.fiscalYear}
+            onSaveRulePack={(rawJson) => {
+              onApplyTaxRulePack(rawJson);
+              setRulePackMsg({
+                ok: true,
+                text: tx(
+                  language,
+                  'Custom IRD tax slabs applied and logged to audit trail.',
+                  'कस्टम कर स्ल्याब लागू भई अडिट लगमा सुरक्षित गरियो।'
+                ),
+              });
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

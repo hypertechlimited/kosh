@@ -70,7 +70,7 @@ export function appendAuditLog(
   }
 ): AuditLogEntry[] {
   const seq = logs.length + 1;
-  const prevHash = logs.length > 0 ? logs[logs.length - 1].entryHash : GENESIS_HASH;
+  const prevHash = logs[logs.length - 1]?.entryHash ?? GENESIS_HASH;
   const entryHash = computeAuditHash({
     seq,
     timestampIso: params.timestampIso,
@@ -107,6 +107,7 @@ export function verifyAuditChain(logs: AuditLogEntry[]): {
   let expectedPrev = GENESIS_HASH;
   for (let i = 0; i < logs.length; i++) {
     const entry = logs[i];
+    if (!entry) break;
     if (entry.seq !== i + 1 || entry.prevHash !== expectedPrev) {
       return { valid: false, checkedCount: i, brokenAtSeq: entry.seq };
     }
@@ -290,9 +291,9 @@ export function updateCompanyProfile(
   }
   const nextActiveDateAd = updates.activeDateAd ?? state.company.activeDateAd;
   const fyResolution = resolveEffectiveFiscalYear({
-    activeDateAd: nextActiveDateAd,
+    ...(nextActiveDateAd !== undefined ? { activeDateAd: nextActiveDateAd } : {}),
     fiscalYearMode: nextMode,
-    manualFiscalYear: candidateManualFy,
+    ...(candidateManualFy !== undefined ? { manualFiscalYear: candidateManualFy } : {}),
     fallbackFiscalYear: state.company.fiscalYear,
   });
   const previousFy = state.company.fiscalYear;
@@ -307,10 +308,11 @@ export function updateCompanyProfile(
     operatorName: updates.operatorName !== undefined ? updates.operatorName.trim() || state.company.operatorName : state.company.operatorName,
     fiscalYear: fyResolution.fiscalYear,
     fiscalYearMode: fyResolution.mode,
-    ...(fyResolution.mode === 'MANUAL' && candidateManualFy
-      ? { manualFiscalYear: candidateManualFy }
-      : { manualFiscalYear: undefined }),
+    ...(fyResolution.mode === 'MANUAL' && candidateManualFy ? { manualFiscalYear: candidateManualFy } : {}),
   };
+  if (fyResolution.mode !== 'MANUAL') {
+    delete nextCompany.manualFiscalYear;
+  }
 
   const ensureFySeq = (map: Record<string, number> | undefined, fy: string): Record<string, number> => ({
     ...(map ?? {}),

@@ -165,7 +165,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label={closeLabel}
-            className="touch-target -mr-2 -mt-1 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-slate-800 dark:hover:text-slate-100 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 dark:focus-visible:outline-teal-400"
+            className="touch-target -mr-2 -mt-1 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink-primary hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ring"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>

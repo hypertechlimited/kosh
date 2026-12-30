@@ -17,7 +17,10 @@ export interface CashierShiftSummary {
   firstBillNo: string | null;
   lastBillNo: string | null;
   grossSales: number;
+  taxableSales: number;
+  nonTaxableSales: number;
   vatCollected: number;
+  vatReturns: number;
   returnsTotal: number;
   netSales: number;
   cashCollected: number;
@@ -39,6 +42,8 @@ export function computeCashierShiftSummary(
   const todaysCreditNotes = state.creditNotes.filter((c) => c.dateAd === dateAd);
 
   let grossSales = 0;
+  let taxableSales = 0;
+  let nonTaxableSales = 0;
   let vatCollected = 0;
   let cashCollected = 0;
   let digitalCollected = 0;
@@ -55,6 +60,8 @@ export function computeCashierShiftSummary(
 
   for (const inv of todaysInvoices) {
     grossSales = roundPaisa(grossSales + inv.totalAmount);
+    taxableSales = roundPaisa(taxableSales + inv.taxableAmount);
+    nonTaxableSales = roundPaisa(nonTaxableSales + inv.nonTaxableAmount);
     vatCollected = roundPaisa(vatCollected + inv.vatAmount);
 
     if (inv.paymentMode === 'SPLIT' && inv.splitBreakdown) {
@@ -83,6 +90,9 @@ export function computeCashierShiftSummary(
   const returnsTotal = roundPaisa(
     todaysCreditNotes.reduce((sum, cn) => sum + cn.totalAmount, 0)
   );
+  const vatReturns = roundPaisa(
+    todaysCreditNotes.reduce((sum, cn) => sum + cn.vatAmount, 0)
+  );
   const cashReceiptsToday = roundPaisa(
     state.udharoSettlements
       .filter((s) => s.dateAd === dateAd && s.direction === 'RECEIPT_FROM_CUSTOMER' && s.method === 'CASH')
@@ -106,7 +116,10 @@ export function computeCashierShiftSummary(
     firstBillNo: todaysInvoices[0]?.billNo ?? null,
     lastBillNo: todaysInvoices[todaysInvoices.length - 1]?.billNo ?? null,
     grossSales,
+    taxableSales,
+    nonTaxableSales,
     vatCollected,
+    vatReturns,
     returnsTotal,
     netSales: roundPaisa(grossSales - returnsTotal),
     cashCollected,

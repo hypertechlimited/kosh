@@ -10,6 +10,7 @@ import {
   FileCheck2,
   FileText,
   MoreHorizontal,
+  Printer,
   RefreshCw,
   ShieldCheck,
   ShoppingBag,
@@ -35,6 +36,7 @@ import { KoshLedgerState, Language } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
 import { PreFilingValidationPanel } from './compliance/PreFilingValidationPanel';
 import { CashDrawerReconCard } from './overview/CashDrawerReconCard';
+import { DashboardQuickLookup } from './overview/DashboardQuickLookup';
 import { DueTodayCard } from './overview/DueTodayCard';
 import { FilingDeadlinesPanel } from './overview/FilingDeadlinesPanel';
 import { type QuickAction } from './QuickActions';
@@ -72,8 +74,9 @@ interface OverviewViewProps {
   language?: Language;
   activeStaff?: { id: string; name: string; role: StaffRole } | null;
   pinLockEnabled?: boolean;
-  onNavigate: (section: NavSection, subTab?: string) => void;
+  onNavigate: (section: NavSection, subTab?: string, focusId?: string) => void;
   onOpenNewInvoice: () => void;
+  onOpenDailySummary?: () => void;
   onSyncCbms: () => void;
   onOpenAuditReport?: () => void;
   onOpenGuide?: (topic: GuideTopicId) => void;
@@ -102,6 +105,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   pinLockEnabled = false,
   onNavigate,
   onOpenNewInvoice,
+  onOpenDailySummary,
   onSyncCbms,
   onOpenAuditReport,
   onOpenGuide,
@@ -209,6 +213,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <Button size="sm" variant="ghost" onClick={onSyncCbms} className="whitespace-nowrap text-status-caution hover:text-amber-800">
               <RefreshCw className="w-3.5 h-3.5 kosh-status-pulse" aria-hidden="true" />
               {strings.actions.syncCbms} ({formatCount(pendingCbmsCount, language)})
+            </Button>
+          )}
+          {onOpenDailySummary && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={onOpenDailySummary}
+              title={tx(language, 'Print today’s sales summary (D)', 'आजको बिक्री सारांश प्रिन्ट गर्नुहोस् (D)')}
+              className="whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5 text-ink-secondary" aria-hidden="true" />
+              {tx(language, 'Daily Summary', 'दैनिक सारांश')}
             </Button>
           )}
           <Button size="sm" variant="secondary" onClick={() => onNavigate('pos')} className="whitespace-nowrap">
@@ -424,6 +440,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </p>
         </button>
       </section>
+
+      {/* Instant Inline Quick Search Filter for GL Accounts & Inventory Items */}
+      <DashboardQuickLookup
+        accounts={state.accounts}
+        inventory={state.inventory}
+        language={language}
+        onJumpToAccount={(section, subTab, focusId) => onNavigate(section, subTab, focusId)}
+        onJumpToInventory={(section, subTab, focusId) => onNavigate(section, subTab, focusId)}
+      />
 
       {state.invoices.length === 0 && state.parties.length <= 1 && (
         <section

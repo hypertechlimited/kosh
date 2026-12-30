@@ -104,7 +104,7 @@ const RAW_TEXTAREA_BASELINE = 1;
 const UPPERCASE_BASELINE = 12;
 const SHADOW_ELEVATED_BASELINE = 3;
 const ROUNDED_2XL_BASELINE = 0;
-const TEAL_BASELINE = 498;
+const TEAL_BASELINE = 476;
 
 for (const file of files) {
   const rel = relative(ROOT, file).replace(/\\/g, '/');

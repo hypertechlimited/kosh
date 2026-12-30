@@ -11,6 +11,7 @@ import {
   verifyRecoveryKeyAndResetOwnerPin,
 } from '../core/security';
 import { Language } from '../core/types';
+import { deriveAndCacheWorkspaceKey, getActiveWorkspaceId } from '../storage/koshStore';
 import { Button, TextField, useDialogA11y } from './ui';
 
 export interface UnlockedStaffSession {
@@ -41,7 +42,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
 
   const staffUsers = getStaffUsers(config);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(
-    staffUsers.length === 1 ? staffUsers[0].id : null
+    staffUsers.length === 1 ? (staffUsers[0]?.id ?? null) : null
   );
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
@@ -75,11 +76,16 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
     setChecking(true);
     setError('');
     try {
-      const res = await verifyPinAttempt(config, candidate, Date.now(), {
-        expectedUserId: selectedUserId ?? undefined,
-      });
+      const res = await verifyPinAttempt(
+        config,
+        candidate,
+        Date.now(),
+        selectedUserId ? { expectedUserId: selectedUserId } : undefined
+      );
       onUpdateConfig(res.updated);
       if (res.ok) {
+        const keySalt = config.salt;
+        await deriveAndCacheWorkspaceKey(getActiveWorkspaceId(), candidate, keySalt, config.iterations).catch(() => {});
         setPin('');
         onUnlock(
           res.updated,

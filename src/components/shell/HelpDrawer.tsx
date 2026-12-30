@@ -54,7 +54,7 @@ function canRoleOpenShortLink(role: StaffRole | null | undefined, slug: ShortLin
 export interface HelpDrawerProps {
   open: boolean;
   language: Language;
-  shortcuts: { key: string; en: string; ne: string }[];
+  shortcuts: readonly { key: string; en: string; ne: string }[];
   activeNav?: string;
   activeStaffRole?: StaffRole | null;
   setupChecks?: HelpSetupCheck[];

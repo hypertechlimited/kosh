@@ -10,6 +10,13 @@ import { safeJsonParse } from '../core/security';
 import { createEmptyKoshState } from '../core/emptyLedger';
 import { KoshLedgerState } from '../core/types';
 import {
+  clearWorkspaceAtRestKey,
+  getWorkspaceAtRestKey,
+  isSealedIdbRecord,
+  sealIdbPayload,
+  unsealIdbPayload,
+} from './ledgerCrypto';
+import {
   DEFAULT_WORKSPACE_ID,
   addSnapshotToVault,
   getActiveWorkspaceId,
@@ -56,6 +63,15 @@ export {
   type LocalBackupSnapshot,
   type StorageCapacityStatus,
 } from './workspaceRegistry';
+export {
+  clearWorkspaceAtRestKey,
+  deriveAndCacheWorkspaceKey,
+  generateAtRestSaltBase64,
+  getWorkspaceAtRestKey,
+  isSealedIdbRecord,
+  sealIdbPayload,
+  unsealIdbPayload,
+} from './ledgerCrypto';
 
 const LEDGER_SCHEMA_VERSION = 3;
 
@@ -71,7 +87,7 @@ function reconcileSeqByFy(
     if (!match) continue;
     const fy = match[1];
     const seq = Number(match[2]);
-    if (Number.isInteger(seq) && seq > 0 && seq >= (result[fy] ?? 1)) {
+    if (fy && Number.isInteger(seq) && seq > 0 && seq >= (result[fy] ?? 1)) {
       result[fy] = seq + 1;
     }
   }
@@ -538,7 +554,7 @@ export function subscribeToStateUpdates(callback: (event: StateUpdateEvent) => v
       callback({
         savedAt: data.savedAt,
         fromTabId: data.tabId ?? '',
-        workspaceId: data.workspaceId,
+        ...(data.workspaceId !== undefined ? { workspaceId: data.workspaceId } : {}),
         isSelf: data.tabId === tabId,
       });
     };
@@ -603,18 +619,26 @@ async function readEnvelopeWithEntities(
   workspaceId: string,
   rawEnvelope: unknown
 ): Promise<unknown> {
-  if (!rawEnvelope || typeof rawEnvelope !== 'object') return rawEnvelope;
-  const env = rawEnvelope as StoredEnvelope;
+  const keyEntry = getWorkspaceAtRestKey(workspaceId);
+  const unsealed = await unsealIdbPayload(rawEnvelope, keyEntry?.key ?? null);
+  if (!unsealed.ok) return { __atRestError: unsealed.reason };
+  const decoded = unsealed.value;
+  if (!decoded || typeof decoded !== 'object') return decoded;
+  const env = decoded as StoredEnvelope;
   const maybeSplit = env.state as SplitLedgerManifestState | undefined;
-  if (!maybeSplit || !maybeSplit.__splitEntities) return rawEnvelope;
+  if (!maybeSplit || !maybeSplit.__splitEntities) return decoded;
   if (!db.objectStoreNames.contains(ENTITY_STORE_NAME)) return null;
   const entityStore = db.transaction(ENTITY_STORE_NAME, 'readonly').objectStore(ENTITY_STORE_NAME);
   const entityKeys = SPLIT_ENTITY_COLLECTIONS.map((col) => entityStorageKey(workspaceId, col));
   const entityValues = await idbGetAll(entityStore, entityKeys);
   const entityMap: Partial<Record<SplitEntityCollectionKey, unknown>> = {};
-  SPLIT_ENTITY_COLLECTIONS.forEach((col, idx) => {
-    entityMap[col] = entityValues[idx];
-  });
+  for (let idx = 0; idx < SPLIT_ENTITY_COLLECTIONS.length; idx += 1) {
+    const col = SPLIT_ENTITY_COLLECTIONS[idx];
+    if (!col) continue;
+    const unsealedEntity = await unsealIdbPayload(entityValues[idx], keyEntry?.key ?? null);
+    if (!unsealedEntity.ok) return { __atRestError: unsealedEntity.reason };
+    entityMap[col] = unsealedEntity.value;
+  }
   const rebuilt = reassembleStateFromEntityStore(maybeSplit, entityMap);
   if (!rebuilt) return null;
   return { ...env, state: rebuilt };
@@ -622,7 +646,7 @@ async function readEnvelopeWithEntities(
 
 export async function loadKoshState(
   workspaceId: string = DEFAULT_WORKSPACE_ID
-): Promise<KoshLedgerState & { __recovered?: boolean; __revision?: number }> {
+): Promise<KoshLedgerState & { __recovered?: boolean; __revision?: number; __atRestLocked?: boolean }> {
   void requestPersistentStorage();
   const keys = workspaceStorageKeys(workspaceId);
   let candidates: Array<{ source: LoadSource; raw: unknown; valid: boolean }> = [];
@@ -644,6 +668,24 @@ export async function loadKoshState(
     const reassembledCurrentRaw = await readEnvelopeWithEntities(db, workspaceId, envelopeRaw);
     const reassembledLastGoodRaw = await readEnvelopeWithEntities(db, workspaceId, lastGoodRaw);
     db.close();
+
+    const currentAtRestErr =
+      reassembledCurrentRaw &&
+      typeof reassembledCurrentRaw === 'object' &&
+      '__atRestError' in reassembledCurrentRaw
+        ? String((reassembledCurrentRaw as { __atRestError: unknown }).__atRestError)
+        : null;
+    if (currentAtRestErr === 'LOCKED' || currentAtRestErr === 'WRONG_KEY') {
+      const emptyLocked = createEmptyKoshState() as KoshLedgerState & {
+        __revision?: number;
+        __recovered?: boolean;
+        __atRestLocked?: boolean;
+      };
+      emptyLocked.__revision = 0;
+      emptyLocked.__recovered = false;
+      emptyLocked.__atRestLocked = true;
+      return emptyLocked;
+    }
 
     const verifiedCurrent = await verifyEnvelope(reassembledCurrentRaw);
     const verifiedLastGood = await verifyEnvelope(reassembledLastGoodRaw);
@@ -742,6 +784,20 @@ export async function saveKoshState(
       }
     })();
 
+    const prevAtRestErr =
+      previousRaw &&
+      typeof previousRaw === 'object' &&
+      '__atRestError' in previousRaw
+        ? String((previousRaw as { __atRestError: unknown }).__atRestError)
+        : null;
+    if (prevAtRestErr === 'LOCKED' || prevAtRestErr === 'WRONG_KEY') {
+      return {
+        ok: false,
+        backend: 'indexeddb',
+        error: 'Workspace ledger is sealed. Unlock with the workspace PIN before saving.',
+      };
+    }
+
     const currentRevision =
       previousRaw &&
       typeof previousRaw === 'object' &&
@@ -767,6 +823,20 @@ export async function saveKoshState(
       state: manifest,
     };
 
+    const keyEntry = getWorkspaceAtRestKey(workspaceId);
+    const storedManifest = keyEntry
+      ? await sealIdbPayload(manifestEnvelope, keyEntry.key, keyEntry.saltBase64)
+      : manifestEnvelope;
+    const storedFullEnvelope = keyEntry
+      ? await sealIdbPayload(envelope, keyEntry.key, keyEntry.saltBase64)
+      : envelope;
+    const sealedEntities = new Map<SplitEntityCollectionKey, unknown>();
+    if (keyEntry) {
+      for (const col of SPLIT_ENTITY_COLLECTIONS) {
+        sealedEntities.set(col, await sealIdbPayload(entities[col], keyEntry.key, keyEntry.saltBase64));
+      }
+    }
+
     try {
       const db = await openDatabase();
       await new Promise<void>((resolve, reject) => {
@@ -778,19 +848,30 @@ export async function saveKoshState(
         if (db.objectStoreNames.contains(ENTITY_STORE_NAME)) {
           const entityStore = tx.objectStore(ENTITY_STORE_NAME);
           for (const col of SPLIT_ENTITY_COLLECTIONS) {
-            entityStore.put(entities[col], entityStorageKey(workspaceId, col));
+            entityStore.put(
+              keyEntry ? sealedEntities.get(col) : entities[col],
+              entityStorageKey(workspaceId, col)
+            );
           }
-          store.put(manifestEnvelope, keys.envelopeKey);
+          store.put(storedManifest, keys.envelopeKey);
         } else {
-          store.put(envelope, keys.envelopeKey);
+          store.put(storedFullEnvelope, keys.envelopeKey);
         }
         if (previousRaw !== undefined) {
-          store.put(previousRaw, keys.lastGoodKey);
+          const prevToStore =
+            keyEntry && !isSealedIdbRecord(previousRaw)
+              ? storedFullEnvelope
+              : previousRaw;
+          store.put(prevToStore, keys.lastGoodKey);
         } else {
-          store.put(envelope, keys.lastGoodKey);
+          store.put(storedFullEnvelope, keys.lastGoodKey);
         }
         if (keys.legacyKey) {
-          store.put(state, keys.legacyKey);
+          if (keyEntry) {
+            store.delete(keys.legacyKey);
+          } else {
+            store.put(state, keys.legacyKey);
+          }
         }
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
@@ -883,6 +964,7 @@ export async function deleteWorkspaceData(workspaceId: string): Promise<void> {
   }
   const nextRegistry = loadWorkspaceRegistry().filter((w) => w.id !== workspaceId);
   saveWorkspaceRegistry(nextRegistry);
+  clearWorkspaceAtRestKey(workspaceId);
   if (getActiveWorkspaceId() === workspaceId) {
     setActiveWorkspaceId(DEFAULT_WORKSPACE_ID);
   }

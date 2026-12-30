@@ -1,13 +1,17 @@
 import { ReorderSupplierDraft } from './automationEngine';
 import {
   buildAnnex13Summary,
+  buildGeneralLedgerReport,
   computeFinancialSummary,
   computeTrialBalance,
   NEPAL_TDS_RULES,
+  type AccountLedgerOptions,
+  type TrialBalanceOptions,
 } from './doubleEntry';
 import { KoshLedgerState } from './types';
 import { escapeXml } from './xmlEscape';
 import { neutralizeFormulaCell } from './security';
+import { buildXlsxWorkbookBytes, type XlsxSheet } from './xlsxWriter';
 
 export const UTF8_BOM = '\uFEFF';
 
@@ -328,6 +332,216 @@ export function buildReorderDraftCsv(drafts: ReorderSupplierDraft[]): string {
     }
   }
   return withUtf8Bom(lines.join('\n'));
+}
+
+export interface ReportExportPeriod {
+  fiscalYear?: string;
+  fromDateAd?: string;
+  toDateAd?: string;
+  excludeClosingEntries?: boolean;
+}
+
+function formatExportScopeLabel(period?: ReportExportPeriod): string {
+  const parts: string[] = [];
+  if (period?.fiscalYear && period.fiscalYear !== 'ALL') {
+    parts.push(`FY ${period.fiscalYear}`);
+  } else {
+    parts.push('All Fiscal Years');
+  }
+  if (period?.fromDateAd || period?.toDateAd) {
+    parts.push(`${period.fromDateAd || 'Start'} to ${period.toDateAd || 'Latest'}`);
+  }
+  return parts.join(' · ');
+}
+
+function toTbOptions(period?: ReportExportPeriod): TrialBalanceOptions {
+  return {
+    fiscalYear: period?.fiscalYear && period.fiscalYear !== 'ALL' ? period.fiscalYear : undefined,
+    excludeClosingEntries: period?.excludeClosingEntries,
+    fromDateAd: period?.fromDateAd || undefined,
+    toDateAd: period?.toDateAd || undefined,
+  };
+}
+
+function toGlOptions(period?: ReportExportPeriod): AccountLedgerOptions {
+  return {
+    fiscalYear: period?.fiscalYear && period.fiscalYear !== 'ALL' ? period.fiscalYear : undefined,
+    fromDateAd: period?.fromDateAd || undefined,
+    toDateAd: period?.toDateAd || undefined,
+  };
+}
+
+export function buildTrialBalanceCsv(state: KoshLedgerState, period?: ReportExportPeriod): string {
+  const tb = computeTrialBalance(state.accounts, state.journalEntries, toTbOptions(period));
+  const row = (cells: Array<string | number | boolean | null | undefined>) =>
+    `${cells.map(escapeCsvCell).join(',')}\n`;
+
+  let csv = '';
+  csv += row(['Company', state.company.legalName, 'PAN/VAT', state.company.panVatNo, 'Scope', formatExportScopeLabel(period)]);
+  csv += row(['Code', 'Account Name (EN)', 'Account Name (NE)', 'Type', 'Period Debit (NPR)', 'Period Credit (NPR)', 'Net Debit (NPR)', 'Net Credit (NPR)']);
+  for (const r of tb.rows) {
+    csv += row([
+      r.accountCode,
+      r.accountName,
+      r.accountNameNe,
+      r.accountType,
+      r.totalDebit.toFixed(2),
+      r.totalCredit.toFixed(2),
+      r.netDebit.toFixed(2),
+      r.netCredit.toFixed(2),
+    ]);
+  }
+  csv += row([
+    'TOTAL',
+    tb.isBalanced ? 'Balanced (Dr = Cr)' : 'Imbalance Detected',
+    '',
+    '',
+    '',
+    '',
+    tb.totalDebit.toFixed(2),
+    tb.totalCredit.toFixed(2),
+  ]);
+  return withUtf8Bom(csv);
+}
+
+const boldCell = (value: string) => ({ value, style: 'bold' as const });
+const boldMoney = (value: number) => ({ value, type: 'number' as const, style: 'boldCurrency' as const });
+
+function buildReportInfoSheet(
+  report: string,
+  state: KoshLedgerState,
+  period: ReportExportPeriod | undefined,
+  extraRows: XlsxSheet['rows']
+): XlsxSheet {
+  return {
+    name: 'Report Info',
+    headers: ['Field', 'Value'],
+    columnWidths: [22, 42],
+    rows: [
+      ['Report', report],
+      ['Company', state.company.legalName],
+      ['PAN / VAT No', state.company.panVatNo],
+      ['Scope', formatExportScopeLabel(period)],
+      ['From Date (AD)', period?.fromDateAd || 'Beginning'],
+      ['To Date (AD)', period?.toDateAd || 'Latest'],
+      ...extraRows,
+    ],
+  };
+}
+
+export function buildTrialBalanceXlsx(state: KoshLedgerState, period?: ReportExportPeriod): Uint8Array {
+  const tb = computeTrialBalance(state.accounts, state.journalEntries, toTbOptions(period));
+  return buildXlsxWorkbookBytes([
+    {
+      name: 'Trial Balance',
+      headers: ['Code', 'Account Name (EN)', 'Account Name (NE)', 'Type', 'Period Debit (NPR)', 'Period Credit (NPR)', 'Net Debit (NPR)', 'Net Credit (NPR)'],
+      columnWidths: [10, 30, 28, 12, 18, 18, 18, 18],
+      rows: [
+        ...tb.rows.map((r) => [
+          r.accountCode,
+          r.accountName,
+          r.accountNameNe,
+          r.accountType,
+          r.totalDebit,
+          r.totalCredit,
+          r.netDebit,
+          r.netCredit,
+        ]),
+        [boldCell('TOTAL'), boldCell(tb.isBalanced ? 'Balanced (Dr = Cr)' : 'Imbalance Detected'), '', '', '', '', boldMoney(tb.totalDebit), boldMoney(tb.totalCredit)],
+      ],
+    },
+    buildReportInfoSheet('Trial Balance', state, period, [
+      ['Balanced', tb.isBalanced ? 'YES' : 'NO'],
+      ['Total Net Debit (NPR)', tb.totalDebit],
+      ['Total Net Credit (NPR)', tb.totalCredit],
+    ]),
+  ]);
+}
+
+export function buildGeneralLedgerCsv(state: KoshLedgerState, period?: ReportExportPeriod): string {
+  const gl = buildGeneralLedgerReport(state.accounts, state.journalEntries, toGlOptions(period));
+  const row = (cells: Array<string | number | boolean | null | undefined>) =>
+    `${cells.map(escapeCsvCell).join(',')}\n`;
+
+  let csv = row(['Company', state.company.legalName, 'PAN/VAT', state.company.panVatNo, 'Scope', formatExportScopeLabel(period)]);
+  csv += row(['Account Code', 'Account Name (EN)', 'Account Name (NE)', 'Type', 'Date (BS)', 'Date (AD)', 'Voucher No', 'Source', 'Narration', 'Debit (NPR)', 'Credit (NPR)', 'Running Balance (NPR)']);
+
+  for (const s of gl.sections) {
+    const a = s.account;
+    const base = [a.code, a.name, a.nameNe, a.type];
+    if (Math.abs(s.openingBalance) >= 0.005 || period?.fromDateAd) {
+      csv += row([
+        ...base,
+        '',
+        period?.fromDateAd || '',
+        'OPENING',
+        'OPENING_BALANCE',
+        'Opening balance prior to period start',
+        s.openingBalance > 0 ? s.openingBalance.toFixed(2) : '0.00',
+        s.openingBalance < 0 ? Math.abs(s.openingBalance).toFixed(2) : '0.00',
+        s.openingBalance.toFixed(2),
+      ]);
+    }
+    for (const r of s.rows) {
+      csv += row([...base, r.dateBs, r.dateAd, r.voucherNo, r.sourceType, r.narration, r.debit.toFixed(2), r.credit.toFixed(2), r.runningBalance.toFixed(2)]);
+    }
+    csv += row([...base, '', '', 'SUBTOTAL', 'ACCOUNT_TOTAL', `Closing balance (${s.rows.length} entries)`, s.totalDebit.toFixed(2), s.totalCredit.toFixed(2), s.closingBalance.toFixed(2)]);
+  }
+
+  csv += row(['GRAND TOTAL', `${gl.sections.length} accounts`, '', '', '', '', '', '', `${gl.entryCount} ledger lines`, gl.totalDebit.toFixed(2), gl.totalCredit.toFixed(2), (gl.totalDebit - gl.totalCredit).toFixed(2)]);
+  return withUtf8Bom(csv);
+}
+
+export function buildGeneralLedgerXlsx(state: KoshLedgerState, period?: ReportExportPeriod): Uint8Array {
+  const gl = buildGeneralLedgerReport(state.accounts, state.journalEntries, toGlOptions(period));
+  const detailRows: XlsxSheet['rows'] = [];
+  const summaryRows: XlsxSheet['rows'] = [];
+
+  for (const s of gl.sections) {
+    const a = s.account;
+    summaryRows.push([a.code, a.name, a.nameNe, a.type, s.openingBalance, s.totalDebit, s.totalCredit, s.closingBalance, s.rows.length]);
+    if (Math.abs(s.openingBalance) >= 0.005 || period?.fromDateAd) {
+      detailRows.push([
+        boldCell(a.code),
+        boldCell(a.name),
+        a.type,
+        '',
+        period?.fromDateAd || '',
+        'OPENING',
+        'OPENING_BALANCE',
+        'Opening balance prior to period start',
+        s.openingBalance > 0 ? s.openingBalance : 0,
+        s.openingBalance < 0 ? Math.abs(s.openingBalance) : 0,
+        boldMoney(s.openingBalance),
+      ]);
+    }
+    for (const r of s.rows) {
+      detailRows.push([a.code, a.name, a.type, r.dateBs, r.dateAd, r.voucherNo, r.sourceType, r.narration, r.debit, r.credit, r.runningBalance]);
+    }
+    detailRows.push([boldCell(a.code), boldCell(`${a.name} — Total`), a.type, '', '', 'SUBTOTAL', 'ACCOUNT_TOTAL', `${s.rows.length} entries`, boldMoney(s.totalDebit), boldMoney(s.totalCredit), boldMoney(s.closingBalance)]);
+  }
+
+  detailRows.push([boldCell('GRAND TOTAL'), boldCell(`${gl.sections.length} accounts`), '', '', '', '', '', `${gl.entryCount} ledger lines`, boldMoney(gl.totalDebit), boldMoney(gl.totalCredit), boldMoney(Number((gl.totalDebit - gl.totalCredit).toFixed(2)))]);
+
+  return buildXlsxWorkbookBytes([
+    {
+      name: 'General Ledger',
+      headers: ['Code', 'Account', 'Type', 'Date (BS)', 'Date (AD)', 'Voucher No', 'Source', 'Narration', 'Debit (NPR)', 'Credit (NPR)', 'Running Balance'],
+      columnWidths: [10, 28, 12, 14, 14, 16, 16, 36, 16, 16, 18],
+      rows: detailRows,
+    },
+    {
+      name: 'Account Summary',
+      headers: ['Code', 'Account (EN)', 'Account (NE)', 'Type', 'Opening Bal', 'Period Debit', 'Period Credit', 'Closing Bal', 'Entries'],
+      columnWidths: [10, 28, 26, 12, 16, 16, 16, 16, 10],
+      rows: summaryRows,
+    },
+    buildReportInfoSheet('General Ledger', state, period, [
+      ['Total Period Debit', gl.totalDebit],
+      ['Total Period Credit', gl.totalCredit],
+      ['Ledger Lines', gl.entryCount],
+    ]),
+  ]);
 }
 
 export function downloadTextFile(filename: string, content: string, mimeType: string): void {

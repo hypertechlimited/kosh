@@ -1,5 +1,6 @@
 import { computeTrialBalance } from './doubleEntry';
 import { verifyAuditChain } from './ird/auditAndSeq';
+import { base64ToBytes, bytesToBase64, toArrayBuffer } from './security';
 import type { KoshLedgerState } from './types';
 
 export interface SignedAuditCheckpoint {
@@ -20,25 +21,6 @@ export interface SignedAuditCheckpoint {
   };
   publicKeyBase64: string;
   signatureBase64: string;
-}
-
-function bytesToB64(bytes: Uint8Array): string {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 1) s += String.fromCharCode(bytes[i]);
-  return btoa(s);
-}
-
-function b64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-function toArrayBuf(bytes: Uint8Array): ArrayBuffer {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return copy.buffer;
 }
 
 export function canonicalCheckpointBytes(payload: SignedAuditCheckpoint['payload']): Uint8Array {
@@ -63,10 +45,7 @@ export async function createSignedAuditCheckpoint(
 ): Promise<SignedAuditCheckpoint> {
   const auditCheck = verifyAuditChain(state.auditLogs);
   const tb = computeTrialBalance(state.accounts, state.journalEntries);
-  const tipEntryHash =
-    state.auditLogs.length > 0
-      ? state.auditLogs[state.auditLogs.length - 1].entryHash
-      : '0'.repeat(64);
+  const tipEntryHash = state.auditLogs[state.auditLogs.length - 1]?.entryHash ?? '0'.repeat(64);
 
   const payload: SignedAuditCheckpoint['payload'] = {
     legalName: state.company.legalName,
@@ -87,7 +66,7 @@ export async function createSignedAuditCheckpoint(
   ])) as CryptoKeyPair;
   const spki = new Uint8Array(await crypto.subtle.exportKey('spki', keyPair.publicKey));
   const sig = new Uint8Array(
-    await crypto.subtle.sign({ name: 'Ed25519' }, keyPair.privateKey, toArrayBuf(canonicalCheckpointBytes(payload)))
+    await crypto.subtle.sign({ name: 'Ed25519' }, keyPair.privateKey, toArrayBuffer(canonicalCheckpointBytes(payload)))
   );
 
   return {
@@ -95,8 +74,8 @@ export async function createSignedAuditCheckpoint(
     version: 1,
     algorithm: 'Ed25519',
     payload,
-    publicKeyBase64: bytesToB64(spki),
-    signatureBase64: bytesToB64(sig),
+    publicKeyBase64: bytesToBase64(spki),
+    signatureBase64: bytesToBase64(sig),
   };
 }
 
@@ -116,7 +95,7 @@ export async function verifySignedAuditCheckpoint(
     }
     const pubKey = await crypto.subtle.importKey(
       'spki',
-      toArrayBuf(b64ToBytes(checkpoint.publicKeyBase64)),
+      toArrayBuffer(base64ToBytes(checkpoint.publicKeyBase64)),
       { name: 'Ed25519' },
       false,
       ['verify']
@@ -124,8 +103,8 @@ export async function verifySignedAuditCheckpoint(
     return await crypto.subtle.verify(
       { name: 'Ed25519' },
       pubKey,
-      toArrayBuf(b64ToBytes(checkpoint.signatureBase64)),
-      toArrayBuf(canonicalCheckpointBytes(checkpoint.payload))
+      toArrayBuffer(base64ToBytes(checkpoint.signatureBase64)),
+      toArrayBuffer(canonicalCheckpointBytes(checkpoint.payload))
     );
   } catch {
     return false;

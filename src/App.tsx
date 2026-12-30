@@ -46,6 +46,7 @@ import {
   savePinLockConfig,
 } from './core/security';
 import { CREATE_ACTIONS, KEYBOARD_SHORTCUTS } from './core/appConfig';
+import { getFilingDeadlines } from './core/shareTemplates';
 import { buildHelpSetupChecks } from './core/setupChecks';
 import type { UnlockedStaffSession } from './components/PinLockScreen';
 import { useSalesActions } from './hooks/useSalesActions';
@@ -72,6 +73,7 @@ import {
   LocalBackupSnapshot,
   requestPersistentStorage,
   saveKoshState,
+  clearWorkspaceAtRestKey,
   saveLocalBackupSnapshot,
   saveWorkspaceRegistry,
   subscribeToStateUpdates,
@@ -105,6 +107,9 @@ const OnboardingWizard = lazy(() =>
 const OfflineOutboxDrawer = lazy(() =>
   import('./components/shell/OfflineOutboxDrawer').then((m) => ({ default: m.OfflineOutboxDrawer }))
 );
+const DailySalesSummaryModal = lazy(() =>
+  import('./components/overview/DailySalesSummaryModal').then((m) => ({ default: m.DailySalesSummaryModal }))
+);
 
 const LANG_STORAGE_KEY = 'kosh_lang';
 const SIDEBAR_COLLAPSED_KEY = 'kosh_sidebar_collapsed';
@@ -126,6 +131,7 @@ export default function App() {
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
   const [showWorkspaceModal, setShowWorkspaceModal] = useState(false);
   const [showDaybookModal, setShowDaybookModal] = useState(false);
+  const [showDailySummaryModal, setShowDailySummaryModal] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showOutboxModal, setShowOutboxModal] = useState(false);
   const syncCbmsRef = useRef<(() => Promise<void>) | null>(null);
@@ -172,6 +178,7 @@ export default function App() {
   const [dismissedBackupBanner, setDismissedBackupBanner] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const revisionRef = useRef<number>(0);
+  const atRestLockedRef = useRef<boolean>(false);
   const lastSnapshotDayRef = useRef<string>('');
   const lastSnapshotVoucherCountRef = useRef<number>(0);
   const [language, setLanguage] = useState<Language>(() => {
@@ -306,8 +313,9 @@ export default function App() {
     let mounted = true;
     loadKoshState(activeWorkspaceId).then((loaded) => {
       if (mounted) {
-        const { __recovered, __revision, ...ledger } = loaded;
+        const { __recovered, __revision, __atRestLocked, ...ledger } = loaded;
         void __recovered;
+        atRestLockedRef.current = Boolean(__atRestLocked);
         revisionRef.current = typeof __revision === 'number' ? __revision : 0;
         setState(ledger);
         setConflictBanner(null);
@@ -361,8 +369,9 @@ export default function App() {
       if (event.workspaceId && event.workspaceId !== activeWorkspaceId) return;
       loadKoshState(activeWorkspaceId).then((fresh) => {
         if (mounted) {
-          const { __recovered, __revision, ...ledger } = fresh;
+          const { __recovered, __revision, __atRestLocked, ...ledger } = fresh;
           void __recovered;
+          atRestLockedRef.current = Boolean(__atRestLocked);
           revisionRef.current = typeof __revision === 'number' ? __revision : revisionRef.current;
           setState(ledger);
           setConflictBanner(null);
@@ -509,6 +518,10 @@ export default function App() {
       setShowShortcutsModal(false);
       return true;
     }
+    if (showDailySummaryModal) {
+      setShowDailySummaryModal(false);
+      return true;
+    }
     if (showNewInvoiceModal) {
       setShowNewInvoiceModal(false);
       return true;
@@ -518,15 +531,17 @@ export default function App() {
       return true;
     }
     return false;
-  }, [mobileMenuOpen, showCommandPalette, showHelpDrawer, showManualDrawer, showNewInvoiceModal, showShortcutsModal]);
+  }, [mobileMenuOpen, showCommandPalette, showDailySummaryModal, showHelpDrawer, showManualDrawer, showNewInvoiceModal, showShortcutsModal]);
 
   const handleToggleCommandPalette = useCallback(() => setShowCommandPalette((curr) => !curr), []);
   const handleToggleShortcuts = useCallback(() => setShowShortcutsModal((curr) => !curr), []);
+  const handleOpenDailySummary = useCallback(() => setShowDailySummaryModal(true), []);
 
   useGlobalShortcuts({
     onToggleCommandPalette: handleToggleCommandPalette,
     onToggleShortcuts: handleToggleShortcuts,
     onOpenNewInvoice: handleOpenNewInvoice,
+    onOpenDailySummary: handleOpenDailySummary,
     onSelectNav: handleSelectNav,
     onEscapeTopLayer: handleEscapeTopLayer,
   });
@@ -646,11 +661,45 @@ export default function App() {
       state.advances,
     ]
   );
-  const tb = useMemo(
-    () => computeTrialBalance(state.accounts, state.journalEntries),
-    [state.accounts, state.journalEntries]
+  const useBulkWorker = state.journalEntries.length > 250 || state.auditLogs.length > 250;
+  const syncTb = useMemo(
+    () => (useBulkWorker ? null : computeTrialBalance(state.accounts, state.journalEntries)),
+    [useBulkWorker, state.accounts, state.journalEntries]
   );
-  const auditCheck = useMemo(() => verifyAuditChain(state.auditLogs), [state.auditLogs]);
+  const syncAudit = useMemo(
+    () => (useBulkWorker ? null : verifyAuditChain(state.auditLogs)),
+    [useBulkWorker, state.auditLogs]
+  );
+  const [workerIntegrity, setWorkerIntegrity] = useState<{
+    trialBalance: ReturnType<typeof computeTrialBalance>;
+    auditCheck: ReturnType<typeof verifyAuditChain>;
+  } | null>(null);
+  useEffect(() => {
+    if (!useBulkWorker) return;
+    let cancelled = false;
+    void import('./core/ledgerWorkerClient').then(({ runIntegrityCheckInWorker }) =>
+      runIntegrityCheckInWorker(state.accounts, state.journalEntries, state.auditLogs).then(
+        (snap) => {
+          if (!cancelled) setWorkerIntegrity(snap);
+        }
+      )
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [useBulkWorker, state.accounts, state.journalEntries, state.auditLogs]);
+
+  const tb = syncTb ?? workerIntegrity?.trialBalance ?? {
+    rows: [],
+    totalDebit: 0,
+    totalCredit: 0,
+    isBalanced: true,
+    difference: 0,
+  };
+  const auditCheck = syncAudit ?? workerIntegrity?.auditCheck ?? {
+    valid: true,
+    checkedCount: 0,
+  };
   const pendingCbmsCount = useMemo(
     () =>
       state.invoices.filter((i) => i.cbmsStatus === 'PENDING_SYNC').length +
@@ -661,11 +710,16 @@ export default function App() {
     () => getDueRecurringTemplates(state, activeDateAd).length,
     [state, activeDateAd]
   );
+  const overdueFilingCount = useMemo(
+    () => getFilingDeadlines(state, activeDateAd).filter((d) => d.status === 'OVERDUE').length,
+    [state, activeDateAd]
+  );
 
   const lockWorkspace = useCallback(() => {
+    clearWorkspaceAtRestKey(activeWorkspaceId);
     setActiveStaff(null);
     setIsLocked(true);
-  }, []);
+  }, [activeWorkspaceId]);
 
   useAutoLock({ pinConfig, isLocked, onLock: lockWorkspace });
 
@@ -932,12 +986,27 @@ export default function App() {
               setPinConfig(updated);
               setActiveStaff(user);
               setIsLocked(false);
-              securityOnboarding.appendSecurityAudit(
-                'SESSION_UNLOCKED',
-                `Session unlocked by ${user.name} (${user.role})`,
-                user.name,
-                { userId: user.id, staffName: user.name, role: user.role }
-              );
+              const finishUnlock = () => {
+                securityOnboarding.appendSecurityAudit(
+                  'SESSION_UNLOCKED',
+                  `Session unlocked by ${user.name} (${user.role})`,
+                  user.name,
+                  { userId: user.id, staffName: user.name, role: user.role }
+                );
+              };
+              if (atRestLockedRef.current) {
+                void loadKoshState(activeWorkspaceId).then((reloaded) => {
+                  const { __recovered, __revision, __atRestLocked, ...ledger } = reloaded;
+                  void __recovered;
+                  atRestLockedRef.current = Boolean(__atRestLocked);
+                  revisionRef.current = typeof __revision === 'number' ? __revision : 0;
+                  setState(ledger);
+                  setConflictBanner(null);
+                  if (!__atRestLocked) finishUnlock();
+                });
+              } else {
+                finishUnlock();
+              }
               const homeNav = getEffectiveRoleHomeNav(user.role, updated.roleMatrix) as NavSection;
               setActiveNav(homeNav);
               setNavIntent(null);
@@ -1023,6 +1092,20 @@ export default function App() {
           pinConfig={pinConfig}
           canAccessSettings={canAccessSettings}
           outboxCount={outbox.summary.totalActive}
+          pendingCbmsCount={pendingCbmsCount}
+          trialBalanceBalanced={tb.isBalanced}
+          auditValid={auditCheck.valid}
+          overdueFilingCount={overdueFilingCount}
+          onOpenInvoicesStatus={() =>
+            applyNavigationIntent({ section: 'invoices', nonce: Date.now() })
+          }
+          onOpenComplianceStatus={() =>
+            applyNavigationIntent({
+              section: !tb.isBalanced || !auditCheck.valid ? 'reports' : 'compliance',
+              subTab: !tb.isBalanced ? 'trial' : !auditCheck.valid ? 'audit' : undefined,
+              nonce: Date.now(),
+            })
+          }
           onOpenCommandPalette={() => setShowCommandPalette(true)}
           onOpenOutbox={() => setShowOutboxModal(true)}
           onSetLanguage={handleSetLanguage}
@@ -1104,6 +1187,7 @@ export default function App() {
               onOpenNewInvoice={handleOpenNewInvoice}
               onOpenNewInvoiceModal={() => setShowNewInvoiceModal(true)}
               onCloseNewInvoiceModal={() => setShowNewInvoiceModal(false)}
+              onOpenDailySummary={handleOpenDailySummary}
               onCloseCommandPalette={() => setShowCommandPalette(false)}
               onOpenHelpDrawer={() => setShowHelpDrawer(true)}
               onOpenDaybookModal={() => setShowDaybookModal(true)}
@@ -1191,6 +1275,18 @@ export default function App() {
             onRetryItem={outbox.retryItem}
             onDiscardItem={outbox.discardItem}
             onClearSent={outbox.clearSent}
+          />
+        </Suspense>
+      )}
+      {showDailySummaryModal && (
+        <Suspense fallback={null}>
+          <DailySalesSummaryModal
+            open={showDailySummaryModal}
+            onClose={() => setShowDailySummaryModal(false)}
+            state={state}
+            dateAd={activeDateAd}
+            operatorName={activeStaff?.name ?? state.company.operatorName}
+            language={language}
           />
         </Suspense>
       )}

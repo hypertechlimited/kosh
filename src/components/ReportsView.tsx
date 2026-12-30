@@ -1,6 +1,8 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Plus, Eye, Printer } from 'lucide-react';
+import { Download, Eye, FileSpreadsheet, Plus, Printer } from 'lucide-react';
 import {
+  adToBs,
+  formatBsDisplay,
   formatFiscalYear,
   formatNpr,
   getFiscalYearBsMonths,
@@ -21,11 +23,17 @@ import {
 } from '../core/doubleEntry';
 import { PostManualJournalInput } from '../core/fiscalClosingEngine';
 import {
+  buildGeneralLedgerCsv,
+  buildGeneralLedgerXlsx,
   buildIrdFilingPackWorkbook,
+  buildTrialBalanceCsv,
+  buildTrialBalanceXlsx,
   downloadTextFile,
   escapeCsvCell,
   withUtf8Bom,
+  type ReportExportPeriod,
 } from '../core/excelExport';
+import { downloadBinaryFile } from '../core/xlsxWriter';
 import { tx } from '../core/i18n';
 import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
@@ -46,7 +54,7 @@ import {
   TaxAssetPool,
 } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
-import { Button, DataTable, SegmentedTabs, SelectField, Skeleton, StatusLabel } from './ui';
+import { Button, DataTable, SegmentedTabs, SelectField, Skeleton, StatusLabel, TextField } from './ui';
 
 const FiscalYearSummaryPrintModal = lazy(() =>
   import('./reports/FiscalYearSummaryPrintModal').then((m) => ({
@@ -76,6 +84,11 @@ const AuditReportPanel = lazy(() =>
 const YearEndClosingSection = lazy(() =>
   import('./YearEndClosingSection').then((m) => ({
     default: m.YearEndClosingSection,
+  }))
+);
+const InventoryValuationSection = lazy(() =>
+  import('./reports/InventoryValuationSection').then((m) => ({
+    default: m.InventoryValuationSection,
   }))
 );
 
@@ -122,12 +135,14 @@ type ReportsTab =
   | 'purchase_vat_book'
   | 'annex13'
   | 'assets'
+  | 'valuation'
   | 'audit'
   | 'closing';
 
 function mapReportsTab(req?: string): ReportsTab {
   if (req === 'ledger' || req === 'trial') return 'trial';
   if (req === 'ca-audit' || req === 'audit') return 'audit';
+  if (req === 'stock-valuation' || req === 'inventory-valuation' || req === 'valuation') return 'valuation';
   if (
     req === 'pnl' ||
     req === 'profitability' ||
@@ -169,6 +184,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   }, [requestedSubTab]);
 
   const [fyFilter, setFyFilter] = useState<string>('ALL');
+  const [dateFromAd, setDateFromAd] = useState<string>('');
+  const [dateToAd, setDateToAd] = useState<string>('');
   const [profitabilityDim, setProfitabilityDim] = useState<ProfitabilityTagDimension>('salesman');
 
   // Monthly Maskebari & VAT Books filters
@@ -233,12 +250,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     [maskebariFy]
   );
 
+  const exportPeriod: ReportExportPeriod = useMemo(
+    () => ({
+      fiscalYear: fyFilter,
+      fromDateAd: dateFromAd || undefined,
+      toDateAd: dateToAd || undefined,
+      excludeClosingEntries: fyFilter !== 'ALL',
+    }),
+    [fyFilter, dateFromAd, dateToAd]
+  );
+
   const tbOptions = useMemo(
-    () =>
-      fyFilter === 'ALL'
-        ? undefined
-        : { fiscalYear: fyFilter, excludeClosingEntries: true },
-    [fyFilter]
+    () => ({
+      fiscalYear: fyFilter === 'ALL' ? undefined : fyFilter,
+      excludeClosingEntries: fyFilter !== 'ALL',
+      fromDateAd: dateFromAd || undefined,
+      toDateAd: dateToAd || undefined,
+    }),
+    [fyFilter, dateFromAd, dateToAd]
   );
 
   const tb = useMemo(
@@ -295,13 +324,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const khataLedger = useMemo(() => {
     if (!khataCode) return null;
-    return computeAccountLedger(
-      khataCode,
-      state.accounts,
-      state.journalEntries,
-      fyFilter === 'ALL' ? undefined : fyFilter
-    );
-  }, [khataCode, state.accounts, state.journalEntries, fyFilter]);
+    return computeAccountLedger(khataCode, state.accounts, state.journalEntries, {
+      fiscalYear: fyFilter === 'ALL' ? undefined : fyFilter,
+      fromDateAd: dateFromAd || undefined,
+      toDateAd: dateToAd || undefined,
+    });
+  }, [khataCode, state.accounts, state.journalEntries, fyFilter, dateFromAd, dateToAd]);
 
   const maskebariFiltered = useMemo(() => {
     const match = (fy: string, dateBs: string) =>
@@ -495,6 +523,100 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     );
   };
 
+  const rangeFileSuffix = (() => {
+    const fyPart = (fyFilter !== 'ALL' ? fyFilter : state.company.fiscalYear).replace('/', '-');
+    if (dateFromAd || dateToAd) {
+      return `${fyPart}-${dateFromAd || 'start'}-to-${dateToAd || 'latest'}`;
+    }
+    return fyPart;
+  })();
+
+  const handleExportTrialCsv = () => {
+    downloadTextFile(
+      `kosh-trial-balance-${rangeFileSuffix}.csv`,
+      buildTrialBalanceCsv(state, exportPeriod),
+      'text/csv;charset=utf-8;'
+    );
+  };
+
+  const handleExportTrialXlsx = () => {
+    downloadBinaryFile(
+      `kosh-trial-balance-${rangeFileSuffix}.xlsx`,
+      buildTrialBalanceXlsx(state, exportPeriod),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+  };
+
+  const handleExportGlCsv = () => {
+    downloadTextFile(
+      `kosh-general-ledger-${rangeFileSuffix}.csv`,
+      buildGeneralLedgerCsv(state, exportPeriod),
+      'text/csv;charset=utf-8;'
+    );
+  };
+
+  const handleExportGlXlsx = () => {
+    downloadBinaryFile(
+      `kosh-general-ledger-${rangeFileSuffix}.xlsx`,
+      buildGeneralLedgerXlsx(state, exportPeriod),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+  };
+
+  const reportScopeLabel =
+    fyFilter === 'ALL'
+      ? `Cumulative · FY ${state.company.fiscalYear}`
+      : `FY ${fyFilter}${dateFromAd || dateToAd ? ` (${dateFromAd || 'start'} to ${dateToAd || 'latest'})` : ''}`;
+
+  const handleExportTrialPdf = async () => {
+    const { buildTrialBalancePdfHtml, printSanitizedHtmlReport } = await import('../core/ledgerPdfExport');
+    const html = buildTrialBalancePdfHtml({
+      company: state.company,
+      language,
+      scopeLabel: reportScopeLabel,
+      voucherCount: state.journalEntries.length,
+      rows: tb.rows,
+      totalDebit: tb.totalDebit,
+      totalCredit: tb.totalCredit,
+      isBalanced: tb.isBalanced,
+      dateAd: state.company.activeDateAd,
+    });
+    printSanitizedHtmlReport({
+      rawHtml: html,
+      title: `kosh-trial-balance-${rangeFileSuffix}`,
+      format: 'a4',
+    });
+  };
+
+  const handleExportGlPdf = async () => {
+    const { buildFullGeneralLedgerPdfHtml, printSanitizedHtmlReport } = await import('../core/ledgerPdfExport');
+    const html = buildFullGeneralLedgerPdfHtml({
+      company: state.company,
+      language,
+      scopeLabel: reportScopeLabel,
+      accounts: state.accounts,
+      journalEntries: state.journalEntries,
+      fiscalYear: fyFilter === 'ALL' ? undefined : fyFilter,
+      fromDateAd: dateFromAd || undefined,
+      toDateAd: dateToAd || undefined,
+      dateAd: state.company.activeDateAd,
+    });
+    printSanitizedHtmlReport({
+      rawHtml: html,
+      title: `kosh-general-ledger-${rangeFileSuffix}`,
+      format: 'a4',
+    });
+  };
+
+  const applyLast30DaysPreset = () => {
+    const end = new Date(`${activeDateAd}T12:00:00Z`);
+    const start = new Date(end.getTime() - 29 * 86400000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const startIso = `${start.getUTCFullYear()}-${pad(start.getUTCMonth() + 1)}-${pad(start.getUTCDate())}`;
+    setDateFromAd(startIso);
+    setDateToAd(activeDateAd);
+  };
+
   const disposeWdv = disposeTarget
     ? roundPaisa(Math.max(0, disposeTarget.costBasis - disposeTarget.accumulatedDepreciation))
     : 0;
@@ -526,29 +648,73 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             { id: 'maskebari', label: tx(language, 'Maskebari', 'मास्केबारी') },
             { id: 'annex13', label: tx(language, 'Annex 13', 'अनुसूची १३') },
             { id: 'assets', label: tx(language, 'Fixed Assets', 'स्थिर सम्पत्ति') },
+            { id: 'valuation', label: tx(language, 'Stock Valuation', 'स्टक मूल्यांकन') },
             { id: 'audit', label: tx(language, 'CA Audit', 'CA अडिट') },
             { id: 'closing', label: tx(language, 'Year-End Close', 'वर्ष बन्द') },
           ]}
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            {(tab === 'trial' || tab === 'pnl' || tab === 'profitability') && (
-              <div className="min-w-44">
-                <SelectField
-                  id="rep-fy-filter"
-                  label={tx(language, 'Fiscal Year', 'आर्थिक वर्ष')}
-                  value={fyFilter}
-                  onChange={(e) => setFyFilter(e.target.value)}
-                >
-                  <option value="ALL">{tx(language, 'All Cumulative', 'सबै एकीकृत')}</option>
-                  {availableFys.map((fy) => (
-                    <option key={fy} value={fy}>
-                      {tx(language, `FY ${fy} (Pre-Close)`, `आ.व. ${fy}`)}
-                    </option>
-                  ))}
-                </SelectField>
-              </div>
+        <div className="flex flex-wrap items-end justify-between gap-2.5">
+          <div className="flex flex-wrap items-end gap-2.5">
+            {(tab === 'trial' || tab === 'pnl' || tab === 'profitability' || tab === 'journal') && (
+              <>
+                <div className="min-w-44">
+                  <SelectField
+                    id="rep-fy-filter"
+                    label={tx(language, 'Fiscal Year', 'आर्थिक वर्ष')}
+                    value={fyFilter}
+                    onChange={(e) => setFyFilter(e.target.value)}
+                  >
+                    <option value="ALL">{tx(language, 'All Cumulative', 'सबै एकीकृत')}</option>
+                    {availableFys.map((fy) => (
+                      <option key={fy} value={fy}>
+                        {tx(language, `FY ${fy} (Pre-Close)`, `आ.व. ${fy}`)}
+                      </option>
+                    ))}
+                  </SelectField>
+                </div>
+                {(tab === 'trial' || tab === 'pnl') && (
+                  <>
+                    <div className="w-36">
+                      <TextField
+                        id="rep-from-date"
+                        type="date"
+                        label={tx(language, 'From (AD)', 'देखि (ई.सं.)')}
+                        value={dateFromAd}
+                        onChange={(e) => setDateFromAd(e.target.value)}
+                        hint={dateFromAd ? formatBsDisplay(adToBs(dateFromAd).formatted, language) : undefined}
+                      />
+                    </div>
+                    <div className="w-36">
+                      <TextField
+                        id="rep-to-date"
+                        type="date"
+                        label={tx(language, 'To (AD)', 'सम्म (ई.सं.)')}
+                        value={dateToAd}
+                        onChange={(e) => setDateToAd(e.target.value)}
+                        hint={dateToAd ? formatBsDisplay(adToBs(dateToAd).formatted, language) : undefined}
+                      />
+                    </div>
+                    <div className="flex items-center gap-1 pb-0.5">
+                      <Button size="xs" variant="secondary" onClick={applyLast30DaysPreset}>
+                        {tx(language, '30d', '३० दिन')}
+                      </Button>
+                      {(dateFromAd || dateToAd) && (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          onClick={() => {
+                            setDateFromAd('');
+                            setDateToAd('');
+                          }}
+                        >
+                          {tx(language, 'Clear', 'हटाउनुहोस्')}
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </>
             )}
             {onOpenGuide && (
               <HowItWorksLink
@@ -576,6 +742,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               state={state}
               language={language}
               fiscalYear={fyFilter}
+              exportPeriod={exportPeriod}
               onExportExcel={exportExcelPack}
               onExportCsv={exportCsv}
               onOpenFySummaryPrint={() => setShowFySummaryPrint(true)}
@@ -687,19 +854,45 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 · {tx(language, 'Click any account to inspect its running Khata ledger.', 'खाता विवरण हेर्न कुनै पनि लेजरमा क्लिक गर्नुहोस्।')}
               </p>
             </div>
-            {onCreateCustomAccount && (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  setAccError('');
-                  setShowAddAccount(true);
-                }}
-              >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'Add GL Account', 'नयाँ GL खाता')}
+            <div className="flex flex-wrap items-center gap-2 no-print">
+              <Button size="xs" variant="secondary" onClick={handleExportTrialCsv}>
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'TB CSV', 'TB CSV')}
               </Button>
-            )}
+              <Button size="xs" variant="secondary" onClick={handleExportTrialXlsx}>
+                <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'TB XLSX', 'TB XLSX')}
+              </Button>
+              <Button size="xs" variant="secondary" onClick={handleExportGlCsv}>
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'GL CSV', 'GL CSV')}
+              </Button>
+              <Button size="xs" variant="secondary" onClick={handleExportGlXlsx}>
+                <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'GL XLSX', 'GL XLSX')}
+              </Button>
+              <Button size="xs" variant="primary" onClick={() => void handleExportTrialPdf()}>
+                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'TB PDF', 'TB PDF')}
+              </Button>
+              <Button size="xs" variant="secondary" onClick={() => void handleExportGlPdf()}>
+                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'GL PDF', 'GL PDF')}
+              </Button>
+              {onCreateCustomAccount && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setAccError('');
+                    setShowAddAccount(true);
+                  }}
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  {tx(language, 'Add GL Account', 'नयाँ GL खाता')}
+                </Button>
+              )}
+            </div>
           </div>
 
           <DataTable
@@ -757,9 +950,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       e.stopPropagation();
                       setKhataCode(row.accountCode);
                     }}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-ink-primary hover:underline"
                   >
-                    <Eye className="w-3 h-3" aria-hidden="true" />
+                    <Eye className="w-3 h-3 text-ink-muted" aria-hidden="true" />
                     {tx(language, 'Ledger', 'खाता')}
                   </button>
                 ),
@@ -815,7 +1008,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <span className="text-ink-primary">{tx(language, 'Net Operating Profit / (Loss)', 'खुद सञ्चालन नाफा / (नोक्सान)')}</span>
               <span
                 className={`font-mono tabular-nums ${
-                  summary.netProfit >= 0 ? 'text-teal-800 dark:text-teal-300' : 'text-status-critical'
+                  summary.netProfit >= 0 ? 'text-status-positive' : 'text-status-critical'
                 }`}
               >
                 {formatNpr(summary.netProfit, true, language)}
@@ -897,6 +1090,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </Suspense>
       )}
 
+      {tab === 'valuation' && (
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <InventoryValuationSection state={state} language={language} />
+        </Suspense>
+      )}
+
       {tab === 'audit' && (
         <Suspense fallback={<Skeleton className="h-64 w-full" />}>
           <AuditReportPanel
@@ -927,6 +1126,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         rows={khataLedger?.rows ?? []}
         totalDebit={khataLedger?.totalDebit ?? 0}
         totalCredit={khataLedger?.totalCredit ?? 0}
+        openingBalance={khataLedger?.openingBalance}
+        company={state.company}
+        dateAd={state.company.activeDateAd}
         fiscalYearLabel={fyFilter === 'ALL' ? tx(language, 'All Fiscal Years', 'सबै आ.व.') : `FY ${fyFilter}`}
         language={language}
       />

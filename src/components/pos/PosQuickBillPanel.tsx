@@ -1,6 +1,6 @@
 import type React from 'react';
 import { lazy, Suspense, useState } from 'react';
-import { Camera, FlaskConical, Printer, QrCode, RotateCcw, ScanBarcode, ShoppingBag, Trash2 } from 'lucide-react';
+import { Camera, FlaskConical, Printer, QrCode, RotateCcw, ScanBarcode, Search, ShoppingBag, Trash2, X } from 'lucide-react';
 import { formatNpr } from '../../core/bikramSambat';
 import { getBusinessModeProfile, resolveItemPriceForParty } from '../../core/customization';
 import { tx } from '../../core/i18n';
@@ -34,6 +34,10 @@ export interface PosQuickBillPanelProps {
   onSkuSearchChange: (val: string) => void;
   onBarcodeOrEnterAdd: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   onOpenCameraScan: () => void;
+  onOpenLookupScan?: (() => void) | undefined;
+  lookupItem?: InventoryItem | null | undefined;
+  onClearLookup?: (() => void) | undefined;
+  onAdjustLookupStock?: ((itemId: string) => void) | undefined;
   scanFeedback: { type: 'added' | 'error'; text: string } | null;
   unknownBarcode?: string | null;
   onQuickAddUnknownBarcode?: (code: string) => void;
@@ -81,6 +85,10 @@ export function PosQuickBillPanel({
   onSkuSearchChange,
   onBarcodeOrEnterAdd,
   onOpenCameraScan,
+  onOpenLookupScan,
+  lookupItem,
+  onClearLookup,
+  onAdjustLookupStock,
   scanFeedback,
   unknownBarcode,
   onQuickAddUnknownBarcode,
@@ -172,7 +180,88 @@ export function PosQuickBillPanel({
                 <Camera className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
+            {onOpenLookupScan && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={onOpenLookupScan}
+                className="shrink-0"
+              >
+                <Search className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'Lookup', 'जाँच')}
+              </Button>
+            )}
           </div>
+
+          {lookupItem && (
+            <div className="p-3.5 rounded-md border border-border-strong bg-surface-muted/60 space-y-2 text-xs">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-mono text-ink-muted">
+                    {lookupItem.sku}
+                    {lookupItem.barcode ? ` · ${lookupItem.barcode}` : ''}
+                    {lookupItem.rackLocation ? ` · ${tx(language, 'Rack', 'र्‍याक')} ${lookupItem.rackLocation}` : ''}
+                  </p>
+                  <p className="text-sm font-semibold text-ink-primary mt-0.5">{lookupItem.name}</p>
+                </div>
+                {onClearLookup && (
+                  <button
+                    type="button"
+                    onClick={onClearLookup}
+                    aria-label={tx(language, 'Dismiss lookup', 'बन्द गर्नुहोस्')}
+                    className="inline-flex items-center justify-center w-7 h-7 rounded text-ink-muted hover:text-ink-primary hover:bg-surface-panel"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-border-hairline font-mono tabular-nums">
+                <div>
+                  <p className="text-ink-muted font-sans">{tx(language, 'Retail Rate', 'खुद्रा दर')}</p>
+                  <p className="font-semibold text-ink-primary">{formatNpr(lookupItem.sellingPrice, true, language)}</p>
+                </div>
+                <div>
+                  <p className="text-ink-muted font-sans">{tx(language, 'In Stock', 'मौज्दात')}</p>
+                  <p className={`font-semibold ${lookupItem.stockQty <= lookupItem.reorderLevel ? 'text-status-caution' : 'text-ink-primary'}`}>
+                    {lookupItem.stockQty} {lookupItem.unit}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-ink-muted font-sans">{tx(language, 'Avg Cost', 'औसत लागत')}</p>
+                  <p className="text-ink-primary">{formatNpr(lookupItem.weightedAvgCost, true, language)}</p>
+                </div>
+                <div>
+                  <p className="text-ink-muted font-sans">{tx(language, 'Tax', 'कर')}</p>
+                  <p className="text-ink-primary">
+                    {isPanOnlyCompany ? 'PAN 0%' : lookupItem.isVatExempt ? tx(language, 'Exempt', 'छुट') : '13% VAT'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="primary"
+                  disabled={lookupItem.stockQty <= 0}
+                  onClick={() => onAddItemToCart(lookupItem.id)}
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
+                  {tx(language, 'Add to Bill', 'बिलमा थप्नुहोस्')}
+                </Button>
+                {onAdjustLookupStock && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="secondary"
+                    onClick={() => onAdjustLookupStock(lookupItem.id)}
+                  >
+                    {tx(language, 'Verify Stock-In', 'स्टक-इन मिलान')}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
 
           {scanFeedback && (
             <div

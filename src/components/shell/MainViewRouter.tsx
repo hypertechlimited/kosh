@@ -83,6 +83,7 @@ export interface MainViewRouterProps {
   onOpenNewInvoice: () => void;
   onOpenNewInvoiceModal: () => void;
   onCloseNewInvoiceModal: () => void;
+  onOpenDailySummary?: () => void;
   onCloseCommandPalette: () => void;
   onOpenHelpDrawer: () => void;
   onOpenDaybookModal: () => void;
@@ -140,6 +141,7 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
   onOpenNewInvoice,
   onOpenNewInvoiceModal,
   onCloseNewInvoiceModal,
+  onOpenDailySummary,
   onCloseCommandPalette,
   onOpenHelpDrawer,
   onOpenDaybookModal,
@@ -186,12 +188,13 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
             language={language}
             activeStaff={activeStaff}
             pinLockEnabled={Boolean(pinConfig?.enabled)}
-            onNavigate={(section, subTab) =>
-              subTab
-                ? onApplyNavigationIntent({ section, subTab, nonce: Date.now() })
+            onNavigate={(section, subTab, focusId) =>
+              subTab || focusId
+                ? onApplyNavigationIntent({ section, subTab, focusId, nonce: Date.now() })
                 : onSelectNav(section)
             }
             onOpenNewInvoice={onOpenNewInvoice}
+            onOpenDailySummary={onOpenDailySummary}
             onSyncCbms={sales.handleSyncCbms}
             onOpenAuditReport={() =>
               onApplyNavigationIntent({ section: 'reports', subTab: 'audit', nonce: Date.now() })
