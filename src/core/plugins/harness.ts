@@ -12,7 +12,16 @@ import type {
 } from '../types';
 import { BUILT_IN_KOSH_PLUGINS } from './builtInPlugs';
 import { HYBRID_ERP_PLUGINS } from './hybridErpPlugs';
+import { buildVerticalAuditSummary, VERTICAL_KOSH_PLUGINS } from './verticalPlugs';
 import { evaluateDeclarativeRulesCore } from './ruleSandbox';
+import {
+  defaultPluginCircuitBreaker,
+  MAX_FINDINGS_PER_PLUGIN,
+  MAX_REPORT_METRICS_PER_PLUGIN,
+  measureNowMs,
+  scopeProjectionForCapabilities,
+  type PluginCircuitSnapshot,
+} from './sandboxRuntime';
 import {
   classifyPackTrust,
   DEFAULT_TRUSTED_PUBLISHER_KEYS,
@@ -57,6 +66,11 @@ export const DEFAULT_ENABLED_PLUGIN_IDS: readonly string[] = [
   'plug-bs-calendar-integrity',
   'plug-thermal-label-50x25',
   'plug-thermal-receipt-80mm',
+  'plug-petrol-pump-ops',
+  'plug-fleet-fuel-log',
+  'plug-construction-project-track',
+  'plug-restaurant-kot-ops',
+  'plug-batch-traceability-guard',
 ];
 
 function sortByManifestId(plugins: readonly KoshPluginDefinition[]): KoshPluginDefinition[] {
@@ -85,7 +99,10 @@ export function getEffectiveTrustedKeys(company: CompanyProfile): TrustedPublish
  * Built-in manifest IDs can never be shadowed by an installed pack.
  */
 export function compileInstalledSignedPlugins(company: CompanyProfile): KoshPluginDefinition[] {
-  const builtInIds = new Set(BUILT_IN_KOSH_PLUGINS.map((p) => p.manifest.id));
+  const builtInIds = new Set([
+    ...BUILT_IN_KOSH_PLUGINS.map((p) => p.manifest.id),
+    ...VERTICAL_KOSH_PLUGINS.map((p) => p.manifest.id),
+  ]);
   const trusted = getEffectiveTrustedKeys(company);
   const out: KoshPluginDefinition[] = [];
 
@@ -143,6 +160,7 @@ export function getRegisteredPlugins(
   const sources = [
     BUILT_IN_KOSH_PLUGINS,
     HYBRID_ERP_PLUGINS,
+    VERTICAL_KOSH_PLUGINS,
     company ? compileInstalledSignedPlugins(company) : [],
     extraPlugins,
   ];
@@ -284,6 +302,8 @@ export function buildPluginAuditProjection(state: Readonly<KoshLedgerState>): Pl
     )
   );
 
+  const verticalSummary = buildVerticalAuditSummary(state);
+
   return Object.freeze({
     inventory,
     godowns,
@@ -291,6 +311,7 @@ export function buildPluginAuditProjection(state: Readonly<KoshLedgerState>): Pl
     taxRulePackMeta,
     invoiceSummaries,
     purchaseHeaders,
+    verticalSummary,
   });
 }
 
@@ -365,14 +386,15 @@ export function syncPluginsForBusinessMode(
   recommendedPluginIds: readonly string[],
   actor = state.company.operatorName
 ): { state: KoshLedgerState; enabledAdded: string[]; disabledRemoved: string[] } {
+  const modeAwarePlugins = [...BUILT_IN_KOSH_PLUGINS, ...VERTICAL_KOSH_PLUGINS];
   const validRec = new Set(
-    recommendedPluginIds.filter((id) => BUILT_IN_KOSH_PLUGINS.some((p) => p.manifest.id === id))
+    recommendedPluginIds.filter((id) => modeAwarePlugins.some((p) => p.manifest.id === id))
   );
   const current = new Set(getEnabledPluginIds(state.company));
   const enabledAdded: string[] = [];
   const disabledRemoved: string[] = [];
 
-  for (const plug of BUILT_IN_KOSH_PLUGINS) {
+  for (const plug of modeAwarePlugins) {
     if (!plug.manifest.businessModes || plug.manifest.businessModes.length === 0) continue;
     const id = plug.manifest.id;
     const shouldBeOn = validRec.has(id);
@@ -680,30 +702,48 @@ export function revokePublisherKeyInLedger(
  * Fault-isolated execution of all enabled audit plugs in deterministic manifest-id order.
  * Plugins receive only redacted, frozen projections — never raw state or secrets.
  */
+export function getPluginCircuitHealth(pluginId: string): PluginCircuitSnapshot {
+  return defaultPluginCircuitBreaker.getSnapshot(pluginId);
+}
+
+export function resetPluginCircuit(pluginId?: string): void {
+  defaultPluginCircuitBreaker.reset(pluginId);
+}
+
 export function executeEnabledAuditPlugs(
   state: Readonly<KoshLedgerState>,
   extraPlugins: readonly KoshPluginDefinition[] = []
 ): PluginAuditFinding[] {
   const enabledSet = new Set(getEnabledPluginIds(state.company));
   const snapshot = buildPluginReadSnapshot(state);
-  const projection = buildPluginAuditProjection(state);
+  const baseProjection = buildPluginAuditProjection(state);
   const registry = getRegisteredPlugins(extraPlugins, state.company);
   const findings: PluginAuditFinding[] = [];
 
   for (const plug of registry) {
-    if (!enabledSet.has(plug.manifest.id)) continue;
+    const id = plug.manifest.id;
+    if (!enabledSet.has(id)) continue;
     if (!plug.manifest.capabilities.includes('verify:audit') || !plug.runAuditCheck) continue;
-    try {
-      const items = plug.runAuditCheck(snapshot, projection);
-      for (const item of items) {
-        findings.push({
-          pluginId: plug.manifest.id,
-          ...item,
-        });
-      }
-    } catch (err) {
+    if (!defaultPluginCircuitBreaker.canExecute(id)) {
       findings.push({
-        pluginId: plug.manifest.id,
+        pluginId: id,
+        code: 'PLUG-CIRCUIT-OPEN',
+        severity: 'WARN',
+        title: `Circuit open for ${plug.manifest.name}`,
+        detail: 'Temporarily bypassed after repeated faults. Reset in Plugin Catalog.',
+      });
+      continue;
+    }
+    const scoped = scopeProjectionForCapabilities(baseProjection, plug.manifest.capabilities);
+    const t0 = measureNowMs();
+    try {
+      const items = plug.runAuditCheck(snapshot, scoped).slice(0, MAX_FINDINGS_PER_PLUGIN);
+      defaultPluginCircuitBreaker.recordSuccess(id, measureNowMs() - t0);
+      for (const item of items) findings.push({ pluginId: id, ...item });
+    } catch (err) {
+      defaultPluginCircuitBreaker.recordFailure(id, err, measureNowMs() - t0);
+      findings.push({
+        pluginId: id,
         code: 'PLUG-ISOLATED-ERR',
         severity: 'WARN',
         title: `Isolated plugin fault in ${plug.manifest.name}`,
@@ -815,18 +855,18 @@ export function executeEnabledReportExtensions(
   const metrics: PluginReportMetric[] = [];
 
   for (const plug of registry) {
-    if (!enabledSet.has(plug.manifest.id)) continue;
+    const id = plug.manifest.id;
+    if (!enabledSet.has(id)) continue;
     if (!plug.manifest.capabilities.includes('read:gl-summary') || !plug.computeReportMetrics) continue;
+    if (!defaultPluginCircuitBreaker.canExecute(id)) continue;
+    const scoped = scopeProjectionForCapabilities(projection, plug.manifest.capabilities);
+    const t0 = measureNowMs();
     try {
-      const items = plug.computeReportMetrics(snapshot, projection);
-      for (const item of items) {
-        metrics.push({
-          pluginId: plug.manifest.id,
-          ...item,
-        });
-      }
-    } catch {
-      // Fault-isolated report extension; never break core reporting
+      const items = plug.computeReportMetrics(snapshot, scoped).slice(0, MAX_REPORT_METRICS_PER_PLUGIN);
+      defaultPluginCircuitBreaker.recordSuccess(id, measureNowMs() - t0);
+      for (const item of items) metrics.push({ pluginId: id, ...item });
+    } catch (err) {
+      defaultPluginCircuitBreaker.recordFailure(id, err, measureNowMs() - t0);
     }
   }
   return metrics;

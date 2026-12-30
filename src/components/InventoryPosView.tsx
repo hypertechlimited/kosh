@@ -11,9 +11,12 @@ import {
 } from '../core/customization';
 import { tx } from '../core/i18n';
 import { computeInventoryValuation } from '../core/inventoryEngine';
-import { calculateInvoiceLines, CreateInvoiceLineInput, getGodownList, getItemGodownStockMap } from '../core/irdEngine';
+import { calculateInvoiceLines, CreateInvoiceLineInput, getGodownList, getItemGodownStockMap, type DispatchTransferVoucherInput, type ReceiveTransferVoucherInput } from '../core/irdEngine';
 import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
+import { resolvePosHotkeys } from '../core/posHotkeys';
+import { resolveQuickGridItems } from '../core/posQuickGrid';
+import { usePosHotkeysListener } from './pos/usePosHotkeysListener';
 import { isReadOnlyRole, StaffRole } from '../core/security';
 import {
   DeliveryChallan,
@@ -21,9 +24,15 @@ import {
   InventoryItem,
   KoshLedgerState,
   Language,
+  ParkedPosCart,
+  Party,
   PaymentChannel,
+  PosHotkeyConfig,
+  PosQuickGridConfig,
   PriceTier,
+  SplitPaymentBreakdown,
   StockMovement,
+  StockTransferVoucher,
   TaxInvoice,
 } from '../core/types';
 import { CsvImportModal } from './CsvImportModal';
@@ -31,7 +40,7 @@ import { HowItWorksLink } from './HowItWorksLink';
 import { InvoicePrintModal } from './invoices/InvoicePrintModal';
 import { PosQuickBillPanel } from './pos/PosQuickBillPanel';
 import { ReorderExpiryPanel } from './ReorderExpiryPanel';
-import { ScanModal } from './ScanModal';
+import { PosScanModals } from './pos/PosScanModals';
 import { Button, DataTable, SegmentedTabs, Skeleton, type DataTableColumn } from './ui';
 
 const CashierZReportModal = lazy(() =>
@@ -42,9 +51,6 @@ const GodownsPanel = lazy(() =>
 );
 const StockModals = lazy(() =>
   import('./pos/StockModals').then((m) => ({ default: m.StockModals }))
-);
-const DispatchPrintModal = lazy(() =>
-  import('./invoices/DispatchPrintModal').then((m) => ({ default: m.DispatchPrintModal }))
 );
 
 interface InventoryPosViewProps {
@@ -60,6 +66,7 @@ interface InventoryPosViewProps {
     paymentMode: TaxInvoice['paymentMode'];
     paymentChannel?: PaymentChannel;
     paymentReferenceId?: string;
+    splitBreakdown?: SplitPaymentBreakdown;
     lines: CreateInvoiceLineInput[];
     dispatchGodownId?: string;
     allowCreditLimitOverride?: boolean;
@@ -124,6 +131,13 @@ interface InventoryPosViewProps {
     qty: number;
     note?: string;
   }) => DeliveryChallan | void;
+  onDispatchTransferVoucher?: (input: DispatchTransferVoucherInput) => StockTransferVoucher | void;
+  onReceiveTransferVoucher?: (input: ReceiveTransferVoucherInput) => StockTransferVoucher | void;
+  onCancelTransferVoucher?: (voucherId: string, reason?: string) => StockTransferVoucher | void;
+  onSavePosQuickGrid?: (config: PosQuickGridConfig) => void;
+  onSavePosHotkeys?: (config: PosHotkeyConfig) => void;
+  onAddParty?: (party: Omit<Party, 'id'>) => Party;
+  onSaveParkedPosCarts?: (carts: ParkedPosCart[]) => void;
   activeOperatorName?: string;
 }
 
@@ -143,6 +157,13 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   onAddGodown,
   onTransferGodown,
   onIssueTransferChallan,
+  onDispatchTransferVoucher,
+  onReceiveTransferVoucher,
+  onCancelTransferVoucher,
+  onSavePosQuickGrid,
+  onSavePosHotkeys,
+  onAddParty,
+  onSaveParkedPosCarts,
   activeOperatorName,
 }) => {
   const [transferChallan, setTransferChallan] = useState<DeliveryChallan | null>(null);
@@ -183,6 +204,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   const [paymentMode, setPaymentMode] = useState<TaxInvoice['paymentMode']>('CASH');
   const [paymentChannel, setPaymentChannel] = useState<PaymentChannel>('FONEPAY_QR');
   const [paymentReferenceId, setPaymentReferenceId] = useState('');
+  const [splitBreakdown, setSplitBreakdown] = useState<SplitPaymentBreakdown>({ cash: 0, bankQr: 0, udharo: 0 });
   const [posGodownId, setPosGodownId] = useState(godowns[0]?.id ?? '');
   const [showPosQrModal, setShowPosQrModal] = useState(false);
   const [receiptInvoice, setReceiptInvoice] = useState<TaxInvoice | null>(null);
@@ -454,6 +476,31 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
 
   const lookupItem = lookupItemId ? state.inventory.find((i) => i.id === lookupItemId) ?? null : null;
 
+  const handleParkCurrentCart = () => {
+    if (!onSaveParkedPosCarts || cart.length === 0) return;
+    const customerName = customers.find((c) => c.id === partyId)?.name || 'Counter';
+    const nextCart: ParkedPosCart = {
+      id: `park_${Date.now()}`,
+      label: `${customerName.split(' ')[0]} · ${cart.length}x`,
+      createdAtIso: new Date().toISOString(),
+      partyId,
+      paymentMode,
+      ...(posGodownId ? { godownId: posGodownId } : {}),
+      lines: cart.map((l) => ({ itemId: l.itemId || '', itemCode: l.itemCode, description: l.description, unit: l.unit, quantity: l.quantity, unitPrice: l.unitPrice, discountAmount: l.discountAmount, isVatExempt: Boolean(l.isVatExempt), ...(l.hsCode ? { hsCode: l.hsCode } : {}) })),
+    };
+    onSaveParkedPosCarts([nextCart, ...(state.parkedPosCarts ?? [])]);
+    setCart([]);
+    setScanFeedback({ type: 'added', text: tx(language, `Held cart "${nextCart.label}".`, `कार्ट "${nextCart.label}" होल्ड गरियो।`) });
+  };
+
+  const handleResumeParkedCart = (parked: ParkedPosCart) => {
+    setPartyId(parked.partyId);
+    setPaymentMode(parked.paymentMode);
+    if (parked.godownId) setPosGodownId(parked.godownId);
+    setCart(parked.lines.map((l) => ({ ...l })));
+    onSaveParkedPosCarts?.((state.parkedPosCarts ?? []).filter((c) => c.id !== parked.id));
+  };
+
   const submitPosCheckout = (allowOverride: boolean) => {
     setPosError('');
     setPosCreditWarning('');
@@ -466,9 +513,11 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
         dateAd: activeDateAd,
         partyId,
         paymentMode,
-        ...(paymentMode === 'BANK_QR'
-          ? { paymentChannel, paymentReferenceId: paymentReferenceId.trim() || undefined }
-          : { paymentChannel: paymentMode === 'CASH' ? 'CASH' : undefined }),
+        ...(paymentMode === 'SPLIT'
+          ? { paymentChannel, paymentReferenceId: paymentReferenceId.trim() || undefined, splitBreakdown }
+          : paymentMode === 'BANK_QR'
+            ? { paymentChannel, paymentReferenceId: paymentReferenceId.trim() || undefined }
+            : { paymentChannel: paymentMode === 'CASH' ? 'CASH' : undefined }),
         lines: cart,
         ...(godowns.length > 1 && posGodownId ? { dispatchGodownId: posGodownId } : {}),
         allowCreditLimitOverride: allowOverride,
@@ -479,6 +528,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       }
       setCart([]);
       setPaymentReferenceId('');
+      setSplitBreakdown({ cash: 0, bankQr: 0, udharo: 0 });
       setPosCreditWarning('');
       setScanFeedback(null);
       scanInputRef.current?.focus();
@@ -495,28 +545,30 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   const submitPosCheckoutRef = useRef(submitPosCheckout);
   submitPosCheckoutRef.current = submitPosCheckout;
 
-  useEffect(() => {
-    if (activeTab !== 'pos') return;
-    const onPosKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const inEditable =
-        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
-      if (e.key === 'F2' || (e.key === '/' && !inEditable)) {
-        e.preventDefault();
-        scanInputRef.current?.focus();
-        scanInputRef.current?.select();
-      } else if ((e.key === 'F8' || ((e.ctrlKey || e.metaKey) && e.key === 'Enter')) && cart.length > 0 && !receiptInvoice) {
-        e.preventDefault();
-        submitPosCheckoutRef.current(false);
-      } else if (e.key === 'Escape') {
-        if (showPosQrModal) setShowPosQrModal(false);
-        else if (receiptInvoice) setReceiptInvoice(null);
-        else if (skuSearch) setSkuSearch('');
-      }
-    };
-    window.addEventListener('keydown', onPosKey);
-    return () => window.removeEventListener('keydown', onPosKey);
-  }, [activeTab, cart.length, receiptInvoice, showPosQrModal, skuSearch]);
+  const quickHotkeyTiles = useMemo(
+    () => resolveQuickGridItems(state, { godownId: posGodownId || godowns[0]?.id, party: selectedParty }),
+    [state, posGodownId, godowns, selectedParty]
+  );
+  const addItemToCartRef = useRef(addItemToCart);
+  addItemToCartRef.current = addItemToCart;
+
+  const activeHotkeys = useMemo(() => resolvePosHotkeys(state.company.posHotkeys), [state.company.posHotkeys]);
+
+  usePosHotkeysListener({
+    active: activeTab === 'pos',
+    hotkeys: activeHotkeys,
+    quickTiles: quickHotkeyTiles,
+    cartLength: cart.length,
+    hasBlockingOverlay: Boolean(receiptInvoice || showPosQrModal),
+    hasSearchQuery: Boolean(skuSearch),
+    onAddQuickTile: (id) => addItemToCartRef.current(id),
+    onFocusLookup: () => { scanInputRef.current?.focus(); scanInputRef.current?.select(); },
+    onCompleteBill: () => submitPosCheckoutRef.current(false),
+    onSelectPaymentMode: setPaymentMode,
+    onParkCart: handleParkCurrentCart,
+    onQtyStep: (d) => setCart((prev) => prev.length === 0 ? prev : prev[prev.length - 1]!.quantity + d < 1 ? prev.slice(0, -1) : prev.map((l, i) => (i === prev.length - 1 ? { ...l, quantity: l.quantity + d } : l))),
+    onEscape: () => { if (showPosQrModal) setShowPosQrModal(false); else if (receiptInvoice) setReceiptInvoice(null); else if (skuSearch) setSkuSearch(''); },
+  });
 
   const handleCreateSku = (e: React.FormEvent) => {
     e.preventDefault();
@@ -559,18 +611,9 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
         ...(newGenericName.trim() ? { genericName: newGenericName.trim() } : {}),
         customFields: sanitizeCustomFieldValues(newSkuCustomFields),
       });
-      setNewSku('');
-      setNewBarcode('');
-      setNewName('');
-      setNewAltUnit('');
-      setNewConvFactor('');
-      setNewSellingPrice('');
-      setNewHsCode('');
-      setNewRackLocation('');
-      setNewGenericName('');
-      setNewWholesalePrice('');
-      setNewDealerPrice('');
-      setNewMrpPrice('');
+      setNewSku(''); setNewBarcode(''); setNewName(''); setNewAltUnit('');
+      setNewConvFactor(''); setNewSellingPrice(''); setNewHsCode(''); setNewRackLocation('');
+      setNewGenericName(''); setNewWholesalePrice(''); setNewDealerPrice(''); setNewMrpPrice('');
       setNewSkuCustomFields({});
       setShowAddSku(false);
     } catch (err) {
@@ -844,6 +887,15 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           onOpenZReport={() => setShowZReport(true)}
           posError={posError}
           posCreditWarning={posCreditWarning}
+          splitBreakdown={splitBreakdown}
+          onSetSplitBreakdown={setSplitBreakdown}
+          onSavePosQuickGrid={onSavePosQuickGrid}
+          onSavePosHotkeys={onSavePosHotkeys}
+          onAddParty={onAddParty}
+          onParkCurrentCart={handleParkCurrentCart}
+          onResumeParkedCart={handleResumeParkedCart}
+          onDiscardParkedCart={(cid) => onSaveParkedPosCarts?.((state.parkedPosCarts ?? []).filter((c) => c.id !== cid))}
+          readOnlyAuditor={readOnlyAuditor}
           onCheckout={() => submitPosCheckout(false)}
           onOverrideCheckout={() => submitPosCheckout(true)}
         />
@@ -854,11 +906,17 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           id="stock-master-card"
           className={`bg-surface-panel border border-border-hairline rounded-lg overflow-hidden ${focusTarget === 'stock-master-card' ? 'kosh-focus-highlight' : ''}`}
         >
-          <div className="px-5 py-3.5 border-b border-border-hairline flex items-center gap-2">
-            <Package className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-ink-primary">
-              {tx(language, 'Weighted-Average Inventory Valuation & Batches', 'भारित औसत (Weighted Average) मौज्दात र ब्याच विवरण')}
-            </h2>
+          <div className="px-5 py-3.5 border-b border-border-hairline flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Package className="w-4 h-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-ink-primary">
+                {tx(language, 'Weighted-Average Inventory Valuation & Batches', 'भारित औसत (Weighted Average) मौज्दात र ब्याच विवरण')}
+              </h2>
+            </div>
+            <Button type="button" size="xs" variant="secondary" onClick={() => setLookupScanOpen(true)}>
+              <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+              {tx(language, 'Scan Barcode / QR', 'बारकोड / QR स्क्यान')}
+            </Button>
           </div>
           <div className="p-3 sm:p-4">
             <DataTable
@@ -975,6 +1033,9 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
             readOnlyAuditor={readOnlyAuditor}
             onAddGodown={onAddGodown}
             onTransferGodown={onTransferGodown}
+            onDispatchTransferVoucher={onDispatchTransferVoucher}
+            onReceiveTransferVoucher={onReceiveTransferVoucher}
+            onCancelTransferVoucher={onCancelTransferVoucher}
             onIssueTransferChallan={
               onIssueTransferChallan
                 ? (input) => {
@@ -1053,25 +1114,33 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       )}
 
       {activeTab === 'alerts' && (
-        <ReorderExpiryPanel
-          state={state}
-          language={language}
-          onWriteOffBatch={(input) => {
-            if (onWriteOffBatch) {
-              onWriteOffBatch(input);
-            } else {
-              onPostStockAdjustment({
-                itemId: input.itemId,
-                direction: 'ADJUSTMENT_OUT',
-                qty: input.qty,
-                dateAd: input.dateAd,
-                batchNo: input.batchNo,
-                reasonDetail: input.reason || `Expired batch write-off (${input.batchNo})`,
-              });
-            }
-          }}
-          onPrefillPurchase={onPrefillPurchase}
-        />
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <Button type="button" size="xs" variant="secondary" onClick={() => setLookupScanOpen(true)}>
+              <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+              {tx(language, 'Scan Item Barcode / QR', 'सामान बारकोड / QR स्क्यान')}
+            </Button>
+          </div>
+          <ReorderExpiryPanel
+            state={state}
+            language={language}
+            onWriteOffBatch={(input) => {
+              if (onWriteOffBatch) {
+                onWriteOffBatch(input);
+              } else {
+                onPostStockAdjustment({
+                  itemId: input.itemId,
+                  direction: 'ADJUSTMENT_OUT',
+                  qty: input.qty,
+                  dateAd: input.dateAd,
+                  batchNo: input.batchNo,
+                  reasonDetail: input.reason || `Expired batch write-off (${input.batchNo})`,
+                });
+              }
+            }}
+            onPrefillPurchase={onPrefillPurchase}
+          />
+        </div>
       )}
 
       {(showAddSku || showAdjModal) && (
@@ -1178,38 +1247,21 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
         </Suspense>
       )}
 
-      <ScanModal
-        open={cameraScanOpen}
-        onClose={() => setCameraScanOpen(false)}
-        onDetected={addScannedCode}
-        allowContinuous
+      <PosScanModals
+        state={state}
         language={language}
-        title={tx(language, 'Scan Barcode', 'बारकोड स्क्यान गर्नुहोस्')}
-        hint={tx(
-          language,
-          'Point the camera at the product barcode (EAN, UPC, Code 128/39, or QR). Turn on Multi-scan to add several items in a row.',
-          'उत्पादनको बारकोड (EAN, UPC, Code 128/39 वा QR) मा क्यामेरा तेर्साउनुहोस्। लगातार धेरै सामान थप्न Multi-scan खोल्नुहोस्।'
-        )}
-      />
-      <ScanModal
-        open={productAddScanOpen}
-        onClose={() => setProductAddScanOpen(false)}
-        language={language}
-        title={tx(language, 'Scan Product (Barcode / Offline OCR)', 'सामान स्क्यान (बारकोड / अफलाइन OCR)')}
-        hint={tx(
-          language,
-          'Scan a barcode or capture a product label photo to pre-fill SKU, barcode, name, MRP, and HS code locally.',
-          'बारकोड स्क्यान वा लेबल फोटो खिचेर सामान विवरण स्वतः भर्नुहोस्। सबै प्रक्रिया यही उपकरणमा हुन्छ।'
-        )}
-        enableOcr
-        ocrMode="PRODUCT"
-        onDetected={(raw) => {
+        cameraScanOpen={cameraScanOpen}
+        onCloseCameraScan={() => setCameraScanOpen(false)}
+        onAddScannedCode={addScannedCode}
+        productAddScanOpen={productAddScanOpen}
+        onCloseProductAddScan={() => setProductAddScanOpen(false)}
+        onProductDetected={(raw) => {
           setNewBarcode(raw.trim());
           setNewSku((prev) => prev || raw.trim().replace(/[^A-Za-z0-9]/g, '').slice(-8).toUpperCase());
           setSkuError('');
           setShowAddSku(true);
         }}
-        onOcrParsed={(result: OcrScanResult) => {
+        onProductOcrParsed={(result: OcrScanResult) => {
           const p = result.product;
           if (p?.barcode) setNewBarcode(p.barcode);
           if (p?.sku) setNewSku(p.sku);
@@ -1223,42 +1275,15 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           setSkuError('');
           setShowAddSku(true);
         }}
+        lookupScanOpen={lookupScanOpen}
+        onCloseLookupScan={() => setLookupScanOpen(false)}
+        onLookupScannedCode={lookupScannedCode}
+        stockVerifyScanOpen={stockVerifyScanOpen}
+        onCloseStockVerifyScan={() => setStockVerifyScanOpen(false)}
+        onVerifyStockInScannedCode={verifyStockInScannedCode}
+        transferChallan={transferChallan}
+        onCloseTransferChallan={() => setTransferChallan(null)}
       />
-      <ScanModal
-        open={lookupScanOpen}
-        onClose={() => setLookupScanOpen(false)}
-        onDetected={lookupScannedCode}
-        language={language}
-        title={tx(language, 'POS Price & Stock Lookup', 'POS मूल्य र मौज्दात जाँच')}
-        hint={tx(
-          language,
-          'Scan any barcode (EAN, UPC, Code 128/39, QR) to inspect retail rate, stock on hand, rack location, and tax status without adding to the bill.',
-          'बिलमा नथपी खुद्रा दर, मौज्दात, र्‍याक र कर स्थिति हेर्न बारकोड स्क्यान गर्नुहोस्।'
-        )}
-      />
-      <ScanModal
-        open={stockVerifyScanOpen}
-        onClose={() => setStockVerifyScanOpen(false)}
-        onDetected={verifyStockInScannedCode}
-        allowContinuous
-        language={language}
-        title={tx(language, 'Verify Stock-In Barcode', 'स्टक-इन बारकोड प्रमाणिकरण')}
-        hint={tx(
-          language,
-          'Scan incoming cartons or units to auto-select the SKU for Stock-In (+). Enable Multi-scan to increment the verified quantity with each scan.',
-          'सामान स्क्यान गरी स्टक-इन (+) को लागि SKU छान्नुहोस्। हरेक स्क्यानमा संख्या बढाउन Multi-scan खोल्नुहोस्।'
-        )}
-      />
-      {transferChallan && (
-        <Suspense fallback={null}>
-          <DispatchPrintModal
-            challan={transferChallan}
-            company={state.company}
-            language={language}
-            onClose={() => setTransferChallan(null)}
-          />
-        </Suspense>
-      )}
     </div>
   );
 };

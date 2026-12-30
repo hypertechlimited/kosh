@@ -101,6 +101,37 @@ export function getDueRecurringTemplates(
   return (state.recurringTemplates ?? []).filter((t) => isRecurringTemplateDue(t, refDate));
 }
 
+export function getUpcomingRecurringTemplates(
+  state: KoshLedgerState,
+  asOfDateAd?: string
+): RecurringTemplate[] {
+  const refDate = resolveActiveDateAd(asOfDateAd ?? state.company.activeDateAd);
+  return (state.recurringTemplates ?? [])
+    .filter((t) => t.enabled && !isRecurringTemplateDue(t, refDate))
+    .sort((a, b) => a.nextDueDateAd.localeCompare(b.nextDueDateAd));
+}
+
+export function runAutoPostRecurringTemplates(
+  state: KoshLedgerState,
+  options?: { asOfDateAd?: string; timestampIso?: string }
+): {
+  state: KoshLedgerState;
+  posted: Array<{ id: string; refNo: string }>;
+  errors: Array<{ id: string; error: string }>;
+} {
+  const refDate = resolveActiveDateAd(options?.asOfDateAd ?? state.company.activeDateAd);
+  const dueAutoIds = getDueRecurringTemplates(state, refDate)
+    .filter((t) => t.autoPostOnOpen)
+    .map((t) => t.id);
+  if (dueAutoIds.length === 0) {
+    return { state, posted: [], errors: [] };
+  }
+  return postDueRecurringBatch(state, dueAutoIds, {
+    asOfDateAd: refDate,
+    ...(options?.timestampIso ? { timestampIso: options.timestampIso } : {}),
+  });
+}
+
 export function createRecurringTemplate(
   state: KoshLedgerState,
   input: Omit<RecurringTemplate, 'id' | 'createdAtIso' | 'nextDueDateBs'>,

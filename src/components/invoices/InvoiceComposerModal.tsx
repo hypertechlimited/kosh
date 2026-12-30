@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, Trash2, Truck } from 'lucide-react';
+import { ChevronDown, ChevronUp, PackagePlus, Trash2, Truck, UserPlus } from 'lucide-react';
 import { formatNpr } from '../../core/bikramSambat';
 import {
   getBusinessModeProfile,
@@ -13,6 +13,7 @@ import type { PreIssueFinding } from '../../core/plugins/types';
 import { parseStrictAmount } from '../../core/money';
 import type {
   DeliveryInfo,
+  InventoryItem,
   KoshLedgerState,
   Language,
   MerchantQrChannel,
@@ -20,7 +21,8 @@ import type {
   PaymentChannel,
   TaxInvoice,
 } from '../../core/types';
-import { DynamicPaymentQr } from '../DynamicPaymentQr';
+import { InvoiceComposerQuickModals } from './InvoiceComposerQuickModals';
+import type { QuickSkuInput } from '../shared/QuickCreateSkuModal';
 import { Button, DualDateField, Modal, SegmentedTabs, SelectField, StatusLabel, TextField } from '../ui';
 
 export interface InvoiceComposerModalProps {
@@ -79,6 +81,8 @@ export interface InvoiceComposerModalProps {
   preIssueFindings?: PreIssueFinding[];
   formError: string;
   creditLimitWarning: string;
+  onAddParty?: ((party: Omit<Party, 'id'>) => Party) | undefined;
+  onAddSku?: ((input: QuickSkuInput) => InventoryItem) | undefined;
   onSubmit: (e: React.FormEvent) => void;
   onOverridePost: () => void;
 }
@@ -130,10 +134,14 @@ export function InvoiceComposerModal({
   preIssueFindings = [],
   formError,
   creditLimitWarning,
+  onAddParty,
+  onAddSku,
   onSubmit,
   onOverridePost,
 }: InvoiceComposerModalProps) {
   const [showDelivery, setShowDelivery] = useState(false);
+  const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
+  const [quickSkuOpen, setQuickSkuOpen] = useState(false);
   const selectedParty = customers.find((c) => c.id === partyId) ?? null;
   const godowns = getGodownList(state);
   const invoiceCustomFields = getCustomFieldsForEntity(state.company, 'INVOICE');
@@ -213,37 +221,55 @@ export function InvoiceComposerModal({
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
-            <SelectField
-              id="inv-customer"
-              label={tx(language, 'Customer Party', 'ग्राहक / असामी')}
-              value={partyId}
-              onChange={(e) => {
-                const nextId = e.target.value;
-                onSetPartyId(nextId);
-                const nextParty = customers.find((c) => c.id === nextId) ?? null;
-                if (nextParty?.salesman) onSetSalesman(nextParty.salesman);
-                if (nextParty?.area) onSetArea(nextParty.area);
-                if (lines.some((l) => l.itemId)) {
-                  onSetLines(
-                    lines.map((l) => {
-                      if (!l.itemId) return l;
-                      const inv = state.inventory.find((i) => i.id === l.itemId);
-                      return inv
-                        ? { ...l, unitPrice: resolveItemPriceForParty(inv, nextParty, l.unit) }
-                        : l;
-                    })
-                  );
-                }
-              }}
-            >
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}{' '}
-                  {c.panVatNo ? `(PAN ${c.panVatNo})` : tx(language, '(Retail)', '(खुद्रा)')}
-                  {c.priceTier && c.priceTier !== 'RETAIL' ? ` · ${c.priceTier}` : ''}
-                </option>
-              ))}
-            </SelectField>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="inv-customer" className="text-xs font-medium text-ink-secondary">
+                  {tx(language, 'Customer Party', 'ग्राहक / असामी')}
+                </label>
+                {onAddParty && (
+                  <button
+                    type="button"
+                    onClick={() => setQuickCustomerOpen(true)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                  >
+                    <UserPlus className="w-3 h-3" aria-hidden="true" />
+                    {tx(language, 'New Customer', 'नयाँ ग्राहक')}
+                  </button>
+                )}
+              </div>
+              <SelectField
+                id="inv-customer"
+                label={tx(language, 'Customer Party', 'ग्राहक / असामी')}
+                hideLabel
+                value={partyId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  onSetPartyId(nextId);
+                  const nextParty = customers.find((c) => c.id === nextId) ?? null;
+                  if (nextParty?.salesman) onSetSalesman(nextParty.salesman);
+                  if (nextParty?.area) onSetArea(nextParty.area);
+                  if (lines.some((l) => l.itemId)) {
+                    onSetLines(
+                      lines.map((l) => {
+                        if (!l.itemId) return l;
+                        const inv = state.inventory.find((i) => i.id === l.itemId);
+                        return inv
+                          ? { ...l, unitPrice: resolveItemPriceForParty(inv, nextParty, l.unit) }
+                          : l;
+                      })
+                    );
+                  }
+                }}
+              >
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}{' '}
+                    {c.panVatNo ? `(PAN ${c.panVatNo})` : tx(language, '(Retail)', '(खुद्रा)')}
+                    {c.priceTier && c.priceTier !== 'RETAIL' ? ` · ${c.priceTier}` : ''}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
 
             <div>
               <DualDateField
@@ -538,19 +564,32 @@ export function InvoiceComposerModal({
           )}
 
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-ink-primary">
                 {tx(language, 'Line Items', 'सामान विवरण')}
               </h3>
-              <Button
-                size="xs"
-                variant="subtle"
-                onClick={() =>
-                  onSetLines([...lines, { ...defaultLine, itemCode: `SKU-0${lines.length + 1}` }])
-                }
+              <div className="flex items-center gap-2">
+                {onAddSku && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="secondary"
+                    onClick={() => setQuickSkuOpen(true)}
+                  >
+                    <PackagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    {tx(language, 'New SKU', 'नयाँ सामान')}
+                  </Button>
+                )}
+                <Button
+                  size="xs"
+                  variant="subtle"
+                  onClick={() =>
+                    onSetLines([...lines, { ...defaultLine, itemCode: `SKU-0${lines.length + 1}` }])
+                  }
               >
                 + {tx(language, 'Add Line Item', 'पङ्क्ति थप्नुहोस्')}
               </Button>
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -900,39 +939,24 @@ export function InvoiceComposerModal({
         </form>
       </Modal>
 
-      <Modal
-        open={showCheckoutQr}
-        onClose={() => onSetShowCheckoutQr(false)}
-        labelledBy="checkout-qr-title"
-        title={`${language === 'ne' ? getPaymentChannelMeta(paymentChannel).labelNe : getPaymentChannelMeta(paymentChannel).labelEn} — ${tx(language, 'Merchant QR', 'मर्चेन्ट QR')}`}
-        maxWidthClass="max-w-sm"
-      >
-        <div className="flex flex-col items-center gap-3 text-center">
-          <DynamicPaymentQr
-            baseEmvCoPayload={state.company.merchantEmvCoPayloads?.[paymentChannel as MerchantQrChannel]}
-            staticQrImageUrl={state.company.merchantQrImages?.[paymentChannel as MerchantQrChannel]}
-            amountNpr={liveTotals?.totalAmount}
-            referenceLabel={paymentReferenceId.trim() || state.company.panVatNo}
-            alt={`${paymentChannel} merchant QR`}
-            language={language}
-          />
-          <div className="text-xs text-ink-secondary space-y-1">
-            <p className="font-semibold text-ink-primary">{state.company.legalName}</p>
-            {liveTotals && (
-              <p className="font-mono text-sm font-bold text-teal-800 dark:text-teal-300">
-                {formatNpr(liveTotals.totalAmount, true, language)}
-              </p>
-            )}
-            <p className="text-xs text-ink-muted">
-              {tx(
-                language,
-                'Ask customer to scan & pay, then enter their PRN/Txn ID above. Verification remains manual or via bank CSV import.',
-                'ग्राहकलाई स्क्यान गरी भुक्तानी गर्न लगाएर माथि PRN/कारोबार नं. राख्नुहोस्। प्रमाणिकरण म्यानुअल वा CSV मार्फत हुन्छ।'
-              )}
-            </p>
-          </div>
-        </div>
-      </Modal>
+      <InvoiceComposerQuickModals
+        state={state}
+        language={language}
+        showCheckoutQr={showCheckoutQr}
+        onCloseCheckoutQr={() => onSetShowCheckoutQr(false)}
+        paymentChannel={paymentChannel}
+        paymentReferenceId={paymentReferenceId}
+        liveTotalAmount={liveTotals?.totalAmount}
+        quickCustomerOpen={quickCustomerOpen}
+        onCloseQuickCustomer={() => setQuickCustomerOpen(false)}
+        quickSkuOpen={quickSkuOpen}
+        onCloseQuickSku={() => setQuickSkuOpen(false)}
+        onAddParty={onAddParty}
+        onAddSku={onAddSku}
+        onCustomerCreated={onSetPartyId}
+        lines={lines}
+        onSetLines={onSetLines}
+      />
     </>
   );
 }

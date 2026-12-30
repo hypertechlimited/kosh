@@ -169,3 +169,54 @@ export interface GatePass {
   status: 'ISSUED' | 'EXITED' | 'RETURNED' | 'CANCELLED';
   createdAtIso: string;
 }
+
+export type StockTransferStatus =
+  | 'DISPATCHED'
+  | 'IN_TRANSIT'
+  | 'RECEIVED'
+  | 'PARTIAL_RECEIVED'
+  | 'CANCELLED';
+
+export interface StockTransferLine {
+  id: string;
+  itemId: string;
+  sku: string;
+  itemName: string;
+  unit: string;
+  requestedQty: number;
+  dispatchedQty: number;
+  receivedQty: number;
+  damagedShortQty: number;
+  unitCost: number;
+  batchNo?: string;
+  batchExpiryAd?: string;
+}
+
+export interface StockTransferVoucher {
+  id: string;
+  transferNo: string; // e.g. STV-2083/84-0001
+  fiscalYear: string;
+  dateAd: string;
+  dateBs: string;
+  fromGodownId: string;
+  fromGodownName: string;
+  toGodownId: string;
+  toGodownName: string;
+  vehicleNo?: string;
+  driverName?: string;
+  driverPhone?: string;
+  note?: string;
+  status: StockTransferStatus;
+  lines: StockTransferLine[];
+  totalQty: number;
+  totalEstimatedValue: number;
+  dispatchedBy: string;
+  dispatchedAtIso: string;
+  receivedBy?: string;
+  receivedAtIso?: string;
+  receiveNote?: string;
+  varianceVoucherNo?: string;
+  cancelledBy?: string;
+  cancelledAtIso?: string;
+}
+

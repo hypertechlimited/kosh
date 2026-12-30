@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Download, Eye, FileSpreadsheet, Plus, Printer } from 'lucide-react';
+import { Download, Eye, FileDown, FileSpreadsheet, Plus, Printer, SlidersHorizontal } from 'lucide-react';
 import {
   adToBs,
   formatBsDisplay,
@@ -34,6 +34,12 @@ import {
   type ReportExportPeriod,
 } from '../core/excelExport';
 import { downloadBinaryFile } from '../core/xlsxWriter';
+import {
+  buildFullGeneralLedgerBinaryPdf,
+  buildTrialBalanceBinaryPdf,
+  downloadPdfFile,
+  type PdfFormatOptions,
+} from '../core/pdfWriter';
 import { tx } from '../core/i18n';
 import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
@@ -44,6 +50,7 @@ import { BalanceSheetSection } from './reports/BalanceSheetSection';
 import { FilingExportsBar } from './reports/FilingExportsBar';
 import { FixedAssetModals } from './reports/FixedAssetModals';
 import { MaskebariSection } from './reports/MaskebariSection';
+import { ReportPdfExportModal } from './reports/ReportPdfExportModal';
 import { PurchaseVatBookSection, SalesVatBookSection } from './reports/VatBooksSection';
 import { calculateSchedule2Depreciation } from '../core/nepalTaxSuite';
 import {
@@ -210,6 +217,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
   }, [focusTarget, state.accounts]);
   const [showFySummaryPrint, setShowFySummaryPrint] = useState(false);
+  const [pdfModalTarget, setPdfModalTarget] = useState<'TB' | 'GL' | null>(null);
 
   // Add Custom GL Account modal
   const [showAddAccount, setShowAddAccount] = useState(false);
@@ -568,7 +576,39 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       ? `Cumulative · FY ${state.company.fiscalYear}`
       : `FY ${fyFilter}${dateFromAd || dateToAd ? ` (${dateFromAd || 'start'} to ${dateToAd || 'latest'})` : ''}`;
 
-  const handleExportTrialPdf = async () => {
+  const handleDownloadTrialPdf = (options?: PdfFormatOptions) => {
+    const bytes = buildTrialBalanceBinaryPdf({
+      company: state.company,
+      language,
+      scopeLabel: reportScopeLabel,
+      voucherCount: state.journalEntries.length,
+      rows: tb.rows,
+      totalDebit: tb.totalDebit,
+      totalCredit: tb.totalCredit,
+      isBalanced: tb.isBalanced,
+      dateAd: state.company.activeDateAd,
+      options,
+    });
+    downloadPdfFile(`kosh-trial-balance-${rangeFileSuffix}.pdf`, bytes);
+  };
+
+  const handleDownloadGlPdf = (options?: PdfFormatOptions) => {
+    const bytes = buildFullGeneralLedgerBinaryPdf({
+      company: state.company,
+      language,
+      scopeLabel: reportScopeLabel,
+      accounts: state.accounts,
+      journalEntries: state.journalEntries,
+      fiscalYear: fyFilter === 'ALL' ? undefined : fyFilter,
+      fromDateAd: dateFromAd || undefined,
+      toDateAd: dateToAd || undefined,
+      dateAd: state.company.activeDateAd,
+      options,
+    });
+    downloadPdfFile(`kosh-general-ledger-${rangeFileSuffix}.pdf`, bytes);
+  };
+
+  const handleExportTrialPdf = async (options?: PdfFormatOptions) => {
     const { buildTrialBalancePdfHtml, printSanitizedHtmlReport } = await import('../core/ledgerPdfExport');
     const html = buildTrialBalancePdfHtml({
       company: state.company,
@@ -580,6 +620,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       totalCredit: tb.totalCredit,
       isBalanced: tb.isBalanced,
       dateAd: state.company.activeDateAd,
+      options,
     });
     printSanitizedHtmlReport({
       rawHtml: html,
@@ -588,7 +629,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     });
   };
 
-  const handleExportGlPdf = async () => {
+  const handleExportGlPdf = async (options?: PdfFormatOptions) => {
     const { buildFullGeneralLedgerPdfHtml, printSanitizedHtmlReport } = await import('../core/ledgerPdfExport');
     const html = buildFullGeneralLedgerPdfHtml({
       company: state.company,
@@ -600,6 +641,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       fromDateAd: dateFromAd || undefined,
       toDateAd: dateToAd || undefined,
       dateAd: state.company.activeDateAd,
+      options,
     });
     printSanitizedHtmlReport({
       rawHtml: html,
@@ -871,13 +913,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
                 {tx(language, 'GL XLSX', 'GL XLSX')}
               </Button>
-              <Button size="xs" variant="primary" onClick={() => void handleExportTrialPdf()}>
-                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+              <Button size="xs" variant="primary" onClick={() => handleDownloadTrialPdf()}>
+                <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
                 {tx(language, 'TB PDF', 'TB PDF')}
               </Button>
-              <Button size="xs" variant="secondary" onClick={() => void handleExportGlPdf()}>
-                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+              <Button size="xs" variant="secondary" onClick={() => handleDownloadGlPdf()}>
+                <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
                 {tx(language, 'GL PDF', 'GL PDF')}
+              </Button>
+              <Button size="xs" variant="subtle" onClick={() => setPdfModalTarget('TB')}>
+                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'PDF Options', 'PDF विकल्प')}
               </Button>
               {onCreateCustomAccount && (
                 <Button
@@ -1189,6 +1235,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           />
         </Suspense>
       )}
+      <ReportPdfExportModal
+        open={Boolean(pdfModalTarget)}
+        onClose={() => setPdfModalTarget(null)}
+        target={pdfModalTarget ?? 'TB'}
+        language={language}
+        onDownloadPdf={(opts) =>
+          pdfModalTarget === 'GL' ? handleDownloadGlPdf(opts) : handleDownloadTrialPdf(opts)
+        }
+        onPrintHtmlPdf={(opts) =>
+          void (pdfModalTarget === 'GL' ? handleExportGlPdf(opts) : handleExportTrialPdf(opts))
+        }
+      />
     </div>
   );
 };

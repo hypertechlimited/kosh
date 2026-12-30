@@ -117,6 +117,11 @@ export default defineConfig(() => {
                 priority: 20,
               },
               {
+                name: 'feature-engines',
+                test: /[\\/]src[\\/]core[\\/](pdfWriter|posQuickGrid|posHotkeys|lowStockReorder|transferVoucherEngine|billSummaryLink|qrDecoder)/,
+                priority: 18,
+              },
+              {
                 name: 'core-engines',
                 test: /[\\/]src[\\/]core[\\/](plugins[\\/]|tallyImport|tallyExport|excelExport|auditPack|csvImport|shareTemplates|fyArchive|serverSync|printEngine|nepalTaxSuite|offlineComplianceEngine|automationEngine|crmEngine|dispatchEngine|procurementEngine|closeChecklist|bankCsvImport)/,
                 priority: 15,

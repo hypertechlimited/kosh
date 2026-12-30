@@ -1,5 +1,5 @@
-import React from 'react';
-import { Landmark, Trash2, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Landmark, PackagePlus, Trash2, UserPlus, X } from 'lucide-react';
 import { formatNpr } from '../../core/bikramSambat';
 import { calculateTdsBreakdown, NEPAL_TDS_RULES } from '../../core/doubleEntry';
 import { tx } from '../../core/i18n';
@@ -7,6 +7,8 @@ import type { getGodownList } from '../../core/irdEngine';
 import type { KoshQrPayload } from '../../core/koshQr';
 import { parseStrictAmount } from '../../core/money';
 import type { Account, InventoryItem, Language, Party, TdsCategoryCode } from '../../core/types';
+import { QuickCreatePartyModal } from '../shared/QuickCreatePartyModal';
+import { QuickCreateSkuModal, type QuickSkuInput } from '../shared/QuickCreateSkuModal';
 import { Button, DualDateField, Modal, SelectField, TextField } from '../ui';
 
 export interface PurchaseDraftLine {
@@ -69,6 +71,8 @@ export interface PurchaseBillModalProps {
   paymentMethod: 'PAYABLE' | 'CASH' | 'BANK';
   onChangePaymentMethod: (v: 'PAYABLE' | 'CASH' | 'BANK') => void;
   liveBreakdown: ReturnType<typeof calculateTdsBreakdown> | null;
+  onAddParty?: ((party: Omit<Party, 'id'>) => Party) | undefined;
+  onAddSku?: ((input: QuickSkuInput) => InventoryItem) | undefined;
   onSubmit: (e: React.FormEvent) => void;
 }
 
@@ -123,8 +127,12 @@ export const PurchaseBillModal: React.FC<PurchaseBillModalProps> = ({
   paymentMethod,
   onChangePaymentMethod,
   liveBreakdown,
+  onAddParty,
+  onAddSku,
   onSubmit,
 }) => {
+  const [quickVendorOpen, setQuickVendorOpen] = useState(false);
+  const [quickSkuLineIdx, setQuickSkuLineIdx] = useState<number | 'single' | null>(null);
   const parsedLanded = parseStrictAmount(landedCostAmount, {
     allowEmpty: true,
     emptyValue: 0,
@@ -192,16 +200,34 @@ export const PurchaseBillModal: React.FC<PurchaseBillModalProps> = ({
 
       <form onSubmit={onSubmit} className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <SelectField
-            id="pur-supplier"
-            label={tx(language, 'Supplier / Vendor', 'आपूर्तिकर्ता / साहु')}
-            value={partyId}
-            onChange={(e) => onChangePartyId(e.target.value)}
-          >
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </SelectField>
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="pur-supplier" className="text-xs font-medium text-ink-secondary">
+                {tx(language, 'Supplier / Vendor', 'आपूर्तिकर्ता / साहु')}
+              </label>
+              {onAddParty && (
+                <button
+                  type="button"
+                  onClick={() => setQuickVendorOpen(true)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                >
+                  <UserPlus className="w-3 h-3" aria-hidden="true" />
+                  {tx(language, 'New Vendor', 'नयाँ साहु')}
+                </button>
+              )}
+            </div>
+            <SelectField
+              id="pur-supplier"
+              label={tx(language, 'Supplier / Vendor', 'आपूर्तिकर्ता / साहु')}
+              hideLabel
+              value={partyId}
+              onChange={(e) => onChangePartyId(e.target.value)}
+            >
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </SelectField>
+          </div>
           <TextField
             id="pur-billno"
             type="text"
@@ -215,27 +241,39 @@ export const PurchaseBillModal: React.FC<PurchaseBillModalProps> = ({
 
         {multiLineMode ? (
           <div className="space-y-2.5 border border-border-hairline rounded-md p-3 bg-surface-muted">
-            <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink-secondary">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-ink-secondary">
               <span>{tx(language, 'Bill Line Items (SKU or Expense)', 'बिल लाइन विवरण (सामान वा खर्च)')}</span>
-              <button
-                type="button"
-                onClick={() =>
-                  onChangePurchaseLines((prev) => [
-                    ...prev,
-                    {
-                      itemId: '',
-                      expenseAccountCode: '5020',
-                      qty: '1',
-                      baseAmount: '0',
-                      batchNo: '',
-                      isVatApplicable: true,
-                    },
-                  ])
-                }
-                className="text-accent hover:underline font-medium"
-              >
-                + {tx(language, 'Add line', 'लाइन थप्नुहोस्')}
-              </button>
+              <div className="flex items-center gap-3">
+                {onAddSku && (
+                  <button
+                    type="button"
+                    onClick={() => setQuickSkuLineIdx(0)}
+                    className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 hover:underline font-medium"
+                  >
+                    <PackagePlus className="w-3 h-3" aria-hidden="true" />
+                    {tx(language, 'New SKU', 'नयाँ सामान')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangePurchaseLines((prev) => [
+                      ...prev,
+                      {
+                        itemId: '',
+                        expenseAccountCode: '5020',
+                        qty: '1',
+                        baseAmount: '0',
+                        batchNo: '',
+                        isVatApplicable: true,
+                      },
+                    ])
+                  }
+                  className="text-emerald-700 dark:text-emerald-400 hover:underline font-medium"
+                >
+                  + {tx(language, 'Add line', 'लाइन थप्नुहोस्')}
+                </button>
+              </div>
             </div>
             {purchaseLines.map((line, idx) => (
               <div key={idx} className="grid grid-cols-12 gap-2 items-center text-xs">
@@ -386,17 +424,35 @@ export const PurchaseBillModal: React.FC<PurchaseBillModalProps> = ({
         ) : (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <SelectField
-                id="pur-sku"
-                label={tx(language, 'Inventory Stock Restock (Optional)', 'स्टक सामान थप (ऐच्छिक)')}
-                value={inventoryItemId}
-                onChange={(e) => onSelectInventoryItem(e.target.value)}
-              >
-                <option value="">{tx(language, 'Expense / Non-Inventory Bill', 'सामान्य खर्च / गैर-स्टक बिल')}</option>
-                {inventory.map((item) => (
-                  <option key={item.id} value={item.id}>{item.sku} · {item.name}</option>
-                ))}
-              </SelectField>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="pur-sku" className="text-xs font-medium text-ink-secondary">
+                    {tx(language, 'Inventory Stock Restock (Optional)', 'स्टक सामान थप (ऐच्छिक)')}
+                  </label>
+                  {onAddSku && (
+                    <button
+                      type="button"
+                      onClick={() => setQuickSkuLineIdx('single')}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                    >
+                      <PackagePlus className="w-3 h-3" aria-hidden="true" />
+                      {tx(language, 'New SKU', 'नयाँ सामान')}
+                    </button>
+                  )}
+                </div>
+                <SelectField
+                  id="pur-sku"
+                  label={tx(language, 'Inventory Stock Restock (Optional)', 'स्टक सामान थप (ऐच्छिक)')}
+                  hideLabel
+                  value={inventoryItemId}
+                  onChange={(e) => onSelectInventoryItem(e.target.value)}
+                >
+                  <option value="">{tx(language, 'Expense / Non-Inventory Bill', 'सामान्य खर्च / गैर-स्टक बिल')}</option>
+                  {inventory.map((item) => (
+                    <option key={item.id} value={item.id}>{item.sku} · {item.name}</option>
+                  ))}
+                </SelectField>
+              </div>
               {inventoryItemId ? (
                 <div className="grid grid-cols-2 gap-2">
                   <TextField
@@ -578,6 +634,39 @@ export const PurchaseBillModal: React.FC<PurchaseBillModalProps> = ({
           </Button>
         </div>
       </form>
+
+      {onAddParty && (
+        <QuickCreatePartyModal
+          open={quickVendorOpen}
+          onClose={() => setQuickVendorOpen(false)}
+          language={language}
+          defaultRole="SUPPLIER"
+          initialName={scannedBill?.seller ?? ''}
+          initialPanVatNo={scannedBill?.pan ?? ''}
+          onCreateParty={onAddParty}
+          onCreated={(created) => onChangePartyId(created.id)}
+        />
+      )}
+
+      {onAddSku && (
+        <QuickCreateSkuModal
+          open={quickSkuLineIdx !== null}
+          onClose={() => setQuickSkuLineIdx(null)}
+          language={language}
+          suggestedSku={`SKU-${String(inventory.length + 1).padStart(3, '0')}`}
+          initialName={scannedBill?.item?.name ?? ''}
+          onCreateSku={onAddSku}
+          onCreated={(created) => {
+            if (quickSkuLineIdx === 'single') {
+              onSelectInventoryItem(created.id);
+            } else if (typeof quickSkuLineIdx === 'number') {
+              onChangePurchaseLines((prev) =>
+                prev.map((l, i) => (i === quickSkuLineIdx ? { ...l, itemId: created.id } : l))
+              );
+            }
+          }}
+        />
+      )}
     </Modal>
   );
 };

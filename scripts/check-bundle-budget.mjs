@@ -3,13 +3,16 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const MAX_JS_CHUNK_KB = 420;
-// Adjusted 2010 -> 2050 (+40 KB) for Wave D lazy-loaded modules:
-// sanitized GL/TB/TaxSlab PDF generator, camera barcode lookup/stock-in verification, and IRD tax slab configurator.
-const MAX_JS_TOTAL_KB = 2050;
+// Adjusted 2010 -> 2050 (+40 KB) for Wave D lazy-loaded modules, 2050 -> 2160 (+110 KB) for Wave E,
+// Adjusted 2220 -> 2320 (+100 KB) for Wave G (12 vertical plugins, 5 engines, OperationsHubView),
+// and 2320 -> 2345 (+25 KB) for Wave H: pooled worker sandbox, circuit breakers, capability-scoped
+// snapshots, granular vertical RBAC, 12-preset onboarding parity, and Propose->Review->Post GL bridge.
+const MAX_JS_TOTAL_KB = 2345;
 const MAX_WORKER_JS_KB = 40;
 const MAX_FONTS_KB = 250;
 const MAX_IMAGES_KB = 200;
-const MAX_CSS_KB = 100;
+// Adjusted 100 -> 106 (+6 KB) for Wave F Tailwind utility classes (ring/switch/toolbar states).
+const MAX_CSS_KB = 106;
 
 const FONT_EXTS = ['.woff2', '.woff', '.ttf', '.otf'];
 const IMAGE_EXTS = ['.webp', '.png', '.jpg', '.jpeg', '.svg', '.gif'];

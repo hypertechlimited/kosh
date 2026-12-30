@@ -7,11 +7,16 @@ import {
   postRecurringTemplate,
   writeOffExpiredBatch,
 } from '../core/automationEngine';
-import { postMatchedBankReconBatch } from '../core/bankCsvImport';
-import { getTodayAdIso } from '../core/bikramSambat';
+import { postMatchedBankReconBatch, type ReconMatchTargetType } from '../core/bankCsvImport';
+import { adToBs, getTodayAdIso, resolveActiveDateAd } from '../core/bikramSambat';
 import { computeTrialBalance } from '../core/doubleEntry';
 import { tx } from '../core/i18n';
-import { createFreshBusinessLedger, updateCompanyProfile, verifyAuditChain } from '../core/irdEngine';
+import {
+  appendAuditLog,
+  createFreshBusinessLedger,
+  updateCompanyProfile,
+  verifyAuditChain,
+} from '../core/irdEngine';
 import type { NavSection } from '../core/navigation';
 import {
   isReadOnlyRole,
@@ -25,6 +30,9 @@ import type {
   CompanyProfile,
   KoshLedgerState,
   Language,
+  ParkedPosCart,
+  PosHotkeyConfig,
+  PosQuickGridConfig,
   RecurringTemplate,
   TaxSlabScheme,
 } from '../core/types';
@@ -467,6 +475,9 @@ export function useWorkspaceActions(deps: WorkspaceActionDeps) {
       grossSettlement: number;
       mdrFee: number;
       linkedDocNo?: string;
+      matchTargetType?: ReconMatchTargetType;
+      matchedPartyId?: string;
+      matchedJournalVoucherNo?: string;
     }>
   ) => {
     if (!requirePermission('BANK_RECON')) return;
@@ -524,6 +535,66 @@ export function useWorkspaceActions(deps: WorkspaceActionDeps) {
     commitState(next, tx(language, `Active operator set to ${clean}.`, `सक्रिय अपरेटर: ${clean}`));
   };
 
+  const handleSavePosQuickGrid = (config: PosQuickGridConfig) => {
+    if (!ensureMutable()) return;
+    const bsDate = adToBs(resolveActiveDateAd(state.company.activeDateAd)).formatted;
+    const nextState: KoshLedgerState = {
+      ...state,
+      company: {
+        ...state.company,
+        posQuickGrid: config,
+      },
+      auditLogs: appendAuditLog(state.auditLogs, {
+        timestampIso: new Date().toISOString(),
+        dateBs: bsDate,
+        action: 'UPDATE_POS_GRID',
+        entityType: 'COMPANY',
+        entityRef: state.company.panVatNo,
+        actor: state.company.operatorName,
+        summary: `Updated POS Quick-Item Grid (${config.tiles.length} pinned tile(s))`,
+        payloadSnapshot: JSON.stringify({ showQuickGrid: config.showQuickGrid, count: config.tiles.length }),
+      }),
+    };
+    commitState(
+      nextState,
+      tx(language, `Saved POS quick grid (${config.tiles.length} pinned).`, `POS छिटो सामान ग्रिड सुरक्षित भयो।`)
+    );
+  };
+
+  const handleSaveParkedPosCarts = (carts: ParkedPosCart[]) => {
+    if (!ensureMutable()) return;
+    commitState({
+      ...state,
+      parkedPosCarts: carts,
+    });
+  };
+
+  const handleSavePosHotkeys = (config: PosHotkeyConfig) => {
+    if (!ensureMutable()) return;
+    const bsDate = adToBs(resolveActiveDateAd(state.company.activeDateAd)).formatted;
+    const nextState: KoshLedgerState = {
+      ...state,
+      company: {
+        ...state.company,
+        posHotkeys: config,
+      },
+      auditLogs: appendAuditLog(state.auditLogs, {
+        timestampIso: new Date().toISOString(),
+        dateBs: bsDate,
+        action: 'UPDATE_POS_HOTKEYS',
+        entityType: 'COMPANY',
+        entityRef: state.company.panVatNo,
+        actor: state.company.operatorName,
+        summary: `Updated POS keyboard hotkeys (${Object.values(config).join(', ')})`,
+        payloadSnapshot: JSON.stringify(config),
+      }),
+    };
+    commitState(
+      nextState,
+      tx(language, 'Saved custom POS hotkeys.', 'POS सर्टकट कुञ्जीहरू सुरक्षित भए।')
+    );
+  };
+
   return {
     handleUpdateTerminalId,
     handleUpdateCompany,
@@ -548,5 +619,8 @@ export function useWorkspaceActions(deps: WorkspaceActionDeps) {
     handleWriteOffBatch,
     handlePostAllDueRecurring,
     handleSaveOperatorName,
+    handleSavePosQuickGrid,
+    handleSavePosHotkeys,
+    handleSaveParkedPosCarts,
   };
 }

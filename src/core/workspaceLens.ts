@@ -36,7 +36,7 @@ export const WORKSPACE_LENS_CONFIGS: Record<EffectiveWorkspaceLens, WorkspaceLen
     summaryEn: 'Cash position, overdue Udharo, gates, daily close, compliance, and controls.',
     summaryNe: 'नगद स्थिति, उधारो बक्यौता, गेट, दैनिक बन्द र अनुपालन नियन्त्रण।',
     defaultNav: 'overview',
-    primaryNavOrder: ['overview', 'gates', 'udharo', 'invoices', 'reports', 'compliance', 'advisor'],
+    primaryNavOrder: ['overview', 'gates', 'udharo', 'invoices', 'reports', 'compliance', 'advisor', 'operations'],
     mobilePrimaryIds: ['overview', 'gates', 'invoices', 'reports'],
   },
   SHOP: {
@@ -48,7 +48,7 @@ export const WORKSPACE_LENS_CONFIGS: Record<EffectiveWorkspaceLens, WorkspaceLen
     summaryEn: 'Fast POS counter, billing, quick Udharo collection, and stock lookup.',
     summaryNe: 'छिटो POS काउन्टर, बिलिङ, उधारो असुली र स्टक खोज।',
     defaultNav: 'pos',
-    primaryNavOrder: ['pos', 'invoices', 'udharo', 'gates', 'overview'],
+    primaryNavOrder: ['pos', 'invoices', 'udharo', 'gates', 'overview', 'operations'],
     mobilePrimaryIds: ['pos', 'invoices', 'udharo', 'overview'],
   },
   ACCOUNTANT: {
@@ -60,7 +60,7 @@ export const WORKSPACE_LENS_CONFIGS: Record<EffectiveWorkspaceLens, WorkspaceLen
     summaryEn: 'Purchases & TDS, bank reconciliation, VAT Maskebari, Annex 13, and close.',
     summaryNe: 'खरिद/TDS, बैंक मिलान, भ्याट मास्केबारी, अनुसूची १३ र लेखा बन्द।',
     defaultNav: 'overview',
-    primaryNavOrder: ['overview', 'invoices', 'purchases', 'gates', 'udharo', 'reports', 'compliance'],
+    primaryNavOrder: ['overview', 'invoices', 'purchases', 'gates', 'udharo', 'reports', 'compliance', 'operations'],
     mobilePrimaryIds: ['overview', 'invoices', 'purchases', 'reports'],
   },
   AUDITOR: {

@@ -13,6 +13,7 @@ import type { PurchasePrefill } from '../PurchasesTdsView';
 import type { useSalesActions } from '../../hooks/useSalesActions';
 import type { useUdharoPaymentActions } from '../../hooks/useUdharoPaymentActions';
 import type { usePurchaseComplianceActions } from '../../hooks/usePurchaseComplianceActions';
+import type { useVerticalOpsActions } from '../../hooks/useVerticalOpsActions';
 import type { useWorkspaceActions } from '../../hooks/useWorkspaceActions';
 import type { useOfflineOutbox } from '../../hooks/useOfflineOutbox';
 import { ErrorBoundary, Skeleton, SkeletonText } from '../ui';
@@ -44,6 +45,9 @@ const CommandPalette = lazy(() =>
 );
 const GatesDispatchView = lazy(() =>
   import('../gates/GatesDispatchView').then((m) => ({ default: m.GatesDispatchView }))
+);
+const OperationsHubView = lazy(() =>
+  import('../operations/OperationsHubView').then((m) => ({ default: m.OperationsHubView }))
 );
 
 export interface MainViewRouterProps {
@@ -77,6 +81,7 @@ export interface MainViewRouterProps {
   sales: ReturnType<typeof useSalesActions>;
   udharo: ReturnType<typeof useUdharoPaymentActions>;
   purchases: ReturnType<typeof usePurchaseComplianceActions>;
+  verticalOps: ReturnType<typeof useVerticalOpsActions>;
   workspace: ReturnType<typeof useWorkspaceActions>;
   onSelectNav: (section: NavSection) => void;
   onApplyNavigationIntent: (intent: NavigationIntent) => void;
@@ -135,6 +140,7 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
   sales,
   udharo,
   purchases,
+  verticalOps,
   workspace,
   onSelectNav,
   onApplyNavigationIntent,
@@ -200,6 +206,13 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
               onApplyNavigationIntent({ section: 'reports', subTab: 'audit', nonce: Date.now() })
             }
             onPostAllDueRecurring={workspace.handlePostAllDueRecurring}
+            onCreateRecurring={workspace.handleCreateRecurring}
+            onToggleRecurring={workspace.handleToggleRecurring}
+            onDeleteRecurring={workspace.handleDeleteRecurring}
+            onPostRecurring={workspace.handlePostRecurring}
+            onReorderLowStock={(itemId, qty, supplierId) =>
+              onPrefillPurchase?.(itemId, qty, supplierId)
+            }
             onOpenGuide={onOpenGuide}
             onFollowShortLink={onFollowShortLink}
             createActions={visibleCreateActions}
@@ -230,6 +243,13 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
             onPrefillPurchase={onPrefillPurchase}
             onAddGodown={sales.handleAddGodown}
             onTransferGodown={sales.handleTransferGodown}
+            onDispatchTransferVoucher={sales.handleDispatchTransferVoucher}
+            onReceiveTransferVoucher={sales.handleReceiveTransferVoucher}
+            onCancelTransferVoucher={sales.handleCancelTransferVoucher}
+            onSavePosQuickGrid={workspace.handleSavePosQuickGrid}
+            onSavePosHotkeys={workspace.handleSavePosHotkeys}
+            onAddParty={udharo.handleAddParty}
+            onSaveParkedPosCarts={workspace.handleSaveParkedPosCarts}
             onIssueTransferChallan={(input) => {
               const item = state.inventory.find((i) => i.id === input.itemId);
               const dest = (state.godowns ?? []).find((g) => g.id === input.toGodownId);
@@ -281,6 +301,8 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
             onUpdateChallanStatus={sales.handleUpdateChallanStatus}
             onIssueGatePass={sales.handleIssueGatePass}
             onUpdateGatePassStatus={sales.handleUpdateGatePassStatus}
+            onAddParty={udharo.handleAddParty}
+            onAddSku={sales.handleAddSku}
           />
         </ErrorBoundary>
       )}
@@ -354,6 +376,8 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
             onConvertGrn={purchases.handleConvertGrn}
             onCancelPo={purchases.handleCancelPo}
             onApplyTaxRulePack={purchases.handleApplyTaxRulePack}
+            onAddParty={udharo.handleAddParty}
+            onAddSku={sales.handleAddSku}
             activeStaffRole={activeStaff?.role ?? null}
           />
         </ErrorBoundary>
@@ -476,6 +500,20 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
             onSaveSnapshotNow={workspace.handleSaveSnapshotNow}
             onRestoreSnapshot={workspace.handleRestoreSnapshot}
             onExportBackupFile={workspace.handleDirectExportBackupJson}
+          />
+        </ErrorBoundary>
+      )}
+
+      {activeNav === 'operations' && (
+        <ErrorBoundary sectionLabel="Plugins & Operations">
+          <OperationsHubView
+            state={state}
+            language={language}
+            activeStaffRole={activeStaff?.role ?? null}
+            roleMatrix={roleMatrix}
+            requestedSubTab={subTabProp}
+            ops={verticalOps}
+            onTogglePlugin={purchases.handleTogglePlugin}
           />
         </ErrorBoundary>
       )}

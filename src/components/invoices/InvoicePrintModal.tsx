@@ -24,7 +24,8 @@ import {
   getCopyLabels,
   printElementIsolated,
 } from '../../core/printEngine';
-import { buildWhatsAppHref, normalizeNepalPhoneForShare } from '../../core/shareTemplates';
+import { buildSignedBillSummaryUrl } from '../../core/billSummaryLink';
+import { buildWhatsAppShareUrl } from '../../core/shareTemplates';
 import {
   CompanyProfile,
   InvoiceDesignConfig,
@@ -864,11 +865,11 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
       ? getCopyLabels(2, baseTitle)
       : getCopyLabels(copyCount, baseTitle);
 
-  const shareText = buildInvoiceRichShareText(company, invoice, language);
-  const whatsappHref =
-    customerPhone && normalizeNepalPhoneForShare(customerPhone)
-      ? buildWhatsAppHref(customerPhone, shareText)
-      : undefined;
+  const billSummaryUrl = buildSignedBillSummaryUrl(company, invoice);
+  const shareText = `${buildInvoiceRichShareText(company, invoice, language)}\n${
+    language === 'ne' ? `डिजिटल बिल प्रमाण: ${billSummaryUrl}` : `Verify Bill: ${billSummaryUrl}`
+  }`;
+  const whatsappHref = buildWhatsAppShareUrl(customerPhone, shareText);
 
   const fileTitle = `${invoice.billNo}_${invoice.customerName}`;
   const pngFilename = buildDocumentFilename(invoice.billNo, invoice.customerName, 'png');

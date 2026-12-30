@@ -1,15 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
-import {
-  LayoutDashboard,
-  ShoppingBag,
-  FileText,
-  Users,
-  Receipt,
-  BarChart3,
-  ShieldCheck,
-  Workflow,
-  Truck,
-} from 'lucide-react';
+import { LayoutDashboard, ShoppingBag, FileText, Users, Receipt, BarChart3, ShieldCheck, Workflow, Truck, Puzzle } from 'lucide-react';
 import {
   findClosedDaybookConflict,
   getDueRecurringTemplates,
@@ -52,6 +42,7 @@ import type { UnlockedStaffSession } from './components/PinLockScreen';
 import { useSalesActions } from './hooks/useSalesActions';
 import { useUdharoPaymentActions } from './hooks/useUdharoPaymentActions';
 import { usePurchaseComplianceActions } from './hooks/usePurchaseComplianceActions';
+import { useVerticalOpsActions } from './hooks/useVerticalOpsActions';
 import { useWorkspaceActions } from './hooks/useWorkspaceActions';
 import { useOfflineOutbox } from './hooks/useOfflineOutbox';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -60,6 +51,7 @@ import { useAutoLock } from './hooks/useAutoLock';
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 import { useServiceWorkerUpdate } from './hooks/useServiceWorkerUpdate';
 import { useSecurityOnboardingActions } from './hooks/useSecurityOnboardingActions';
+import { useBillSummaryLinkParam } from './hooks/useBillSummaryLinkParam';
 import { DaybookClosingRecord, KoshLedgerState, Language } from './core/types';
 import {
   computeBackupOverdueDays,
@@ -98,18 +90,11 @@ import {
   type WorkspaceLensSetting,
 } from './core/workspaceLens';
 
-const PinLockScreen = lazy(() =>
-  import('./components/PinLockScreen').then((m) => ({ default: m.PinLockScreen }))
-);
-const OnboardingWizard = lazy(() =>
-  import('./components/onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard }))
-);
-const OfflineOutboxDrawer = lazy(() =>
-  import('./components/shell/OfflineOutboxDrawer').then((m) => ({ default: m.OfflineOutboxDrawer }))
-);
-const DailySalesSummaryModal = lazy(() =>
-  import('./components/overview/DailySalesSummaryModal').then((m) => ({ default: m.DailySalesSummaryModal }))
-);
+const PinLockScreen = lazy(() => import('./components/PinLockScreen').then((m) => ({ default: m.PinLockScreen })));
+const OnboardingWizard = lazy(() => import('./components/onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard })));
+const OfflineOutboxDrawer = lazy(() => import('./components/shell/OfflineOutboxDrawer').then((m) => ({ default: m.OfflineOutboxDrawer })));
+const DailySalesSummaryModal = lazy(() => import('./components/overview/DailySalesSummaryModal').then((m) => ({ default: m.DailySalesSummaryModal })));
+const BillSummaryModal = lazy(() => import('./components/invoices/BillSummaryModal').then((m) => ({ default: m.BillSummaryModal })));
 
 const LANG_STORAGE_KEY = 'kosh_lang';
 const SIDEBAR_COLLAPSED_KEY = 'kosh_sidebar_collapsed';
@@ -134,6 +119,7 @@ export default function App() {
   const [showDailySummaryModal, setShowDailySummaryModal] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showOutboxModal, setShowOutboxModal] = useState(false);
+  const { billSummaryToken, clearBillSummaryToken } = useBillSummaryLinkParam();
   const syncCbmsRef = useRef<(() => Promise<void>) | null>(null);
   const [prefillPurchase, setPrefillPurchase] = useState<{
     itemId: string;
@@ -224,6 +210,7 @@ export default function App() {
         { id: 'reports', label: strings.nav.reports, icon: BarChart3 },
         { id: 'compliance', label: strings.nav.compliance, icon: ShieldCheck },
         { id: 'advisor', label: strings.nav.advisor, icon: Workflow },
+        { id: 'operations', label: strings.nav.operations, icon: Puzzle },
       ];
       return all.filter((item) => canAccessNav(activeStaff?.role, item.id, roleMatrix));
     },
@@ -838,6 +825,7 @@ export default function App() {
   syncCbmsRef.current = sales.handleSyncCbms;
   const udharo = useUdharoPaymentActions(ledgerActionDeps);
   const purchases = usePurchaseComplianceActions(ledgerActionDeps);
+  const verticalOps = useVerticalOpsActions(ledgerActionDeps);
   const workspace = useWorkspaceActions({
     state,
     setState,
@@ -1181,6 +1169,7 @@ export default function App() {
               sales={sales}
               udharo={udharo}
               purchases={purchases}
+              verticalOps={verticalOps}
               workspace={workspace}
               onSelectNav={handleSelectNav}
               onApplyNavigationIntent={applyNavigationIntent}
@@ -1280,14 +1269,12 @@ export default function App() {
       )}
       {showDailySummaryModal && (
         <Suspense fallback={null}>
-          <DailySalesSummaryModal
-            open={showDailySummaryModal}
-            onClose={() => setShowDailySummaryModal(false)}
-            state={state}
-            dateAd={activeDateAd}
-            operatorName={activeStaff?.name ?? state.company.operatorName}
-            language={language}
-          />
+          <DailySalesSummaryModal open={showDailySummaryModal} onClose={() => setShowDailySummaryModal(false)} state={state} dateAd={activeDateAd} operatorName={activeStaff?.name ?? state.company.operatorName} language={language} />
+        </Suspense>
+      )}
+      {billSummaryToken && (
+        <Suspense fallback={null}>
+          <BillSummaryModal token={billSummaryToken} onClose={clearBillSummaryToken} language={language} />
         </Suspense>
       )}
     </div>

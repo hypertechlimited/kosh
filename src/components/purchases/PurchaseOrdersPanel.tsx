@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { PackageCheck, Plus, Receipt, Trash2, XCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { PackageCheck, Plus, Receipt, Trash2, UserPlus, XCircle } from 'lucide-react';
 import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { getGodownList } from '../../core/irdEngine';
@@ -9,9 +9,11 @@ import type {
   GrnRecord,
   KoshLedgerState,
   Language,
+  Party,
   PurchaseOrder,
   TdsCategoryCode,
 } from '../../core/types';
+import { QuickCreatePartyModal } from '../shared/QuickCreatePartyModal';
 import { Button, DataTable, DualDateField, Modal, SelectField, TextField } from '../ui';
 
 interface PurchaseOrdersPanelProps {
@@ -41,6 +43,15 @@ interface PurchaseOrdersPanelProps {
     landedCostAmount?: number;
   }) => void;
   onCancelPo: (poId: string) => void;
+  onAddParty?: ((party: Omit<Party, 'id'>) => Party) | undefined;
+  prefillOrder?: {
+    itemId: string;
+    qty: number;
+    supplierId?: string | undefined;
+    estimatedUnitCost?: number | undefined;
+    nonce: number;
+  } | null | undefined;
+  onPrefillConsumed?: (() => void) | undefined;
 }
 
 const EMPTY_PO_LINE: CreatePoLineInput = {
@@ -59,6 +70,9 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
   onReceiveGrn,
   onConvertGrn,
   onCancelPo,
+  onAddParty,
+  prefillOrder,
+  onPrefillConsumed,
 }) => {
   const suppliers = useMemo(
     () => state.parties.filter((p) => p.role === 'SUPPLIER' || p.role === 'BOTH'),
@@ -69,11 +83,38 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
   const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
 
   const [showNewPo, setShowNewPo] = useState(false);
+  const [quickVendorOpen, setQuickVendorOpen] = useState(false);
   const [partyId, setPartyId] = useState(suppliers[0]?.id ?? state.parties[0]?.id ?? '');
   const [dateAd, setDateAd] = useState(activeDateAd);
   const [note, setNote] = useState('');
   const [lines, setLines] = useState<CreatePoLineInput[]>([{ ...EMPTY_PO_LINE }]);
   const [formError, setFormError] = useState('');
+
+  useEffect(() => {
+    if (!prefillOrder) return;
+    const inv = state.inventory.find((i) => i.id === prefillOrder.itemId);
+    if (prefillOrder.supplierId) setPartyId(prefillOrder.supplierId);
+    if (inv) {
+      setLines([
+        {
+          itemId: inv.id,
+          sku: inv.sku,
+          description: inv.name,
+          unit: inv.unit,
+          orderedQty: Math.max(1, prefillOrder.qty),
+          unitCost:
+            prefillOrder.estimatedUnitCost ??
+            (inv.weightedAvgCost > 0 ? inv.weightedAvgCost : inv.sellingPrice),
+          isVatApplicable: !inv.isVatExempt,
+        },
+      ]);
+    }
+    setNote(tx(language, 'Low-stock auto-reorder PO', 'न्यून स्टक पुनः अर्डर PO'));
+    setDateAd(activeDateAd);
+    setFormError('');
+    setShowNewPo(true);
+    onPrefillConsumed?.();
+  }, [prefillOrder, state.inventory, language, activeDateAd, onPrefillConsumed]);
 
   const [grnTarget, setGrnTarget] = useState<PurchaseOrder | null>(null);
   const [grnQtys, setGrnQtys] = useState<Record<string, number>>({});
@@ -364,16 +405,34 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
         <form onSubmit={handleSubmitPo} className="space-y-4 text-xs">
           {formError && <p className="text-rose-700 dark:text-rose-200 bg-status-critical-soft border border-status-critical-border rounded p-2">{formError}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <SelectField
-              id="po-supplier"
-              label={tx(language, 'Supplier', 'आपूर्तिकर्ता')}
-              value={partyId}
-              onChange={(e) => setPartyId(e.target.value)}
-            >
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </SelectField>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="po-supplier" className="text-xs font-medium text-ink-secondary">
+                  {tx(language, 'Supplier', 'आपूर्तिकर्ता')}
+                </label>
+                {onAddParty && (
+                  <button
+                    type="button"
+                    onClick={() => setQuickVendorOpen(true)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                  >
+                    <UserPlus className="w-3 h-3" aria-hidden="true" />
+                    {tx(language, 'New Vendor', 'नयाँ साहु')}
+                  </button>
+                )}
+              </div>
+              <SelectField
+                id="po-supplier"
+                label={tx(language, 'Supplier', 'आपूर्तिकर्ता')}
+                hideLabel
+                value={partyId}
+                onChange={(e) => setPartyId(e.target.value)}
+              >
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </SelectField>
+            </div>
             <div>
               <DualDateField
                 id="po-date"
@@ -649,6 +708,17 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
           </div>
         </form>
       </Modal>
+
+      {onAddParty && (
+        <QuickCreatePartyModal
+          open={quickVendorOpen}
+          onClose={() => setQuickVendorOpen(false)}
+          language={language}
+          defaultRole="SUPPLIER"
+          onCreateParty={onAddParty}
+          onCreated={(created) => setPartyId(created.id)}
+        />
+      )}
     </div>
   );
 };

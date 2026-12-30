@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, Printer, Search, X } from 'lucide-react';
+import { Download, FileDown, Printer, Search, X } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../../core/bikramSambat';
 import { downloadTextFile, escapeCsvCell, withUtf8Bom } from '../../core/excelExport';
 import { tx } from '../../core/i18n';
+import { buildAccountLedgerBinaryPdf, downloadPdfFile } from '../../core/pdfWriter';
 import type { Account, CompanyProfile, Language } from '../../core/types';
 import { Button, DataTable, TextField, useDialogA11y } from '../ui';
 
@@ -98,6 +99,22 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
     );
   };
 
+  const handleDownloadBinaryPdf = () => {
+    if (!account) return;
+    const bytes = buildAccountLedgerBinaryPdf({
+      company,
+      language,
+      account,
+      scopeLabel: fiscalYearLabel,
+      openingBalance,
+      rows: filteredRows,
+      totalDebit,
+      totalCredit,
+      dateAd,
+    });
+    downloadPdfFile(`kosh-ledger-${account.code}-${fiscalYearLabel.replace(/\//g, '-')}.pdf`, bytes);
+  };
+
   const handleExportPdf = async () => {
     if (!account) return;
     const { buildAccountLedgerPdfHtml, printSanitizedHtmlReport } = await import('../../core/ledgerPdfExport');
@@ -164,12 +181,23 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
               type="button"
               size="xs"
               variant="primary"
+              onClick={handleDownloadBinaryPdf}
+              disabled={filteredRows.length === 0}
+              className="whitespace-nowrap"
+            >
+              <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
+              {tx(language, 'PDF', 'PDF')}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
               onClick={() => void handleExportPdf()}
               disabled={filteredRows.length === 0}
               className="whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-              PDF
+              {tx(language, 'Print', 'प्रिन्ट')}
             </Button>
             <button
               ref={closeBtnRef}
@@ -199,7 +227,7 @@ export const AccountDrillDownDrawer: React.FC<AccountDrillDownDrawerProps> = ({
           </div>
           <div className="px-4 py-3">
             <p className="text-ink-muted">{tx(language, 'Closing Balance', 'अन्तिम बाँकी')}</p>
-            <p className="font-mono tabular-nums font-semibold text-teal-800 dark:text-teal-400 mt-0.5">
+            <p className="font-mono tabular-nums font-semibold text-emerald-800 dark:text-emerald-400 mt-0.5">
               {formatNpr(Math.abs(closingBalance), true, language)} {closingBalance >= 0 ? 'Dr' : 'Cr'}
             </p>
           </div>

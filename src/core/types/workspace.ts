@@ -15,7 +15,8 @@ import type {
   JournalEntry,
 } from './accounting';
 import type { CreditNote, ProformaQuotation, TaxInvoice } from './billing';
-import type { DeliveryChallan, GatePass, VehicleEntry } from './logistics';
+import type { DeliveryChallan, GatePass, StockTransferVoucher, VehicleEntry } from './logistics';
+import type { VerticalOpsStore } from './verticalOps';
 import type {
   ClosedFiscalYearRecord,
   FixedAsset,
@@ -35,7 +36,14 @@ export type BusinessModePreset =
   | 'KIRANA_RETAIL'
   | 'PHARMACY'
   | 'WHOLESALE_HARDWARE'
-  | 'SERVICE_CONTRACTOR';
+  | 'SERVICE_CONTRACTOR'
+  | 'PETROL_PUMP'
+  | 'CONSTRUCTION'
+  | 'RESTAURANT_CAFE'
+  | 'DAIRY_AGRO'
+  | 'AUTO_WORKSHOP'
+  | 'CLINIC_DIAGNOSTIC'
+  | 'HOTEL_LODGE';
 
 export type InvoiceAccentTone = 'teal' | 'slate' | 'indigo' | 'amber' | 'rose';
 export type InvoiceFontScale = 'compact' | 'normal' | 'large';
@@ -88,6 +96,57 @@ export interface StaffGuardrailsConfig {
 }
 
 export type FiscalYearMode = 'AUTO' | 'MANUAL';
+
+export type PosTileTone = 'slate' | 'emerald' | 'amber' | 'indigo' | 'rose';
+
+export interface PosQuickTileConfig {
+  itemId: string;
+  category?: string;
+  tone?: PosTileTone;
+  hotkeyIndex?: number; // 1..9 for Alt+1..Alt+9
+  pinnedOrder: number;
+}
+
+export interface PosQuickGridConfig {
+  showQuickGrid: boolean;
+  autoIncludeTopSellers: boolean;
+  tiles: PosQuickTileConfig[];
+}
+
+export type PosHotkeyAction =
+  | 'focusLookup'
+  | 'qtyIncrement'
+  | 'qtyDecrement'
+  | 'tenderCash'
+  | 'tenderBankQr'
+  | 'tenderUdharo'
+  | 'tenderSplit'
+  | 'completeBill'
+  | 'parkCart';
+
+export type PosHotkeyConfig = Record<PosHotkeyAction, string>;
+
+export interface ParkedPosCartLine {
+  itemId?: string;
+  itemCode: string;
+  hsCode?: string;
+  description: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  discountAmount?: number;
+  isVatExempt?: boolean;
+}
+
+export interface ParkedPosCart {
+  id: string;
+  label: string;
+  createdAtIso: string;
+  partyId: string;
+  godownId?: string;
+  paymentMode: TaxInvoice['paymentMode'];
+  lines: ParkedPosCartLine[];
+}
 
 export type AuditAction =
   | 'CREATE_INVOICE'
@@ -160,7 +219,13 @@ export type AuditAction =
   | 'STAFF_PIN_CHANGED'
   | 'SESSION_UNLOCKED'
   | 'CRM_FOLLOW_UP'
-  | 'CRM_FOLLOW_UP_RESOLVED';
+  | 'CRM_FOLLOW_UP_RESOLVED'
+  | 'DISPATCH_TRANSFER_VOUCHER'
+  | 'RECEIVE_TRANSFER_VOUCHER'
+  | 'CANCEL_TRANSFER_VOUCHER'
+  | 'UPDATE_POS_GRID'
+  | 'UPDATE_POS_HOTKEYS'
+  | 'VERTICAL_OPS_RECORD';
 
 export interface AuditLogEntry {
   seq: number;
@@ -194,7 +259,9 @@ export interface AuditLogEntry {
     | 'DAYBOOK'
     | 'PURCHASE_ORDER'
     | 'GRN'
+    | 'TRANSFER_VOUCHER'
     | 'PLUGIN'
+    | 'VERTICAL_OPS'
     | 'SYSTEM';
   entityRef: string;
   actor: string;
@@ -292,6 +359,8 @@ export interface CompanyProfile {
   bankDetailsText?: string; // free-text bank account line used on share messages and printouts
   logoDataUrl?: string; // validated PNG/JPEG/WebP data URL (<= 250 KB)
   stampSignatureDataUrl?: string; // validated PNG/JPEG/WebP data URL (<= 250 KB)
+  posQuickGrid?: PosQuickGridConfig;
+  posHotkeys?: PosHotkeyConfig;
   lastBackupExportIso?: string;
 }
 
@@ -321,6 +390,7 @@ export interface RecurringTemplate {
   dayOfMonth?: number;
   enabled: boolean;
   autoRemind: boolean;
+  autoPostOnOpen?: boolean;
   nextDueDateAd: string;
   nextDueDateBs: string;
   lastPostedPeriodKey?: string;
@@ -378,6 +448,8 @@ export interface KoshLedgerState {
   parties: Party[];
   inventory: InventoryItem[];
   godowns?: GodownDefinition[];
+  stockTransferVouchers?: StockTransferVoucher[];
+  parkedPosCarts?: ParkedPosCart[];
   taxRulePack?: TaxRulePack;
   stockMovements: StockMovement[];
   invoices: TaxInvoice[];
@@ -403,6 +475,7 @@ export interface KoshLedgerState {
   daybookClosings?: DaybookClosingRecord[];
   autoBackupPolicy?: AutoBackupPolicy;
   importedBankRefs?: string[];
+  verticalOps?: VerticalOpsStore;
   auditLogs: AuditLogEntry[];
   nextInvoiceSeqByFy: Record<string, number>;
   nextQuotationSeqByFy?: Record<string, number>;
@@ -420,6 +493,7 @@ export interface KoshLedgerState {
   nextPayrollSeqByFy?: Record<string, number>;
   nextStockAdjSeqByFy?: Record<string, number>;
   nextTransferSeqByFy?: Record<string, number>;
+  nextStockTransferVoucherSeqByFy?: Record<string, number>;
   nextPdcSeqByFy?: Record<string, number>;
   nextBankReconSeqByFy?: Record<string, number>;
   nextSkuSeq?: number;

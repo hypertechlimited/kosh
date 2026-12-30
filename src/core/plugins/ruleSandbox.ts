@@ -1,6 +1,9 @@
 import type { DeclarativeValidatorRule, PreIssueDraft, PreIssueFinding } from './types';
-
-const WORKER_TIMEOUT_MS = 2000;
+import {
+  DEFAULT_PLUGIN_WORKER_TIMEOUT_MS,
+  defaultPluginCircuitBreaker,
+  PluginRuleWorkerPool,
+} from './sandboxRuntime';
 
 /**
  * Pure, self-contained, zero-eval declarative rule evaluator for pre-issue invoice validation.
@@ -93,76 +96,38 @@ export function evaluateDeclarativeRulesCore(
   return { findings, rejectedRules };
 }
 
+const sharedRuleWorkerPool = new PluginRuleWorkerPool(evaluateDeclarativeRulesCore);
+
 /**
- * Runs declarative invoice validator rules inside an isolated Blob Web Worker
- * (zero DOM, zero IndexedDB, zero eval, 2-second timeout) when available.
+ * Runs declarative invoice validator rules inside the pooled zero-ambient-authority
+ * Blob Web Worker (zero DOM, zero IndexedDB, zero eval, 2-second timeout) with
+ * per-plugin circuit breaker protection.
  */
 export async function runSandboxedRuleValidator(
   rules: readonly DeclarativeValidatorRule[],
   draft: PreIssueDraft,
   pluginId: string
 ): Promise<{ findings: PreIssueFinding[]; rejectedRules: number; executedInWorker: boolean }> {
-  if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL?.createObjectURL !== 'function') {
-    const res = evaluateDeclarativeRulesCore(rules, draft, pluginId);
-    return { ...res, executedInWorker: false };
+  if (!defaultPluginCircuitBreaker.canExecute(pluginId)) {
+    return { findings: [], rejectedRules: 0, executedInWorker: false };
   }
-
-  const workerSource = `
-    const evaluateDeclarativeRulesCore = ${evaluateDeclarativeRulesCore.toString()};
-    self.onmessage = function(ev) {
-      try {
-        const { rules, draft, pluginId } = ev.data;
-        const result = evaluateDeclarativeRulesCore(rules, draft, pluginId);
-        self.postMessage({ ok: true, result });
-      } catch (err) {
-        self.postMessage({ ok: false, error: err && err.message ? err.message : 'Rule worker error' });
-      }
-    };
-  `;
-
-  const blob = new Blob([workerSource], { type: 'application/javascript' });
-  const blobUrl = URL.createObjectURL(blob);
-
-  return new Promise((resolve) => {
-    let settled = false;
-    const worker = new Worker(blobUrl);
-    const cleanup = () => {
-      worker.terminate();
-      URL.revokeObjectURL(blobUrl);
-    };
-    const fallback = () => {
-      const res = evaluateDeclarativeRulesCore(rules, draft, pluginId);
-      resolve({ ...res, executedInWorker: false });
-    };
-    const timer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        cleanup();
-        fallback();
-      }
-    }, WORKER_TIMEOUT_MS);
-
-    worker.onmessage = (ev) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      cleanup();
-      const data = ev.data as { ok?: boolean; result?: { findings: PreIssueFinding[]; rejectedRules: number } };
-      if (data?.ok && data.result && Array.isArray(data.result.findings)) {
-        resolve({ ...data.result, executedInWorker: true });
-      } else {
-        fallback();
-      }
-    };
-
-    worker.onerror = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      cleanup();
-      fallback();
-    };
-
-    worker.postMessage({ rules, draft, pluginId });
-  });
+  const started = Date.now();
+  const res = await sharedRuleWorkerPool.run(
+    rules,
+    draft,
+    pluginId,
+    DEFAULT_PLUGIN_WORKER_TIMEOUT_MS
+  );
+  if (res.timedOut) {
+    defaultPluginCircuitBreaker.recordFailure(pluginId, new Error('Rule worker timeout'), Date.now() - started, {
+      isTimeout: true,
+    });
+  } else {
+    defaultPluginCircuitBreaker.recordSuccess(pluginId, Date.now() - started);
+  }
+  return {
+    findings: res.findings,
+    rejectedRules: res.rejectedRules,
+    executedInWorker: res.executedInWorker,
+  };
 }

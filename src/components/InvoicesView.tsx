@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Copy, FileCheck2, Plus, Printer, RotateCcw, Search } from 'lucide-react';
+import { Copy, FileCheck2, MessageCircle, Plus, Printer, RotateCcw, Search } from 'lucide-react';
 import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
+import { buildSignedBillSummaryUrl } from '../core/billSummaryLink';
 import { getBusinessModeProfile, sanitizeCustomFieldValues } from '../core/customization';
 import type { CreateChallanInput, CreateGatePassInput } from '../core/dispatchEngine';
 import { tx } from '../core/i18n';
@@ -14,17 +15,21 @@ import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
 import { runPreIssueValidators } from '../core/plugins/harness';
 import { isReadOnlyRole, StaffRole } from '../core/security';
+import { buildInvoiceShareMessage, buildWhatsAppShareUrl } from '../core/shareTemplates';
 import {
   CreditNote,
   DeliveryChallan,
   DeliveryInfo,
   GatePass,
+  InventoryItem,
   KoshLedgerState,
   Language,
+  Party,
   PaymentChannel,
   ProformaQuotation,
   TaxInvoice,
 } from '../core/types';
+import type { QuickSkuInput } from './shared/QuickCreateSkuModal';
 import { HowItWorksLink } from './HowItWorksLink';
 import { PreFilingBadge } from './compliance/PreFilingBadge';
 import { CreditNoteModal } from './invoices/CreditNoteModal';
@@ -100,6 +105,8 @@ interface InvoicesViewProps {
     status: GatePass['status'];
     securityRemark?: string;
   }) => void;
+  onAddParty?: (party: Omit<Party, 'id'>) => Party;
+  onAddSku?: (input: QuickSkuInput) => InventoryItem;
 }
 
 const DEFAULT_LINE: CreateInvoiceLineInput = {
@@ -132,6 +139,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   onUpdateChallanStatus,
   onIssueGatePass,
   onUpdateGatePassStatus,
+  onAddParty,
+  onAddSku,
 }) => {
   const readOnlyAuditor = isReadOnlyRole(activeStaffRole);
   const preFilingIssuesByInvoice = useMemo(
@@ -795,6 +804,23 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                           <Printer className="w-3 h-3" aria-hidden="true" />
                           {tx(language, 'Print', 'प्रिन्ट')}
                         </Button>
+                        {(() => {
+                          const buyer = state.parties.find((p) => p.id === inv.partyId);
+                          const billSummaryUrl = buildSignedBillSummaryUrl(state.company, inv);
+                          const msg = buildInvoiceShareMessage(state, inv, language, { billSummaryUrl });
+                          return (
+                            <a
+                              href={buildWhatsAppShareUrl(buyer?.phone, msg)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`WhatsApp ${inv.billNo}`}
+                              title={tx(language, 'Share bill & summary link on WhatsApp', 'WhatsApp मा बिल पठाउनुहोस्')}
+                              className="inline-flex items-center justify-center min-h-7 px-2 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-surface-panel border border-status-positive-border/60 rounded-md hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                            </a>
+                          );
+                        })()}
                         {inv.status !== 'REVERSED' && !readOnlyAuditor && (
                           <Button
                             size="xs"
@@ -950,6 +976,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
           e.preventDefault();
           postInvoiceOrQuote(false);
         }}
+        onAddParty={onAddParty}
+        onAddSku={onAddSku}
         onOverridePost={() => postInvoiceOrQuote(true)}
       />
 

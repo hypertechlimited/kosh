@@ -88,7 +88,15 @@ export function normalizeNepalPhoneForShare(raw: string): string {
 }
 
 export function buildWhatsAppHref(phone: string, message: string): string {
-  return `https://wa.me/${normalizeNepalPhoneForShare(phone)}?text=${encodeURIComponent(message)}`;
+  const normalized = normalizeNepalPhoneForShare(phone);
+  if (!normalized) {
+    return `https://wa.me/?text=${encodeURIComponent(message)}`;
+  }
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
+}
+
+export function buildWhatsAppShareUrl(phone: string | undefined, message: string): string {
+  return buildWhatsAppHref(phone ?? '', message);
 }
 
 // ---------------------------------------------------------------------------
@@ -110,15 +118,23 @@ function bankDetailsLine(state: KoshLedgerState, lang: ShareLanguage): string {
 export function buildInvoiceShareMessage(
   state: KoshLedgerState,
   invoice: TaxInvoice,
-  lang: ShareLanguage = 'en'
+  lang: ShareLanguage = 'en',
+  options?: { billSummaryUrl?: string }
 ): string {
   const customTemplate =
     lang === 'ne'
       ? state.company.shareTemplates?.invoiceNe?.trim()
       : state.company.shareTemplates?.invoiceEn?.trim();
 
+  const summaryUrl = options?.billSummaryUrl?.trim();
+  const linkLine = summaryUrl
+    ? lang === 'ne'
+      ? `डिजिटल बिल प्रमाण: ${summaryUrl}`
+      : `Verify Bill: ${summaryUrl}`
+    : '';
+
   if (customTemplate) {
-    return interpolateShareTemplate(customTemplate, {
+    const base = interpolateShareTemplate(customTemplate, {
       billNo: invoice.billNo,
       company: companyDisplayName(state),
       pan: state.company.panVatNo,
@@ -127,6 +143,7 @@ export function buildInvoiceShareMessage(
       amount: formatNpr(invoice.totalAmount),
       bankLine: bankDetailsLine(state, lang),
     });
+    return linkLine ? `${base}\n${linkLine}` : base;
   }
 
   if (lang === 'ne') {
@@ -137,6 +154,7 @@ export function buildInvoiceShareMessage(
       invoice.customerName ? `ग्राहक: ${invoice.customerName}` : '',
       `कुल रकम: ${formatNpr(invoice.totalAmount)}`,
       bankDetailsLine(state, lang),
+      linkLine,
       'धन्यवाद।',
     ]
       .filter(Boolean)
@@ -149,6 +167,7 @@ export function buildInvoiceShareMessage(
     invoice.customerName ? `Customer: ${invoice.customerName}` : '',
     `Total: ${formatNpr(invoice.totalAmount)}`,
     bankDetailsLine(state, lang),
+    linkLine,
     'Thank you for your business.',
   ]
     .filter(Boolean)

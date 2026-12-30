@@ -32,10 +32,11 @@ export function useUdharoPaymentActions(deps: LedgerActionDeps) {
   const assertMutable = () => assertHookMutable(activeStaffRole, language, undefined, roleMatrix);
   const assertAction = (action: RestrictedAction) => assertHookMutable(activeStaffRole, language, action, roleMatrix);
 
-  const handleAddParty = (party: Omit<Party, 'id'>) => {
+  const handleAddParty = (party: Omit<Party, 'id'>): Party => {
     assertMutable();
     const res = addParty(state, party);
     commitState(res.state, tx(language, `Added party ${res.party.name}`, `पार्टी थपियो: ${res.party.name}`));
+    return res.party;
   };
 
   const handleUpdateParty = (partyId: string, updates: Partial<Omit<Party, 'id'>>) => {

@@ -14,6 +14,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { decodeBarcodeFromImageData } from '../core/barcodeDecoder';
+import { decodeQrFromImageData } from '../core/qrDecoder';
 import { tx } from '../core/i18n';
 import { verifyKoshQrPayload, type KoshQrVerificationResult } from '../core/koshQr';
 import {
@@ -280,28 +281,41 @@ export function ScanModal({
             if (!detectedRaw) {
               const canvas = canvasRef.current;
               if (canvas) {
-                const targetW = Math.min(800, activeVideo.videoWidth);
-                const bandHeight = Math.max(48, Math.floor(activeVideo.videoHeight * 0.34));
-                const cropY = Math.floor((activeVideo.videoHeight - bandHeight) / 2);
-                const targetH = Math.max(36, Math.round((bandHeight / activeVideo.videoWidth) * targetW));
-                canvas.width = targetW;
-                canvas.height = targetH;
                 const ctx = canvas.getContext('2d', { willReadFrequently: true });
                 if (ctx) {
-                  ctx.drawImage(
-                    activeVideo,
-                    0,
-                    cropY,
-                    activeVideo.videoWidth,
-                    bandHeight,
-                    0,
-                    0,
-                    targetW,
-                    targetH
-                  );
-                  const imgData = ctx.getImageData(0, 0, targetW, targetH);
-                  const decoded = decodeBarcodeFromImageData(imgData);
-                  if (decoded) detectedRaw = decoded.value;
+                  const qrSize = Math.min(480, activeVideo.videoWidth, activeVideo.videoHeight);
+                  const qrX = Math.max(0, Math.floor((activeVideo.videoWidth - qrSize) / 2));
+                  const qrY = Math.max(0, Math.floor((activeVideo.videoHeight - qrSize) / 2));
+                  const qrCanvasSide = Math.min(360, qrSize);
+                  canvas.width = qrCanvasSide;
+                  canvas.height = qrCanvasSide;
+                  ctx.drawImage(activeVideo, qrX, qrY, qrSize, qrSize, 0, 0, qrCanvasSide, qrCanvasSide);
+                  const qrImg = ctx.getImageData(0, 0, qrCanvasSide, qrCanvasSide);
+                  const qrRes = decodeQrFromImageData(qrImg);
+                  if (qrRes) {
+                    detectedRaw = qrRes.value;
+                  } else {
+                    const targetW = Math.min(800, activeVideo.videoWidth);
+                    const bandHeight = Math.max(48, Math.floor(activeVideo.videoHeight * 0.34));
+                    const cropY = Math.floor((activeVideo.videoHeight - bandHeight) / 2);
+                    const targetH = Math.max(36, Math.round((bandHeight / activeVideo.videoWidth) * targetW));
+                    canvas.width = targetW;
+                    canvas.height = targetH;
+                    ctx.drawImage(
+                      activeVideo,
+                      0,
+                      cropY,
+                      activeVideo.videoWidth,
+                      bandHeight,
+                      0,
+                      0,
+                      targetW,
+                      targetH
+                    );
+                    const imgData = ctx.getImageData(0, 0, targetW, targetH);
+                    const decoded = decodeBarcodeFromImageData(imgData);
+                    if (decoded) detectedRaw = decoded.value;
+                  }
                 }
               }
             }
@@ -462,8 +476,14 @@ export function ScanModal({
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (ctx) {
           ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-          const decoded = decodeBarcodeFromImageData(ctx.getImageData(0, 0, canvas.width, canvas.height));
-          if (decoded) raw = decoded.value;
+          const fullImg = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const qrRes = decodeQrFromImageData(fullImg);
+          if (qrRes) {
+            raw = qrRes.value;
+          } else {
+            const decoded = decodeBarcodeFromImageData(fullImg);
+            if (decoded) raw = decoded.value;
+          }
         }
       }
 
@@ -607,7 +627,7 @@ export function ScanModal({
                       {engineMode === 'native'
                         ? tx(language, 'QR + Barcode ready', 'QR + बारकोड तयार')
                         : engineMode === 'fallback'
-                          ? tx(language, 'EAN / UPC / Code 128 / 39', 'EAN / UPC / Code 128 / 39')
+                          ? tx(language, 'QR + EAN / Code 128 / 39', 'QR + EAN / Code 128 / 39')
                           : tx(language, 'Starting camera…', 'क्यामेरा खुल्दैछ…')}
                     </span>
                     {scanCount > 0 && (

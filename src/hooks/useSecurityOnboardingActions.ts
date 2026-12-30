@@ -1,8 +1,10 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { adToBs, resolveActiveDateAd } from '../core/bikramSambat';
+import { BUSINESS_MODE_PRESETS } from '../core/customization';
 import { tx } from '../core/i18n';
 import { createEmptyKoshState, isLedgerUnregistered } from '../core/emptyLedger';
 import { appendAuditLog, createFreshBusinessLedger } from '../core/irdEngine';
+import { syncPluginsForBusinessMode } from '../core/plugins/harness';
 import type { NavSection, NavigationIntent } from '../core/navigation';
 import {
   attachRecoveryKey,
@@ -183,10 +185,17 @@ export function useSecurityOnboardingActions({
       isVatRegistered: input.isVatRegistered,
       businessMode: input.businessMode,
     });
+    const preset = BUSINESS_MODE_PRESETS[input.businessMode];
+    const synced = syncPluginsForBusinessMode(
+      freshBase,
+      input.businessMode,
+      preset.recommendedPluginIds,
+      input.ownerName
+    );
     const dateBs = adToBs(input.activeDateAd).formatted;
     const fresh: KoshLedgerState = {
-      ...freshBase,
-      auditLogs: appendAuditLog(freshBase.auditLogs, {
+      ...synced.state,
+      auditLogs: appendAuditLog(synced.state.auditLogs, {
         timestampIso: new Date().toISOString(),
         dateBs,
         action: 'ONBOARDING_COMPLETED',

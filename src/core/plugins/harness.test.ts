@@ -348,6 +348,11 @@ test('Built-in plugin conformance suite passes with sealed core verified', () =>
   const seed = createInitialKoshState();
   const res = runPluginConformanceSuite(seed);
   assert.equal(res.sealedCoreVerified, true);
-  assert.equal(res.checkedPlugins, 14);
-  assert.ok(res.findings.length >= 5);
+  assert.equal(res.checkedPlugins, 26);
+  assert.ok(res.findings.length >= 17);
+  assert.ok(res.findings.some((f) => f.pluginId === 'plug-petrol-pump-ops'));
+  assert.ok(res.findings.some((f) => f.pluginId === 'plug-construction-project-track'));
+  assert.ok(res.findings.some((f) => f.pluginId === 'plug-restaurant-kot-ops'));
+  assert.ok(res.findings.some((f) => f.pluginId === 'plug-batch-traceability-guard'));
+  assert.ok(res.findings.some((f) => f.pluginId === 'plug-dairy-fat-snf'));
 });

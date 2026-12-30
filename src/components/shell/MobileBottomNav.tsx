@@ -41,6 +41,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         return tx(language, 'Bills', 'बीजक');
       case 'gates':
         return tx(language, 'Gates', 'गेट');
+      case 'operations':
+        return tx(language, 'Ops', 'अपरेसन');
       case 'udharo':
         return tx(language, 'Udharo', 'उधारो');
       case 'purchases':

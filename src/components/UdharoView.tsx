@@ -22,10 +22,10 @@ import {
   getCustomFieldsForEntity,
   sanitizeCustomFieldValues,
 } from '../core/customization';
+import { buildSignedBillSummaryUrl } from '../core/billSummaryLink';
 import {
   buildUdharoReminderMessage,
-  buildWhatsAppHref,
-  normalizeNepalPhoneForShare,
+  buildWhatsAppShareUrl,
 } from '../core/shareTemplates';
 import { tx } from '../core/i18n';
 import { fromPaisa, parseStrictAmount, toPaisa } from '../core/money';
@@ -353,12 +353,22 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
 
   const cashVariance = fromPaisa(toPaisa(physicalCashCount, 'Physical cash') - toPaisa(glCashInHand, 'GL cash'));
 
+  const getLatestUdharoLink = (partyId: string): string => {
+    const latest = [...state.invoices]
+      .reverse()
+      .find((inv) => inv.partyId === partyId && inv.status !== 'REVERSED');
+    return latest ? buildSignedBillSummaryUrl(state.company, latest) : '';
+  };
+
+  const buildPartyReminder = (row: PartyUdharoBalance): string => {
+    const base = buildUdharoReminderMessage(state, row.party, row.receivableBalance, language);
+    const link = getLatestUdharoLink(row.party.id);
+    if (!link) return base;
+    return `${base}\n${language === 'ne' ? `पछिल्लो बिल प्रमाण: ${link}` : `Latest Bill: ${link}`}`;
+  };
+
   const handleCopyReminder = async (row: PartyUdharoBalance) => {
-    const formattedAmt = formatNpr(row.receivableBalance, true, language);
-    const msg =
-      language === 'ne'
-        ? `नमस्ते ${row.party.name}, ${state.company.legalName} (PAN ${state.company.panVatNo}) बाट विनम्र अनुरोध: तपाईंको बाँकी उधारो रकम ${formattedAmt} छ। कृपया नगद वा क्यूआर मार्फत भुक्तानी गरिदिनुहुन अनुरोध छ। धन्यवाद!`
-        : `Namaste ${row.party.name}, gentle payment reminder from ${state.company.legalName} (PAN ${state.company.panVatNo}): Your pending Udharo balance is ${formattedAmt}. Kindly settle via cash or Fonepay QR. Thank you!`;
+    const msg = buildPartyReminder(row);
     try {
       await navigator.clipboard.writeText(msg);
       setCopiedPartyId(row.party.id);
@@ -787,20 +797,32 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                       {tx(language, 'Statement', 'खाता')}
                     </Button>
                     {row.receivableBalance > 0 && (
-                      <Button
-                        size="xs"
-                        variant="secondary"
-                        onClick={() => handleCopyReminder(row)}
-                      >
-                        {copiedPartyId === row.party.id ? (
-                          <Check className="w-3 h-3 text-teal-700" aria-hidden="true" />
-                        ) : (
-                          <Copy className="w-3 h-3" aria-hidden="true" />
-                        )}
-                        {copiedPartyId === row.party.id
-                          ? tx(language, 'Copied', 'कपी भयो')
-                          : tx(language, 'Remind', 'सन्देश')}
-                      </Button>
+                      <>
+                        <Button
+                          size="xs"
+                          variant="secondary"
+                          onClick={() => handleCopyReminder(row)}
+                        >
+                          {copiedPartyId === row.party.id ? (
+                            <Check className="w-3 h-3 text-emerald-700" aria-hidden="true" />
+                          ) : (
+                            <Copy className="w-3 h-3" aria-hidden="true" />
+                          )}
+                          {copiedPartyId === row.party.id
+                            ? tx(language, 'Copied', 'कपी भयो')
+                            : tx(language, 'Remind', 'सन्देश')}
+                        </Button>
+                        <a
+                          href={buildWhatsAppShareUrl(row.party.phone, buildPartyReminder(row))}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={tx(language, `WhatsApp reminder to ${row.party.name}`, `${row.party.name} लाई WhatsApp सन्देश`)}
+                          className="inline-flex items-center gap-1 min-h-7 px-2 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-surface-panel border border-status-positive-border/60 rounded-md hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
+                        >
+                          <MessageCircle className="w-3 h-3" aria-hidden="true" />
+                          WhatsApp
+                        </a>
+                      </>
                     )}
                     {(row.party.role === 'CUSTOMER' || row.party.role === 'BOTH') && (
                       <Button
@@ -920,31 +942,21 @@ export const UdharoView: React.FC<UdharoViewProps> = ({
                               className="px-2"
                             >
                               {copiedPartyId === row.party.id ? (
-                                <Check className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+                                <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
                               ) : (
                                 <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                               )}
                             </Button>
-                            {normalizeNepalPhoneForShare(row.party.phone) ? (
-                              <a
-                                href={buildWhatsAppHref(
-                                  row.party.phone,
-                                  buildUdharoReminderMessage(
-                                    state,
-                                    row.party,
-                                    row.receivableBalance,
-                                    language
-                                  )
-                                )}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                title={tx(language, 'Send Udharo reminder on WhatsApp', 'WhatsApp मा उधारो रिमाइन्डर पठाउनुहोस्')}
-                                aria-label={tx(language, `WhatsApp reminder to ${row.party.name}`, `${row.party.name} लाई WhatsApp सन्देश`)}
-                                className="inline-flex items-center justify-center min-h-7 px-2 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-surface-panel border border-status-positive-border/60 rounded-md hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors duration-(--duration-fast)"
-                              >
-                                <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                              </a>
-                            ) : null}
+                            <a
+                              href={buildWhatsAppShareUrl(row.party.phone, buildPartyReminder(row))}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={tx(language, 'Send Udharo reminder on WhatsApp', 'WhatsApp मा उधारो रिमाइन्डर पठाउनुहोस्')}
+                              aria-label={tx(language, `WhatsApp reminder to ${row.party.name}`, `${row.party.name} लाई WhatsApp सन्देश`)}
+                              className="inline-flex items-center justify-center min-h-7 px-2 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-surface-panel border border-status-positive-border/60 rounded-md hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors duration-(--duration-fast)"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                            </a>
                           </>
                         ) : null}
                         {row.party.role === 'CUSTOMER' || row.party.role === 'BOTH' ? (

@@ -1,4 +1,5 @@
 import { findClosedDaybookConflict } from '../core/automationEngine';
+import { resolveActiveDateAd } from '../core/bikramSambat';
 import {
   enqueueCbmsDocument,
   resolveCbmsEndpointUrl,
@@ -16,14 +17,19 @@ import {
   applyCbmsAcks,
   buildCbmsPayload,
   cancelQuotation,
+  cancelStockTransferVoucher,
   convertQuotationToInvoice,
   CreateInvoiceLineInput,
   createQuotation,
+  dispatchStockTransferVoucher,
   issueCreditNote,
   issueTaxInvoice,
   postStockAdjustment,
+  receiveStockTransferVoucher,
   recordInvoicePrint,
   transferStockBetweenGodowns,
+  type DispatchTransferVoucherInput,
+  type ReceiveTransferVoucherInput,
 } from '../core/irdEngine';
 import {
   convertChallanToInvoice,
@@ -46,9 +52,11 @@ import {
   DeliveryInfo,
   GatePass,
   GodownKind,
+  InventoryItem,
   PaymentChannel,
   PriceTier,
   SplitPaymentBreakdown,
+  StockTransferVoucher,
   TaxInvoice,
   VctsMeta,
   VehicleEntry,
@@ -159,13 +167,14 @@ export function useSalesActions(deps: LedgerActionDeps) {
     genericName?: string;
     customFields?: Record<string, string>;
     godownId?: string;
-  }) => {
+  }): InventoryItem => {
     assertMutable();
     const res = addInventorySku(state, input);
     commitState(
       res.state,
       tx(language, `Added SKU ${res.item.sku} (${res.item.name})`, `नयाँ सामान थपियो: ${res.item.sku} (${res.item.name})`)
     );
+    return res.item;
   };
 
   const handleBulkImportSkus = (csvText: string) => {
@@ -240,6 +249,59 @@ export function useSalesActions(deps: LedgerActionDeps) {
       )
     );
     return res.transferRef;
+  };
+
+  const handleDispatchTransferVoucher = (
+    input: DispatchTransferVoucherInput
+  ): StockTransferVoucher => {
+    assertMutable();
+    const res = dispatchStockTransferVoucher(withActiveActor(state), input);
+    commitState(
+      restoreCompanyOperator(res.state, state),
+      tx(
+        language,
+        `${res.voucher.transferNo} (${res.voucher.status === 'RECEIVED' ? 'Instant Transfer' : 'Dispatched In-Transit'})`,
+        `ट्रान्सफर भौचर ${res.voucher.transferNo} जारी भयो`
+      )
+    );
+    return res.voucher;
+  };
+
+  const handleReceiveTransferVoucher = (
+    input: ReceiveTransferVoucherInput
+  ): StockTransferVoucher => {
+    assertMutable();
+    const res = receiveStockTransferVoucher(withActiveActor(state), input);
+    commitState(
+      restoreCompanyOperator(res.state, state),
+      tx(
+        language,
+        `Verified & received ${res.voucher.transferNo} (${res.voucher.status})`,
+        `${res.voucher.transferNo} प्राप्त भई प्रमाणित भयो`
+      )
+    );
+    return res.voucher;
+  };
+
+  const handleCancelTransferVoucher = (
+    voucherId: string,
+    reason?: string
+  ): StockTransferVoucher => {
+    assertMutable();
+    const res = cancelStockTransferVoucher(withActiveActor(state), {
+      voucherId,
+      dateAd: resolveActiveDateAd(state.company.activeDateAd),
+      reason,
+    });
+    commitState(
+      restoreCompanyOperator(res.state, state),
+      tx(
+        language,
+        `Cancelled ${res.voucher.transferNo}; stock returned to source branch`,
+        `${res.voucher.transferNo} रद्द भई स्टक स्रोत गोदाममा फर्कियो`
+      )
+    );
+    return res.voucher;
   };
 
   const handleIssueChallan = (input: Omit<CreateChallanInput, 'actor' | 'timestampIso'>): DeliveryChallan => {
@@ -579,6 +641,9 @@ export function useSalesActions(deps: LedgerActionDeps) {
     handlePostStockAdjustment,
     handleAddGodown,
     handleTransferGodown,
+    handleDispatchTransferVoucher,
+    handleReceiveTransferVoucher,
+    handleCancelTransferVoucher,
     handleIssueChallan,
     handleIssueChallanFromInvoice,
     handleUpdateChallanStatus,

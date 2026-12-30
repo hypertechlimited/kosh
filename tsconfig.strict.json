@@ -12,11 +12,17 @@
     "src/core/security.ts",
     "src/core/printEngine.ts",
     "src/core/xlsxWriter.ts",
+    "src/core/pdfWriter.ts",
+    "src/core/posQuickGrid.ts",
+    "src/core/transferVoucherEngine.ts",
+    "src/core/billSummaryLink.ts",
+    "src/core/qrDecoder.ts",
     "src/core/ird/auditAndSeq.ts",
     "src/core/ledgerWorker.worker.ts",
     "src/core/ledgerWorkerClient.ts",
     "src/storage/ledgerCrypto.ts",
     "src/core/waveA_hardening.test.ts",
-    "src/core/waveB_workerAndCrypto.test.ts"
+    "src/core/waveB_workerAndCrypto.test.ts",
+    "src/core/waveE_upgrades.test.ts"
   ]
 }

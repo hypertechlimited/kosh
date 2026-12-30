@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, FileSpreadsheet, Upload } from 'lucide-react';
+import { CheckCircle2, Columns3, FileSpreadsheet, Upload } from 'lucide-react';
 import {
+  autoDetectBankCsvConfig,
+  ColumnMappingOverride,
   mapCustomParserCandidatesToStatementRows,
   matchStatementRowsToLedger,
   MatchedStatementRow,
   parseBankStatementCsv,
+  ReconMatchTargetType,
   STATEMENT_PRESET_META,
   StatementPreset,
 } from '../core/bankCsvImport';
@@ -15,7 +18,7 @@ import { getSavedCustomBankParsers } from '../core/plugins/harness';
 import { runSandboxedBankParserSpec } from '../core/plugins/workerSandbox';
 import { IMPORT_LIMITS } from '../core/security';
 import { BankReconEntry, KoshLedgerState, Language } from '../core/types';
-import { Button, DataTable, SegmentedTabs, SelectField, TextField, type DataTableColumn } from './ui';
+import { Button, DataTable, SegmentedTabs, SelectField, StatusLabel, TextField, type DataTableColumn } from './ui';
 
 interface BankCsvReconPanelProps {
   state: KoshLedgerState;
@@ -28,6 +31,9 @@ interface BankCsvReconPanelProps {
       grossSettlement: number;
       mdrFee: number;
       linkedDocNo?: string;
+      matchTargetType?: ReconMatchTargetType;
+      matchedPartyId?: string;
+      matchedJournalVoucherNo?: string;
     }>
   ) => void;
 }
@@ -53,6 +59,12 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
   const [matches, setMatches] = useState<MatchedStatementRow[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [feeOverrides, setFeeOverrides] = useState<Record<number, string>>({});
+  const [lastCsvText, setLastCsvText] = useState<string>('');
+  const [detectedHeaders, setDetectedHeaders] = useState<string[]>([]);
+  const [detectedPresetLabel, setDetectedPresetLabel] = useState<string>('');
+  const [showMapper, setShowMapper] = useState(false);
+  const [includeDebits, setIncludeDebits] = useState(false);
+  const [columnMapping, setColumnMapping] = useState<ColumnMappingOverride>({});
 
   const fallbackDateAd = resolveActiveDateAd(state.company.activeDateAd);
 
@@ -71,9 +83,16 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
     setFeeOverrides({});
   };
 
-  const runParse = async (csvText: string, nextPreset: string) => {
+  const runParse = async (
+    csvText: string,
+    nextPreset: string,
+    opts?: { mapping?: ColumnMappingOverride; withDebits?: boolean; skipAutoDetect?: boolean }
+  ) => {
     setError(null);
+    setLastCsvText(csvText);
+
     if (nextPreset.startsWith('custom:')) {
+      setDetectedPresetLabel('');
       const parserId = nextPreset.slice('custom:'.length);
       const spec = savedCustomParsers.find((p) => p.id === parserId);
       if (!spec) {
@@ -117,7 +136,26 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
       return;
     }
 
-    const parsed = parseBankStatementCsv(csvText, nextPreset as StatementPreset, fallbackDateAd);
+    let effectivePreset = nextPreset as StatementPreset;
+    let effectiveMapping = opts?.mapping ?? columnMapping;
+    if (!opts?.skipAutoDetect) {
+      const detected = autoDetectBankCsvConfig(csvText);
+      effectivePreset = detected.preset;
+      setPreset(detected.preset);
+      setDetectedHeaders(detected.headers);
+      effectiveMapping = detected.mapping;
+      setColumnMapping(detected.mapping);
+      const meta = STATEMENT_PRESET_META.find((p) => p.code === detected.preset);
+      setDetectedPresetLabel(meta?.label ?? detected.preset);
+    }
+
+    const parsed = parseBankStatementCsv(csvText, effectivePreset, fallbackDateAd, {
+      columnMapping: effectiveMapping,
+      includeDebits: opts?.withDebits ?? includeDebits,
+    });
+    if (parsed.headers.length > 0) {
+      setDetectedHeaders(parsed.headers);
+    }
     if (parsed.error) {
       setMatches([]);
       setSelected(new Set());
@@ -145,7 +183,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
     }
     try {
       const text = await file.text();
-      await runParse(text, preset);
+      await runParse(text, preset, { skipAutoDetect: preset.startsWith('custom:') });
     } catch {
       setError(tx(language, 'Could not read CSV file.', 'CSV फाइल पढ्न सकिएन।'));
     }
@@ -249,12 +287,18 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
         grossSettlement: m.row.grossAmount,
         mdrFee: feeValidation.resolvedFee.get(m.row.rowIndex) ?? m.suggestedMdrFee,
         linkedDocNo: m.matchedDocNo,
+        matchTargetType: m.matchTargetType,
+        matchedPartyId: m.matchedPartyId,
+        matchedJournalVoucherNo: m.matchedJournalVoucherNo,
       }));
     if (items.length === 0) return;
     onPostBatch(items);
     setMatches([]);
     setSelected(new Set());
     setFeeOverrides({});
+    setLastCsvText('');
+    setDetectedPresetLabel('');
+    setShowMapper(false);
   };
 
   const columns: DataTableColumn<MatchedStatementRow>[] = [
@@ -286,42 +330,65 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
     },
     {
       key: 'match',
-      header: tx(language, 'Match Status', 'मिलान अवस्था'),
-      cell: (m) => (
-        <div>
-          <p
-            className={`text-xs font-medium ${
-              m.status === 'AUTO_MATCHED'
-                ? 'text-status-positive'
-                : m.status === 'REVIEW'
-                  ? 'text-status-caution'
-                  : m.status === 'SUGGESTED'
-                    ? 'text-teal-700 dark:text-teal-400'
-                    : m.status === 'DUPLICATE'
-                      ? 'text-ink-muted'
-                      : 'text-ink-secondary'
-            }`}
-          >
-            {m.status === 'AUTO_MATCHED'
-              ? tx(
-                  language,
-                  m.prnExactMatch ? `PRN Exact (${m.confidence}%)` : `Auto-Matched (${m.confidence}%)`,
-                  m.prnExactMatch ? `PRN मिल्यो (${m.confidence}%)` : `स्वतः मिल्यो (${m.confidence}%)`
-                )
-              : m.status === 'REVIEW'
-                ? tx(language, `Review (${m.confidence}%)`, `जाँच (${m.confidence}%)`)
-                : m.status === 'SUGGESTED'
-                  ? tx(language, `Suggested (${m.confidence}%)`, `सुझाव (${m.confidence}%)`)
-                  : m.status === 'DUPLICATE'
-                    ? tx(language, 'Already Reconciled', 'पहिले मिलान भएको')
-                    : tx(language, 'Standalone', 'स्वतन्त्र')}
-          </p>
-          <p className="text-xs text-ink-muted">
-            {m.matchedDocNo ? `${m.matchedDocNo} · ` : ''}
-            {m.reason}
-          </p>
-        </div>
-      ),
+      header: tx(language, '3-Way Match', 'तीन-तर्फी मिलान'),
+      cell: (m) => {
+        const targetTone =
+          m.matchTargetType === 'INVOICE'
+            ? 'positive'
+            : m.matchTargetType === 'UDHARO_PARTY'
+              ? 'caution'
+              : m.matchTargetType === 'JOURNAL_ENTRY'
+                ? 'neutral'
+                : 'neutral';
+        const targetLabel =
+          m.matchTargetType === 'INVOICE'
+            ? tx(language, 'Invoice', 'बीजक')
+            : m.matchTargetType === 'UDHARO_PARTY'
+              ? tx(language, 'Udharo Party', 'उधारो असामी')
+              : m.matchTargetType === 'JOURNAL_ENTRY'
+                ? tx(language, 'Journal', 'भौचर')
+                : tx(language, 'Standalone', 'स्वतन्त्र');
+        return (
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <StatusLabel tone={targetTone}>{targetLabel}</StatusLabel>
+              <span
+                className={`text-xs font-medium ${
+                  m.status === 'AUTO_MATCHED'
+                    ? 'text-status-positive'
+                    : m.status === 'REVIEW'
+                      ? 'text-status-caution'
+                      : m.status === 'SUGGESTED'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : m.status === 'DUPLICATE'
+                          ? 'text-ink-muted'
+                          : 'text-ink-secondary'
+                }`}
+              >
+                {m.status === 'AUTO_MATCHED'
+                  ? tx(
+                      language,
+                      m.prnExactMatch ? `PRN Exact (${m.confidence}%)` : `Auto-Matched (${m.confidence}%)`,
+                      m.prnExactMatch ? `PRN मिल्यो (${m.confidence}%)` : `स्वतः मिल्यो (${m.confidence}%)`
+                    )
+                  : m.status === 'REVIEW'
+                    ? tx(language, `Review (${m.confidence}%)`, `जाँच (${m.confidence}%)`)
+                    : m.status === 'SUGGESTED'
+                      ? tx(language, `Suggested (${m.confidence}%)`, `सुझाव (${m.confidence}%)`)
+                      : m.status === 'DUPLICATE'
+                        ? tx(language, 'Already Reconciled', 'पहिले मिलान भएको')
+                        : tx(language, 'Unmatched', 'नमिलेको')}
+              </span>
+            </div>
+            <p className="text-xs text-ink-muted">
+              {m.matchedDocNo ? `${m.matchedDocNo} · ` : ''}
+              {m.matchedPartyName ? `${m.matchedPartyName} · ` : ''}
+              {m.matchedJournalVoucherNo ? `${m.matchedJournalVoucherNo} · ` : ''}
+              {m.reason}
+            </p>
+          </div>
+        );
+      },
     },
     {
       key: 'gross',
@@ -383,20 +450,26 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
         <button
           type="button"
           onClick={() => runParse(SAMPLE_CSV, preset)}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
         >
           <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
           {tx(language, 'Load Sample Preview', 'नमुना CSV हेर्नुहोस्')}
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-52">
           <SelectField
             id="csv-preset"
             label={tx(language, 'Statement provider preset', 'प्रदायक')}
             value={preset}
-            onChange={(e) => setPreset(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setPreset(next);
+              if (lastCsvText) {
+                void runParse(lastCsvText, next, { skipAutoDetect: true });
+              }
+            }}
           >
             {STATEMENT_PRESET_META.map((meta) => (
               <option key={meta.code} value={meta.code}>
@@ -417,6 +490,39 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
           <input type="file" accept=".csv,text/csv" onChange={handleFile} className="sr-only" />
         </label>
 
+        {detectedHeaders.length > 0 && (
+          <Button
+            size="md"
+            variant={showMapper ? 'subtle' : 'secondary'}
+            onClick={() => setShowMapper((v) => !v)}
+          >
+            <Columns3 className="w-4 h-4" aria-hidden="true" />
+            {tx(language, 'Map CSV Columns', 'स्तम्भ मिलाउनुहोस्')}
+          </Button>
+        )}
+
+        <Button
+          size="md"
+          variant={includeDebits ? 'subtle' : 'ghost'}
+          onClick={() => {
+            const next = !includeDebits;
+            setIncludeDebits(next);
+            if (lastCsvText) {
+              void runParse(lastCsvText, preset, { withDebits: next, skipAutoDetect: true });
+            }
+          }}
+        >
+          {includeDebits
+            ? tx(language, 'Debits: Included', 'खर्च: समावेश')
+            : tx(language, 'Credits Only', 'जम्मा मात्र')}
+        </Button>
+
+        {detectedPresetLabel && (
+          <StatusLabel tone="positive">
+            {tx(language, `Auto: ${detectedPresetLabel}`, `स्वतः पहिचान: ${detectedPresetLabel}`)}
+          </StatusLabel>
+        )}
+
         {matches.length > 0 && (
           <Button
             size="md"
@@ -433,6 +539,61 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
           </Button>
         )}
       </div>
+
+      {showMapper && detectedHeaders.length > 0 && (
+        <div className="bg-surface-muted/60 border border-border-hairline rounded-lg p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-ink-primary">
+              {tx(language, 'Override Statement CSV Column Mapping', 'बैंक स्टेटमेन्ट स्तम्भ मिलान')}
+            </p>
+            <Button
+              size="xs"
+              variant="primary"
+              onClick={() => {
+                if (lastCsvText) {
+                  void runParse(lastCsvText, preset, {
+                    mapping: columnMapping,
+                    withDebits: includeDebits,
+                    skipAutoDetect: true,
+                  });
+                }
+              }}
+            >
+              {tx(language, 'Apply Mapping', 'लागू गर्नुहोस्')}
+            </Button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {(
+              [
+                { key: 'dateColumn', label: tx(language, 'Date Column', 'मिति स्तम्भ') },
+                { key: 'referenceColumn', label: tx(language, 'Reference / PRN', 'सन्दर्भ / PRN') },
+                { key: 'descriptionColumn', label: tx(language, 'Description / Remarks', 'विवरण') },
+                { key: 'creditColumn', label: tx(language, 'Credit / Deposit', 'जम्मा / आम्दानी') },
+                { key: 'debitColumn', label: tx(language, 'Debit / Withdrawal', 'खर्च / निकासी') },
+                { key: 'mdrColumn', label: tx(language, 'MDR / Fee', 'MDR शुल्क') },
+                { key: 'netColumn', label: tx(language, 'Net Settled', 'खुद जम्मा') },
+              ] as Array<{ key: keyof ColumnMappingOverride; label: string }>
+            ).map((field) => (
+              <SelectField
+                key={field.key}
+                id={`map-${field.key}`}
+                label={field.label}
+                value={columnMapping[field.key] ?? ''}
+                onChange={(e) =>
+                  setColumnMapping((prev) => ({ ...prev, [field.key]: e.target.value }))
+                }
+              >
+                <option value="">{tx(language, 'Auto-detect', 'स्वतः पहिचान')}</option>
+                {detectedHeaders.map((h) => (
+                  <option key={h} value={h}>
+                    {h}
+                  </option>
+                ))}
+              </SelectField>
+            ))}
+          </div>
+        </div>
+      )}
 
       {error && (
         <p role="alert" className="text-xs text-status-critical bg-status-critical-soft border border-status-critical-border rounded px-3 py-2">

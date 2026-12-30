@@ -2,10 +2,17 @@ import React, { useMemo, useState } from 'react';
 import { ArrowRightLeft, Building2, Plus } from 'lucide-react';
 import { formatNpr, resolveActiveDateAd } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
-import { getGodownList, getItemGodownStockMap } from '../../core/irdEngine';
+import {
+  computeBranchStockSummary,
+  getGodownList,
+  getItemGodownStockMap,
+  type DispatchTransferVoucherInput,
+  type ReceiveTransferVoucherInput,
+} from '../../core/irdEngine';
 import { parseStrictAmount } from '../../core/money';
-import type { GodownKind, InventoryItem, KoshLedgerState, Language } from '../../core/types';
+import type { GodownKind, InventoryItem, KoshLedgerState, Language, StockTransferVoucher } from '../../core/types';
 import { Button, DataTable, SelectField, StatusLabel, TextField, type DataTableColumn } from '../ui';
+import { TransferVoucherSection } from './TransferVoucherSection';
 
 const GODOWN_KIND_LABELS: Record<GodownKind, { en: string; ne: string }> = {
   RETAIL_STORE: { en: 'Retail Store', ne: 'खुद्रा पसल' },
@@ -41,6 +48,9 @@ interface GodownsPanelProps {
     qty: number;
     note?: string;
   }) => void;
+  onDispatchTransferVoucher?: (input: DispatchTransferVoucherInput) => StockTransferVoucher | void;
+  onReceiveTransferVoucher?: (input: ReceiveTransferVoucherInput) => StockTransferVoucher | void;
+  onCancelTransferVoucher?: (voucherId: string, reason?: string) => StockTransferVoucher | void;
 }
 
 export const GodownsPanel: React.FC<GodownsPanelProps> = ({
@@ -50,8 +60,13 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
   onAddGodown,
   onTransferGodown,
   onIssueTransferChallan,
+  onDispatchTransferVoucher,
+  onReceiveTransferVoucher,
+  onCancelTransferVoucher,
 }) => {
   const godowns = useMemo(() => getGodownList(state), [state]);
+  const branchSummary = useMemo(() => computeBranchStockSummary(state), [state]);
+  const [branchLensId, setBranchLensId] = useState<string>('ALL');
   const activeDateAd = resolveActiveDateAd(state.company.activeDateAd);
 
   const [newName, setNewName] = useState('');
@@ -261,9 +276,37 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
       </div>
 
       <div className="p-4 sm:p-5 space-y-5">
+        {/* Branch Stock Lens Filter */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              size="xs"
+              variant={branchLensId === 'ALL' ? 'primary' : 'subtle'}
+              onClick={() => setBranchLensId('ALL')}
+            >
+              {tx(language, 'All Branches', 'सबै शाखा')}
+            </Button>
+            {godowns.map((g) => (
+              <Button
+                key={g.id}
+                type="button"
+                size="xs"
+                variant={branchLensId === g.id ? 'primary' : 'subtle'}
+                onClick={() => setBranchLensId(g.id)}
+              >
+                {g.name}
+              </Button>
+            ))}
+          </div>
+        </div>
+
         {/* Active Godowns Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {godowns.map((g) => {
+          {godowns
+            .filter((g) => branchLensId === 'ALL' || g.id === branchLensId)
+            .map((g) => {
+            const bSummary = branchSummary.find((b) => b.godownId === g.id);
             const st = statsByGodown[g.id] ?? { units: 0, value: 0, skuCount: 0 };
             const kindMeta = g.kind ? GODOWN_KIND_LABELS[g.kind] : null;
             return (
@@ -291,6 +334,12 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
                     {formatNpr(st.value, false, language)}
                   </p>
                 </div>
+                {bSummary && (bSummary.inTransitInboundUnits > 0 || bSummary.inTransitOutboundUnits > 0) && (
+                  <p className="text-xs font-mono text-status-caution">
+                    {bSummary.inTransitInboundUnits > 0 ? `+${bSummary.inTransitInboundUnits} in ` : ''}
+                    {bSummary.inTransitOutboundUnits > 0 ? `${bSummary.inTransitOutboundUnits} out (transit)` : ''}
+                  </p>
+                )}
               </div>
             );
           })}
@@ -508,10 +557,25 @@ export const GodownsPanel: React.FC<GodownsPanelProps> = ({
         <DataTable
           size="xs"
           caption={tx(language, 'Stock breakdown by godown', 'गोदाम अनुसार स्टक विवरण')}
-          rows={state.inventory}
+          rows={
+            branchLensId === 'ALL'
+              ? state.inventory
+              : state.inventory.filter(
+                  (item) => (getItemGodownStockMap(item, godowns)[branchLensId] ?? 0) > 0
+                )
+          }
           rowKey={(item) => item.id}
-          emptyTitle={tx(language, 'No inventory items registered.', 'कुनै स्टक सामान दर्ता छैन।')}
+          emptyTitle={tx(language, 'No inventory items in this branch filter.', 'यस शाखामा कुनै स्टक सामान भेटिएन।')}
           columns={matrixColumns}
+        />
+
+        <TransferVoucherSection
+          state={state}
+          language={language}
+          readOnlyAuditor={readOnlyAuditor}
+          onDispatchTransferVoucher={onDispatchTransferVoucher}
+          onReceiveTransferVoucher={onReceiveTransferVoucher}
+          onCancelTransferVoucher={onCancelTransferVoucher}
         />
       </div>
     </section>

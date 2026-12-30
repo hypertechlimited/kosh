@@ -1,24 +1,33 @@
 import type React from 'react';
 import { lazy, Suspense, useState } from 'react';
-import { Camera, FlaskConical, Printer, QrCode, RotateCcw, ScanBarcode, Search, ShoppingBag, Trash2, X } from 'lucide-react';
+import { Camera, Check, Copy, FlaskConical, MessageCircle, Printer, QrCode, RotateCcw, ScanBarcode, Search, ShoppingBag, Trash2, UserPlus, X } from 'lucide-react';
 import { formatNpr } from '../../core/bikramSambat';
+import { buildSignedBillSummaryUrl } from '../../core/billSummaryLink';
 import { getBusinessModeProfile, resolveItemPriceForParty } from '../../core/customization';
 import { tx } from '../../core/i18n';
 import type { CreateInvoiceLineInput } from '../../core/irdEngine';
 import { getPaymentChannelMeta, isDigitalWalletQrChannel, PAYMENT_CHANNELS } from '../../core/paymentsEngine';
-import { parseStrictAmount } from '../../core/money';
+import { fromPaisa, parseStrictAmount, toPaisa } from '../../core/money';
+import { buildInvoiceShareMessage, buildWhatsAppShareUrl } from '../../core/shareTemplates';
 import type {
   GodownDefinition,
   InventoryItem,
   KoshLedgerState,
   Language,
   MerchantQrChannel,
+  ParkedPosCart,
   Party,
   PaymentChannel,
+  PosHotkeyConfig,
+  PosQuickGridConfig,
+  SplitPaymentBreakdown,
   TaxInvoice,
 } from '../../core/types';
 import { DynamicPaymentQr } from '../DynamicPaymentQr';
+import { QuickCreatePartyModal } from '../shared/QuickCreatePartyModal';
 import { Button, Modal, SelectField, TextField } from '../ui';
+import { PosHotkeysBar } from './PosHotkeysBar';
+import { PosQuickGridPanel } from './PosQuickGridPanel';
 
 const QrSandboxSimulator = lazy(() =>
   import('./QrSandboxSimulator').then((m) => ({ default: m.QrSandboxSimulator }))
@@ -71,6 +80,15 @@ export interface PosQuickBillPanelProps {
   onOpenZReport: () => void;
   posError: string;
   posCreditWarning: string;
+  splitBreakdown?: SplitPaymentBreakdown;
+  onSetSplitBreakdown?: (next: SplitPaymentBreakdown) => void;
+  onSavePosQuickGrid?: (config: PosQuickGridConfig) => void;
+  onSavePosHotkeys?: ((config: PosHotkeyConfig) => void) | undefined;
+  onAddParty?: ((party: Omit<Party, 'id'>) => Party) | undefined;
+  onParkCurrentCart?: () => void;
+  onResumeParkedCart?: (cart: ParkedPosCart) => void;
+  onDiscardParkedCart?: (cartId: string) => void;
+  readOnlyAuditor?: boolean;
   onCheckout: () => void;
   onOverrideCheckout: () => void;
 }
@@ -117,6 +135,15 @@ export function PosQuickBillPanel({
   onOpenZReport,
   posError,
   posCreditWarning,
+  splitBreakdown,
+  onSetSplitBreakdown,
+  onSavePosQuickGrid,
+  onSavePosHotkeys,
+  onAddParty,
+  onParkCurrentCart,
+  onResumeParkedCart,
+  onDiscardParkedCart,
+  readOnlyAuditor = false,
   onCheckout,
   onOverrideCheckout,
 }: PosQuickBillPanelProps) {
@@ -124,6 +151,34 @@ export function PosQuickBillPanel({
   const selectedParty = customers.find((c) => c.id === partyId) ?? null;
   const modeProfile = getBusinessModeProfile(state.company.businessMode);
   const [showQrSandbox, setShowQrSandbox] = useState(false);
+  const [copiedLastLink, setCopiedLastLink] = useState(false);
+  const [quickAddCustomerOpen, setQuickAddCustomerOpen] = useState(false);
+
+  const lastBillParty = lastPostedInvoice
+    ? state.parties.find((p) => p.id === lastPostedInvoice.partyId)
+    : undefined;
+  const lastBillShareUrl = lastPostedInvoice
+    ? buildSignedBillSummaryUrl(state.company, lastPostedInvoice)
+    : '';
+  const lastBillWaHref = lastPostedInvoice
+    ? buildWhatsAppShareUrl(
+        lastBillParty?.phone,
+        buildInvoiceShareMessage(state, lastPostedInvoice, language, {
+          billSummaryUrl: lastBillShareUrl,
+        })
+      )
+    : '';
+
+  const splitTotal = splitBreakdown
+    ? fromPaisa(
+        toPaisa(splitBreakdown.cash) +
+          toPaisa(splitBreakdown.bankQr) +
+          toPaisa(splitBreakdown.udharo)
+      )
+    : 0;
+  const splitDelta = cartTotals
+    ? fromPaisa(toPaisa(cartTotals.totalAmount) - toPaisa(splitTotal))
+    : 0;
 
   return (
     <>
@@ -285,6 +340,20 @@ export function PosQuickBillPanel({
             </div>
           )}
 
+          <PosQuickGridPanel
+            state={state}
+            language={language}
+            selectedParty={selectedParty}
+            dispatchGodownId={dispatchGodownId}
+            readOnlyAuditor={readOnlyAuditor}
+            hasCartItems={cart.length > 0}
+            onAddItemToCart={onAddItemToCart}
+            onSavePosQuickGrid={onSavePosQuickGrid}
+            onParkCurrentCart={onParkCurrentCart}
+            onResumeParkedCart={onResumeParkedCart}
+            onDiscardParkedCart={onDiscardParkedCart}
+          />
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {filteredSkus.map((item) => {
               const isLow = item.stockQty <= item.reorderLevel;
@@ -392,19 +461,63 @@ export function PosQuickBillPanel({
             </div>
           )}
 
+          <PosHotkeysBar
+            language={language}
+            savedHotkeys={state.company.posHotkeys}
+            paymentMode={paymentMode}
+            hasCartItems={cart.length > 0}
+            onFocusLookup={() => {
+              scanInputRef.current?.focus();
+              scanInputRef.current?.select();
+            }}
+            onQtyStep={(delta) => {
+              if (cart.length === 0) return;
+              const idx = cart.length - 1;
+              const nextQty = cart[idx]!.quantity + delta;
+              if (nextQty < 1) {
+                onSetCart(cart.filter((_, i) => i !== idx));
+              } else {
+                const next = [...cart];
+                next[idx] = { ...next[idx]!, quantity: nextQty };
+                onSetCart(next);
+              }
+            }}
+            onSelectPaymentMode={onSetPaymentMode}
+            onParkCart={onParkCurrentCart}
+            onSaveHotkeys={onSavePosHotkeys}
+          />
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <SelectField
-              id="pos-party"
-              label={tx(language, 'Customer', 'ग्राहक')}
-              value={partyId}
-              onChange={(e) => onSetPartyId(e.target.value)}
-            >
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </SelectField>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="pos-party" className="text-xs font-medium text-ink-secondary">
+                  {tx(language, 'Customer', 'ग्राहक')}
+                </label>
+                {onAddParty && !readOnlyAuditor && (
+                  <button
+                    type="button"
+                    onClick={() => setQuickAddCustomerOpen(true)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                  >
+                    <UserPlus className="w-3 h-3" aria-hidden="true" />
+                    {tx(language, 'New', 'नयाँ')}
+                  </button>
+                )}
+              </div>
+              <SelectField
+                id="pos-party"
+                label={tx(language, 'Customer', 'ग्राहक')}
+                hideLabel
+                value={partyId}
+                onChange={(e) => onSetPartyId(e.target.value)}
+              >
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
             <SelectField
               id="pos-mode"
               label={tx(language, 'Payment Mode', 'भुक्तानी माध्यम')}
@@ -414,6 +527,7 @@ export function PosQuickBillPanel({
               <option value="CASH">{tx(language, 'Cash', 'नगद')}</option>
               <option value="BANK_QR">{tx(language, 'QR / Wallet / Bank', 'QR / वालेट / बैंक')}</option>
               <option value="UDHARO_CREDIT">{tx(language, 'Udharo Credit', 'उधारो')}</option>
+              <option value="SPLIT">{tx(language, 'Split Tender (Cash+QR+Udharo)', 'मिश्रित भुक्तानी')}</option>
             </SelectField>
           </div>
 
@@ -438,8 +552,63 @@ export function PosQuickBillPanel({
             </div>
           )}
 
-          {paymentMode === 'BANK_QR' && (
+          {(paymentMode === 'BANK_QR' || paymentMode === 'SPLIT') && (
             <div className="p-2.5 bg-surface-muted border border-border-hairline rounded-md space-y-2">
+              {paymentMode === 'SPLIT' && splitBreakdown && onSetSplitBreakdown && (
+                <div className="grid grid-cols-3 gap-2 pb-1 border-b border-border-hairline">
+                  <TextField
+                    id="pos-split-cash"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    label={tx(language, 'Cash (NPR)', 'नगद (रु)')}
+                    value={splitBreakdown.cash}
+                    onChange={(e) =>
+                      onSetSplitBreakdown({
+                        ...splitBreakdown,
+                        cash: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="min-h-9 px-2 py-1 text-xs font-mono tabular-nums"
+                  />
+                  <TextField
+                    id="pos-split-qr"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    label={tx(language, 'Bank / QR (NPR)', 'बैंक / QR (रु)')}
+                    value={splitBreakdown.bankQr}
+                    onChange={(e) =>
+                      onSetSplitBreakdown({
+                        ...splitBreakdown,
+                        bankQr: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="min-h-9 px-2 py-1 text-xs font-mono tabular-nums"
+                  />
+                  <TextField
+                    id="pos-split-credit"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    label={tx(language, 'Udharo (NPR)', 'उधारो (रु)')}
+                    value={splitBreakdown.udharo}
+                    onChange={(e) =>
+                      onSetSplitBreakdown({
+                        ...splitBreakdown,
+                        udharo: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="min-h-9 px-2 py-1 text-xs font-mono tabular-nums"
+                  />
+                  {cartTotals && Math.abs(splitDelta) > 0.01 && (
+                    <p className="col-span-3 text-xs text-status-caution font-mono">
+                      {tx(language, 'Split remaining to match total:', 'मिलाउन बाँकी रकम:')}{' '}
+                      {formatNpr(splitDelta, true, language)}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <SelectField
                   id="pos-channel"
@@ -611,11 +780,51 @@ export function PosQuickBillPanel({
             size="sm"
             variant="primary"
             onClick={onCheckout}
-            disabled={cart.length === 0}
+            disabled={cart.length === 0 || (paymentMode === 'SPLIT' && Math.abs(splitDelta) > 0.01)}
             className="w-full"
           >
             {tx(language, 'Complete POS Bill (F8)', 'POS बिल पूरा गर्नुहोस् (F8)')}
           </Button>
+
+          {lastPostedInvoice && (
+            <div className="p-2.5 rounded-md border border-status-positive-border bg-status-positive-soft flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-mono font-semibold text-status-positive">
+                {lastPostedInvoice.billNo} · {formatNpr(lastPostedInvoice.totalAmount, true, language)}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <a
+                  href={lastBillWaHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-emerald-400 dark:border-emerald-700 bg-surface-panel text-emerald-800 dark:text-emerald-300 font-medium hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                  WhatsApp
+                </a>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  onClick={() => {
+                    if (navigator.clipboard?.writeText) {
+                      void navigator.clipboard.writeText(lastBillShareUrl);
+                      setCopiedLastLink(true);
+                      window.setTimeout(() => setCopiedLastLink(false), 2500);
+                    }
+                  }}
+                >
+                  {copiedLastLink ? (
+                    <Check className="w-3 h-3 text-status-positive" aria-hidden="true" />
+                  ) : (
+                    <Copy className="w-3 h-3" aria-hidden="true" />
+                  )}
+                  {copiedLastLink
+                    ? tx(language, 'Copied', 'कपी भयो')
+                    : tx(language, 'Copy Link', 'लिङ्क कपी')}
+                </Button>
+              </div>
+            </div>
+          )}
         </section>
       </div>
 
@@ -638,7 +847,7 @@ export function PosQuickBillPanel({
           <div className="text-xs text-ink-secondary space-y-1">
             <p className="font-semibold text-ink-primary">{state.company.legalName}</p>
             {cartTotals && (
-              <p className="font-mono text-base font-bold text-teal-800 dark:text-teal-300">
+              <p className="font-mono text-base font-bold text-emerald-800 dark:text-emerald-300">
                 {formatNpr(cartTotals.totalAmount, true, language)}
               </p>
             )}
@@ -652,6 +861,17 @@ export function PosQuickBillPanel({
           </div>
         </div>
       </Modal>
+
+      {onAddParty && (
+        <QuickCreatePartyModal
+          open={quickAddCustomerOpen}
+          onClose={() => setQuickAddCustomerOpen(false)}
+          language={language}
+          defaultRole="CUSTOMER"
+          onCreateParty={onAddParty}
+          onCreated={(created) => onSetPartyId(created.id)}
+        />
+      )}
 
       {showQrSandbox && (
         <Suspense fallback={null}>

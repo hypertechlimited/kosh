@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
   Building2,
+  CalendarClock,
   CalendarDays,
   ChevronDown,
   ChevronUp,
@@ -10,6 +11,7 @@ import {
   FileCheck2,
   FileText,
   MoreHorizontal,
+  Play,
   Printer,
   RefreshCw,
   ShieldCheck,
@@ -32,15 +34,22 @@ import { runPreFilingChecks } from '../core/ird/preFilingChecks';
 import { GuideTopicId, NavSection, ShortLinkSlug } from '../core/navigation';
 import { type StaffRole } from '../core/security';
 import { getFilingDeadlines } from '../core/shareTemplates';
-import { KoshLedgerState, Language } from '../core/types';
+import { KoshLedgerState, Language, RecurringTemplate } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
 import { PreFilingValidationPanel } from './compliance/PreFilingValidationPanel';
 import { CashDrawerReconCard } from './overview/CashDrawerReconCard';
 import { DashboardQuickLookup } from './overview/DashboardQuickLookup';
 import { DueTodayCard } from './overview/DueTodayCard';
 import { FilingDeadlinesPanel } from './overview/FilingDeadlinesPanel';
+import { LowStockWidget } from './overview/LowStockWidget';
 import { type QuickAction } from './QuickActions';
 import { Button, DataTable, StatusLabel } from './ui';
+
+const RecurringSchedulerModal = lazy(() =>
+  import('./overview/RecurringSchedulerModal').then((m) => ({
+    default: m.RecurringSchedulerModal,
+  }))
+);
 
 export type { NavSection };
 
@@ -71,6 +80,14 @@ interface OverviewViewProps {
   pendingCbmsCount: number;
   dueRecurringCount?: number;
   onPostAllDueRecurring?: () => void;
+  onCreateRecurring?: (
+    input: Omit<RecurringTemplate, 'id' | 'createdAtIso' | 'nextDueDateBs'>,
+    options?: { postNow?: boolean }
+  ) => void;
+  onToggleRecurring?: (id: string) => void;
+  onDeleteRecurring?: (id: string) => void;
+  onPostRecurring?: (ids: string[]) => void;
+  onReorderLowStock?: (itemId: string, qty: number, supplierId?: string) => void;
   language?: Language;
   activeStaff?: { id: string; name: string; role: StaffRole } | null;
   pinLockEnabled?: boolean;
@@ -101,6 +118,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   trialBalanceBalanced,
   auditValid,
   pendingCbmsCount,
+  dueRecurringCount = 0,
+  onPostAllDueRecurring,
+  onCreateRecurring,
+  onToggleRecurring,
+  onDeleteRecurring,
+  onPostRecurring,
+  onReorderLowStock,
   language = 'en',
   pinLockEnabled = false,
   onNavigate,
@@ -170,6 +194,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [schedulerOpen, setSchedulerOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -308,6 +333,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     <span>{tx(language, 'Export Backup JSON', 'ब्याकअप JSON')}</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setSchedulerOpen(true);
+                  }}
+                  className={MENU_ITEM_CLASS}
+                >
+                  <CalendarClock className={MENU_ICON_CLASS} aria-hidden="true" />
+                  <span>{tx(language, 'Recurring Scheduler', 'आवर्ती बिलिङ तालिका')}</span>
+                </button>
                 {onOpenAuditReport && (
                   <button
                     type="button"
@@ -639,6 +676,58 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </section>
       </div>
 
+      {/* Due Recurring Invoice & Auto-Journal Scheduler Banner */}
+      {(dueRecurringCount > 0 || (state.recurringTemplates ?? []).length > 0) && (
+        <section className="px-4 py-3 rounded-lg border border-border-hairline bg-surface-panel flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <CalendarClock className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+            <span className="font-semibold text-ink-primary">
+              {dueRecurringCount > 0
+                ? tx(
+                    language,
+                    `${dueRecurringCount} recurring bill(s) / auto-journal(s) due for posting`,
+                    `${dueRecurringCount} आवर्ती बिल / अटो-जर्नल पोस्ट हुन बाँकी`
+                  )
+                : tx(
+                    language,
+                    `${(state.recurringTemplates ?? []).length} recurring billing schedule(s) active`,
+                    `${(state.recurringTemplates ?? []).length} आवर्ती बिलिङ तालिका सक्रिय`
+                  )}
+            </span>
+            {dueRecurringCount > 0 && (
+              <StatusLabel tone="caution" pulse>
+                {tx(language, 'Due', 'बाँकी')}
+              </StatusLabel>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {dueRecurringCount > 0 && onPostAllDueRecurring && (
+              <Button type="button" size="xs" variant="primary" onClick={onPostAllDueRecurring}>
+                <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                {tx(language, 'Post All Due', 'सबै पोस्ट गर्नुहोस्')}
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              onClick={() => setSchedulerOpen(true)}
+            >
+              <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />
+              {tx(language, 'Scheduler', 'तालिका')}
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {/* Prominent Low-Stock Warehouse Warning Widget */}
+      <LowStockWidget
+        state={state}
+        language={language}
+        onReorderPo={onReorderLowStock}
+        onOpenInventoryAlerts={() => onNavigate('pos', 'alerts')}
+      />
+
       {/* Actionable Due Today queue & NPR 20 crore CBMS threshold watch */}
       <DueTodayCard
         state={state}
@@ -824,6 +913,22 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         )}
       </section>
+
+      {schedulerOpen && (
+        <Suspense fallback={null}>
+          <RecurringSchedulerModal
+            open={schedulerOpen}
+            onClose={() => setSchedulerOpen(false)}
+            state={state}
+            language={language}
+            onCreateRecurring={onCreateRecurring}
+            onToggleRecurring={onToggleRecurring}
+            onDeleteRecurring={onDeleteRecurring}
+            onPostRecurring={onPostRecurring}
+            onPostAllDue={onPostAllDueRecurring}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

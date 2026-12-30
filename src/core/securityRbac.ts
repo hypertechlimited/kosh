@@ -57,7 +57,13 @@ export type RestrictedAction =
   | 'GATEPASS_MANAGE'
   | 'CHALLAN_MANAGE'
   | 'VCTS_MANAGE'
-  | 'CONVERT_CHALLAN';
+  | 'CONVERT_CHALLAN'
+  | 'VERTICAL_FUEL_OPS'
+  | 'VERTICAL_PROJECT_OPS'
+  | 'VERTICAL_RESTAURANT_OPS'
+  | 'VERTICAL_BATCH_OPS'
+  | 'VERTICAL_SERVICE_OPS'
+  | 'VERTICAL_POST_DRAFT';
 
 export interface RolePermissionOverride {
   navSections?: string[];
@@ -71,6 +77,7 @@ export const EDITABLE_MATRIX_NAV_SECTIONS: readonly { id: string; en: string; ne
   { id: 'pos', en: 'Inventory & POS', ne: 'स्टक र POS' },
   { id: 'invoices', en: 'Tax Invoices', ne: 'कर बीजक' },
   { id: 'gates', en: 'Gates & Dispatch', ne: 'गेट र चलानी' },
+  { id: 'operations', en: 'Plugins & Ops', ne: 'प्लगइन र अपरेसन' },
   { id: 'udharo', en: 'Udharo & Parties', ne: 'उधारो र पार्टी' },
   { id: 'purchases', en: 'Purchases & TDS', ne: 'खरिद र TDS' },
   { id: 'reports', en: 'Reports', ne: 'रिपोर्ट' },
@@ -86,6 +93,12 @@ export const EDITABLE_MATRIX_ACTIONS: readonly { id: RestrictedAction; en: strin
   { id: 'CHALLAN_MANAGE', en: 'Delivery Challans', ne: 'चलानी जारी' },
   { id: 'VCTS_MANAGE', en: 'VCTS Queue', ne: 'VCTS विवरण' },
   { id: 'CONVERT_CHALLAN', en: 'Challan → Bill', ne: 'चलानी → बिल' },
+  { id: 'VERTICAL_FUEL_OPS', en: 'Fuel & Fleet Ops', ne: 'इन्धन र सवारी अपरेसन' },
+  { id: 'VERTICAL_PROJECT_OPS', en: 'Projects & BOQ', ne: 'निर्माण परियोजना' },
+  { id: 'VERTICAL_RESTAURANT_OPS', en: 'Restaurant & KOT', ne: 'रेस्टुरेन्ट र KOT' },
+  { id: 'VERTICAL_BATCH_OPS', en: 'Batch Tracking', ne: 'ब्याच ट्रेसिङ' },
+  { id: 'VERTICAL_SERVICE_OPS', en: 'Daily Services', ne: 'दैनिक सेवा' },
+  { id: 'VERTICAL_POST_DRAFT', en: 'Post Draft Vouchers', ne: 'ड्राफ्ट भौचर पोस्ट' },
   { id: 'PURCHASES_TDS', en: 'Purchases & TDS', ne: 'खरिद र TDS' },
   { id: 'BANK_RECON', en: 'Bank Recon', ne: 'बैंक मिलान' },
   { id: 'REPORTS_VIEW', en: 'View Reports', ne: 'रिपोर्ट हेर्ने' },
@@ -114,6 +127,12 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<RestrictedAction>> = {
     'CHALLAN_MANAGE',
     'VCTS_MANAGE',
     'CONVERT_CHALLAN',
+    'VERTICAL_FUEL_OPS',
+    'VERTICAL_PROJECT_OPS',
+    'VERTICAL_RESTAURANT_OPS',
+    'VERTICAL_BATCH_OPS',
+    'VERTICAL_SERVICE_OPS',
+    'VERTICAL_POST_DRAFT',
   ]),
   ACCOUNTANT: new Set<RestrictedAction>([
     'EDIT_COMPANY',
@@ -128,8 +147,19 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<RestrictedAction>> = {
     'CHALLAN_MANAGE',
     'VCTS_MANAGE',
     'CONVERT_CHALLAN',
+    'VERTICAL_FUEL_OPS',
+    'VERTICAL_PROJECT_OPS',
+    'VERTICAL_RESTAURANT_OPS',
+    'VERTICAL_BATCH_OPS',
+    'VERTICAL_SERVICE_OPS',
+    'VERTICAL_POST_DRAFT',
   ]),
-  CASHIER: new Set<RestrictedAction>(['POS_BILLING']),
+  CASHIER: new Set<RestrictedAction>([
+    'POS_BILLING',
+    'VERTICAL_FUEL_OPS',
+    'VERTICAL_RESTAURANT_OPS',
+    'VERTICAL_SERVICE_OPS',
+  ]),
   AUDITOR: new Set<RestrictedAction>(['REPORTS_VIEW', 'EXPORT_BACKUP']),
   GATEKEEPER: new Set<RestrictedAction>(['GATES_LOG', 'GATEPASS_MANAGE']),
   STOREKEEPER: new Set<RestrictedAction>([
@@ -137,6 +167,8 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<RestrictedAction>> = {
     'GATES_LOG',
     'GATEPASS_MANAGE',
     'CHALLAN_MANAGE',
+    'VERTICAL_BATCH_OPS',
+    'VERTICAL_PROJECT_OPS',
   ]),
   DISPATCH_MANAGER: new Set<RestrictedAction>([
     'GATES_LOG',
@@ -145,11 +177,15 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<RestrictedAction>> = {
     'VCTS_MANAGE',
     'CONVERT_CHALLAN',
     'POS_BILLING',
+    'VERTICAL_FUEL_OPS',
+    'VERTICAL_BATCH_OPS',
   ]),
   PURCHASE_OFFICER: new Set<RestrictedAction>([
     'PURCHASES_TDS',
     'INVENTORY_MANAGE',
     'GATES_LOG',
+    'VERTICAL_PROJECT_OPS',
+    'VERTICAL_BATCH_OPS',
   ]),
 };
 
@@ -164,6 +200,7 @@ const ROLE_ALLOWED_NAV: Record<StaffRole, ReadonlySet<string>> = {
     'pos',
     'invoices',
     'gates',
+    'operations',
     'udharo',
     'purchases',
     'reports',
@@ -177,17 +214,19 @@ const ROLE_ALLOWED_NAV: Record<StaffRole, ReadonlySet<string>> = {
     'pos',
     'invoices',
     'gates',
+    'operations',
     'udharo',
     'purchases',
     'reports',
     'compliance',
     'architecture',
   ]),
-  CASHIER: new Set(['pos', 'invoices', 'architecture']),
+  CASHIER: new Set(['pos', 'invoices', 'operations', 'architecture']),
   AUDITOR: new Set([
     'overview',
     'invoices',
     'gates',
+    'operations',
     'udharo',
     'purchases',
     'reports',
@@ -195,9 +234,9 @@ const ROLE_ALLOWED_NAV: Record<StaffRole, ReadonlySet<string>> = {
     'architecture',
   ]),
   GATEKEEPER: new Set(['gates', 'architecture']),
-  STOREKEEPER: new Set(['pos', 'gates', 'purchases', 'architecture']),
-  DISPATCH_MANAGER: new Set(['gates', 'invoices', 'pos', 'architecture']),
-  PURCHASE_OFFICER: new Set(['purchases', 'gates', 'pos', 'udharo', 'architecture']),
+  STOREKEEPER: new Set(['pos', 'gates', 'operations', 'purchases', 'architecture']),
+  DISPATCH_MANAGER: new Set(['gates', 'invoices', 'pos', 'operations', 'architecture']),
+  PURCHASE_OFFICER: new Set(['purchases', 'gates', 'pos', 'operations', 'udharo', 'architecture']),
 };
 
 export function getDefaultRoleActions(role: StaffRole): RestrictedAction[] {

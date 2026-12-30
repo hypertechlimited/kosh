@@ -22,6 +22,7 @@ import {
   getTodayAdIso,
   inferTaxSlabSchemeForFy,
 } from '../../core/bikramSambat';
+import { BUSINESS_MODE_PRESETS } from '../../core/customization';
 import { tx } from '../../core/i18n';
 import { verifyAndPrepareRestore } from '../../core/irdEngine';
 import { parseStrictAmount } from '../../core/money';
@@ -461,35 +462,32 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </div>
 
               {showTemplates && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                  {(
-                    [
-                      { id: 'KIRANA_RETAIL', en: 'Kirana / Retail', ne: 'किराना पसल', vat: false },
-                      { id: 'PHARMACY', en: 'Pharmacy', ne: 'फार्मेसी', vat: true },
-                      { id: 'WHOLESALE_HARDWARE', en: 'Wholesale', ne: 'होलसेल', vat: true },
-                      { id: 'SERVICE_CONTRACTOR', en: 'Service / Agency', ne: 'सेवा / एजेन्सी', vat: true },
-                    ] as const
-                  ).map((tpl) => (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() => {
-                        setBusinessMode(tpl.id);
-                        setIsVatRegistered(tpl.vat);
-                        setShowTemplates(false);
-                      }}
-                      className={`px-3 py-2 rounded-md border text-left transition-colors ${
-                        businessMode === tpl.id
-                          ? 'border-teal-600 dark:border-teal-500 bg-teal-50/60 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 font-medium'
-                          : 'border-border-hairline bg-surface-muted/40 text-ink-secondary'
-                      }`}
-                    >
-                      <span className="block truncate">{tx(language, tpl.en, tpl.ne)}</span>
-                      <span className="text-xs font-mono text-ink-muted">
-                        {tpl.vat ? 'VAT 13%' : 'PAN'}
-                      </span>
-                    </button>
-                  ))}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 text-xs">
+                  {(Object.keys(BUSINESS_MODE_PRESETS) as BusinessModePreset[]).map((key) => {
+                    const tpl = BUSINESS_MODE_PRESETS[key];
+                    const defaultVat = key !== 'KIRANA_RETAIL';
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => {
+                          setBusinessMode(tpl.id);
+                          setIsVatRegistered(defaultVat);
+                          setShowTemplates(false);
+                        }}
+                        className={`px-3 py-2 rounded-md border text-left transition-colors ${
+                          businessMode === tpl.id
+                            ? 'border-teal-600 dark:border-teal-500 bg-teal-50/60 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 font-medium'
+                            : 'border-border-hairline bg-surface-muted/40 text-ink-secondary'
+                        }`}
+                      >
+                        <span className="block truncate">{tx(language, tpl.labelEn, tpl.labelNe)}</span>
+                        <span className="text-xs font-mono text-ink-muted">
+                          {defaultVat ? 'VAT 13%' : 'PAN'} · {tpl.recommendedPluginIds.length}p
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
@@ -552,11 +550,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   value={businessMode}
                   onChange={(e) => setBusinessMode(e.target.value as BusinessModePreset)}
                 >
-                  <option value="ALL">{tx(language, 'General / All Modules', 'सामान्य / सबै मोड्युल')}</option>
-                  <option value="KIRANA_RETAIL">{tx(language, 'Retail / Kirana Store', 'खुद्रा / किराना पसल')}</option>
-                  <option value="WHOLESALE_HARDWARE">{tx(language, 'Wholesale / Hardware', 'होलसेल / हार्डवेयर')}</option>
-                  <option value="PHARMACY">{tx(language, 'Pharmacy / Medical', 'फार्मेसी / औषधि पसल')}</option>
-                  <option value="SERVICE_CONTRACTOR">{tx(language, 'Service / Contractor / Agency', 'सेवा / ठेकेदार / एजेन्सी')}</option>
+                  {(Object.keys(BUSINESS_MODE_PRESETS) as BusinessModePreset[]).map((key) => {
+                    const tpl = BUSINESS_MODE_PRESETS[key];
+                    return (
+                      <option key={key} value={key}>
+                        {tx(language, tpl.labelEn, tpl.labelNe)}
+                      </option>
+                    );
+                  })}
                 </SelectField>
                 <TextField
                   id="onb-address"

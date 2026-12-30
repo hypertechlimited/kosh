@@ -5,6 +5,7 @@ export type NavSection =
   | 'pos'
   | 'invoices'
   | 'gates'
+  | 'operations'
   | 'udharo'
   | 'purchases'
   | 'reports'
@@ -55,7 +56,8 @@ export type ShortLinkSlug =
   | 'ask-advisor'
   | 'gates'
   | 'vehicle-log'
-  | 'vcts-queue';
+  | 'vcts-queue'
+  | 'operations';
 
 export interface ShortLinkTarget {
   slug: ShortLinkSlug;
@@ -352,6 +354,17 @@ export const SHORT_LINK_REGISTRY: Record<ShortLinkSlug, ShortLinkTarget> = {
     labelNe: 'नेपाल VCTS ढुवानी सूची',
     summaryEn: 'Validate mandatory DRI fields, multi-drop order, and copy VCTS payloads before dispatch.',
     summaryNe: 'राजस्व अनुसन्धान विभागको VCTS विवरण जाँच गरी कपी वा ट्र्याक गर्नुहोस्।',
+  },
+  operations: {
+    slug: 'operations',
+    code: '#go/operations',
+    section: 'operations',
+    subTab: 'petrol',
+    guideTopic: 'inventory',
+    labelEn: 'Plugins & Operations Hub',
+    labelNe: 'प्लगइन र अपरेसन केन्द्र',
+    summaryEn: 'Petrol pump shifts, fleet fuel logs, construction projects, restaurant KOT orders, batch traceability, and daily-life plugins.',
+    summaryNe: 'पेट्रोल पम्प, इन्धन खपत, निर्माण प्रोजेक्ट, रेस्टुरेन्ट अर्डर, ब्याच ट्रेसबिलिटी र दैनिक व्यवसाय प्लगइनहरू।',
   },
 };
 

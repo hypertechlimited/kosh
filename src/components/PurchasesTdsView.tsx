@@ -10,7 +10,8 @@ import { fromPaisa, parseStrictAmount, toPaisa } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
 import type { CreatePoLineInput } from '../core/procurementEngine';
 import { isReadOnlyRole, StaffRole } from '../core/security';
-import { KoshLedgerState, Language, PayrollRecord, PurchaseBill, TdsCategoryCode } from '../core/types';
+import { InventoryItem, KoshLedgerState, Language, Party, PayrollRecord, PurchaseBill, TdsCategoryCode } from '../core/types';
+import type { QuickSkuInput } from './shared/QuickCreateSkuModal';
 import { runPreFilingChecks } from '../core/ird/preFilingChecks';
 import { parseKoshQrPayload, type KoshQrPayload } from '../core/koshQr';
 import { HowItWorksLink } from './HowItWorksLink';
@@ -113,6 +114,8 @@ interface PurchasesTdsViewProps {
   }) => void;
   onCancelPo?: (poId: string) => void;
   onApplyTaxRulePack?: (rawJson: string) => void;
+  onAddParty?: (party: Omit<Party, 'id'>) => Party;
+  onAddSku?: (input: QuickSkuInput) => InventoryItem;
   activeStaffRole?: StaffRole | null;
 }
 
@@ -130,6 +133,8 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
   language = 'en',
   requestedSubTab,
   focusTarget,
+  prefillPurchase,
+  onPrefillConsumed,
   onOpenGuide,
   onRecordPurchase,
   onIssueDebitNote,
@@ -141,6 +146,8 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
   onConvertGrn,
   onCancelPo,
   onApplyTaxRulePack,
+  onAddParty,
+  onAddSku,
   activeStaffRole,
 }) => {
   const readOnlyAuditor = isReadOnlyRole(activeStaffRole);
@@ -150,6 +157,20 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
       setSubTab(mapPurchasesSubTab(requestedSubTab));
     }
   }, [requestedSubTab]);
+  const hasPoHandlers = Boolean(onCreatePo && onReceiveGrn && onConvertGrn && onCancelPo);
+  useEffect(() => {
+    if (!prefillPurchase) return;
+    if (hasPoHandlers) {
+      setSubTab('orders');
+    } else {
+      setInventoryItemId(prefillPurchase.itemId);
+      setInventoryQty(String(Math.max(1, prefillPurchase.qty)));
+      if (prefillPurchase.supplierId) setPartyId(prefillPurchase.supplierId);
+      setSubTab('purchases');
+      setShowModal(true);
+      onPrefillConsumed?.();
+    }
+  }, [prefillPurchase, hasPoHandlers, onPrefillConsumed]);
   const [showModal, setShowModal] = useState(false);
   const [challanRef, setChallanRef] = useState('');
   const [challanError, setChallanError] = useState('');
@@ -645,6 +666,9 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
             onReceiveGrn={onReceiveGrn}
             onConvertGrn={onConvertGrn}
             onCancelPo={onCancelPo}
+            onAddParty={onAddParty}
+            prefillOrder={prefillPurchase}
+            onPrefillConsumed={onPrefillConsumed}
           />
         </Suspense>
       )}
@@ -973,6 +997,8 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
         paymentMethod={paymentMethod}
         onChangePaymentMethod={setPaymentMethod}
         liveBreakdown={liveBreakdown}
+        onAddParty={onAddParty}
+        onAddSku={onAddSku}
         onSubmit={handleSubmitPurchase}
       />
 

@@ -155,6 +155,31 @@ export interface PluginAuditProjection {
   }>;
   readonly invoiceSummaries: readonly Readonly<PluginInvoiceSummary>[];
   readonly purchaseHeaders: readonly Readonly<PluginPurchaseHeader>[];
+  readonly verticalSummary?: Readonly<PluginVerticalSummary>;
+}
+
+export interface PluginVerticalSummary {
+  readonly fuelShiftCount: number;
+  readonly totalFuelLitersSold: number;
+  readonly totalFuelGrossSales: number;
+  readonly fuelShrinkageAlerts: number;
+  readonly fleetLogCount: number;
+  readonly totalFleetLiters: number;
+  readonly avgFleetKmPerL: number;
+  readonly projectCount: number;
+  readonly overBudgetProjects: number;
+  readonly nearBudgetProjects: number;
+  readonly totalProjectSpent: number;
+  readonly restaurantOrderCount: number;
+  readonly openKotCount: number;
+  readonly restaurantRevenue: number;
+  readonly batchLotCount: number;
+  readonly expiredBatchLots: number;
+  readonly criticalBatchLots: number;
+  readonly negativeBatchLots: number;
+  readonly dailyRecordCounts: Readonly<Record<string, number>>;
+  readonly dailyOpenCounts: Readonly<Record<string, number>>;
+  readonly dailyRevenueTotal: number;
 }
 
 export interface PluginAuditFinding {
@@ -254,6 +279,28 @@ export type DraftProposal =
       severity: 'PASS' | 'WARN' | 'FAIL';
       title: string;
       detail: string;
+    }
+  | {
+      kind: 'JOURNAL_DRAFT_PROPOSAL';
+      id: string;
+      sourcePluginId: string;
+      sourceEntityType:
+        | 'FUEL_SHIFT'
+        | 'RESTAURANT_ORDER'
+        | 'PROJECT_COST'
+        | 'PROJECT_MUSTER'
+        | 'DAILY_SERVICE';
+      sourceEntityRef: string;
+      dateAd: string;
+      dateBs: string;
+      narration: string;
+      totalAmount: number;
+      lines: Array<{ accountCode: string; debit: number; credit: number; narration?: string }>;
+      status: 'PENDING' | 'POSTED' | 'DISMISSED';
+      postedVoucherNo?: string;
+      reviewedBy?: string;
+      reviewedAtIso?: string;
+      createdAtIso: string;
     };
 
 export interface LabelSpecInput {

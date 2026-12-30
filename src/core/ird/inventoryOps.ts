@@ -355,6 +355,10 @@ export function getItemGodownStockMap(
   for (const g of godowns) {
     result[g.id] = roundPaisa(Math.max(0, item.stockByGodown?.[g.id] ?? 0));
   }
+  const transitQty = roundPaisa(Math.max(0, item.stockByGodown?.['__TRANSIT__'] ?? 0));
+  if (transitQty > 0) {
+    result['__TRANSIT__'] = transitQty;
+  }
   const allocated = roundPaisa(Object.values(result).reduce((s, q) => s + q, 0));
   const unallocated = roundPaisa(Math.max(0, item.stockQty - allocated));
   result[primaryId] = roundPaisa((result[primaryId] ?? 0) + unallocated);

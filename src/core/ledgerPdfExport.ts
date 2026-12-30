@@ -6,7 +6,10 @@ import {
   sanitizePrintHtmlFragment,
   type ExtendedPrintFormat,
 } from './printEngine';
-import type { Account, CompanyProfile, JournalEntry, Language, TaxRulePack } from './types';
+import type { PdfFormatOptions } from './pdfWriter';
+import type { Account, CompanyProfile, JournalEntry, Language, StockTransferVoucher, TaxRulePack } from './types';
+
+export type { PdfFormatOptions };
 
 function renderBrandHeader(params: {
   company?: CompanyProfile | undefined;
@@ -87,23 +90,35 @@ export function buildTrialBalancePdfHtml(params: {
   totalCredit: number;
   isBalanced: boolean;
   dateAd?: string | undefined;
+  options?: PdfFormatOptions | undefined;
 }): string {
-  const { language, rows, totalDebit, totalCredit, isBalanced, voucherCount } = params;
+  const { language, totalDebit, totalCredit, isBalanced, voucherCount } = params;
+  const opts = params.options ?? {};
+  const includeZero = opts.includeZeroBalance ?? false;
+  const langMode = opts.languageMode ?? language;
+  const cellPad = opts.compactRows ? '3px 6px' : '5px 7px';
+  const showFooter = opts.showAuditFooter ?? true;
+  const rows = includeZero ? params.rows : params.rows.filter((r) => r.netDebit > 0 || r.netCredit > 0);
   const variance = Math.abs(totalDebit - totalCredit);
   const bodyRows = rows
     .map((r, idx) => {
-      const name = escapePrintHtmlText(language === 'ne' ? r.accountNameNe : r.accountName);
-      const alt = escapePrintHtmlText(language === 'ne' ? r.accountName : r.accountNameNe);
+      const nameEn = escapePrintHtmlText(r.accountName);
+      const nameNe = escapePrintHtmlText(r.accountNameNe);
+      const primary = langMode === 'ne' ? nameNe : nameEn;
+      const secondary =
+        langMode === 'bilingual' && nameNe && nameNe !== nameEn
+          ? `<span style="color:#64748b; font-size:9.5px;"> · ${nameNe}</span>`
+          : '';
       const dr = r.netDebit > 0 ? escapePrintHtmlText(formatNpr(r.netDebit, false, language)) : '-';
       const cr = r.netCredit > 0 ? escapePrintHtmlText(formatNpr(r.netCredit, false, language)) : '-';
       const bg = idx % 2 === 1 ? '#f8fafc' : '#ffffff';
       return `
         <tr style="background: ${bg}; border-bottom: 1px solid #e2e8f0;">
-          <td style="padding: 5px 7px; font-family: ui-monospace, monospace;">${escapePrintHtmlText(r.accountCode)}</td>
-          <td style="padding: 5px 7px;"><strong>${name}</strong>${alt && alt !== name ? `<span style="color:#64748b; font-size:9.5px;"> · ${alt}</span>` : ''}</td>
-          <td style="padding: 5px 7px; color: #475569; font-size: 9.5px;">${escapePrintHtmlText(r.accountType)}</td>
-          <td style="padding: 5px 7px; text-align: right; font-family: ui-monospace, monospace;">${dr}</td>
-          <td style="padding: 5px 7px; text-align: right; font-family: ui-monospace, monospace;">${cr}</td>
+          <td style="padding: ${cellPad}; font-family: ui-monospace, monospace;">${escapePrintHtmlText(r.accountCode)}</td>
+          <td style="padding: ${cellPad};"><strong>${primary}</strong>${secondary}</td>
+          <td style="padding: ${cellPad}; color: #475569; font-size: 9.5px;">${escapePrintHtmlText(r.accountType)}</td>
+          <td style="padding: ${cellPad}; text-align: right; font-family: ui-monospace, monospace;">${dr}</td>
+          <td style="padding: ${cellPad}; text-align: right; font-family: ui-monospace, monospace;">${cr}</td>
         </tr>`;
     })
     .join('');
@@ -157,11 +172,11 @@ export function buildTrialBalancePdfHtml(params: {
         </tr>
       </tfoot>
     </table>
-    ${renderAuditFooter({
+    ${showFooter ? renderAuditFooter({
       company: params.company,
       language,
       integrityNote: `Generated from ${voucherCount} posted double-entry vouchers under ${params.scopeLabel}. ${isBalanced ? 'Verified Dr = Cr.' : `Out of balance by NPR ${variance.toFixed(2)}.`}`,
-    })}
+    }) : ''}
   `);
   return sanitizePrintHtmlFragment(html);
 }
@@ -185,8 +200,12 @@ export function buildAccountLedgerPdfHtml(params: {
   totalDebit: number;
   totalCredit: number;
   dateAd?: string | undefined;
+  options?: PdfFormatOptions | undefined;
 }): string {
   const { language, account, rows, totalDebit, totalCredit } = params;
+  const opts = params.options ?? {};
+  const cellPad = opts.compactRows ? '3px 5px' : '5px 6px';
+  const showFooter = opts.showAuditFooter ?? true;
   const opening = params.openingBalance ?? 0;
   const closing = rows.length > 0 ? (rows[rows.length - 1]?.runningBalance ?? opening) : opening;
 
@@ -198,12 +217,12 @@ export function buildAccountLedgerPdfHtml(params: {
       const bal = `${escapePrintHtmlText(formatNpr(Math.abs(r.runningBalance), false, language))} ${r.runningBalance >= 0 ? 'Dr' : 'Cr'}`;
       return `
         <tr style="background: ${bg}; border-bottom: 1px solid #e2e8f0;">
-          <td style="padding: 5px 6px; font-family: ui-monospace, monospace; white-space: nowrap;">${escapePrintHtmlText(formatBsDisplay(r.dateBs, language))}</td>
-          <td style="padding: 5px 6px; font-family: ui-monospace, monospace; white-space: nowrap;">${escapePrintHtmlText(r.voucherNo)}</td>
-          <td style="padding: 5px 6px;">${escapePrintHtmlText(r.narration)}</td>
-          <td style="padding: 5px 6px; text-align: right; font-family: ui-monospace, monospace; white-space: nowrap;">${dr}</td>
-          <td style="padding: 5px 6px; text-align: right; font-family: ui-monospace, monospace; white-space: nowrap;">${cr}</td>
-          <td style="padding: 5px 6px; text-align: right; font-family: ui-monospace, monospace; font-weight: 600; white-space: nowrap;">${bal}</td>
+          <td style="padding: ${cellPad}; font-family: ui-monospace, monospace; white-space: nowrap;">${escapePrintHtmlText(formatBsDisplay(r.dateBs, language))}</td>
+          <td style="padding: ${cellPad}; font-family: ui-monospace, monospace; white-space: nowrap;">${escapePrintHtmlText(r.voucherNo)}</td>
+          <td style="padding: ${cellPad};">${escapePrintHtmlText(r.narration)}</td>
+          <td style="padding: ${cellPad}; text-align: right; font-family: ui-monospace, monospace; white-space: nowrap;">${dr}</td>
+          <td style="padding: ${cellPad}; text-align: right; font-family: ui-monospace, monospace; white-space: nowrap;">${cr}</td>
+          <td style="padding: ${cellPad}; text-align: right; font-family: ui-monospace, monospace; font-weight: 600; white-space: nowrap;">${bal}</td>
         </tr>`;
     })
     .join('');
@@ -256,11 +275,11 @@ export function buildAccountLedgerPdfHtml(params: {
         </tr>
       </tfoot>
     </table>
-    ${renderAuditFooter({
+    ${showFooter ? renderAuditFooter({
       company: params.company,
       language,
       integrityNote: `Account ${account.code} (${account.name}) chronological running ledger extract under ${params.scopeLabel}.`,
-    })}
+    }) : ''}
   `);
   return sanitizePrintHtmlFragment(html);
 }
@@ -275,8 +294,13 @@ export function buildFullGeneralLedgerPdfHtml(params: {
   fromDateAd?: string | undefined;
   toDateAd?: string | undefined;
   dateAd?: string | undefined;
+  options?: PdfFormatOptions | undefined;
 }): string {
   const { language, accounts, journalEntries } = params;
+  const opts = params.options ?? {};
+  const includeZero = opts.includeZeroBalance ?? false;
+  const cellPad = opts.compactRows ? '3px 5px' : '4px 6px';
+  const showFooter = opts.showAuditFooter ?? true;
   const sections: string[] = [];
   let grandDr = 0;
   let grandCr = 0;
@@ -289,7 +313,7 @@ export function buildFullGeneralLedgerPdfHtml(params: {
       ...(params.fromDateAd ? { fromDateAd: params.fromDateAd } : {}),
       ...(params.toDateAd ? { toDateAd: params.toDateAd } : {}),
     });
-    if (ledger.rows.length === 0 && ledger.openingBalance === 0) continue;
+    if (!includeZero && ledger.rows.length === 0 && ledger.openingBalance === 0) continue;
     activeCount += 1;
     grandDr += ledger.totalDebit;
     grandCr += ledger.totalCredit;
@@ -298,12 +322,12 @@ export function buildFullGeneralLedgerPdfHtml(params: {
       .map(
         (r) => `
           <tr style="border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 4px 6px; font-family: ui-monospace, monospace; white-space: nowrap;">${escapePrintHtmlText(formatBsDisplay(r.dateBs, language))}</td>
-            <td style="padding: 4px 6px; font-family: ui-monospace, monospace; white-space: nowrap;">${escapePrintHtmlText(r.voucherNo)}</td>
-            <td style="padding: 4px 6px;">${escapePrintHtmlText(r.narration)}</td>
-            <td style="padding: 4px 6px; text-align: right; font-family: ui-monospace, monospace;">${r.debit > 0 ? escapePrintHtmlText(formatNpr(r.debit, false, language)) : '-'}</td>
-            <td style="padding: 4px 6px; text-align: right; font-family: ui-monospace, monospace;">${r.credit > 0 ? escapePrintHtmlText(formatNpr(r.credit, false, language)) : '-'}</td>
-            <td style="padding: 4px 6px; text-align: right; font-family: ui-monospace, monospace;">${escapePrintHtmlText(formatNpr(Math.abs(r.runningBalance), false, language))} ${r.runningBalance >= 0 ? 'Dr' : 'Cr'}</td>
+            <td style="padding: ${cellPad}; font-family: ui-monospace, monospace; white-space: nowrap;">${escapePrintHtmlText(formatBsDisplay(r.dateBs, language))}</td>
+            <td style="padding: ${cellPad}; font-family: ui-monospace, monospace; white-space: nowrap;">${escapePrintHtmlText(r.voucherNo)}</td>
+            <td style="padding: ${cellPad};">${escapePrintHtmlText(r.narration)}</td>
+            <td style="padding: ${cellPad}; text-align: right; font-family: ui-monospace, monospace;">${r.debit > 0 ? escapePrintHtmlText(formatNpr(r.debit, false, language)) : '-'}</td>
+            <td style="padding: ${cellPad}; text-align: right; font-family: ui-monospace, monospace;">${r.credit > 0 ? escapePrintHtmlText(formatNpr(r.credit, false, language)) : '-'}</td>
+            <td style="padding: ${cellPad}; text-align: right; font-family: ui-monospace, monospace;">${escapePrintHtmlText(formatNpr(Math.abs(r.runningBalance), false, language))} ${r.runningBalance >= 0 ? 'Dr' : 'Cr'}</td>
           </tr>`
       )
       .join('');
@@ -352,11 +376,11 @@ export function buildFullGeneralLedgerPdfHtml(params: {
       <span>GRAND TOTAL (${activeCount} active accounts)</span>
       <span>Dr ${escapePrintHtmlText(formatNpr(grandDr, true, language))} &nbsp;|&nbsp; Cr ${escapePrintHtmlText(formatNpr(grandCr, true, language))}</span>
     </div>
-    ${renderAuditFooter({
+    ${showFooter ? renderAuditFooter({
       company: params.company,
       language,
       integrityNote: `Complete General Ledger book grouped by GL account code under ${params.scopeLabel}.`,
-    })}
+    }) : ''}
   `);
   return sanitizePrintHtmlFragment(html);
 }
@@ -464,4 +488,73 @@ export function printSanitizedHtmlReport(params: {
     format: params.format ?? 'a4',
     title: params.title,
   });
+}
+
+export function buildTransferVoucherPdfHtml(params: {
+  company?: CompanyProfile | undefined;
+  language: Language;
+  voucher: StockTransferVoucher;
+}): string {
+  const { language, voucher } = params;
+  const rowsHtml = voucher.lines
+    .map(
+      (line, idx) => `
+      <tr style="background: ${idx % 2 === 1 ? '#f8fafc' : '#ffffff'}; border-bottom: 1px solid #e2e8f0;">
+        <td style="padding: 5px 7px; font-family: ui-monospace, monospace;">${escapePrintHtmlText(line.sku)}</td>
+        <td style="padding: 5px 7px;"><strong>${escapePrintHtmlText(line.itemName)}</strong></td>
+        <td style="padding: 5px 7px; font-family: ui-monospace, monospace;">${escapePrintHtmlText(line.batchNo || '-')}</td>
+        <td style="padding: 5px 7px; text-align: right; font-family: ui-monospace, monospace;">${line.dispatchedQty} ${escapePrintHtmlText(line.unit)}</td>
+        <td style="padding: 5px 7px; text-align: right; font-family: ui-monospace, monospace;">${line.receivedQty} ${escapePrintHtmlText(line.unit)}</td>
+        <td style="padding: 5px 7px; text-align: right; font-family: ui-monospace, monospace;">${escapePrintHtmlText(formatNpr(line.dispatchedQty * line.unitCost, false, language))}</td>
+      </tr>`
+    )
+    .join('');
+
+  const html = baseWrapper(`
+    ${renderBrandHeader({
+      company: params.company,
+      language,
+      titleEn: `Stock Transfer Voucher · ${voucher.transferNo}`,
+      titleNe: `स्टक ट्रान्सफर भौचर · ${voucher.transferNo}`,
+      subtitle: `${voucher.fromGodownName} → ${voucher.toGodownName} (${voucher.status})`,
+      dateAd: voucher.dateAd,
+    })}
+    <div style="display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid #cbd5e1; margin-bottom: 12px;" class="print-break-avoid">
+      <div style="padding: 7px 10px; border-right: 1px solid #cbd5e1;">
+        <div style="font-size: 9px; color: #64748b;">From Branch / पठाउने शाखा</div>
+        <div style="font-size: 11px; font-weight: 700; margin-top: 2px;">${escapePrintHtmlText(voucher.fromGodownName)}</div>
+      </div>
+      <div style="padding: 7px 10px; border-right: 1px solid #cbd5e1;">
+        <div style="font-size: 9px; color: #64748b;">To Branch / प्राप्त गर्ने शाखा</div>
+        <div style="font-size: 11px; font-weight: 700; margin-top: 2px;">${escapePrintHtmlText(voucher.toGodownName)}</div>
+      </div>
+      <div style="padding: 7px 10px; border-right: 1px solid #cbd5e1;">
+        <div style="font-size: 9px; color: #64748b;">Vehicle & Driver / गाडी</div>
+        <div style="font-size: 11px; font-weight: 700; margin-top: 2px;">${escapePrintHtmlText(voucher.vehicleNo || voucher.driverName || 'Internal')}</div>
+      </div>
+      <div style="padding: 7px 10px;">
+        <div style="font-size: 9px; color: #64748b;">Est. Value / अनुमानित मूल्य</div>
+        <div style="font-size: 11px; font-weight: 700; font-family: ui-monospace, monospace; margin-top: 2px;">${escapePrintHtmlText(formatNpr(voucher.totalEstimatedValue, true, language))}</div>
+      </div>
+    </div>
+    <table data-print-table="true" style="width: 100%; border-collapse: collapse; border: 1px solid #cbd5e1;">
+      <thead>
+        <tr style="background: #f1f5f9; border-bottom: 1.5px solid #0f172a;">
+          <th style="padding: 6px 7px; text-align: left;">SKU</th>
+          <th style="padding: 6px 7px; text-align: left;">Item Description</th>
+          <th style="padding: 6px 7px; text-align: left;">Batch</th>
+          <th style="padding: 6px 7px; text-align: right;">Dispatched</th>
+          <th style="padding: 6px 7px; text-align: right;">Received</th>
+          <th style="padding: 6px 7px; text-align: right;">Est. Value</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+    ${renderAuditFooter({
+      company: params.company,
+      language,
+      integrityNote: `Inter-branch transfer voucher ${voucher.transferNo} dispatched by ${voucher.dispatchedBy}${voucher.receivedBy ? `, verified & received by ${voucher.receivedBy}` : ''}.`,
+    })}
+  `);
+  return sanitizePrintHtmlFragment(html);
 }
