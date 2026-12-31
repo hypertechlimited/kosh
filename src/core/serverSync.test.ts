@@ -328,8 +328,8 @@ test('listSyncSnapshotHistory and pullSyncHistorySnapshot retrieve and decrypt a
   assert.equal(hist.ok, true);
   if (hist.ok) {
     assert.equal(hist.snapshots.length, 2);
-    assert.equal(hist.snapshots[0].isCurrent, true);
-    assert.equal(hist.snapshots[1].serverRevision, 1);
+    assert.equal(hist.snapshots[0]?.isCurrent, true);
+    assert.equal(hist.snapshots[1]?.serverRevision, 1);
   }
 
   const pulled = await pullSyncHistorySnapshot({

@@ -100,11 +100,10 @@ export function loadServerSyncConfig(workspaceId: string): ServerSyncConfig {
     return {
       endpointUrl: typeof parsed.endpointUrl === 'string' ? parsed.endpointUrl : '',
       allowLocalLanHttp: Boolean(parsed.allowLocalLanHttp),
-      lastSyncedAtIso: typeof parsed.lastSyncedAtIso === 'string' ? parsed.lastSyncedAtIso : undefined,
-      lastServerRevision:
-        typeof parsed.lastServerRevision === 'number' && Number.isFinite(parsed.lastServerRevision)
-          ? parsed.lastServerRevision
-          : undefined,
+      ...(typeof parsed.lastSyncedAtIso === 'string' ? { lastSyncedAtIso: parsed.lastSyncedAtIso } : {}),
+      ...(typeof parsed.lastServerRevision === 'number' && Number.isFinite(parsed.lastServerRevision)
+        ? { lastServerRevision: parsed.lastServerRevision }
+        : {}),
     };
   } catch {
     return { endpointUrl: '', allowLocalLanHttp: false };
@@ -179,10 +178,11 @@ export function validateSyncServerUrl(
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   const isLoopback = host === 'localhost' || host === '127.0.0.1' || host === '::1';
   const mappedIpv4Match = /^::ffff:([0-9a-f:.]+)$/.exec(host);
+  const mappedHost = mappedIpv4Match?.[1] ?? '';
   const isMappedMetadataOrLoopback = Boolean(
-    mappedIpv4Match &&
-      (/^(?:0\.0\.0\.0|127\.|169\.254\.)/.test(mappedIpv4Match[1]) ||
-        /^(?:0:0|7f[0-9a-f]{2}:|a9fe:)/.test(mappedIpv4Match[1]))
+    mappedHost &&
+      (/^(?:0\.0\.0\.0|127\.|169\.254\.)/.test(mappedHost) ||
+        /^(?:0:0|7f[0-9a-f]{2}:|a9fe:)/.test(mappedHost))
   );
   const isMetadataOrUnspecified =
     host === '0.0.0.0' ||
@@ -236,7 +236,7 @@ export async function pushEncryptedLedgerToServer(params: {
   fetchImpl?: typeof fetch;
 }): Promise<SyncPushResult> {
   const urlCheck = validateSyncServerUrl(params.endpointUrl, {
-    allowLocalLanHttp: params.allowLocalLanHttp,
+    ...(params.allowLocalLanHttp !== undefined ? { allowLocalLanHttp: params.allowLocalLanHttp } : {}),
   });
   if (!urlCheck.ok) {
     return { status: 'ERROR', message: urlCheck.error };
@@ -297,8 +297,8 @@ export async function pushEncryptedLedgerToServer(params: {
       return {
         status: 'CONFLICT',
         serverRevision,
-        updatedAtIso: typeof body.updatedAtIso === 'string' ? body.updatedAtIso : undefined,
-        remoteEnvelope: remoteEnv,
+        ...(typeof body.updatedAtIso === 'string' ? { updatedAtIso: body.updatedAtIso } : {}),
+        ...(remoteEnv ? { remoteEnvelope: remoteEnv } : {}),
         message:
           typeof body.error === 'string'
             ? body.error
@@ -341,7 +341,7 @@ export async function pullEncryptedLedgerFromServer(params: {
   fetchImpl?: typeof fetch;
 }): Promise<SyncPullResult> {
   const urlCheck = validateSyncServerUrl(params.endpointUrl, {
-    allowLocalLanHttp: params.allowLocalLanHttp,
+    ...(params.allowLocalLanHttp !== undefined ? { allowLocalLanHttp: params.allowLocalLanHttp } : {}),
   });
   if (!urlCheck.ok) {
     return { status: 'ERROR', message: urlCheck.error };
@@ -431,7 +431,7 @@ export async function checkSyncServerHealth(params: {
   fetchImpl?: typeof fetch;
 }): Promise<SyncHealthCheckResult> {
   const urlCheck = validateSyncServerUrl(params.endpointUrl, {
-    allowLocalLanHttp: params.allowLocalLanHttp,
+    ...(params.allowLocalLanHttp !== undefined ? { allowLocalLanHttp: params.allowLocalLanHttp } : {}),
   });
   if (!urlCheck.ok) {
     return { ok: false, latencyMs: 0, hasSnapshot: false, message: urlCheck.error };
@@ -547,7 +547,7 @@ export async function listSyncSnapshotHistory(params: {
   fetchImpl?: typeof fetch;
 }): Promise<SyncHistoryResult> {
   const urlCheck = validateSyncServerUrl(params.endpointUrl, {
-    allowLocalLanHttp: params.allowLocalLanHttp,
+    ...(params.allowLocalLanHttp !== undefined ? { allowLocalLanHttp: params.allowLocalLanHttp } : {}),
   });
   if (!urlCheck.ok) {
     return { ok: false, message: urlCheck.error };
@@ -606,7 +606,7 @@ export async function pullSyncHistorySnapshot(params: {
     return { status: 'ERROR', message: 'Revision number must be a positive integer.' };
   }
   const urlCheck = validateSyncServerUrl(params.endpointUrl, {
-    allowLocalLanHttp: params.allowLocalLanHttp,
+    ...(params.allowLocalLanHttp !== undefined ? { allowLocalLanHttp: params.allowLocalLanHttp } : {}),
   });
   if (!urlCheck.ok) {
     return { status: 'ERROR', message: urlCheck.error };

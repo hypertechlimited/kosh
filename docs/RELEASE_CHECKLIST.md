@@ -7,16 +7,21 @@ Run every step below before tagging a release or deploying a production build.
 ```bash
 npm run verify
 node --check server.ts
+node --check serverOps.ts
+npx tsx scripts/bench-50k.ts
 ```
 
 Confirm all checks exit `0`:
-- TypeScript strict check (`npm run lint`)
+- TypeScript type check (`npm run lint`)
+- Core strict TypeScript check (`npm run check:strict-core`) and repo strict-TS ratchet (`npm run check:strict`)
 - ESLint hooks, accessibility, and justified catch blocks (`npm run lint:eslint`)
 - Design system anti-slop rules (`npm run design`)
+- Code-health & oversized-file/orphan checks (`npm run health`)
 - Documentation path, script, and changelog checks (`npm run check:docs`)
-- Accounting, IRD, storage, core module, and sync server HTTP tests (`npm test`)
+- Accounting, IRD, storage, OCR, crypto vault, WebAuthn PRF, plugin conformance, core module, and sync server HTTP/ops tests (`npm test`)
 - Production Vite + PWA build (`npm run build`)
-- Bundle budget (`npm run budget`: largest chunk <= 420 KB, JS total <= 1750 KB, fonts <= 250 KB, CSS <= 100 KB)
+- Bundle budget (`npm run budget`: largest chunk <= 300 KB, JS total <= 2475 KB, worker JS <= 40 KB, fonts <= 250 KB, CSS <= 106 KB)
+- Automated E2E smoke test (`e2e/smoke.mjs` via `.github/workflows/e2e.yml`)
 
 ## 2. Manual Smoke Checks
 

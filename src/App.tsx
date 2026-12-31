@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
-import { LayoutDashboard, ShoppingBag, FileText, Users, Receipt, BarChart3, ShieldCheck, Workflow, Truck, Puzzle } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   findClosedDaybookConflict,
   getDueRecurringTemplates,
@@ -11,23 +10,15 @@ import {
   resolveActiveDateAd,
   resolveActiveDateBs,
 } from './core/bikramSambat';
-import { computeFinancialSummary, computePartyBalances, computeTrialBalance } from './core/doubleEntry';
+import { computeFinancialSummary, computePartyBalances } from './core/doubleEntry';
 import { KOSH_I18N, tx } from './core/i18n';
-import { verifyAuditChain } from './core/irdEngine';
 import {
-  GuideTopicId,
-  NavSection,
-  NavigationIntent,
   parseKoshHash,
-  resolveShortLink,
-  ShortLinkSlug,
 } from './core/navigation';
 import { createEmptyKoshState, isLedgerUnregistered } from './core/emptyLedger';
 import {
-  canAccessNav,
   canPerformAction,
   clearPinLockConfig,
-  getEffectiveRoleHomeNav,
   getStaffRoleLabel,
   isReadOnlyRole,
   loadPinLockConfig,
@@ -35,7 +26,7 @@ import {
   RestrictedAction,
   savePinLockConfig,
 } from './core/security';
-import { CREATE_ACTIONS, KEYBOARD_SHORTCUTS } from './core/appConfig';
+import { KEYBOARD_SHORTCUTS } from './core/appConfig';
 import { getFilingDeadlines } from './core/shareTemplates';
 import { buildHelpSetupChecks } from './core/setupChecks';
 import type { UnlockedStaffSession } from './components/PinLockScreen';
@@ -52,6 +43,8 @@ import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 import { useServiceWorkerUpdate } from './hooks/useServiceWorkerUpdate';
 import { useSecurityOnboardingActions } from './hooks/useSecurityOnboardingActions';
 import { useBillSummaryLinkParam } from './hooks/useBillSummaryLinkParam';
+import { useLedgerIntegrity } from './hooks/useLedgerIntegrity';
+import { useAppNavigation } from './hooks/useAppNavigation';
 import { DaybookClosingRecord, KoshLedgerState, Language } from './core/types';
 import {
   computeBackupOverdueDays,
@@ -72,7 +65,6 @@ import {
   upsertWorkspaceMeta,
   WorkspaceMeta,
 } from './storage/koshStore';
-import { ErrorBoundary, Skeleton } from './components/ui';
 import { WorkspaceBanners } from './components/shell/WorkspaceBanners';
 import { WorkspaceModals } from './components/shell/WorkspaceModals';
 import { NavigationRail } from './components/shell/NavigationRail';
@@ -80,21 +72,9 @@ import { MobileBottomNav } from './components/shell/MobileBottomNav';
 import { MobileNavDrawer } from './components/shell/MobileNavDrawer';
 import { ShellHeader } from './components/shell/ShellHeader';
 import { MainViewRouter } from './components/shell/MainViewRouter';
-import {
-  canSwitchLensFreely,
-  getLensMobilePrimaryIds,
-  LENS_STORAGE_KEY,
-  partitionNavByLens,
-  resolveEffectiveLens,
-  WORKSPACE_LENS_CONFIGS,
-  type WorkspaceLensSetting,
-} from './core/workspaceLens';
-
-const PinLockScreen = lazy(() => import('./components/PinLockScreen').then((m) => ({ default: m.PinLockScreen })));
-const OnboardingWizard = lazy(() => import('./components/onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard })));
-const OfflineOutboxDrawer = lazy(() => import('./components/shell/OfflineOutboxDrawer').then((m) => ({ default: m.OfflineOutboxDrawer })));
-const DailySalesSummaryModal = lazy(() => import('./components/overview/DailySalesSummaryModal').then((m) => ({ default: m.DailySalesSummaryModal })));
-const BillSummaryModal = lazy(() => import('./components/invoices/BillSummaryModal').then((m) => ({ default: m.BillSummaryModal })));
+import { AppEntryGate } from './components/shell/AppEntryGate';
+import { AppSecondaryOverlays } from './components/shell/AppSecondaryOverlays';
+import { canSwitchLensFreely } from './core/workspaceLens';
 
 const LANG_STORAGE_KEY = 'kosh_lang';
 const SIDEBAR_COLLAPSED_KEY = 'kosh_sidebar_collapsed';
@@ -102,22 +82,13 @@ const SIDEBAR_COLLAPSED_KEY = 'kosh_sidebar_collapsed';
 export default function App() {
   const [state, setState] = useState<KoshLedgerState>(() => createEmptyKoshState());
   const [hydrated, setHydrated] = useState(false);
-  const [activeNav, setActiveNav] = useState<NavSection>('overview');
-  const [navIntent, setNavIntent] = useState<NavigationIntent | null>(null);
-  const [guideTopic, setGuideTopic] = useState<GuideTopicId>('start');
-  const [showManualDrawer, setShowManualDrawer] = useState(false);
-  const [showHelpDrawer, setShowHelpDrawer] = useState(false);
   const [activeWorkspaceId, setActiveWorkspaceIdState] = useState<string>(() =>
     getActiveWorkspaceId()
   );
   const [workspaces, setWorkspaces] = useState<WorkspaceMeta[]>(() => loadWorkspaceRegistry());
   const [snapshots, setSnapshots] = useState<LocalBackupSnapshot[]>([]);
-  const [showNewInvoiceModal, setShowNewInvoiceModal] = useState(false);
-  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
   const [showWorkspaceModal, setShowWorkspaceModal] = useState(false);
   const [showDaybookModal, setShowDaybookModal] = useState(false);
-  const [showDailySummaryModal, setShowDailySummaryModal] = useState(false);
-  const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showOutboxModal, setShowOutboxModal] = useState(false);
   const { billSummaryToken, clearBillSummaryToken } = useBillSummaryLinkParam();
   const syncCbmsRef = useRef<(() => Promise<void>) | null>(null);
@@ -128,24 +99,12 @@ export default function App() {
     estimatedUnitCost?: number;
     nonce: number;
   } | null>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
     } catch {
       return false;
     }
-  });
-  const [lensSetting, setLensSetting] = useState<WorkspaceLensSetting>(() => {
-    try {
-      const saved = window.localStorage.getItem(LENS_STORAGE_KEY);
-      if (saved === 'SHOP' || saved === 'ACCOUNTANT' || saved === 'OWNER' || saved === 'AUTO') {
-        return saved;
-      }
-    } catch {
-      // ignore storage errors
-    }
-    return 'AUTO';
   });
   const [notice, setNotice] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
@@ -165,6 +124,7 @@ export default function App() {
   const mainRef = useRef<HTMLElement>(null);
   const revisionRef = useRef<number>(0);
   const atRestLockedRef = useRef<boolean>(false);
+  const [atRestLocked, setAtRestLocked] = useState<boolean>(false);
   const lastSnapshotDayRef = useRef<string>('');
   const lastSnapshotVoucherCountRef = useRef<number>(0);
   const [language, setLanguage] = useState<Language>(() => {
@@ -198,96 +158,35 @@ export default function App() {
   const roleMatrix = pinConfig?.roleMatrix;
   const canAccessSettings = !activeStaff || activeStaff.role === 'OWNER';
 
-  const navItems = useMemo(
-    (): { id: NavSection; label: string; icon: typeof LayoutDashboard }[] => {
-      const all: { id: NavSection; label: string; icon: typeof LayoutDashboard }[] = [
-        { id: 'overview', label: strings.nav.overview, icon: LayoutDashboard },
-        { id: 'pos', label: strings.nav.pos, icon: ShoppingBag },
-        { id: 'invoices', label: strings.nav.invoices, icon: FileText },
-        { id: 'gates', label: strings.nav.gates, icon: Truck },
-        { id: 'udharo', label: strings.nav.udharo, icon: Users },
-        { id: 'purchases', label: strings.nav.purchases, icon: Receipt },
-        { id: 'reports', label: strings.nav.reports, icon: BarChart3 },
-        { id: 'compliance', label: strings.nav.compliance, icon: ShieldCheck },
-        { id: 'advisor', label: strings.nav.advisor, icon: Workflow },
-        { id: 'operations', label: strings.nav.operations, icon: Puzzle },
-      ];
-      return all.filter((item) => canAccessNav(activeStaff?.role, item.id, roleMatrix));
-    },
-    [strings, activeStaff?.role, roleMatrix]
-  );
+  const showToast = useCallback((msg: string, ms = 3500) => {
+    setNotice(msg);
+    window.setTimeout(() => setNotice((curr) => (curr === msg ? null : curr)), ms);
+  }, []);
 
-  const effectiveLens = useMemo(
-    () => resolveEffectiveLens(lensSetting, activeStaff?.role),
-    [lensSetting, activeStaff?.role]
-  );
-
-  const lensNav = useMemo(
-    () => partitionNavByLens(navItems, effectiveLens, activeStaff?.role, roleMatrix),
-    [navItems, effectiveLens, activeStaff?.role, roleMatrix]
-  );
-
-  const mobilePrimaryIds = useMemo(
-    () => getLensMobilePrimaryIds(effectiveLens, activeStaff?.role, roleMatrix),
-    [effectiveLens, activeStaff?.role, roleMatrix]
-  );
-
-  const handleSelectLens = useCallback(
-    (nextLens: WorkspaceLensSetting) => {
-      setLensSetting(nextLens);
-      try {
-        window.localStorage.setItem(LENS_STORAGE_KEY, nextLens);
-      } catch {
-        // ignore storage errors
-      }
-      const resolved = resolveEffectiveLens(nextLens, activeStaff?.role);
-      const targetNav = WORKSPACE_LENS_CONFIGS[resolved].defaultNav;
-      if (canAccessNav(activeStaff?.role, targetNav, roleMatrix)) {
-        setActiveNav(targetNav);
-        setNavIntent(null);
-      }
-    },
-    [activeStaff?.role, roleMatrix]
-  );
-
-  const visibleCreateActions = useMemo(
-    () => CREATE_ACTIONS.filter((a) => canAccessNav(activeStaff?.role, a.section, roleMatrix)),
-    [activeStaff?.role, roleMatrix]
-  );
-
-  const applyNavigationIntent = useCallback(
-    (intent: NavigationIntent) => {
-      const legacyMap: Record<string, string> = {
-        company: 'business',
-        studio: 'print',
-        plugs: 'system',
-        backup: 'sync',
-      };
-      const resolvedIntent: NavigationIntent =
-        intent.section === 'compliance' && intent.subTab && legacyMap[intent.subTab]
-          ? { ...intent, section: 'settings', subTab: legacyMap[intent.subTab] }
-          : intent;
-
-      if (!canAccessNav(activeStaff?.role, resolvedIntent.section, roleMatrix)) {
-        const homeNav = getEffectiveRoleHomeNav(activeStaff?.role, roleMatrix) as NavSection;
-        setActiveNav(homeNav);
-        setNavIntent(null);
-        mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
-        setNotice(
-          tx(language, 'Restricted section for your role.', 'तपाईंको भूमिकाको लागि यो खण्ड सीमित छ।')
-        );
-        return;
-      }
-      setActiveNav(resolvedIntent.section);
-      setNavIntent(resolvedIntent);
-      if (!resolvedIntent.focusId) {
-        mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
-      }
-      if (resolvedIntent.guideTopic) setGuideTopic(resolvedIntent.guideTopic);
-      if (resolvedIntent.openNewInvoice) setShowNewInvoiceModal(true);
-    },
-    [activeStaff?.role, roleMatrix, language]
-  );
+  const {
+    activeNav, setActiveNav,
+    navIntent, setNavIntent,
+    guideTopic,
+    showManualDrawer, setShowManualDrawer,
+    showHelpDrawer, setShowHelpDrawer,
+    showNewInvoiceModal, setShowNewInvoiceModal,
+    showShortcutsModal, setShowShortcutsModal,
+    showDailySummaryModal, setShowDailySummaryModal,
+    showCommandPalette, setShowCommandPalette,
+    mobileMenuOpen, setMobileMenuOpen,
+    lensSetting, effectiveLens, lensNav, mobilePrimaryIds,
+    navItems, visibleCreateActions,
+    handleSelectLens, applyNavigationIntent, handleSelectNav,
+    handleFollowShortLink, handleOpenGuide, handleOpenFullManual,
+    handleOpenNewInvoice, handleQuickAction, handleEscapeTopLayer,
+  } = useAppNavigation({
+    strings,
+    language,
+    activeStaffRole: activeStaff?.role ?? null,
+    roleMatrix,
+    mainRef,
+    showToast,
+  });
 
   useEffect(() => {
     const wsPin = loadPinLockConfig(activeWorkspaceId);
@@ -302,7 +201,9 @@ export default function App() {
       if (mounted) {
         const { __recovered, __revision, __atRestLocked, ...ledger } = loaded;
         void __recovered;
-        atRestLockedRef.current = Boolean(__atRestLocked);
+        const lockedAtRest = Boolean(__atRestLocked);
+        atRestLockedRef.current = lockedAtRest;
+        setAtRestLocked(lockedAtRest);
         revisionRef.current = typeof __revision === 'number' ? __revision : 0;
         setState(ledger);
         setConflictBanner(null);
@@ -358,7 +259,9 @@ export default function App() {
         if (mounted) {
           const { __recovered, __revision, __atRestLocked, ...ledger } = fresh;
           void __recovered;
-          atRestLockedRef.current = Boolean(__atRestLocked);
+          const lockedAtRest = Boolean(__atRestLocked);
+          atRestLockedRef.current = lockedAtRest;
+          setAtRestLocked(lockedAtRest);
           revisionRef.current = typeof __revision === 'number' ? __revision : revisionRef.current;
           setState(ledger);
           setConflictBanner(null);
@@ -417,112 +320,9 @@ export default function App() {
     });
   }, []);
 
-  const handleSelectNav = useCallback(
-    (section: NavSection) => {
-      if (!canAccessNav(activeStaff?.role, section, roleMatrix)) {
-        const homeNav = getEffectiveRoleHomeNav(activeStaff?.role, roleMatrix) as NavSection;
-        setActiveNav(homeNav);
-        setNavIntent(null);
-        setMobileMenuOpen(false);
-        mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
-        setNotice(
-          tx(language, 'Restricted section for your role.', 'तपाईंको भूमिकाको लागि यो खण्ड सीमित छ।')
-        );
-        return;
-      }
-      setActiveNav(section);
-      setNavIntent(null);
-      setMobileMenuOpen(false);
-      mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
-    },
-    [activeStaff?.role, roleMatrix, language]
-  );
-
-  const handleFollowShortLink = useCallback(
-    (slug: ShortLinkSlug) => {
-      const intent = resolveShortLink(slug, true);
-      try {
-        window.history.replaceState(null, '', `#go/${slug}`);
-      } catch {
-        window.location.hash = `#go/${slug}`;
-      }
-      applyNavigationIntent(intent);
-      setMobileMenuOpen(false);
-    },
-    [applyNavigationIntent]
-  );
-
-  const handleOpenGuide = useCallback((topic: GuideTopicId = 'start') => {
-    setGuideTopic(topic);
-    setShowManualDrawer(true);
-  }, []);
-
-  const handleOpenFullManual = useCallback((topic: GuideTopicId = 'start') => {
-    setShowManualDrawer(false);
-    setGuideTopic(topic);
-    setNavIntent(null);
-    setActiveNav('architecture');
-    setMobileMenuOpen(false);
-    try {
-      window.history.replaceState(null, '', `#guide/${topic}`);
-    } catch {
-      window.location.hash = `#guide/${topic}`;
-    }
-  }, []);
-
-  const handleOpenNewInvoice = useCallback(() => {
-    if (isReadOnlyRole(activeStaff?.role)) return;
-    setActiveNav('invoices');
-    setShowNewInvoiceModal(true);
-  }, [activeStaff?.role]);
-
-  const handleQuickAction = useCallback(
-    (slug: ShortLinkSlug) => {
-      applyNavigationIntent(resolveShortLink(slug, false));
-      try {
-        window.history.replaceState(null, '', `#go/${slug}`);
-      } catch {
-        window.location.hash = `#go/${slug}`;
-      }
-    },
-    [applyNavigationIntent]
-  );
-
-  const handleEscapeTopLayer = useCallback(() => {
-    if (showCommandPalette) {
-      setShowCommandPalette(false);
-      return true;
-    }
-    if (showHelpDrawer) {
-      setShowHelpDrawer(false);
-      return true;
-    }
-    if (showManualDrawer) {
-      setShowManualDrawer(false);
-      return true;
-    }
-    if (showShortcutsModal) {
-      setShowShortcutsModal(false);
-      return true;
-    }
-    if (showDailySummaryModal) {
-      setShowDailySummaryModal(false);
-      return true;
-    }
-    if (showNewInvoiceModal) {
-      setShowNewInvoiceModal(false);
-      return true;
-    }
-    if (mobileMenuOpen) {
-      setMobileMenuOpen(false);
-      return true;
-    }
-    return false;
-  }, [mobileMenuOpen, showCommandPalette, showDailySummaryModal, showHelpDrawer, showManualDrawer, showNewInvoiceModal, showShortcutsModal]);
-
-  const handleToggleCommandPalette = useCallback(() => setShowCommandPalette((curr) => !curr), []);
-  const handleToggleShortcuts = useCallback(() => setShowShortcutsModal((curr) => !curr), []);
-  const handleOpenDailySummary = useCallback(() => setShowDailySummaryModal(true), []);
+  const handleToggleCommandPalette = useCallback(() => setShowCommandPalette((curr) => !curr), [setShowCommandPalette]);
+  const handleToggleShortcuts = useCallback(() => setShowShortcutsModal((curr) => !curr), [setShowShortcutsModal]);
+  const handleOpenDailySummary = useCallback(() => setShowDailySummaryModal(true), [setShowDailySummaryModal]);
 
   useGlobalShortcuts({
     onToggleCommandPalette: handleToggleCommandPalette,
@@ -532,11 +332,6 @@ export default function App() {
     onSelectNav: handleSelectNav,
     onEscapeTopLayer: handleEscapeTopLayer,
   });
-
-  const showToast = useCallback((msg: string, ms = 3500) => {
-    setNotice(msg);
-    window.setTimeout(() => setNotice((curr) => (curr === msg ? null : curr)), ms);
-  }, []);
 
   const refreshVault = useCallback(async (wsId: string) => {
     const vault = await loadBackupVault(wsId);
@@ -648,45 +443,11 @@ export default function App() {
       state.advances,
     ]
   );
-  const useBulkWorker = state.journalEntries.length > 250 || state.auditLogs.length > 250;
-  const syncTb = useMemo(
-    () => (useBulkWorker ? null : computeTrialBalance(state.accounts, state.journalEntries)),
-    [useBulkWorker, state.accounts, state.journalEntries]
+  const { tb, auditCheck } = useLedgerIntegrity(
+    state.accounts,
+    state.journalEntries,
+    state.auditLogs
   );
-  const syncAudit = useMemo(
-    () => (useBulkWorker ? null : verifyAuditChain(state.auditLogs)),
-    [useBulkWorker, state.auditLogs]
-  );
-  const [workerIntegrity, setWorkerIntegrity] = useState<{
-    trialBalance: ReturnType<typeof computeTrialBalance>;
-    auditCheck: ReturnType<typeof verifyAuditChain>;
-  } | null>(null);
-  useEffect(() => {
-    if (!useBulkWorker) return;
-    let cancelled = false;
-    void import('./core/ledgerWorkerClient').then(({ runIntegrityCheckInWorker }) =>
-      runIntegrityCheckInWorker(state.accounts, state.journalEntries, state.auditLogs).then(
-        (snap) => {
-          if (!cancelled) setWorkerIntegrity(snap);
-        }
-      )
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [useBulkWorker, state.accounts, state.journalEntries, state.auditLogs]);
-
-  const tb = syncTb ?? workerIntegrity?.trialBalance ?? {
-    rows: [],
-    totalDebit: 0,
-    totalCredit: 0,
-    isBalanced: true,
-    difference: 0,
-  };
-  const auditCheck = syncAudit ?? workerIntegrity?.auditCheck ?? {
-    valid: true,
-    checkedCount: 0,
-  };
   const pendingCbmsCount = useMemo(
     () =>
       state.invoices.filter((i) => i.cbmsStatus === 'PENDING_SYNC').length +
@@ -739,6 +500,9 @@ export default function App() {
     setActiveNav,
     setNavIntent,
     revisionRef,
+    atRestLockedRef,
+    setAtRestLocked,
+    setConflictBanner,
     showToast,
     requirePermission,
     handlePersistResult,
@@ -746,8 +510,12 @@ export default function App() {
 
   const handleReloadLatestWorkspace = async () => {
     const loaded = await loadKoshState(activeWorkspaceId);
-    const { __recovered, __revision, ...ledger } = loaded;
+    const { __recovered, __revision, __atRestLocked, ...ledger } = loaded;
     void __recovered;
+    if (__atRestLocked) {
+      lockWorkspace();
+      return;
+    }
     revisionRef.current = typeof __revision === 'number' ? __revision : 0;
     setState(ledger);
     setConflictBanner(null);
@@ -913,99 +681,31 @@ export default function App() {
         : (navItems.find((n) => n.id === activeNav)?.label ?? strings.nav.overview);
   const subTabProp = navIntent && navIntent.section === activeNav ? navIntent.subTab : undefined;
   const focusProp = navIntent && navIntent.section === activeNav ? navIntent.focusId : undefined;
-  const needsOnboarding = hydrated && isLedgerUnregistered(state);
+  const needsOnboarding =
+    hydrated && !atRestLocked && !(isLocked && pinConfig?.enabled) && isLedgerUnregistered(state);
+  const lockScreenCompanyName =
+    state.company.legalName ||
+    workspaces.find((w) => w.id === activeWorkspaceId)?.label ||
+    strings.brand;
 
-  if (!hydrated) {
+  if (!hydrated || needsOnboarding || (isLocked && pinConfig?.enabled)) {
     return (
-      <div
-        className="h-dvh w-full bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6"
-        data-hydrated="false"
-      >
-        <div className="w-full max-w-md space-y-3">
-          <Skeleton className="h-10 w-40 mx-auto" />
-          <Skeleton className="h-48 w-full" />
-        </div>
-      </div>
-    );
-  }
-
-  if (needsOnboarding) {
-    return (
-      <div data-hydrated="true" data-onboarding="true">
-        <Suspense
-          fallback={
-            <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
-              <div className="w-full max-w-md space-y-3">
-                <Skeleton className="h-10 w-48" />
-                <Skeleton className="h-64 w-full" />
-              </div>
-            </div>
-          }
-        >
-          <ErrorBoundary sectionLabel="Business Registration">
-            <OnboardingWizard
-              language={language}
-              onSetLanguage={handleSetLanguage}
-              onComplete={securityOnboarding.handleCompleteOnboarding}
-              onRestoreBackup={securityOnboarding.handleRestoreFromOnboarding}
-            />
-          </ErrorBoundary>
-        </Suspense>
-      </div>
-    );
-  }
-
-  if (isLocked && pinConfig?.enabled) {
-    return (
-      <div data-hydrated="true" data-locked="true">
-        <Suspense
-          fallback={
-            <div className="min-h-screen bg-slate-100 dark:bg-slate-950 flex items-center justify-center p-6">
-              <Skeleton className="h-64 w-full max-w-md" />
-            </div>
-          }
-        >
-          <PinLockScreen
-            config={pinConfig}
-            companyName={state.company.legalName}
-            language={language}
-            onUnlock={(updated, user) => {
-              savePinLockConfig(updated, activeWorkspaceId);
-              setPinConfig(updated);
-              setActiveStaff(user);
-              setIsLocked(false);
-              const finishUnlock = () => {
-                securityOnboarding.appendSecurityAudit(
-                  'SESSION_UNLOCKED',
-                  `Session unlocked by ${user.name} (${user.role})`,
-                  user.name,
-                  { userId: user.id, staffName: user.name, role: user.role }
-                );
-              };
-              if (atRestLockedRef.current) {
-                void loadKoshState(activeWorkspaceId).then((reloaded) => {
-                  const { __recovered, __revision, __atRestLocked, ...ledger } = reloaded;
-                  void __recovered;
-                  atRestLockedRef.current = Boolean(__atRestLocked);
-                  revisionRef.current = typeof __revision === 'number' ? __revision : 0;
-                  setState(ledger);
-                  setConflictBanner(null);
-                  if (!__atRestLocked) finishUnlock();
-                });
-              } else {
-                finishUnlock();
-              }
-              const homeNav = getEffectiveRoleHomeNav(user.role, updated.roleMatrix) as NavSection;
-              setActiveNav(homeNav);
-              setNavIntent(null);
-            }}
-            onUpdateConfig={(updated) => {
-              savePinLockConfig(updated, activeWorkspaceId);
-              setPinConfig(updated);
-            }}
-          />
-        </Suspense>
-      </div>
+      <AppEntryGate
+        hydrated={hydrated}
+        needsOnboarding={needsOnboarding}
+        isLocked={isLocked}
+        pinConfig={pinConfig}
+        companyLegalName={lockScreenCompanyName}
+        language={language}
+        onSetLanguage={handleSetLanguage}
+        onCompleteOnboarding={securityOnboarding.handleCompleteOnboarding}
+        onRestoreFromOnboarding={securityOnboarding.handleRestoreFromOnboarding}
+        onUnlock={securityOnboarding.handleUnlockWorkspace}
+        onUpdateConfig={(updated) => {
+          savePinLockConfig(updated, activeWorkspaceId);
+          setPinConfig(updated);
+        }}
+      />
     );
   }
 
@@ -1248,35 +948,28 @@ export default function App() {
         onOpenChapter={handleOpenGuide}
       />
 
-      {showOutboxModal && (
-        <Suspense fallback={null}>
-          <OfflineOutboxDrawer
-            open={showOutboxModal}
-            onClose={() => setShowOutboxModal(false)}
-            language={language}
-            isOnline={isOnline}
-            queue={outbox.queue}
-            flushing={outbox.flushing}
-            canManage={!activeStaff || !isReadOnlyRole(activeStaff.role)}
-            onFlushAll={() => {
-              void outbox.flush();
-            }}
-            onRetryItem={outbox.retryItem}
-            onDiscardItem={outbox.discardItem}
-            onClearSent={outbox.clearSent}
-          />
-        </Suspense>
-      )}
-      {showDailySummaryModal && (
-        <Suspense fallback={null}>
-          <DailySalesSummaryModal open={showDailySummaryModal} onClose={() => setShowDailySummaryModal(false)} state={state} dateAd={activeDateAd} operatorName={activeStaff?.name ?? state.company.operatorName} language={language} />
-        </Suspense>
-      )}
-      {billSummaryToken && (
-        <Suspense fallback={null}>
-          <BillSummaryModal token={billSummaryToken} onClose={clearBillSummaryToken} language={language} />
-        </Suspense>
-      )}
+      <AppSecondaryOverlays
+        language={language}
+        state={state}
+        activeDateAd={activeDateAd}
+        operatorName={activeStaff?.name ?? state.company.operatorName}
+        isOnline={isOnline}
+        canManageOutbox={!activeStaff || !isReadOnlyRole(activeStaff.role)}
+        showOutboxModal={showOutboxModal}
+        onCloseOutbox={() => setShowOutboxModal(false)}
+        outboxQueue={outbox.queue}
+        outboxFlushing={outbox.flushing}
+        onFlushOutbox={() => {
+          void outbox.flush();
+        }}
+        onRetryOutboxItem={outbox.retryItem}
+        onDiscardOutboxItem={outbox.discardItem}
+        onClearSentOutbox={outbox.clearSent}
+        showDailySummaryModal={showDailySummaryModal}
+        onCloseDailySummary={() => setShowDailySummaryModal(false)}
+        billSummaryToken={billSummaryToken}
+        onCloseBillSummary={clearBillSummaryToken}
+      />
     </div>
   );
 }

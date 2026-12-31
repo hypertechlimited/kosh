@@ -142,6 +142,18 @@ export function nextSeq(
   };
 }
 
+export function ensureSystemAccountsPresent(
+  accounts: KoshLedgerState['accounts'],
+  codes: string[]
+): KoshLedgerState['accounts'] {
+  const existing = new Set(accounts.map((a) => a.code));
+  const missing = DEFAULT_NEPAL_ACCOUNTS.filter(
+    (a) => codes.includes(a.code) && !existing.has(a.code)
+  );
+  if (missing.length === 0) return accounts;
+  return [...accounts, ...missing].sort((a, b) => a.code.localeCompare(b.code));
+}
+
 
 export function applyCbmsAcks(
   state: KoshLedgerState,

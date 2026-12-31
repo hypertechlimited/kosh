@@ -56,9 +56,26 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,webp,svg,woff,woff2}'],
+          globIgnores: ['**/ocr/**'],
           cleanupOutdatedCaches: true,
           navigateFallback: `${basePath}index.html`,
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /\/ocr\//],
+          runtimeCaching: [
+            {
+              urlPattern: /\/ocr\/.+\.(?:js|wasm|gz|traineddata)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'kosh-offline-ocr-pack',
+                expiration: {
+                  maxEntries: 12,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+          ],
         },
         // Dev SW registration relies on Vite HMR (import.meta.hot.send), which throws
         // SendBeforeConnectError in Vite 8 when HMR is disabled (server.ts / DISABLE_HMR).
@@ -117,13 +134,18 @@ export default defineConfig(() => {
                 priority: 20,
               },
               {
+                name: 'plugins-engine',
+                test: /[\\/]src[\\/]core[\\/]plugins[\\/]/,
+                priority: 19,
+              },
+              {
                 name: 'feature-engines',
                 test: /[\\/]src[\\/]core[\\/](pdfWriter|posQuickGrid|posHotkeys|lowStockReorder|transferVoucherEngine|billSummaryLink|qrDecoder)/,
                 priority: 18,
               },
               {
                 name: 'core-engines',
-                test: /[\\/]src[\\/]core[\\/](plugins[\\/]|tallyImport|tallyExport|excelExport|auditPack|csvImport|shareTemplates|fyArchive|serverSync|printEngine|nepalTaxSuite|offlineComplianceEngine|automationEngine|crmEngine|dispatchEngine|procurementEngine|closeChecklist|bankCsvImport)/,
+                test: /[\\/]src[\\/]core[\\/](tallyImport|tallyExport|excelExport|auditPack|csvImport|shareTemplates|fyArchive|serverSync|printEngine|nepalTaxSuite|offlineComplianceEngine|automationEngine|crmEngine|dispatchEngine|procurementEngine|closeChecklist|bankCsvImport)/,
                 priority: 15,
               },
               {

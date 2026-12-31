@@ -54,11 +54,20 @@ jobs:
       - name: TypeScript check
         run: npm run lint
 
+      - name: Strict core TypeScript check
+        run: npm run check:strict-core
+
+      - name: Strict TypeScript ratchet
+        run: npm run check:strict
+
       - name: ESLint (src, server, scripts)
         run: npm run lint:eslint
 
       - name: Design system anti-slop rules
         run: npm run design
+
+      - name: Code health & file-size ratchet
+        run: npm run health
 
       - name: Documentation integrity check
         run: npm run check:docs

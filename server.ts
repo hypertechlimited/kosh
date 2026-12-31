@@ -1,10 +1,21 @@
 import 'dotenv/config';
 import crypto from 'crypto';
 import express from 'express';
-import fs from 'fs';
+import fsp from 'fs/promises';
 import http from 'http';
 import path from 'path';
 import {fileURLToPath} from 'url';
+import {
+  appendEncryptedOp,
+  createPairedDevice,
+  loadPairedDevices,
+  readEncryptedOps,
+  revokePairedDevice,
+  verifyPairedDeviceBearer,
+} from './serverOps.ts';
+import {parseAllowedOrigins} from './src/core/cloudApiUrl.ts';
+import {isCloudSqlConfigured} from './src/db/index.ts';
+import {createCloudRouter} from './src/server/cloudRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,6 +39,7 @@ const rawMaxWorkspaces = process.env.KOSH_MAX_SYNC_WORKSPACES
 const MAX_SYNC_WORKSPACES =
   Number.isInteger(rawMaxWorkspaces) && rawMaxWorkspaces >= 1 ? rawMaxWorkspaces : 200;
 const TRUST_PROXY_ENABLED = process.env.KOSH_TRUST_PROXY === 'true' || process.env.KOSH_TRUST_PROXY === '1';
+const ALLOWED_ORIGINS = parseAllowedOrigins(process.env.KOSH_ALLOWED_ORIGINS);
 const SYNC_DATA_DIR = path.resolve(
   process.env.KOSH_SYNC_DATA_DIR?.trim() || path.join(__dirname, '.kosh-sync-data')
 );
@@ -53,20 +65,29 @@ async function withWorkspaceSyncLock<T>(workspaceId: string, fn: () => Promise<T
   }
 }
 
-function quarantineCorruptSyncFile(filePath: string): string | null {
+async function pathExists(targetPath: string): Promise<boolean> {
+  try {
+    await fsp.access(targetPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function quarantineCorruptSyncFile(filePath: string): Promise<string | null> {
   try {
     const dest = `${filePath}.corrupt-${Date.now()}.bak`;
-    fs.renameSync(filePath, dest);
+    await fsp.rename(filePath, dest);
     return path.basename(dest);
   } catch {
     return null;
   }
 }
 
-function countStoredWorkspaces(): number {
-  if (!fs.existsSync(SYNC_DATA_DIR)) return 0;
+async function countStoredWorkspaces(): Promise<number> {
   try {
-    return fs.readdirSync(SYNC_DATA_DIR).filter((name) => name.endsWith('.enc.json')).length;
+    const entries = await fsp.readdir(SYNC_DATA_DIR);
+    return entries.filter((name) => name.endsWith('.enc.json')).length;
   } catch {
     return 0;
   }
@@ -97,34 +118,37 @@ function resolveWorkspaceHistoryDir(workspaceId: string): string | null {
   return resolved;
 }
 
-function archivePreviousSnapshot(workspaceId: string, existingRecord: {
-  serverRevision: number;
-  updatedAtIso: string;
-  envelope: unknown;
-}): void {
+async function archivePreviousSnapshot(
+  workspaceId: string,
+  existingRecord: {
+    serverRevision: number;
+    updatedAtIso: string;
+    envelope: unknown;
+  }
+): Promise<void> {
   const histDir = resolveWorkspaceHistoryDir(workspaceId);
   if (!histDir || !Number.isInteger(existingRecord.serverRevision) || existingRecord.serverRevision <= 0) {
     return;
   }
-  fs.mkdirSync(histDir, {recursive: true});
+  await fsp.mkdir(histDir, {recursive: true});
   const snapFile = path.resolve(histDir, `rev-${existingRecord.serverRevision}.enc.json`);
   if (!snapFile.startsWith(histDir + path.sep)) return;
-  if (!fs.existsSync(snapFile)) {
+  if (!(await pathExists(snapFile))) {
     const tmpSnap = `${snapFile}.${crypto.randomBytes(6).toString('hex')}.tmp`;
     try {
-      fs.writeFileSync(tmpSnap, JSON.stringify(existingRecord), 'utf8');
-      fs.renameSync(tmpSnap, snapFile);
+      await fsp.writeFile(tmpSnap, JSON.stringify(existingRecord), 'utf8');
+      await fsp.rename(tmpSnap, snapFile);
     } catch {
       try {
-        if (fs.existsSync(tmpSnap)) fs.unlinkSync(tmpSnap);
+        await fsp.unlink(tmpSnap);
       } catch {
         // ignore cleanup failure
       }
     }
   }
   // Retain only the newest MAX_HISTORY_REVISIONS archived snapshots
-  const entries = fs
-    .readdirSync(histDir)
+  const dirNames = await fsp.readdir(histDir);
+  const entries = dirNames
     .map((name) => {
       const m = /^rev-(\d+)\.enc\.json$/.exec(name);
       return m ? {name, rev: Number(m[1])} : null;
@@ -134,7 +158,7 @@ function archivePreviousSnapshot(workspaceId: string, existingRecord: {
 
   for (const stale of entries.slice(MAX_HISTORY_REVISIONS)) {
     try {
-      fs.unlinkSync(path.resolve(histDir, stale.name));
+      await fsp.unlink(path.resolve(histDir, stale.name));
     } catch {
       // ignore cleanup failures
     }
@@ -239,11 +263,14 @@ async function startServer() {
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(self), microphone=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)'
+    );
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     if (isProduction) {
-      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
       const proto = req.headers['x-forwarded-proto'];
       if (req.secure || proto === 'https') {
         res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -251,11 +278,14 @@ async function startServer() {
     }
     const cspDirectives = [
       "default-src 'self'",
-      isProduction ? "script-src 'self'" : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      isProduction
+        ? "script-src 'self'"
+        : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
       "style-src 'self' 'unsafe-inline'",
       "font-src 'self' data:",
       "img-src 'self' data: blob:",
       "connect-src 'self' https:",
+      "frame-src 'self'",
       "worker-src 'self' blob:",
       "object-src 'none'",
       "base-uri 'self'",
@@ -268,16 +298,48 @@ async function startServer() {
     next();
   });
 
+  // Strict allowlisted CORS for cross-origin static clients (e.g. GitHub Pages)
+  const apiCorsMiddleware: express.RequestHandler = (req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && ALLOWED_ORIGINS.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, If-Match, If-None-Match');
+      res.setHeader('Access-Control-Expose-Headers', 'ETag, Retry-After');
+      res.setHeader('Access-Control-Max-Age', '600');
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+    } else if (req.method === 'OPTIONS') {
+      res.status(403).end();
+      return;
+    }
+    next();
+  };
+
+  app.use('/api/health', apiCorsMiddleware);
+  app.use('/api/cloud', apiCorsMiddleware);
+  app.use('/api/sync', apiCorsMiddleware);
+
   app.get('/api/health', (_req, res) => {
     const syncConfigured = Boolean(process.env.KOSH_SYNC_TOKEN?.trim());
     res.json({
       status: 'ok',
       service: 'kosh-accounting',
       mode: 'offline-first',
+      authProvider: 'first-party-postgresql',
+      cloudBackupSupported: isCloudSqlConfigured(),
       syncEnabled: syncConfigured,
       historySupported: true,
+      opsSupported: true,
+      devicePairingSupported: true,
     });
   });
+
+  // First-party Kosh Cloud Backup & RBAC API (Node.js/Express + PostgreSQL)
+  app.use('/api/cloud', createCloudRouter());
 
   const requireSyncAuth: express.RequestHandler = (req, res, next) => {
     const clientKey = TRUST_PROXY_ENABLED
@@ -309,7 +371,7 @@ async function startServer() {
     next();
   };
 
-  app.get('/api/sync/:workspaceId/history', requireSyncAuth, (req, res) => {
+  app.get('/api/sync/:workspaceId/history', requireSyncAuth, async (req, res) => {
     const workspaceId = req.params.workspaceId ?? '';
     const filePath = resolveWorkspaceSyncFile(workspaceId);
     const histDir = resolveWorkspaceHistoryDir(workspaceId);
@@ -327,13 +389,13 @@ async function startServer() {
     }> = [];
 
     let currentRevision = 0;
-    const addRecordMeta = (recordPath: string, isCurrent: boolean) => {
+    const addRecordMeta = async (recordPath: string, isCurrent: boolean) => {
       try {
-        const stat = fs.statSync(recordPath);
+        const stat = await fsp.stat(recordPath);
         const cacheKey = `${recordPath}|${stat.size}|${stat.mtimeMs}`;
         let cached = snapshotMetaCache.get(cacheKey);
         if (!cached) {
-          const raw = fs.readFileSync(recordPath, 'utf8');
+          const raw = await fsp.readFile(recordPath, 'utf8');
           const parsed = JSON.parse(raw) as {
             serverRevision: number;
             updatedAtIso: string;
@@ -365,17 +427,19 @@ async function startServer() {
       }
     };
 
-    if (fs.existsSync(filePath)) {
-      addRecordMeta(filePath, true);
+    const tasks: Array<Promise<void>> = [];
+    if (await pathExists(filePath)) {
+      tasks.push(addRecordMeta(filePath, true));
     }
-    if (fs.existsSync(histDir)) {
-      const names = fs.readdirSync(histDir).slice(0, MAX_HISTORY_SCAN);
+    if (await pathExists(histDir)) {
+      const names = (await fsp.readdir(histDir)).slice(0, MAX_HISTORY_SCAN);
       for (const name of names) {
         if (/^rev-\d+\.enc\.json$/.test(name)) {
-          addRecordMeta(path.resolve(histDir, name), false);
+          tasks.push(addRecordMeta(path.resolve(histDir, name), false));
         }
       }
     }
+    await Promise.all(tasks);
 
     snapshots.sort((a, b) => b.serverRevision - a.serverRevision);
     res.json({
@@ -385,7 +449,7 @@ async function startServer() {
     });
   });
 
-  app.get('/api/sync/:workspaceId/history/:revision', requireSyncAuth, (req, res) => {
+  app.get('/api/sync/:workspaceId/history/:revision', requireSyncAuth, async (req, res) => {
     const workspaceId = req.params.workspaceId ?? '';
     const revisionParam = req.params.revision ?? '';
     const filePath = resolveWorkspaceSyncFile(workspaceId);
@@ -397,9 +461,9 @@ async function startServer() {
     const targetRev = Number(revisionParam);
 
     // Check current file first in case user selects latest revision
-    if (fs.existsSync(filePath)) {
+    if (await pathExists(filePath)) {
       try {
-        const current = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
+        const current = JSON.parse(await fsp.readFile(filePath, 'utf8')) as {
           serverRevision: number;
           updatedAtIso: string;
           envelope: unknown;
@@ -420,13 +484,13 @@ async function startServer() {
     }
 
     const snapFile = path.resolve(histDir, `rev-${targetRev}.enc.json`);
-    if (!snapFile.startsWith(histDir + path.sep) || !fs.existsSync(snapFile)) {
+    if (!snapFile.startsWith(histDir + path.sep) || !(await pathExists(snapFile))) {
       res.status(404).json({error: `Snapshot revision ${targetRev} not found.`});
       return;
     }
 
     try {
-      const stored = JSON.parse(fs.readFileSync(snapFile, 'utf8')) as {
+      const stored = JSON.parse(await fsp.readFile(snapFile, 'utf8')) as {
         serverRevision: number;
         updatedAtIso: string;
         envelope: unknown;
@@ -443,19 +507,19 @@ async function startServer() {
     }
   });
 
-  app.get('/api/sync/:workspaceId', requireSyncAuth, (req, res) => {
+  app.get('/api/sync/:workspaceId', requireSyncAuth, async (req, res) => {
     const workspaceId = req.params.workspaceId ?? '';
     const filePath = resolveWorkspaceSyncFile(workspaceId);
     if (!filePath) {
       res.status(400).json({error: 'Invalid workspace identifier.'});
       return;
     }
-    if (!fs.existsSync(filePath)) {
+    if (!(await pathExists(filePath))) {
       res.status(404).json({error: 'No encrypted snapshot found for this workspace.'});
       return;
     }
     try {
-      const raw = fs.readFileSync(filePath, 'utf8');
+      const raw = await fsp.readFile(filePath, 'utf8');
       const stored = JSON.parse(raw) as {
         serverRevision: number;
         updatedAtIso: string;
@@ -492,11 +556,11 @@ async function startServer() {
         return;
       }
 
-      await withWorkspaceSyncLock(workspaceId, () => {
-        fs.mkdirSync(SYNC_DATA_DIR, {recursive: true});
+      await withWorkspaceSyncLock(workspaceId, async () => {
+        await fsp.mkdir(SYNC_DATA_DIR, {recursive: true});
 
-        const fileExists = fs.existsSync(filePath);
-        if (!fileExists && countStoredWorkspaces() >= MAX_SYNC_WORKSPACES) {
+        const fileExists = await pathExists(filePath);
+        if (!fileExists && (await countStoredWorkspaces()) >= MAX_SYNC_WORKSPACES) {
           res.status(507).json({
             error: `Sync server workspace limit (${MAX_SYNC_WORKSPACES}) reached.`,
           });
@@ -509,7 +573,7 @@ async function startServer() {
           null;
         if (fileExists) {
           try {
-            existingRecord = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
+            existingRecord = JSON.parse(await fsp.readFile(filePath, 'utf8')) as {
               serverRevision: number;
               updatedAtIso: string;
               envelope: unknown;
@@ -521,7 +585,7 @@ async function startServer() {
                 ? existingRecord.serverRevision
                 : 0;
           } catch {
-            const quarantined = quarantineCorruptSyncFile(filePath);
+            const quarantined = await quarantineCorruptSyncFile(filePath);
             if (!force) {
               res.status(500).json({
                 error: quarantined
@@ -562,7 +626,7 @@ async function startServer() {
         }
 
         if (existingRecord) {
-          archivePreviousSnapshot(workspaceId, existingRecord);
+          await archivePreviousSnapshot(workspaceId, existingRecord);
         }
 
         const nextRevision = currentRevision + 1;
@@ -574,11 +638,11 @@ async function startServer() {
         };
         const tmpPath = `${filePath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
         try {
-          fs.writeFileSync(tmpPath, JSON.stringify(record), 'utf8');
-          fs.renameSync(tmpPath, filePath);
+          await fsp.writeFile(tmpPath, JSON.stringify(record), 'utf8');
+          await fsp.rename(tmpPath, filePath);
         } catch (err) {
           try {
-            if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+            await fsp.unlink(tmpPath);
           } catch {
             // ignore cleanup failure
           }
@@ -595,6 +659,108 @@ async function startServer() {
       });
     }
   );
+
+  // Per-device scoped token pairing & revocation (admin bearer required)
+  app.get('/api/sync/:workspaceId/devices', requireSyncAuth, async (req, res) => {
+    const workspaceId = req.params.workspaceId ?? '';
+    if (!resolveWorkspaceSyncFile(workspaceId)) {
+      res.status(400).json({error: 'Invalid workspace identifier.'});
+      return;
+    }
+    const devices = (await loadPairedDevices(SYNC_DATA_DIR, workspaceId)).map(
+      ({tokenHash: _omit, ...publicFields}) => publicFields
+    );
+    res.json({workspaceId, devices});
+  });
+
+  app.post('/api/sync/:workspaceId/devices', requireSyncAuth, express.json({limit: '16kb'}), async (req, res) => {
+    const workspaceId = req.params.workspaceId ?? '';
+    if (!resolveWorkspaceSyncFile(workspaceId)) {
+      res.status(400).json({error: 'Invalid workspace identifier.'});
+      return;
+    }
+    const label = typeof req.body?.label === 'string' ? req.body.label : 'Counter Device';
+    try {
+      const created = await createPairedDevice(SYNC_DATA_DIR, workspaceId, label);
+      const {tokenHash: _omit, ...publicDevice} = created.device;
+      res.status(201).json({
+        device: publicDevice,
+        token: created.rawToken,
+        pairingPayload: created.pairingPayload,
+      });
+    } catch (err) {
+      res.status(400).json({error: err instanceof Error ? err.message : 'Unable to pair device.'});
+    }
+  });
+
+  app.delete('/api/sync/:workspaceId/devices/:deviceId', requireSyncAuth, async (req, res) => {
+    const workspaceId = req.params.workspaceId ?? '';
+    const deviceId = req.params.deviceId ?? '';
+    const revoked = await revokePairedDevice(SYNC_DATA_DIR, workspaceId, deviceId);
+    if (!revoked) {
+      res.status(404).json({error: 'Active paired device not found.'});
+      return;
+    }
+    res.json({revoked: true, deviceId});
+  });
+
+  // Encrypted append-only delta op-log (accepts master token OR valid scoped device token)
+  const requireDeviceOrMasterAuth: express.RequestHandler = async (req, res, next) => {
+    const workspaceId = req.params.workspaceId ?? '';
+    const masterToken = process.env.KOSH_SYNC_TOKEN?.trim();
+    if (masterToken && timingSafeBearerMatch(req.headers.authorization, masterToken)) {
+      next();
+      return;
+    }
+    const paired = await verifyPairedDeviceBearer(SYNC_DATA_DIR, workspaceId, req.headers.authorization);
+    if (paired) {
+      res.locals.pairedDeviceId = paired.deviceId;
+      next();
+      return;
+    }
+    res.status(401).json({error: 'Invalid or revoked device/sync Bearer token.'});
+  };
+
+  app.get('/api/sync/:workspaceId/ops', requireDeviceOrMasterAuth, async (req, res) => {
+    const workspaceId = req.params.workspaceId ?? '';
+    if (!resolveWorkspaceSyncFile(workspaceId)) {
+      res.status(400).json({error: 'Invalid workspace identifier.'});
+      return;
+    }
+    const since = Number.isInteger(Number(req.query.since)) ? Math.max(0, Number(req.query.since)) : 0;
+    const ops = await readEncryptedOps(SYNC_DATA_DIR, workspaceId, since);
+    const latestSeq = ops.length > 0 ? (ops[ops.length - 1]?.serverSeq ?? since) : since;
+    res.json({workspaceId, since, latestSeq, ops});
+  });
+
+  app.post('/api/sync/:workspaceId/ops', requireDeviceOrMasterAuth, express.json({limit: '1mb'}), async (req, res) => {
+    const workspaceId = req.params.workspaceId ?? '';
+    if (!resolveWorkspaceSyncFile(workspaceId)) {
+      res.status(400).json({error: 'Invalid workspace identifier.'});
+      return;
+    }
+    const body = req.body as Record<string, unknown> | undefined;
+    const deviceId =
+      typeof res.locals.pairedDeviceId === 'string'
+        ? res.locals.pairedDeviceId
+        : typeof body?.deviceId === 'string'
+          ? body.deviceId
+          : 'admin';
+    await withWorkspaceSyncLock(`ops:${workspaceId}`, async () => {
+      try {
+        const result = await appendEncryptedOp(SYNC_DATA_DIR, workspaceId, {
+          clientOpId: typeof body?.clientOpId === 'string' ? body.clientOpId : '',
+          deviceId,
+          iv: typeof body?.iv === 'string' ? body.iv : '',
+          salt: typeof body?.salt === 'string' ? body.salt : '',
+          ciphertext: typeof body?.ciphertext === 'string' ? body.ciphertext : '',
+        });
+        res.status(result.duplicate ? 200 : 201).json(result);
+      } catch (err) {
+        res.status(400).json({error: err instanceof Error ? err.message : 'Invalid encrypted op.'});
+      }
+    });
+  });
 
   // Convert body-parser errors (oversized/malformed JSON) into clean JSON responses
   app.use('/api/sync', (err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {

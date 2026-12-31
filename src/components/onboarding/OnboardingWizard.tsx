@@ -4,14 +4,10 @@ import {
   ArrowRight,
   Building2,
   CheckCircle2,
-  Copy,
-  Download,
   KeyRound,
   Plus,
   Store,
-  Trash2,
   Upload,
-  UserPlus,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -27,12 +23,9 @@ import { tx } from '../../core/i18n';
 import { verifyAndPrepareRestore } from '../../core/irdEngine';
 import { parseStrictAmount } from '../../core/money';
 import {
-  ALL_STAFF_ROLES,
   decryptBackupPayload,
   type EncryptedBackupEnvelope,
   generateRecoveryKey,
-  getStaffRoleLabel,
-  getStaffRoleSummary,
   IMPORT_LIMITS,
   isEncryptedBackupEnvelope,
   safeJsonParse,
@@ -44,7 +37,8 @@ import type {
   Language,
   TaxSlabScheme,
 } from '../../core/types';
-import { Button, DualDateField, SelectField, StatusLabel, TextField } from '../ui';
+import { Button, DualDateField, SelectField, TextField } from '../ui';
+import { OnboardingSteps234 } from './OnboardingSteps234';
 
 export interface OnboardingStaffDraft {
   id: string;
@@ -635,334 +629,53 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             </div>
           )}
 
-          {step === 2 && (
-            <div className="space-y-4">
-              <div className="border-b border-border-hairline pb-3">
-                <h2 className="text-base font-semibold text-ink-primary">
-                  {tx(language, 'Step 2 · Fiscal Year & Opening Balances', 'चरण २ · आर्थिक वर्ष र सुरु मौज्दात')}
-                </h2>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  {tx(
-                    language,
-                    'Enter opening Cash and Bank amounts only if migrating existing balances. Leave at 0 to start completely empty.',
-                    'पहिलेको मौज्दात भए मात्र नगद/बैंक रकम राख्नुहोस्। शून्यबाट सुरु गर्न ० छोड्नुहोस्।'
-                  )}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-lg border border-border-hairline bg-surface-muted space-y-1 text-xs">
-                  <p className="text-ink-muted">{tx(language, 'Detected Fiscal Year', 'आर्थिक वर्ष')}</p>
-                  <p className="text-base font-semibold font-mono tabular-nums text-ink-primary">
-                    FY {bsInfo.fy}
-                  </p>
-                  <p className="text-ink-muted font-mono">{bsInfo.bs?.display ?? activeDateAd}</p>
-                  {bsInfo.bs && (
-                    <p className="text-ink-secondary pt-0.5 leading-snug">
-                      {getFiscalYearRuleNote(bsInfo.bs, bsInfo.fy, language)}
-                    </p>
-                  )}
-                </div>
-                <SelectField
-                  id="onb-slab"
-                  label={tx(language, 'Payroll Tax Schedule', 'तलब आयकर तालिका')}
-                  value={taxSlabScheme}
-                  onChange={(e) => {
-                    setSlabTouched(true);
-                    setTaxSlabScheme(e.target.value as TaxSlabScheme);
-                  }}
-                >
-                  <option value="FY_2083_84_UNIFIED">
-                    {tx(language, 'FY 2083/84 Unified (10L–40L · 1%–29%)', 'आ.व. २०८३/८४ एकीकृत (१०–४० लाख)')}
-                  </option>
-                  <option value="FY_2082_83_CLASSIC">
-                    {tx(language, 'FY 2082/83 Classic (5L/6L · 1%–39%)', 'आ.व. २०८२/८३ पुरानो (५/६ लाख)')}
-                  </option>
-                </SelectField>
-                <TextField
-                  id="onb-open-cash"
-                  label={tx(language, 'Opening Cash in Hand (NPR)', 'सुरुको नगद मौज्दात (रु)')}
-                  inputMode="decimal"
-                  value={openingCash}
-                  onChange={(e) => setOpeningCash(fromDevanagariDigits(e.target.value))}
-                  className="font-mono tabular-nums"
-                />
-                <TextField
-                  id="onb-open-bank"
-                  label={tx(language, 'Opening Bank Balance (NPR)', 'सुरुको बैंक मौज्दात (रु)')}
-                  inputMode="decimal"
-                  value={openingBank}
-                  onChange={(e) => setOpeningBank(fromDevanagariDigits(e.target.value))}
-                  className="font-mono tabular-nums"
-                />
-              </div>
-
-              <div className="p-3.5 rounded-lg border border-border-hairline bg-surface-muted flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-ink-secondary">
-                  {tx(language, 'Opening Owner Capital (GL 3010)', 'सुरुको पुँजी (GL 3010)')}
-                </span>
-                <span className="font-mono font-semibold tabular-nums text-ink-primary">
-                  NPR {parsedOpening.total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-              <p className="text-xs text-ink-muted">
-                {tx(
-                  language,
-                  'Starting clean: 0 invoices, 0 purchases, 0 inventory items, standard Nepal Chart of Accounts ready.',
-                  'सफा सुरुवात: ० बीजक, ० खरिद, ० सामान, मानक नेपाल खाता सूची तयार।'
-                )}
-              </p>
-            </div>
-          )}
-
-          {step === 3 && (
-            <div className="space-y-4">
-              <div className="border-b border-border-hairline pb-3">
-                <h2 className="text-base font-semibold text-ink-primary">
-                  {tx(language, 'Step 3 · Register Owner & Security PIN', 'चरण ३ · मालिक खाता र सुरक्षा पिन')}
-                </h2>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  {tx(
-                    language,
-                    'Your PIN is hashed locally using salted PBKDF2-SHA256 (120,000 iterations) and activates multi-staff role protection.',
-                    'तपाईंको पिन PBKDF2-SHA256 द्वारा सुरक्षित गरी कर्मचारी भूमिका नियन्त्रण सक्रिय गरिन्छ।'
-                  )}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2">
-                  <TextField
-                    id="onb-owner-name"
-                    label={tx(language, 'Owner Full Name *', 'मालिकको पूरा नाम *')}
-                    value={ownerName}
-                    onChange={(e) => setOwnerName(e.target.value)}
-                    placeholder={tx(language, 'e.g. Saroj Poudel', 'उदा. सरोज पौडेल')}
-                  />
-                </div>
-                <TextField
-                  id="onb-owner-pin"
-                  label={tx(language, 'Owner PIN (4–6 digits) *', 'मालिक पिन (४–६ अंक) *')}
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={ownerPin}
-                  onChange={(e) => setOwnerPin(fromDevanagariDigits(e.target.value).replace(/\D/g, '').slice(0, 6))}
-                  placeholder="••••"
-                  className="font-mono"
-                />
-                <TextField
-                  id="onb-owner-pin-confirm"
-                  label={tx(language, 'Confirm Owner PIN *', 'पिन पुष्टि *')}
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={ownerPinConfirm}
-                  onChange={(e) => setOwnerPinConfirm(fromDevanagariDigits(e.target.value).replace(/\D/g, '').slice(0, 6))}
-                  placeholder="••••"
-                  className="font-mono"
-                />
-                <SelectField
-                  id="onb-autolock"
-                  label={tx(language, 'Auto-Lock Timeout', 'स्वतः लक समय')}
-                  value={autoLockMinutes}
-                  onChange={(e) => setAutoLockMinutes(e.target.value)}
-                >
-                  <option value="2">{tx(language, '2 minutes idle', '२ मिनेट')}</option>
-                  <option value="5">{tx(language, '5 minutes idle', '५ मिनेट')}</option>
-                  <option value="10">{tx(language, '10 minutes idle (Recommended)', '१० मिनेट (सिफारिस)')}</option>
-                  <option value="15">{tx(language, '15 minutes idle', '१५ मिनेट')}</option>
-                  <option value="30">{tx(language, '30 minutes idle', '३० मिनेट')}</option>
-                  <option value="60">{tx(language, '60 minutes idle', '६० मिनेट')}</option>
-                </SelectField>
-                <div className="flex items-end">
-                  <button
-                    type="button"
-                    aria-pressed={lockOnHide}
-                    onClick={() => setLockOnHide((v) => !v)}
-                    className={`w-full min-h-11 px-3 rounded-md border text-xs font-medium text-left transition-colors ${
-                      lockOnHide
-                        ? 'border-teal-600 dark:border-teal-500 bg-teal-50/70 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200'
-                        : 'border-border-strong bg-surface-panel text-ink-secondary'
-                    }`}
-                  >
-                    {lockOnHide
-                      ? tx(language, 'Lock on tab hide: ON', 'ट्याब लुक्दा लक: सक्रिय')
-                      : tx(language, 'Lock on tab hide: OFF', 'ट्याब लुक्दा लक: बन्द')}
-                  </button>
-                </div>
-              </div>
-
-              {recoveryKey && (
-                <div className="p-3.5 rounded-lg border border-status-caution-border bg-amber-50/70 dark:bg-amber-950/30 space-y-2 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-status-caution">
-                      {tx(language, 'One-Time Owner Recovery Key', 'एकपटक मात्र देखिने रिकभरी की')}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          void navigator.clipboard?.writeText(recoveryKey).then(() => {
-                            setRecoveryCopied(true);
-                            window.setTimeout(() => setRecoveryCopied(false), 2000);
-                          });
-                        }}
-                      >
-                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                        {recoveryCopied ? tx(language, 'Copied', 'कपी भयो') : tx(language, 'Copy', 'कपी')}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          const content = `Kosh Owner Recovery Key\nBusiness: ${legalName || 'Kosh'}\nPAN: ${panVatNo || '-'}\nKey: ${recoveryKey}\nKeep offline to reset a forgotten Owner PIN.`;
-                          const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-                          const url = URL.createObjectURL(blob);
-                          const a = document.createElement('a');
-                          a.href = url;
-                          a.download = `kosh-recovery-${panVatNo || 'key'}.txt`;
-                          a.click();
-                          URL.revokeObjectURL(url);
-                        }}
-                      >
-                        <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                        .txt
-                      </Button>
-                    </div>
-                  </div>
-                  <p className="font-mono text-sm font-bold tracking-wide text-ink-primary select-all">
-                    {recoveryKey}
-                  </p>
-                  <p className="text-status-caution">
-                    {tx(
-                      language,
-                      'Saved only as a salted hash. Keep this offline to reset a forgotten Owner PIN.',
-                      'ह्यास मात्र सुरक्षित हुन्छ। मालिक पिन बिर्सिएमा रिसेट गर्न सुरक्षित राख्नुहोस्।'
-                    )}
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-
-          {step === 4 && (
-            <div className="space-y-4">
-              <div className="border-b border-border-hairline pb-3">
-                <h2 className="text-base font-semibold text-ink-primary">
-                  {tx(language, 'Step 4 · Add Staff (Optional) & Launch', 'चरण ४ · कर्मचारी थप्नुहोस् (ऐच्छिक) र सुरु')}
-                </h2>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  {tx(
-                    language,
-                    'Add Cashier, Accountant, or Auditor PIN accounts now, or skip and manage them anytime under Settings → Security & Roles.',
-                    'अहिले क्यासियर, लेखापाल वा अडिटर थप्नुहोस्, वा पछि सेटिङ → सुरक्षा र भूमिका बाट थप्नुहोस्।'
-                  )}
-                </p>
-              </div>
-
-              {/* Add staff inline */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                <div className="sm:col-span-4">
-                  <TextField
-                    id="onb-staff-name"
-                    label={tx(language, 'Staff Name', 'कर्मचारीको नाम')}
-                    value={staffNameDraft}
-                    onChange={(e) => setStaffNameDraft(e.target.value)}
-                    placeholder={tx(language, 'e.g. Sita Rai', 'उदा. सीता राई')}
-                  />
-                </div>
-                <div className="sm:col-span-3">
-                  <SelectField
-                    id="onb-staff-role"
-                    label={tx(language, 'Role', 'भूमिका')}
-                    value={staffRoleDraft}
-                    onChange={(e) => setStaffRoleDraft(e.target.value as StaffRole)}
-                  >
-                    {ALL_STAFF_ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {getStaffRoleLabel(r, language)}
-                      </option>
-                    ))}
-                  </SelectField>
-                </div>
-                <div className="sm:col-span-3">
-                  <TextField
-                    id="onb-staff-pin"
-                    label={tx(language, 'Unique PIN', 'फरक पिन')}
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={staffPinDraft}
-                    onChange={(e) => setStaffPinDraft(fromDevanagariDigits(e.target.value).replace(/\D/g, '').slice(0, 6))}
-                    placeholder="4–6 digits"
-                    className="font-mono"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <Button type="button" size="sm" variant="secondary" className="w-full h-11" onClick={handleAddStaffDraft}>
-                    <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                    {tx(language, 'Add', 'थप')}
-                  </Button>
-                </div>
-              </div>
-
-              <p className="text-xs text-ink-muted">
-                {getStaffRoleSummary(staffRoleDraft, language)}
-              </p>
-
-              {/* Team preview */}
-              <div className="divide-y divide-border-hairline border border-border-hairline rounded-lg overflow-hidden text-xs">
-                <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-teal-50/40 dark:bg-teal-950/20">
-                  <div>
-                    <p className="font-semibold text-ink-primary">{ownerName}</p>
-                    <p className="text-ink-muted">{getStaffRoleLabel('OWNER', language)}</p>
-                  </div>
-                  <StatusLabel tone="positive" showIcon={false}>
-                    {tx(language, 'Primary Owner', 'मुख्य मालिक')}
-                  </StatusLabel>
-                </div>
-                {staffList.map((s) => (
-                  <div key={s.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
-                    <div>
-                      <p className="font-medium text-ink-primary">{s.name}</p>
-                      <p className="text-ink-muted">{getStaffRoleLabel(s.role, language)}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setStaffList((prev) => prev.filter((item) => item.id !== s.id))}
-                      aria-label={`Remove ${s.name}`}
-                      className="p-1.5 text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 rounded"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              {/* Final summary */}
-              <div className="p-3.5 rounded-lg border border-border-hairline bg-surface-muted grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <div>
-                  <p className="text-ink-muted">{tx(language, 'Business', 'व्यवसाय')}</p>
-                  <p className="font-semibold text-ink-primary">{legalName}</p>
-                  <p className="font-mono text-ink-secondary">
-                    PAN {panVatNo} · {isVatRegistered ? 'VAT 13%' : 'PAN-Only'} · FY {bsInfo.fy}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-ink-muted">{tx(language, 'Opening Capital', 'सुरुको पुँजी')}</p>
-                  <p className="font-semibold font-mono tabular-nums text-ink-primary">
-                    NPR {parsedOpening.total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </p>
-                  <p className="text-ink-secondary tabular-nums">
-                    {1 + staffList.length} {tx(language, 'account(s) ready', 'खाता तयार')}
-                  </p>
-                </div>
-              </div>
-            </div>
+          {(step === 2 || step === 3 || step === 4) && (
+            <OnboardingSteps234
+              step={step}
+              language={language}
+              bsInfo={bsInfo}
+              activeDateAd={activeDateAd}
+              taxSlabScheme={taxSlabScheme}
+              onSelectTaxSlab={(scheme) => {
+                setSlabTouched(true);
+                setTaxSlabScheme(scheme);
+              }}
+              openingCash={openingCash}
+              onChangeOpeningCash={setOpeningCash}
+              openingBank={openingBank}
+              onChangeOpeningBank={setOpeningBank}
+              parsedOpeningTotal={parsedOpening.total}
+              ownerName={ownerName}
+              onChangeOwnerName={setOwnerName}
+              ownerPin={ownerPin}
+              onChangeOwnerPin={setOwnerPin}
+              ownerPinConfirm={ownerPinConfirm}
+              onChangeOwnerPinConfirm={setOwnerPinConfirm}
+              autoLockMinutes={autoLockMinutes}
+              onChangeAutoLockMinutes={setAutoLockMinutes}
+              lockOnHide={lockOnHide}
+              onToggleLockOnHide={() => setLockOnHide((v) => !v)}
+              recoveryKey={recoveryKey}
+              recoveryCopied={recoveryCopied}
+              onCopyRecoveryKey={() => {
+                void navigator.clipboard?.writeText(recoveryKey).then(() => {
+                  setRecoveryCopied(true);
+                  window.setTimeout(() => setRecoveryCopied(false), 2000);
+                });
+              }}
+              legalName={legalName}
+              panVatNo={panVatNo}
+              isVatRegistered={isVatRegistered}
+              staffNameDraft={staffNameDraft}
+              onChangeStaffNameDraft={setStaffNameDraft}
+              staffRoleDraft={staffRoleDraft}
+              onChangeStaffRoleDraft={setStaffRoleDraft}
+              staffPinDraft={staffPinDraft}
+              onChangeStaffPinDraft={setStaffPinDraft}
+              staffList={staffList}
+              onAddStaffDraft={handleAddStaffDraft}
+              onRemoveStaffDraft={(id) => setStaffList((prev) => prev.filter((item) => item.id !== id))}
+            />
           )}
 
           {error && (

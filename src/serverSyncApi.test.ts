@@ -61,6 +61,7 @@ function startSyncServer(port: number, dataDir: string, token: string): ChildPro
       NODE_ENV: 'production',
       KOSH_SYNC_DATA_DIR: dataDir,
       KOSH_SYNC_TOKEN: token,
+      KOSH_ALLOWED_ORIGINS: 'https://kosh-owner.github.io',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -98,12 +99,33 @@ test('sync server HTTP API enforces auth, revision concurrency, validation, hist
   const healthRes = await fetch(`${baseUrl}/api/health`);
   assert.equal(healthRes.status, 200);
   assert.equal(healthRes.headers.get('x-content-type-options'), 'nosniff');
-  assert.equal(healthRes.headers.get('cross-origin-opener-policy'), 'same-origin');
+  assert.equal(healthRes.headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
   assert.match(healthRes.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
-  const health = (await healthRes.json()) as { status: string; syncEnabled: boolean; historySupported: boolean };
+  assert.doesNotMatch(healthRes.headers.get('content-security-policy') ?? '', /firebase|google/i);
+  const health = (await healthRes.json()) as { status: string; syncEnabled: boolean; historySupported: boolean; authProvider?: string; cloudBackupSupported?: boolean };
   assert.equal(health.status, 'ok');
   assert.equal(health.syncEnabled, true);
   assert.equal(health.historySupported, true);
+  assert.equal(health.authProvider, 'first-party-postgresql');
+
+  // Strict allowlisted CORS preflight for GitHub Pages origin vs rejected unknown origin
+  const corsOk = await fetch(`${baseUrl}/api/cloud/auth/login`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://kosh-owner.github.io', 'Access-Control-Request-Method': 'POST' },
+  });
+  assert.equal(corsOk.status, 204);
+  assert.equal(corsOk.headers.get('access-control-allow-origin'), 'https://kosh-owner.github.io');
+
+  const corsDeny = await fetch(`${baseUrl}/api/cloud/auth/login`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://attacker.example', 'Access-Control-Request-Method': 'POST' },
+  });
+  assert.equal(corsDeny.status, 403);
+  assert.equal(corsDeny.headers.get('access-control-allow-origin'), null);
+
+  // Cloud routes must fail closed (503 if Cloud SQL unset in isolated test, or 401 without session token)
+  const cloudUnauth = await fetch(`${baseUrl}/api/cloud/me`);
+  assert.ok(cloudUnauth.status === 401 || cloudUnauth.status === 503);
 
   // 2. Auth enforcement (missing & wrong token)
   const unauthRes = await fetch(`${baseUrl}/api/sync/shop_a`);

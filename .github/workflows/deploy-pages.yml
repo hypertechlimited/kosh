@@ -48,18 +48,31 @@ jobs:
       - name: TypeScript check
         run: npm run lint
 
+      - name: Strict core TypeScript check
+        run: npm run check:strict-core
+
+      - name: Strict TypeScript ratchet
+        run: npm run check:strict
+
       - name: ESLint (hooks + a11y)
         run: npm run lint:eslint
 
       - name: Design system anti-slop rules
         run: npm run design
 
+      - name: Code health & file-size ratchet
+        run: npm run health
+
       - name: Documentation integrity check
         run: npm run check:docs
+
+      - name: Server syntax check
+        run: node --check server.ts
 
       - name: Build static PWA bundle for GitHub Pages
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
+          VITE_CLOUD_API_BASE_URL: ${{ vars.VITE_CLOUD_API_BASE_URL }}
         run: npm run build
 
       - name: Bundle budget

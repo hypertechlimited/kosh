@@ -2,12 +2,16 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const MAX_JS_CHUNK_KB = 420;
+// Tightened 420 -> 300 KB after isolating plugins-engine into its own lazy chunk (257 KB).
+const MAX_JS_CHUNK_KB = 300;
 // Adjusted 2010 -> 2050 (+40 KB) for Wave D lazy-loaded modules, 2050 -> 2160 (+110 KB) for Wave E,
 // Adjusted 2220 -> 2320 (+100 KB) for Wave G (12 vertical plugins, 5 engines, OperationsHubView),
-// and 2320 -> 2345 (+25 KB) for Wave H: pooled worker sandbox, circuit breakers, capability-scoped
-// snapshots, granular vertical RBAC, 12-preset onboarding parity, and Propose->Review->Post GL bridge.
-const MAX_JS_TOTAL_KB = 2345;
+// Adjusted 2320 -> 2345 (+25 KB) for Wave H, 2345 -> 2355 (+10 KB) for multi-user DEK vault,
+// and 2355 -> 2365 (+10 KB) for WebAuthn PRF biometric vault, Plugin Platform v2 governance,
+// dirty-collection tracking, and multi-counter bill-series partitioning;
+// and 2365 -> 2475 (+110 KB) for the lazy-loaded firebase-vendor Auth chunk (31.7 KB gzip)
+// backing first-party Kosh Cloud Backup & server-enforced RBAC.
+const MAX_JS_TOTAL_KB = 2475;
 const MAX_WORKER_JS_KB = 40;
 const MAX_FONTS_KB = 250;
 const MAX_IMAGES_KB = 200;

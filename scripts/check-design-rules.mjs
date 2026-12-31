@@ -29,14 +29,14 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const SRC = join(ROOT, 'src');
 
 const SUB_12PX_ALLOWLIST = new Set([
-  'src/components/invoices/InvoicePrintModal.tsx',
+  'src/components/invoices/InvoiceDocumentSheet.tsx',
   'src/components/purchases/PayslipModal.tsx',
   'src/components/pos/CashierZReportModal.tsx',
 ]);
 
 const RAW_TABLE_ALLOWLIST = new Set([
   'src/components/ui/DataTable.tsx',
-  'src/components/invoices/InvoicePrintModal.tsx',
+  'src/components/invoices/InvoiceDocumentSheet.tsx',
   'src/components/purchases/PayslipModal.tsx',
 ]);
 

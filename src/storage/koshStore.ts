@@ -5,17 +5,31 @@ import {
   type CbmsQueue,
   type CbmsQueueItem,
 } from '../core/cbmsQueue';
-import { DEFAULT_NEPAL_ACCOUNTS } from '../core/doubleEntry';
 import { safeJsonParse } from '../core/security';
 import { createEmptyKoshState } from '../core/emptyLedger';
 import { KoshLedgerState } from '../core/types';
 import {
   clearWorkspaceAtRestKey,
+  clearWorkspaceDekBundle,
   getWorkspaceAtRestKey,
   isSealedIdbRecord,
   sealIdbPayload,
   unsealIdbPayload,
 } from './ledgerCrypto';
+import {
+  checkRevisionConflict,
+  computeChecksum,
+  hydrateCompatibleState,
+  makeEnvelope,
+  reconcileSeqByFy,
+  stableStringify,
+  type StoredEnvelope,
+} from './ledgerMigration';
+import {
+  clearCollectionTracker,
+  commitCollectionSnapshots,
+  selectDirtyCollections,
+} from './collectionDirtyTracker';
 import {
   DEFAULT_WORKSPACE_ID,
   addSnapshotToVault,
@@ -65,199 +79,36 @@ export {
 } from './workspaceRegistry';
 export {
   clearWorkspaceAtRestKey,
+  clearWorkspaceDekBundle,
+  DEK_BUNDLE_FORMAT,
   deriveAndCacheWorkspaceKey,
   generateAtRestSaltBase64,
   getWorkspaceAtRestKey,
   isSealedIdbRecord,
+  loadWorkspaceDekBundle,
+  provisionWorkspaceDekForUsers,
+  removeUserDekSlot,
+  saveWorkspaceDekBundle,
+  SEALED_IDB_FORMAT,
   sealIdbPayload,
+  unlockWorkspaceAtRestKey,
   unsealIdbPayload,
+  wrapActiveDekForUser,
+  type DekUnwrapResult,
+  type UnlockAtRestKeyResult,
+  type WorkspaceDekBundle,
+  type WrappedDekSlot,
 } from './ledgerCrypto';
+export {
+  checkRevisionConflict,
+  computeChecksum,
+  hydrateCompatibleState,
+  makeEnvelope,
+  stableStringify,
+  type StoredEnvelope,
+};
 
-const LEDGER_SCHEMA_VERSION = 3;
-
-const FY_SEQ_REF_PATTERN = /-(\d{4}\/\d{2})-(\d+)$/;
-
-function reconcileSeqByFy(
-  counters: Record<string, number> | undefined,
-  refs: Array<string | undefined>
-): Record<string, number> {
-  const result: Record<string, number> = { ...(counters ?? {}) };
-  for (const ref of refs) {
-    const match = FY_SEQ_REF_PATTERN.exec(ref ?? '');
-    if (!match) continue;
-    const fy = match[1];
-    const seq = Number(match[2]);
-    if (fy && Number.isInteger(seq) && seq > 0 && seq >= (result[fy] ?? 1)) {
-      result[fy] = seq + 1;
-    }
-  }
-  return result;
-}
-
-function reconcileNextAssetSeq(
-  current: number | undefined,
-  assets: Array<{ assetCode?: string }>
-): number {
-  let max = 0;
-  for (const asset of assets ?? []) {
-    const match = /(\d+)$/.exec(asset?.assetCode ?? '');
-    if (match) {
-      const num = Number(match[1]);
-      if (Number.isInteger(num) && num > max) max = num;
-    }
-  }
-  return Math.max(current ?? 0, max + 1);
-}
-
-export function hydrateCompatibleState(raw: KoshLedgerState): KoshLedgerState {
-  const seeded = createEmptyKoshState();
-  const existingAccounts = Array.isArray(raw.accounts) ? raw.accounts : [];
-  const mergedAccounts = [...existingAccounts];
-  for (const defAcc of DEFAULT_NEPAL_ACCOUNTS) {
-    if (!mergedAccounts.some((a) => a.code === defAcc.code)) {
-      mergedAccounts.push(defAcc);
-    }
-  }
-  mergedAccounts.sort((a, b) => a.code.localeCompare(b.code));
-
-  const invoices = Array.isArray(raw.invoices) ? raw.invoices : seeded.invoices;
-  const quotations = Array.isArray(raw.quotations) ? raw.quotations : [];
-  const creditNotes = Array.isArray(raw.creditNotes) ? raw.creditNotes : [];
-  const debitNotes = Array.isArray(raw.debitNotes) ? raw.debitNotes : [];
-  const purchases = Array.isArray(raw.purchases) ? raw.purchases : seeded.purchases;
-  const udharoSettlements = Array.isArray(raw.udharoSettlements)
-    ? raw.udharoSettlements
-    : seeded.udharoSettlements;
-  const payrollRecords = Array.isArray(raw.payrollRecords) ? raw.payrollRecords : [];
-  const stockMovements = Array.isArray(raw.stockMovements) ? raw.stockMovements : seeded.stockMovements;
-  const fixedAssets = Array.isArray(raw.fixedAssets) ? raw.fixedAssets : seeded.fixedAssets;
-  const journalEntries = Array.isArray(raw.journalEntries) ? raw.journalEntries : seeded.journalEntries;
-
-  return {
-    ...seeded,
-    ...raw,
-    version: 3,
-    company: {
-      ...seeded.company,
-      ...raw.company,
-      taxSlabScheme: raw.company?.taxSlabScheme ?? 'FY_2083_84_UNIFIED',
-      blockOverCreditLimit: raw.company?.blockOverCreditLimit ?? false,
-    },
-    accounts: mergedAccounts,
-    inventory: Array.isArray(raw.inventory) ? raw.inventory : seeded.inventory,
-    stockMovements,
-    quotations,
-    debitNotes,
-    fixedAssets,
-    payrollRecords,
-    bankReconEntries: Array.isArray(raw.bankReconEntries) ? raw.bankReconEntries : [],
-    pdcCheques: Array.isArray(raw.pdcCheques) ? raw.pdcCheques : [],
-    advances: Array.isArray(raw.advances) ? raw.advances : [],
-    nextAdvanceSeqByFy: reconcileSeqByFy(
-      raw.nextAdvanceSeqByFy,
-      (Array.isArray(raw.advances) ? raw.advances : []).map((a) => a.advanceNo)
-    ),
-    closedFiscalYears: Array.isArray(raw.closedFiscalYears) ? raw.closedFiscalYears : [],
-    recurringTemplates: Array.isArray(raw.recurringTemplates) ? raw.recurringTemplates : [],
-    daybookClosings: Array.isArray(raw.daybookClosings) ? raw.daybookClosings : [],
-    autoBackupPolicy: raw.autoBackupPolicy ?? {
-      schedule: 'ON_DAYBOOK_CLOSE',
-      everyNVouchers: 15,
-      maxSnapshots: 14,
-      vouchersSinceLastSnapshot: 0,
-    },
-    importedBankRefs: Array.isArray(raw.importedBankRefs) ? raw.importedBankRefs : [],
-    nextInvoiceSeqByFy: reconcileSeqByFy(
-      raw.nextInvoiceSeqByFy,
-      invoices.map((i) => i.billNo)
-    ),
-    nextQuotationSeqByFy: reconcileSeqByFy(
-      raw.nextQuotationSeqByFy,
-      quotations.map((q) => q.quotationNo)
-    ),
-    nextCreditNoteSeqByFy: reconcileSeqByFy(
-      raw.nextCreditNoteSeqByFy,
-      creditNotes.map((c) => c.creditNoteNo)
-    ),
-    nextDebitNoteSeqByFy: reconcileSeqByFy(
-      raw.nextDebitNoteSeqByFy,
-      debitNotes.map((d) => d.debitNoteNo)
-    ),
-    nextPurchaseSeqByFy: reconcileSeqByFy(
-      raw.nextPurchaseSeqByFy,
-      purchases.map((p) => p.billRefNo)
-    ),
-    nextUdharoSeqByFy: reconcileSeqByFy(
-      raw.nextUdharoSeqByFy,
-      udharoSettlements.map((u) => u.receiptNo)
-    ),
-    nextPayrollSeqByFy: reconcileSeqByFy(
-      raw.nextPayrollSeqByFy,
-      payrollRecords.map((p) => p.payrollNo)
-    ),
-    nextStockAdjSeqByFy: reconcileSeqByFy(
-      raw.nextStockAdjSeqByFy,
-      stockMovements.map((m) => m.referenceNo)
-    ),
-    nextVoucherSeqByFy: reconcileSeqByFy(
-      raw.nextVoucherSeqByFy,
-      journalEntries.map((j) => j.voucherNo)
-    ),
-    nextAssetSeq: reconcileNextAssetSeq(raw.nextAssetSeq, fixedAssets),
-  };
-}
-
-export function stableStringify(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => stableStringify(item)).join(',')}]`;
-  }
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`).join(',')}}`;
-}
-
-export async function computeChecksum(value: unknown): Promise<string> {
-  const data = new TextEncoder().encode(stableStringify(value));
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-export interface StoredEnvelope {
-  schemaVersion: number;
-  savedAt: string;
-  tabId: string;
-  revision?: number;
-  checksum: string;
-  state: KoshLedgerState;
-}
-
-export async function makeEnvelope(
-  state: KoshLedgerState,
-  tabId: string,
-  savedAt: string,
-  revision?: number
-): Promise<StoredEnvelope> {
-  return {
-    schemaVersion: LEDGER_SCHEMA_VERSION,
-    savedAt,
-    tabId,
-    ...(typeof revision === 'number' ? { revision } : {}),
-    checksum: await computeChecksum(state),
-    state,
-  };
-}
-
-export function checkRevisionConflict(
-  expectedRevision: number | undefined,
-  currentRevision: number
-): boolean {
-  if (expectedRevision === undefined) return false;
-  return currentRevision > expectedRevision;
-}
+// Pure migration, reconciliation, and checksum helpers live in ./ledgerMigration.ts
 
 const inMemoryLocks = new Map<string, Promise<unknown>>();
 
@@ -824,6 +675,9 @@ export async function saveKoshState(
     };
 
     const keyEntry = getWorkspaceAtRestKey(workspaceId);
+    const dirtyCols = selectDirtyCollections(workspaceId, entities, {
+      forceAll: options?.force === true,
+    });
     const storedManifest = keyEntry
       ? await sealIdbPayload(manifestEnvelope, keyEntry.key, keyEntry.saltBase64)
       : manifestEnvelope;
@@ -832,7 +686,7 @@ export async function saveKoshState(
       : envelope;
     const sealedEntities = new Map<SplitEntityCollectionKey, unknown>();
     if (keyEntry) {
-      for (const col of SPLIT_ENTITY_COLLECTIONS) {
+      for (const col of dirtyCols) {
         sealedEntities.set(col, await sealIdbPayload(entities[col], keyEntry.key, keyEntry.saltBase64));
       }
     }
@@ -847,7 +701,7 @@ export async function saveKoshState(
         const store = tx.objectStore(STORE_NAME);
         if (db.objectStoreNames.contains(ENTITY_STORE_NAME)) {
           const entityStore = tx.objectStore(ENTITY_STORE_NAME);
-          for (const col of SPLIT_ENTITY_COLLECTIONS) {
+          for (const col of dirtyCols) {
             entityStore.put(
               keyEntry ? sealedEntities.get(col) : entities[col],
               entityStorageKey(workspaceId, col)
@@ -878,6 +732,7 @@ export async function saveKoshState(
         tx.onabort = () => reject(tx.error ?? new Error('Snapshot transaction aborted'));
       });
       db.close();
+      commitCollectionSnapshots(workspaceId, entities);
 
       // Full-ledger localStorage mirroring is retired once IndexedDB succeeds
       // to avoid the ~5 MB quota wall and O(N) main-thread serialization overhead.
@@ -965,6 +820,8 @@ export async function deleteWorkspaceData(workspaceId: string): Promise<void> {
   const nextRegistry = loadWorkspaceRegistry().filter((w) => w.id !== workspaceId);
   saveWorkspaceRegistry(nextRegistry);
   clearWorkspaceAtRestKey(workspaceId);
+  clearWorkspaceDekBundle(workspaceId);
+  clearCollectionTracker(workspaceId);
   if (getActiveWorkspaceId() === workspaceId) {
     setActiveWorkspaceId(DEFAULT_WORKSPACE_ID);
   }
@@ -976,8 +833,11 @@ export async function loadBackupVault(workspaceId: string): Promise<LocalBackupS
     const store = db.transaction(SNAPSHOT_STORE_NAME, 'readonly').objectStore(SNAPSHOT_STORE_NAME);
     const [raw] = await idbGetAll(store, [`vault:${workspaceId}`]);
     db.close();
-    if (!Array.isArray(raw)) return [];
-    return raw as LocalBackupSnapshot[];
+    if (!raw) return [];
+    const keyEntry = getWorkspaceAtRestKey(workspaceId);
+    const unsealed = await unsealIdbPayload(raw, keyEntry?.key ?? null);
+    if (!unsealed.ok || !Array.isArray(unsealed.value)) return [];
+    return unsealed.value as LocalBackupSnapshot[];
   } catch {
     return [];
   }
@@ -1009,11 +869,15 @@ export async function saveLocalBackupSnapshot(
     const existing = await loadBackupVault(workspaceId);
     const maxSnapshots = state.autoBackupPolicy?.maxSnapshots ?? 14;
     const nextVault = addSnapshotToVault(existing, snapshot, maxSnapshots);
+    const keyEntry = getWorkspaceAtRestKey(workspaceId);
+    const payloadToStore = keyEntry
+      ? await sealIdbPayload(nextVault, keyEntry.key, keyEntry.saltBase64)
+      : nextVault;
 
     const db = await openDatabase();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(SNAPSHOT_STORE_NAME, 'readwrite');
-      tx.objectStore(SNAPSHOT_STORE_NAME).put(nextVault, `vault:${workspaceId}`);
+      tx.objectStore(SNAPSHOT_STORE_NAME).put(payloadToStore, `vault:${workspaceId}`);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });

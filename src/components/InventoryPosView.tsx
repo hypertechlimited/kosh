@@ -1,27 +1,25 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Package, Plus, SlidersHorizontal, Upload } from 'lucide-react';
-import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
-import { CsvImportSkippedRow, SAMPLE_SKU_CSV } from '../core/csvImport';
+import { Camera, Plus, SlidersHorizontal, Upload } from 'lucide-react';
+import { resolveActiveDateAd } from '../core/bikramSambat';
+import { SAMPLE_SKU_CSV, type CsvImportSkippedRow } from '../core/csvImport';
 import type { OcrScanResult } from '../core/ocrEngine';
 import {
   getBusinessModeProfile,
   resolveItemPriceForParty,
-  sanitizeCustomFieldValues,
   shouldHideCostFromRole,
 } from '../core/customization';
 import { tx } from '../core/i18n';
 import { computeInventoryValuation } from '../core/inventoryEngine';
-import { calculateInvoiceLines, CreateInvoiceLineInput, getGodownList, getItemGodownStockMap, type DispatchTransferVoucherInput, type ReceiveTransferVoucherInput } from '../core/irdEngine';
-import { parseStrictAmount } from '../core/money';
+import { calculateInvoiceLines, CreateInvoiceLineInput, getGodownList, type DispatchTransferVoucherInput, type ReceiveTransferVoucherInput } from '../core/irdEngine';
 import { GuideTopicId } from '../core/navigation';
 import { resolvePosHotkeys } from '../core/posHotkeys';
 import { resolveQuickGridItems } from '../core/posQuickGrid';
 import { usePosHotkeysListener } from './pos/usePosHotkeysListener';
+import { useInventorySkuAndAdj } from '../hooks/useInventorySkuAndAdj';
 import { isReadOnlyRole, StaffRole } from '../core/security';
 import {
   DeliveryChallan,
   GodownKind,
-  InventoryItem,
   KoshLedgerState,
   Language,
   ParkedPosCart,
@@ -31,23 +29,24 @@ import {
   PosQuickGridConfig,
   PriceTier,
   SplitPaymentBreakdown,
-  StockMovement,
   StockTransferVoucher,
   TaxInvoice,
 } from '../core/types';
 import { CsvImportModal } from './CsvImportModal';
 import { HowItWorksLink } from './HowItWorksLink';
 import { InvoicePrintModal } from './invoices/InvoicePrintModal';
+import { InventoryValuationBanner } from './pos/InventoryValuationBanner';
 import { PosQuickBillPanel } from './pos/PosQuickBillPanel';
-import { ReorderExpiryPanel } from './ReorderExpiryPanel';
 import { PosScanModals } from './pos/PosScanModals';
-import { Button, DataTable, SegmentedTabs, Skeleton, type DataTableColumn } from './ui';
+import {
+  StockAlertsSection,
+  StockMovementsSection,
+  StockValuationSection,
+} from './pos/StockTabPanels';
+import { Button, SegmentedTabs } from './ui';
 
 const CashierZReportModal = lazy(() =>
   import('./pos/CashierZReportModal').then((m) => ({ default: m.CashierZReportModal }))
-);
-const GodownsPanel = lazy(() =>
-  import('./pos/GodownsPanel').then((m) => ({ default: m.GodownsPanel }))
 );
 const StockModals = lazy(() =>
   import('./pos/StockModals').then((m) => ({ default: m.StockModals }))
@@ -195,7 +194,6 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   const [lookupScanOpen, setLookupScanOpen] = useState(false);
   const [stockVerifyScanOpen, setStockVerifyScanOpen] = useState(false);
   const [lookupItemId, setLookupItemId] = useState<string | null>(null);
-  const [verifiedScanSummary, setVerifiedScanSummary] = useState('');
   const [productAddScanOpen, setProductAddScanOpen] = useState(false);
   const [cart, setCart] = useState<CreateInvoiceLineInput[]>([]);
   const [partyId, setPartyId] = useState(
@@ -214,35 +212,30 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   const [posCreditWarning, setPosCreditWarning] = useState('');
   const isPanOnlyCompany = state.company.isVatRegistered === false;
 
-  const [showAddSku, setShowAddSku] = useState(false);
-  const [showImportSkuCsv, setShowImportSkuCsv] = useState(false);
-  const [newSku, setNewSku] = useState('');
-  const [newBarcode, setNewBarcode] = useState('');
-  const [newName, setNewName] = useState('');
-  const [newUnit, setNewUnit] = useState('Pcs');
-  const [newAltUnit, setNewAltUnit] = useState('');
-  const [newConvFactor, setNewConvFactor] = useState('');
-  const [newSellingPrice, setNewSellingPrice] = useState('');
-  const [newReorder, setNewReorder] = useState('5');
-  const [newVatExempt, setNewVatExempt] = useState(false);
-  const [newHsCode, setNewHsCode] = useState('');
-  const [newRackLocation, setNewRackLocation] = useState('');
-  const [newGenericName, setNewGenericName] = useState('');
-  const [newWholesalePrice, setNewWholesalePrice] = useState('');
-  const [newDealerPrice, setNewDealerPrice] = useState('');
-  const [newMrpPrice, setNewMrpPrice] = useState('');
-  const [newSkuCustomFields, setNewSkuCustomFields] = useState<Record<string, string>>({});
-  const [skuError, setSkuError] = useState('');
-
-  const [showAdjModal, setShowAdjModal] = useState(false);
-  const [adjItemId, setAdjItemId] = useState(state.inventory[0]?.id ?? '');
-  const [adjDirection, setAdjDirection] = useState<'ADJUSTMENT_OUT' | 'ADJUSTMENT_IN'>('ADJUSTMENT_OUT');
-  const [adjQty, setAdjQty] = useState('1');
-  const [adjBatchNo, setAdjBatchNo] = useState('');
-  const [adjUnitCost, setAdjUnitCost] = useState('');
-  const [adjGodownId, setAdjGodownId] = useState('');
-  const [adjReason, setAdjReason] = useState('');
-  const [adjError, setAdjError] = useState('');
+  const {
+    showAddSku, setShowAddSku, showImportSkuCsv, setShowImportSkuCsv,
+    newSku, setNewSku, newBarcode, setNewBarcode, newName, setNewName,
+    newUnit, setNewUnit, newAltUnit, setNewAltUnit, newConvFactor, setNewConvFactor,
+    newSellingPrice, setNewSellingPrice, newReorder, setNewReorder,
+    newVatExempt, setNewVatExempt, newHsCode, setNewHsCode,
+    newRackLocation, setNewRackLocation, newGenericName, setNewGenericName,
+    newWholesalePrice, setNewWholesalePrice, newDealerPrice, setNewDealerPrice,
+    newMrpPrice, setNewMrpPrice, newSkuCustomFields, setNewSkuCustomFields,
+    skuError, setSkuError, handleCreateSku,
+    showAdjModal, setShowAdjModal, adjItemId, setAdjItemId,
+    adjDirection, setAdjDirection, adjQty, setAdjQty, adjBatchNo, setAdjBatchNo,
+    adjUnitCost, setAdjUnitCost, adjGodownId, setAdjGodownId,
+    adjReason, setAdjReason, adjError, setAdjError,
+    verifiedScanSummary, setVerifiedScanSummary,
+    handleConfirmAdjustment, verifyStockInScannedCode,
+  } = useInventorySkuAndAdj({
+    language,
+    company: state.company,
+    inventory: state.inventory,
+    godowns,
+    onAddSku,
+    onPostStockAdjustment,
+  });
 
   useEffect(() => {
     if (activeTab === 'pos') {
@@ -432,48 +425,6 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
     return true;
   };
 
-  const verifyStockInScannedCode = (raw: string): boolean => {
-    const q = raw.trim().toLowerCase();
-    if (!q) return false;
-    const matched =
-      state.inventory.find((i) => i.barcode && i.barcode.trim().toLowerCase() === q) ??
-      state.inventory.find((i) => i.sku.trim().toLowerCase() === q);
-    if (!matched) {
-      setAdjError(tx(language, `No inventory SKU matches barcode "${raw}".`, `"${raw}" बारकोड सँग मिल्ने SKU भेटिएन।`));
-      return false;
-    }
-    setAdjError('');
-    setAdjDirection('ADJUSTMENT_IN');
-    if (adjItemId === matched.id && showAdjModal) {
-      const nextQty = Math.max(1, (Number(adjQty) || 0) + 1);
-      setAdjQty(String(nextQty));
-      setVerifiedScanSummary(
-        tx(
-          language,
-          `Verified ${matched.sku} (${matched.name}) · Count: ${nextQty} ${matched.unit}`,
-          `प्रमाणित ${matched.sku} (${matched.name}) · गणना: ${nextQty} ${matched.unit}`
-        )
-      );
-    } else {
-      setAdjItemId(matched.id);
-      setAdjBatchNo('');
-      setAdjQty('1');
-      if (!adjReason) {
-        setAdjReason(tx(language, 'Barcode stock-in verification', 'बारकोड स्टक-इन प्रमाणिकरण'));
-      }
-      if (!adjGodownId && godowns[0]) setAdjGodownId(godowns[0].id);
-      setVerifiedScanSummary(
-        tx(
-          language,
-          `Verified ${matched.sku} (${matched.name}) · Current stock: ${matched.stockQty} ${matched.unit}`,
-          `प्रमाणित ${matched.sku} (${matched.name}) · हालको स्टक: ${matched.stockQty} ${matched.unit}`
-        )
-      );
-      setShowAdjModal(true);
-    }
-    return true;
-  };
-
   const lookupItem = lookupItemId ? state.inventory.find((i) => i.id === lookupItemId) ?? null : null;
 
   const handleParkCurrentCart = () => {
@@ -570,171 +521,17 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
     onEscape: () => { if (showPosQrModal) setShowPosQrModal(false); else if (receiptInvoice) setReceiptInvoice(null); else if (skuSearch) setSkuSearch(''); },
   });
 
-  const handleCreateSku = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSkuError('');
-    try {
-      const tierPrices: Partial<Record<PriceTier, number>> = {};
-      if (Number(newWholesalePrice) > 0) tierPrices.WHOLESALE = Number(newWholesalePrice);
-      if (Number(newDealerPrice) > 0) tierPrices.DEALER = Number(newDealerPrice);
-      if (Number(newMrpPrice) > 0) tierPrices.MRP = Number(newMrpPrice);
-      const parsedReorder = parseStrictAmount(newReorder, { allowEmpty: true, emptyValue: 0, allowZero: true, maxDecimals: 4 });
-      if (!parsedReorder.ok) {
-        setSkuError(tx(language, `Reorder level: ${parsedReorder.error}`, `पुनः अर्डर तह: ${parsedReorder.error}`));
-        return;
-      }
-      const parsedSellingPrice = parseStrictAmount(newSellingPrice, { allowEmpty: true, emptyValue: 0, allowZero: true });
-      if (!parsedSellingPrice.ok) {
-        setSkuError(tx(language, `Selling price: ${parsedSellingPrice.error}`, `बिक्री मूल्य: ${parsedSellingPrice.error}`));
-        return;
-      }
-      const parsedConv = newAltUnit.trim()
-        ? parseStrictAmount(newConvFactor, { allowZero: false, maxDecimals: 4 })
-        : null;
-      if (parsedConv && !parsedConv.ok) {
-        setSkuError(tx(language, `Conversion factor: ${parsedConv.error}`, `रूपान्तरण गुणक: ${parsedConv.error}`));
-        return;
-      }
-      onAddSku({
-        sku: newSku,
-        barcode: newBarcode.trim() || undefined,
-        name: newName,
-        unit: newUnit,
-        altUnit: newAltUnit.trim() || undefined,
-        conversionFactor: parsedConv ? parsedConv.value : undefined,
-        reorderLevel: parsedReorder.value,
-        sellingPrice: parsedSellingPrice.value,
-        isVatExempt: newVatExempt,
-        ...(Object.keys(tierPrices).length > 0 ? { tierPrices } : {}),
-        ...(newHsCode.trim() ? { hsCode: newHsCode.trim() } : {}),
-        ...(newRackLocation.trim() ? { rackLocation: newRackLocation.trim() } : {}),
-        ...(newGenericName.trim() ? { genericName: newGenericName.trim() } : {}),
-        customFields: sanitizeCustomFieldValues(newSkuCustomFields),
-      });
-      setNewSku(''); setNewBarcode(''); setNewName(''); setNewAltUnit('');
-      setNewConvFactor(''); setNewSellingPrice(''); setNewHsCode(''); setNewRackLocation('');
-      setNewGenericName(''); setNewWholesalePrice(''); setNewDealerPrice(''); setNewMrpPrice('');
-      setNewSkuCustomFields({});
-      setShowAddSku(false);
-    } catch (err) {
-      setSkuError(err instanceof Error ? err.message : tx(language, 'Invalid SKU details.', 'अमान्य SKU विवरण।'));
-    }
-  };
-
-  const handleConfirmAdjustment = (e: React.FormEvent) => {
-    e.preventDefault();
-    setAdjError('');
-    try {
-      const parsedAdjQty = parseStrictAmount(adjQty, { allowZero: false, maxDecimals: 4 });
-      if (!parsedAdjQty.ok) {
-        setAdjError(tx(language, `Adjustment qty: ${parsedAdjQty.error}`, `मिलान परिमाण: ${parsedAdjQty.error}`));
-        return;
-      }
-      let unitCostOverride: number | undefined;
-      if (adjDirection === 'ADJUSTMENT_IN' && adjUnitCost.trim() !== '') {
-        const parsedCost = parseStrictAmount(adjUnitCost, { allowZero: false, maxDecimals: 2 });
-        if (!parsedCost.ok) {
-          setAdjError(tx(language, `Unit cost: ${parsedCost.error}`, `एकाइ लागत: ${parsedCost.error}`));
-          return;
-        }
-        unitCostOverride = parsedCost.value;
-      }
-      onPostStockAdjustment({
-        itemId: adjItemId,
-        direction: adjDirection,
-        qty: parsedAdjQty.value,
-        dateAd: resolveActiveDateAd(state.company.activeDateAd),
-        reasonDetail: adjReason,
-        batchNo: adjBatchNo.trim() || undefined,
-        unitCostOverride,
-        ...(adjGodownId ? { godownId: adjGodownId } : {}),
-      });
-      setAdjReason('');
-      setAdjBatchNo('');
-      setAdjUnitCost('');
-      setShowAdjModal(false);
-    } catch (err) {
-      setAdjError(err instanceof Error ? err.message : tx(language, 'Failed to post adjustment.', 'स्टक मिलान गर्न सकिएन।'));
-    }
-  };
-
   return (
     <div className="space-y-6">
-      <section
-        className="grid grid-cols-1 sm:grid-cols-3 gap-4"
-        aria-label={tx(language, 'Inventory valuation metrics', 'मौज्दात मूल्याङ्कन विवरण')}
-      >
-        <div className="bg-surface-panel border border-border-hairline rounded-lg p-4">
-          <p className="text-xs font-medium text-ink-muted">
-            {tx(language, 'Inventory Asset Value (GL 1300)', 'मौज्दात सम्पत्ति मूल्य (GL 1300)')}
-          </p>
-          <p className="mt-1.5 text-xl font-semibold text-ink-primary font-mono tabular-nums">
-            {hideCostForRole
-              ? tx(language, 'Restricted (Policy)', 'सीमित (नियम)')
-              : formatNpr(valuation.totalAssetValue, true, language)}
-          </p>
-        </div>
-        <div className="bg-surface-panel border border-border-hairline rounded-lg p-4">
-          <p className="text-xs font-medium text-ink-muted">
-            {tx(language, 'Active SKUs & Base Units', 'सक्रिय SKU र एकाइ')}
-          </p>
-          <p className="mt-1.5 text-xl font-semibold text-ink-primary font-mono tabular-nums">
-            {valuation.skuCount} {tx(language, 'SKUs', 'SKU')} · {valuation.totalUnits} {tx(language, 'units', 'एकाइ')}
-          </p>
-        </div>
-        <div className="bg-surface-panel border border-border-hairline rounded-lg p-4">
-          <p className="text-xs font-medium text-ink-muted">
-            {tx(language, 'Reorder & FEFO Alerts', 'रिअर्डर र म्याद (FEFO) सूचना')}
-          </p>
-          <p
-            className={`mt-1.5 text-xl font-semibold font-mono tabular-nums ${
-              valuation.lowStockItems.length + valuation.expiredBatches.length > 0
-                ? 'text-status-caution'
-                : 'text-status-positive'
-            }`}
-          >
-            {valuation.lowStockItems.length} {tx(language, 'low', 'कम')} ·{' '}
-            {valuation.expiringSoonBatches.length + valuation.expiredBatches.length} FEFO
-          </p>
-        </div>
-      </section>
-
-      {(valuation.expiredBatches.length > 0 || valuation.expiringSoonBatches.length > 0) && (
-        <div className="px-4 py-2.5 bg-amber-50 dark:bg-amber-950/35 border border-status-caution-border/60 rounded-md text-xs text-status-caution flex flex-wrap items-center justify-between gap-2">
-          <span>
-            {tx(language, 'FEFO Batch Watch:', 'FEFO ब्याच निगरानी:')}{' '}
-            {valuation.expiredBatches.length > 0
-              ? tx(
-                  language,
-                  `${valuation.expiredBatches.length} expired batch(es) blocked from sale. `,
-                  `${valuation.expiredBatches.length} म्याद सकिएको ब्याच बिक्रीबाट रोकिएको छ। `
-                )
-              : ''}
-            {valuation.expiringSoonBatches.length > 0
-              ? tx(
-                  language,
-                  `${valuation.expiringSoonBatches.length} lot(s) expiring within 30 days (${valuation.expiringSoonBatches
-                    .map((b) => `${b.item.sku} ${b.batch.batchNo} · ${b.batch.expiryDateAd}`)
-                    .join(', ')}).`,
-                  `${valuation.expiringSoonBatches.length} ब्याच ३० दिनभित्र म्याद सकिँदैछ (${valuation.expiringSoonBatches
-                    .map((b) => `${b.item.sku} ${b.batch.batchNo} · ${b.batch.expiryDateAd}`)
-                    .join(', ')})।`
-                )
-              : ''}
-          </span>
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => {
-              setAdjError('');
-              setShowAdjModal(true);
-            }}
-            className="text-amber-950 dark:text-amber-200 underline underline-offset-2"
-          >
-            {tx(language, 'Adjust / Write Off', 'मिलान / घटाउनुहोस्')}
-          </Button>
-        </div>
-      )}
+      <InventoryValuationBanner
+        language={language}
+        valuation={valuation}
+        hideCostForRole={hideCostForRole}
+        onOpenStockAdjustment={() => {
+          setAdjError('');
+          setShowAdjModal(true);
+        }}
+      />
 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <SegmentedTabs
@@ -902,245 +699,38 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
       )}
 
       {activeTab === 'stock' && (
-        <section
-          id="stock-master-card"
-          className={`bg-surface-panel border border-border-hairline rounded-lg overflow-hidden ${focusTarget === 'stock-master-card' ? 'kosh-focus-highlight' : ''}`}
-        >
-          <div className="px-5 py-3.5 border-b border-border-hairline flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Package className="w-4 h-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-              <h2 className="text-sm font-semibold text-ink-primary">
-                {tx(language, 'Weighted-Average Inventory Valuation & Batches', 'भारित औसत (Weighted Average) मौज्दात र ब्याच विवरण')}
-              </h2>
-            </div>
-            <Button type="button" size="xs" variant="secondary" onClick={() => setLookupScanOpen(true)}>
-              <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx(language, 'Scan Barcode / QR', 'बारकोड / QR स्क्यान')}
-            </Button>
-          </div>
-          <div className="p-3 sm:p-4">
-            <DataTable
-              columns={[
-                {
-                  key: 'item',
-                  header: tx(language, 'Product & SKU', 'सामान र SKU'),
-                  primary: true,
-                  cell: (item: InventoryItem) => {
-                    const activeLots = item.batches?.filter((b) => b.qty > 0) ?? [];
-                    return (
-                      <div>
-                        <p className="font-medium text-ink-primary">
-                          {item.name}
-                          {item.genericName && modeProfile.features.emphasizeGenericSalt
-                            ? ` (${item.genericName})`
-                            : ''}
-                        </p>
-                        <p className="text-xs font-mono text-ink-muted">
-                          {item.sku}
-                          {item.barcode ? ` · ${item.barcode}` : ''}
-                          {item.hsCode ? ` · HS ${item.hsCode}` : ''}
-                          {item.rackLocation ? ` · ${item.rackLocation}` : ''}
-                          {item.altUnit && item.conversionFactor
-                            ? ` · 1 ${item.altUnit} = ${item.conversionFactor} ${item.unit}`
-                            : ''}
-                        </p>
-                        {activeLots.length > 0 && (
-                          <p className="text-xs font-mono text-teal-800 dark:text-teal-400 mt-0.5">
-                            FEFO: {activeLots.map((b) => `${b.batchNo} (${b.qty}, exp ${b.expiryDateAd ?? 'N/A'})`).join(' · ')}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  },
-                },
-                {
-                  key: 'vat',
-                  header: tx(language, 'VAT', 'भ्याट'),
-                  hideOnMobile: true,
-                  muted: true,
-                  cell: (item: InventoryItem) => (item.isVatExempt ? tx(language, 'Exempt', 'छुट') : '13%'),
-                },
-                {
-                  key: 'qty',
-                  header: tx(language, 'Stock Qty', 'मौज्दात'),
-                  align: 'right',
-                  numeric: true,
-                  cell: (item: InventoryItem) => {
-                    const isLow = item.stockQty <= item.reorderLevel;
-                    const byGd = godowns.length > 1 ? getItemGodownStockMap(item, godowns) : null;
-                    return (
-                      <div>
-                        <span className={isLow ? 'text-status-caution font-semibold' : 'text-ink-primary font-medium'}>
-                          {item.stockQty} {item.unit}
-                        </span>
-                        {byGd && (
-                          <div className="text-xs font-mono text-ink-muted">
-                            {godowns.map((g) => `${g.name.split(' ')[0]}:${byGd[g.id] ?? 0}`).join(' · ')}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  },
-                },
-                ...(!hideCostForRole
-                  ? [
-                      {
-                        key: 'avgCost',
-                        header: tx(language, 'Avg Cost', 'औसत लागत'),
-                        align: 'right' as const,
-                        numeric: true,
-                        cell: (item: InventoryItem) => formatNpr(item.weightedAvgCost, false, language),
-                      },
-                    ]
-                  : []),
-                {
-                  key: 'sellPrice',
-                  header: tx(language, 'Selling Rate', 'बिक्री दर'),
-                  align: 'right',
-                  numeric: true,
-                  hideOnMobile: true,
-                  cell: (item: InventoryItem) => formatNpr(item.sellingPrice, false, language),
-                },
-                ...(!hideCostForRole
-                  ? [
-                      {
-                        key: 'val',
-                        header: tx(language, 'Stock Value (NPR)', 'मौज्दात मूल्य (रु)'),
-                        align: 'right' as const,
-                        numeric: true,
-                        cell: (item: InventoryItem) => (
-                          <span className="font-semibold text-ink-primary">
-                            {formatNpr(item.stockQty * item.weightedAvgCost, false, language)}
-                          </span>
-                        ),
-                      },
-                    ]
-                  : []),
-              ] satisfies DataTableColumn<InventoryItem>[]}
-              rows={state.inventory}
-              rowKey={(item) => item.id}
-              caption={tx(language, 'Inventory valuation', 'मौज्दात मूल्याङ्कन')}
-            />
-          </div>
-        </section>
-      )}
-
-      {activeTab === 'stock' && (
-        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-          <GodownsPanel
-            state={state}
-            language={language}
-            readOnlyAuditor={readOnlyAuditor}
-            onAddGodown={onAddGodown}
-            onTransferGodown={onTransferGodown}
-            onDispatchTransferVoucher={onDispatchTransferVoucher}
-            onReceiveTransferVoucher={onReceiveTransferVoucher}
-            onCancelTransferVoucher={onCancelTransferVoucher}
-            onIssueTransferChallan={
-              onIssueTransferChallan
-                ? (input) => {
-                    const created = onIssueTransferChallan(input);
-                    if (created) setTransferChallan(created);
-                  }
-                : undefined
-            }
-          />
-        </Suspense>
+        <StockValuationSection
+          state={state}
+          language={language}
+          focusTarget={focusTarget}
+          godowns={godowns}
+          modeProfile={modeProfile}
+          hideCostForRole={hideCostForRole}
+          readOnlyAuditor={readOnlyAuditor}
+          onOpenLookupScan={() => setLookupScanOpen(true)}
+          onAddGodown={onAddGodown}
+          onTransferGodown={onTransferGodown}
+          onIssueTransferChallan={onIssueTransferChallan}
+          onTransferChallanCreated={setTransferChallan}
+          onDispatchTransferVoucher={onDispatchTransferVoucher}
+          onReceiveTransferVoucher={onReceiveTransferVoucher}
+          onCancelTransferVoucher={onCancelTransferVoucher}
+        />
       )}
 
       {activeTab === 'movements' && (
-        <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-border-hairline">
-            <h2 className="text-sm font-semibold text-ink-primary">
-              {tx(language, 'Chronological Stock Movements', 'क्रमानुसार स्टक आगत-निर्गत विवरण')}
-            </h2>
-          </div>
-          <div className="p-3 sm:p-4">
-            <DataTable
-              columns={[
-                {
-                  key: 'item',
-                  header: tx(language, 'SKU & Product', 'SKU र सामान'),
-                  primary: true,
-                  cell: (m: StockMovement) => (
-                    <div>
-                      <p className="font-medium text-ink-primary">{m.itemName}</p>
-                      <p className="text-xs font-mono text-ink-muted">
-                        {m.sku} · {m.referenceNo}
-                        {m.batchNo ? ` · ${m.batchNo}` : ''}
-                      </p>
-                    </div>
-                  ),
-                },
-                {
-                  key: 'date',
-                  header: tx(language, 'Date (BS)', 'मिति (बि.सं.)'),
-                  muted: true,
-                  cell: (m: StockMovement) => formatBsDisplay(m.dateBs, language),
-                },
-                {
-                  key: 'type',
-                  header: tx(language, 'Type', 'प्रकार'),
-                  hideOnMobile: true,
-                  muted: true,
-                  cell: (m: StockMovement) => <span className="font-mono">{m.movementType}</span>,
-                },
-                {
-                  key: 'delta',
-                  header: tx(language, 'Qty Delta', 'परिमाण फरक'),
-                  align: 'right',
-                  numeric: true,
-                  cell: (m: StockMovement) => (
-                    <span className={m.qtyDelta < 0 ? 'text-status-critical font-medium' : 'text-status-positive font-medium'}>
-                      {m.qtyDelta > 0 ? `+${m.qtyDelta}` : m.qtyDelta}
-                    </span>
-                  ),
-                },
-                {
-                  key: 'cost',
-                  header: tx(language, 'Total Cost (NPR)', 'कुल लागत (रु)'),
-                  align: 'right',
-                  numeric: true,
-                  cell: (m: StockMovement) => formatNpr(m.totalCost, false, language),
-                },
-              ] satisfies DataTableColumn<StockMovement>[]}
-              rows={state.stockMovements}
-              rowKey={(m) => m.id}
-              caption={tx(language, 'Stock movement ledger', 'स्टक खाता')}
-              size="xs"
-            />
-          </div>
-        </section>
+        <StockMovementsSection movements={state.stockMovements} language={language} />
       )}
 
       {activeTab === 'alerts' && (
-        <div className="space-y-3">
-          <div className="flex justify-end">
-            <Button type="button" size="xs" variant="secondary" onClick={() => setLookupScanOpen(true)}>
-              <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-              {tx(language, 'Scan Item Barcode / QR', 'सामान बारकोड / QR स्क्यान')}
-            </Button>
-          </div>
-          <ReorderExpiryPanel
-            state={state}
-            language={language}
-            onWriteOffBatch={(input) => {
-              if (onWriteOffBatch) {
-                onWriteOffBatch(input);
-              } else {
-                onPostStockAdjustment({
-                  itemId: input.itemId,
-                  direction: 'ADJUSTMENT_OUT',
-                  qty: input.qty,
-                  dateAd: input.dateAd,
-                  batchNo: input.batchNo,
-                  reasonDetail: input.reason || `Expired batch write-off (${input.batchNo})`,
-                });
-              }
-            }}
-            onPrefillPurchase={onPrefillPurchase}
-          />
-        </div>
+        <StockAlertsSection
+          state={state}
+          language={language}
+          onOpenLookupScan={() => setLookupScanOpen(true)}
+          onWriteOffBatch={onWriteOffBatch}
+          onPostStockAdjustment={onPostStockAdjustment}
+          onPrefillPurchase={onPrefillPurchase}
+        />
       )}
 
       {(showAddSku || showAdjModal) && (

@@ -1,10 +1,8 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Download, Eye, FileDown, FileSpreadsheet, Plus, Printer, SlidersHorizontal } from 'lucide-react';
+import { Printer } from 'lucide-react';
 import {
   adToBs,
   formatBsDisplay,
-  formatFiscalYear,
-  formatNpr,
   getFiscalYearBsMonths,
   resolveActiveDateAd,
 } from '../core/bikramSambat';
@@ -16,7 +14,6 @@ import {
   computeBalanceSheet,
   computeFinancialSummary,
   computeMonthlyVatMaskebari,
-  computeTagProfitability,
   computeTrialBalance,
   roundPaisa,
   type ProfitabilityTagDimension,
@@ -29,17 +26,10 @@ import {
   buildTrialBalanceCsv,
   buildTrialBalanceXlsx,
   downloadTextFile,
-  escapeCsvCell,
-  withUtf8Bom,
   type ReportExportPeriod,
 } from '../core/excelExport';
 import { downloadBinaryFile } from '../core/xlsxWriter';
-import {
-  buildFullGeneralLedgerBinaryPdf,
-  buildTrialBalanceBinaryPdf,
-  downloadPdfFile,
-  type PdfFormatOptions,
-} from '../core/pdfWriter';
+import { type PdfFormatOptions } from '../core/pdfWriter';
 import { tx } from '../core/i18n';
 import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
@@ -51,6 +41,14 @@ import { FilingExportsBar } from './reports/FilingExportsBar';
 import { FixedAssetModals } from './reports/FixedAssetModals';
 import { MaskebariSection } from './reports/MaskebariSection';
 import { ReportPdfExportModal } from './reports/ReportPdfExportModal';
+import {
+  downloadGlPdfReport,
+  downloadTrialPdfReport,
+  exportReportTabCsv,
+  printGlPdfReport,
+  printTrialPdfReport,
+} from './reports/reportsCsvExport';
+import { PnlStatementSection, TrialBalanceSection } from './reports/TrialBalancePnlSections';
 import { PurchaseVatBookSection, SalesVatBookSection } from './reports/VatBooksSection';
 import { calculateSchedule2Depreciation } from '../core/nepalTaxSuite';
 import {
@@ -61,7 +59,7 @@ import {
   TaxAssetPool,
 } from '../core/types';
 import { HowItWorksLink } from './HowItWorksLink';
-import { Button, DataTable, SegmentedTabs, SelectField, Skeleton, StatusLabel, TextField } from './ui';
+import { Button, SegmentedTabs, SelectField, Skeleton, TextField } from './ui';
 
 const FiscalYearSummaryPrintModal = lazy(() =>
   import('./reports/FiscalYearSummaryPrintModal').then((m) => ({
@@ -433,93 +431,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
   };
 
-  const exportCsv = () => {
-    const row = (cells: Array<string | number | boolean | null | undefined>) =>
-      `${cells.map(escapeCsvCell).join(',')}\n`;
-    let csv = '';
-    if (tab === 'trial') {
-      csv = row(['Code', 'Account Name', 'Type', 'Debit (NPR)', 'Credit (NPR)']);
-      tb.rows.forEach((r) => {
-        csv += row([r.accountCode, r.accountName, r.accountType, r.netDebit.toFixed(2), r.netCredit.toFixed(2)]);
-      });
-    } else if (tab === 'balance') {
-      csv = row(['Section', 'Code', 'Account', 'Amount (NPR)']);
-      balanceSheet.assets.forEach((a) => {
-        csv += row(['Asset', a.code, a.name, a.amount.toFixed(2)]);
-      });
-      balanceSheet.liabilities.forEach((l) => {
-        csv += row(['Liability', l.code, l.name, l.amount.toFixed(2)]);
-      });
-      balanceSheet.equity.forEach((e) => {
-        csv += row(['Equity', e.code, e.name, e.amount.toFixed(2)]);
-      });
-    } else if (tab === 'sales_vat_book') {
-      csv = row(['Date (BS)', 'Date (AD)', 'Doc Type', 'Bill / CN No', 'Customer Name', 'Customer PAN', 'Total Sales (NPR)', 'Non-Taxable / Exempt', 'Taxable Sales', '13% Output VAT', 'Original Bill Ref', 'Status']);
-      salesVatBook.rows.forEach((r) => {
-        csv += row([r.dateBs, r.dateAd, r.documentType, r.billNo, r.customerName, r.customerPan, r.totalSales.toFixed(2), r.nonTaxableSales.toFixed(2), r.taxableSales.toFixed(2), r.vatAmount.toFixed(2), r.originalRef ?? '', r.status]);
-      });
-      csv += row(['TOTAL', '', '', '', '', '', salesVatBook.totals.totalSales.toFixed(2), salesVatBook.totals.nonTaxableSales.toFixed(2), salesVatBook.totals.taxableSales.toFixed(2), salesVatBook.totals.vatAmount.toFixed(2), '', '']);
-    } else if (tab === 'purchase_vat_book') {
-      csv = row(['Date (BS)', 'Date (AD)', 'Doc Type', 'Internal Ref', 'Supplier Bill No', 'Supplier Name', 'Supplier PAN', 'Total Purchase (NPR)', 'Non-VAT / Exempt', 'Taxable Purchase', '13% Input VAT', 'Original Ref']);
-      purchaseVatBook.rows.forEach((r) => {
-        csv += row([r.dateBs, r.dateAd, r.documentType, r.internalRef, r.supplierInvoiceNo, r.supplierName, r.supplierPan, r.totalPurchase.toFixed(2), r.nonTaxablePurchase.toFixed(2), r.taxablePurchase.toFixed(2), r.vatAmount.toFixed(2), r.originalRef ?? '']);
-      });
-      csv += row(['TOTAL', '', '', '', '', '', '', purchaseVatBook.totals.totalPurchase.toFixed(2), purchaseVatBook.totals.nonTaxablePurchase.toFixed(2), purchaseVatBook.totals.taxablePurchase.toFixed(2), purchaseVatBook.totals.vatAmount.toFixed(2), '']);
-    } else if (tab === 'annex13') {
-      csv = row(['PAN/VAT', 'Party Name', 'Role', 'Taxable', 'Exempt', 'VAT 13%', 'Total', 'Exceeds 1L']);
-      annex13.forEach((r) => {
-        csv += row([r.panVatNo, r.partyName, r.type, r.taxableSalesOrPurchase.toFixed(2), r.exemptAmount.toFixed(2), r.vatAmount.toFixed(2), r.totalAmount.toFixed(2), r.totalAmount >= 100000 ? 'Yes' : 'No']);
-      });
-    } else if (tab === 'maskebari') {
-      csv = row(['Register', 'Bill No', 'Date BS', 'Party', 'PAN', 'Taxable', 'VAT 13%', 'Total']);
-      maskebariFiltered.invoices.forEach((i) => {
-        csv += row(['Sales', i.billNo, i.dateBs, i.customerName, i.customerPan || 'N/A', i.taxableAmount.toFixed(2), i.vatAmount.toFixed(2), i.totalAmount.toFixed(2)]);
-      });
-      maskebariFiltered.purchases.forEach((p) => {
-        csv += row(['Purchase', p.billRefNo, p.dateBs, p.supplierName, p.supplierPan || 'N/A', p.baseAmount.toFixed(2), p.vatAmount.toFixed(2), p.grossAmount.toFixed(2)]);
-      });
-    } else if (tab === 'assets') {
-      csv = row(['Code', 'Name', 'Pool', 'Rate %', 'Cost Basis', 'Accumulated Dep', 'Opening WDV', 'Projected Dep']);
-      schedule2.rows.forEach((r) => {
-        csv += row([r.asset.assetCode, r.asset.name, r.asset.pool, r.asset.ratePercent, r.asset.costBasis.toFixed(2), r.asset.accumulatedDepreciation.toFixed(2), r.wdvOpening.toFixed(2), r.annualDepreciation.toFixed(2)]);
-      });
-    } else if (tab === 'journal') {
-      csv = row(['Voucher No', 'Date BS', 'Fiscal Year', 'Source', 'Narration', 'Account Code', 'Debit', 'Credit']);
-      state.journalEntries.forEach((j) => {
-        j.lines.forEach((l) => {
-          csv += row([j.voucherNo, j.dateBs, j.fiscalYear, j.sourceType, j.narration, l.accountCode, l.debit.toFixed(2), l.credit.toFixed(2)]);
-        });
-      });
-    } else if (tab === 'closing') {
-      csv = row(['Closed FY', 'Next FY', 'Closing Date BS', 'Closing Voucher', 'Net Profit Transferred', 'Total Assets', 'Total Liabilities', 'Total Equity']);
-      (state.closedFiscalYears ?? []).forEach((c) => {
-        csv += row([c.fiscalYear, c.nextFiscalYear, c.closedDateBs, c.closingVoucherNo, c.netProfitTransferred.toFixed(2), c.totalAssets.toFixed(2), c.totalLiabilities.toFixed(2), c.totalEquity.toFixed(2)]);
-      });
-    } else if (tab === 'profitability') {
-      const profRows = computeTagProfitability(
-        state,
-        profitabilityDim,
-        fyFilter === 'ALL' ? undefined : fyFilter
-      );
-      csv = row(['Dimension', 'Tag', 'Invoices', 'Credit Notes', 'Net Revenue (Excl Tax)', 'COGS', 'Gross Profit', 'Margin %', 'Gross Billed']);
-      profRows.forEach((r) => {
-        csv += row([profitabilityDim, r.tag, r.invoiceCount, r.creditNoteCount, r.netSalesRevenue.toFixed(2), r.cogsAmount.toFixed(2), r.grossProfit.toFixed(2), r.marginPercent.toFixed(1), r.grossBilledInclTax.toFixed(2)]);
-      });
-    } else {
-      csv = row(['Metric', 'Amount (NPR)']) +
-        row(['Gross Sales', summary.totalRevenue.toFixed(2)]) +
-        row(['Sales Returns', summary.salesReturns.toFixed(2)]) +
-        row(['Net Sales', summary.netSales.toFixed(2)]) +
-        row(['Total Expenses', summary.totalExpenses.toFixed(2)]) +
-        row(['Net Profit', summary.netProfit.toFixed(2)]);
-    }
-
-    downloadTextFile(
-      `kosh-${tab}-${state.company.fiscalYear.replace('/', '-')}.csv`,
-      withUtf8Bom(csv),
-      'text/csv;charset=utf-8;'
-    );
-  };
+  const exportCsv = () =>
+    exportReportTabCsv({
+      tab,
+      state,
+      tbRows: tb.rows,
+      balanceSheet,
+      salesVatBook,
+      purchaseVatBook,
+      annex13,
+      maskebariFiltered,
+      schedule2,
+      profitabilityDim,
+      fyFilter,
+      summary,
+    });
 
   const exportExcelPack = () => {
     const workbookXml = buildIrdFilingPackWorkbook(state, maskebariMonth);
@@ -576,79 +502,35 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       ? `Cumulative · FY ${state.company.fiscalYear}`
       : `FY ${fyFilter}${dateFromAd || dateToAd ? ` (${dateFromAd || 'start'} to ${dateToAd || 'latest'})` : ''}`;
 
-  const handleDownloadTrialPdf = (options?: PdfFormatOptions) => {
-    const bytes = buildTrialBalanceBinaryPdf({
-      company: state.company,
-      language,
-      scopeLabel: reportScopeLabel,
-      voucherCount: state.journalEntries.length,
-      rows: tb.rows,
-      totalDebit: tb.totalDebit,
-      totalCredit: tb.totalCredit,
-      isBalanced: tb.isBalanced,
-      dateAd: state.company.activeDateAd,
-      options,
-    });
-    downloadPdfFile(`kosh-trial-balance-${rangeFileSuffix}.pdf`, bytes);
-  };
+  const handleDownloadTrialPdf = (options?: PdfFormatOptions) =>
+    downloadTrialPdfReport({ state, language, scopeLabel: reportScopeLabel, rangeFileSuffix, tb, options });
 
-  const handleDownloadGlPdf = (options?: PdfFormatOptions) => {
-    const bytes = buildFullGeneralLedgerBinaryPdf({
-      company: state.company,
+  const handleDownloadGlPdf = (options?: PdfFormatOptions) =>
+    downloadGlPdfReport({
+      state,
       language,
       scopeLabel: reportScopeLabel,
-      accounts: state.accounts,
-      journalEntries: state.journalEntries,
-      fiscalYear: fyFilter === 'ALL' ? undefined : fyFilter,
-      fromDateAd: dateFromAd || undefined,
-      toDateAd: dateToAd || undefined,
-      dateAd: state.company.activeDateAd,
+      rangeFileSuffix,
+      fyFilter,
+      dateFromAd,
+      dateToAd,
       options,
     });
-    downloadPdfFile(`kosh-general-ledger-${rangeFileSuffix}.pdf`, bytes);
-  };
 
-  const handleExportTrialPdf = async (options?: PdfFormatOptions) => {
-    const { buildTrialBalancePdfHtml, printSanitizedHtmlReport } = await import('../core/ledgerPdfExport');
-    const html = buildTrialBalancePdfHtml({
-      company: state.company,
-      language,
-      scopeLabel: reportScopeLabel,
-      voucherCount: state.journalEntries.length,
-      rows: tb.rows,
-      totalDebit: tb.totalDebit,
-      totalCredit: tb.totalCredit,
-      isBalanced: tb.isBalanced,
-      dateAd: state.company.activeDateAd,
-      options,
-    });
-    printSanitizedHtmlReport({
-      rawHtml: html,
-      title: `kosh-trial-balance-${rangeFileSuffix}`,
-      format: 'a4',
-    });
-  };
+  const handleExportTrialPdf = (options?: PdfFormatOptions) =>
+    printTrialPdfReport({ state, language, scopeLabel: reportScopeLabel, rangeFileSuffix, tb, options });
 
-  const handleExportGlPdf = async (options?: PdfFormatOptions) => {
-    const { buildFullGeneralLedgerPdfHtml, printSanitizedHtmlReport } = await import('../core/ledgerPdfExport');
-    const html = buildFullGeneralLedgerPdfHtml({
-      company: state.company,
+  const handleExportGlPdf = (options?: PdfFormatOptions) =>
+    printGlPdfReport({
+      state,
       language,
       scopeLabel: reportScopeLabel,
-      accounts: state.accounts,
-      journalEntries: state.journalEntries,
-      fiscalYear: fyFilter === 'ALL' ? undefined : fyFilter,
-      fromDateAd: dateFromAd || undefined,
-      toDateAd: dateToAd || undefined,
-      dateAd: state.company.activeDateAd,
+      rangeFileSuffix,
+      fyFilter,
+      dateFromAd,
+      dateToAd,
       options,
     });
-    printSanitizedHtmlReport({
-      rawHtml: html,
-      title: `kosh-general-ledger-${rangeFileSuffix}`,
-      format: 'a4',
-    });
-  };
 
   const applyLast30DaysPreset = () => {
     const end = new Date(`${activeDateAd}T12:00:00Z`);
@@ -873,195 +755,35 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       )}
 
       {tab === 'trial' && (
-        <section
-          id="gl-reports-card"
-          className={`bg-surface-panel border border-border-hairline rounded-lg overflow-hidden ${focusTarget === 'gl-reports-card' ? 'kosh-focus-highlight' : ''}`}
-        >
-          <div className="px-5 py-4 border-b border-border-hairline flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold text-ink-primary">
-                {tx(language, 'Trial Balance', 'सन्तुलन परीक्षण (Trial Balance)')} (
-                {fyFilter === 'ALL'
-                  ? tx(language, `Cumulative · Active FY ${state.company.fiscalYear}`, `एकीकृत · सक्रिय आ.व. ${state.company.fiscalYear}`)
-                  : tx(language, `FY ${fyFilter} Operational`, `आ.व. ${fyFilter} सञ्चालन`)}
-                )
-              </h2>
-              <p className="text-xs text-ink-muted mt-0.5">
-                {state.journalEntries.length} {tx(language, 'posted vouchers · Status:', 'भौचर प्रविष्ट · अवस्था:')}{' '}
-                <StatusLabel tone={tb.isBalanced ? 'positive' : 'critical'} className="align-middle">
-                  {tb.isBalanced
-                    ? tx(language, 'Balanced (Dr = Cr)', 'सन्तुलित (Dr = Cr)')
-                    : tx(language, 'Imbalance Detected', 'असन्तुलन देखियो')}
-                </StatusLabel>{' '}
-                · {tx(language, 'Click any account to inspect its running Khata ledger.', 'खाता विवरण हेर्न कुनै पनि लेजरमा क्लिक गर्नुहोस्।')}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 no-print">
-              <Button size="xs" variant="secondary" onClick={handleExportTrialCsv}>
-                <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'TB CSV', 'TB CSV')}
-              </Button>
-              <Button size="xs" variant="secondary" onClick={handleExportTrialXlsx}>
-                <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'TB XLSX', 'TB XLSX')}
-              </Button>
-              <Button size="xs" variant="secondary" onClick={handleExportGlCsv}>
-                <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'GL CSV', 'GL CSV')}
-              </Button>
-              <Button size="xs" variant="secondary" onClick={handleExportGlXlsx}>
-                <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'GL XLSX', 'GL XLSX')}
-              </Button>
-              <Button size="xs" variant="primary" onClick={() => handleDownloadTrialPdf()}>
-                <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'TB PDF', 'TB PDF')}
-              </Button>
-              <Button size="xs" variant="secondary" onClick={() => handleDownloadGlPdf()}>
-                <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'GL PDF', 'GL PDF')}
-              </Button>
-              <Button size="xs" variant="subtle" onClick={() => setPdfModalTarget('TB')}>
-                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                {tx(language, 'PDF Options', 'PDF विकल्प')}
-              </Button>
-              {onCreateCustomAccount && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    setAccError('');
-                    setShowAddAccount(true);
-                  }}
-                >
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  {tx(language, 'Add GL Account', 'नयाँ GL खाता')}
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <DataTable
-            caption={tx(language, 'Trial Balance', 'सन्तुलन परीक्षण')}
-            rows={tb.rows}
-            rowKey={(row) => row.accountCode}
-            onRowClick={(row) => setKhataCode(row.accountCode)}
-            showFooter
-            emptyTitle={tx(language, 'No posted vouchers in the selected scope.', 'छानिएको दायरामा कुनै भौचर छैन।')}
-            columns={[
-              {
-                key: 'code',
-                header: tx(language, 'Code', 'कोड'),
-                muted: true,
-                cell: (row) => <span className="font-mono">{row.accountCode}</span>,
-              },
-              {
-                key: 'name',
-                header: tx(language, 'Account Head', 'खाताको शीर्षक'),
-                primary: true,
-                cell: (row) => (language === 'ne' ? row.accountNameNe : row.accountName),
-              },
-              {
-                key: 'class',
-                header: tx(language, 'Class', 'वर्ग'),
-                muted: true,
-                cell: (row) => row.accountType,
-              },
-              {
-                key: 'debit',
-                header: tx(language, 'Net Debit (NPR)', 'खुद डेबिट (रु)'),
-                align: 'right',
-                numeric: true,
-                hideOnMobile: true,
-                cell: (row) => (row.netDebit > 0 ? formatNpr(row.netDebit, false, language) : '-'),
-                footer: formatNpr(tb.totalDebit, language === 'ne', language),
-              },
-              {
-                key: 'credit',
-                header: tx(language, 'Net Credit (NPR)', 'खुद क्रेडिट (रु)'),
-                align: 'right',
-                numeric: true,
-                cell: (row) => (row.netCredit > 0 ? formatNpr(row.netCredit, false, language) : '-'),
-                footer: formatNpr(tb.totalCredit, language === 'ne', language),
-              },
-              {
-                key: 'ledger',
-                header: tx(language, 'Khata', 'खाता'),
-                align: 'right',
-                hideOnMobile: true,
-                cell: (row) => (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setKhataCode(row.accountCode);
-                    }}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-ink-primary hover:underline"
-                  >
-                    <Eye className="w-3 h-3 text-ink-muted" aria-hidden="true" />
-                    {tx(language, 'Ledger', 'खाता')}
-                  </button>
-                ),
-              },
-            ]}
-          />
-        </section>
+        <TrialBalanceSection
+          language={language}
+          focusTarget={focusTarget}
+          fyFilter={fyFilter}
+          companyFiscalYear={state.company.fiscalYear}
+          journalCount={state.journalEntries.length}
+          tb={tb}
+          hasCreateCustomAccount={Boolean(onCreateCustomAccount)}
+          onSelectAccount={setKhataCode}
+          onExportTrialCsv={handleExportTrialCsv}
+          onExportTrialXlsx={handleExportTrialXlsx}
+          onExportGlCsv={handleExportGlCsv}
+          onExportGlXlsx={handleExportGlXlsx}
+          onDownloadTrialPdf={() => handleDownloadTrialPdf()}
+          onDownloadGlPdf={() => handleDownloadGlPdf()}
+          onOpenPdfOptions={() => setPdfModalTarget('TB')}
+          onOpenAddAccount={() => {
+            setAccError('');
+            setShowAddAccount(true);
+          }}
+        />
       )}
 
       {tab === 'pnl' && (
-        <section className="bg-surface-panel border border-border-hairline rounded-lg p-6 space-y-5 max-w-2xl">
-          <div>
-            <h2 className="text-base font-semibold text-ink-primary">
-              {tx(language, 'Income Statement', 'आय विवरण (नाफा-नोक्सान)')} (
-              {fyFilter === 'ALL'
-                ? tx(language, 'Profit & Loss · Cumulative', 'नाफा-नोक्सान · एकीकृत')
-                : tx(language, `Profit & Loss · FY ${formatFiscalYear(fyFilter, language)}`, `नाफा-नोक्सान · आ.व. ${formatFiscalYear(fyFilter, language)}`)}
-              )
-            </h2>
-            <p className="text-xs text-ink-muted mt-0.5">
-              {tx(language, 'Accrual summary excluding recoverable VAT', 'फिर्ता हुने भ्याट बाहेकको एक्रूअल सारांश')}
-            </p>
-          </div>
-
-          <div className="divide-y divide-border-hairline text-sm">
-            <div className="py-3 flex justify-between">
-              <span className="text-ink-secondary">{tx(language, 'Gross Sales & Other Income', 'कुल बिक्री र अन्य आम्दानी')}</span>
-              <span className="font-mono tabular-nums text-ink-primary">
-                {formatNpr(summary.totalRevenue, true, language)}
-              </span>
-            </div>
-            <div className="py-3 flex justify-between">
-              <span className="text-ink-secondary">{tx(language, 'Less: Sales Returns (Credit Notes)', 'घटाउ: बिक्री फिर्ता (क्रेडिट नोट)')}</span>
-              <span className="font-mono tabular-nums text-status-critical">
-                -{formatNpr(summary.salesReturns, true, language)}
-              </span>
-            </div>
-            <div className="py-3 flex justify-between font-semibold">
-              <span className="text-ink-primary">{tx(language, 'Net Operating Revenue', 'खुद सञ्चालन आम्दानी')}</span>
-              <span className="font-mono tabular-nums text-ink-primary">
-                {formatNpr(summary.netSales, true, language)}
-              </span>
-            </div>
-            <div className="py-3 flex justify-between">
-              <span className="text-ink-secondary">
-                {tx(language, 'Less: COGS, Payroll, Rent, Depreciation & Expenses', 'घटाउ: लागत, तलब, भाडा, ह्रासकट्टी र खर्च')}
-              </span>
-              <span className="font-mono tabular-nums text-ink-primary">
-                -{formatNpr(summary.totalExpenses, true, language)}
-              </span>
-            </div>
-            <div className="py-4 flex justify-between text-base font-bold border-t border-border-strong">
-              <span className="text-ink-primary">{tx(language, 'Net Operating Profit / (Loss)', 'खुद सञ्चालन नाफा / (नोक्सान)')}</span>
-              <span
-                className={`font-mono tabular-nums ${
-                  summary.netProfit >= 0 ? 'text-status-positive' : 'text-status-critical'
-                }`}
-              >
-                {formatNpr(summary.netProfit, true, language)}
-              </span>
-            </div>
-          </div>
-        </section>
+        <PnlStatementSection
+          language={language}
+          fyFilter={fyFilter}
+          summary={summary}
+        />
       )}
 
       {tab === 'profitability' && (

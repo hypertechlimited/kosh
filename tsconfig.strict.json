@@ -20,6 +20,7 @@
     "src/core/ird/auditAndSeq.ts",
     "src/core/ledgerWorker.worker.ts",
     "src/core/ledgerWorkerClient.ts",
+    "src/core/ocrEngine.ts",
     "src/storage/ledgerCrypto.ts",
     "src/core/waveA_hardening.test.ts",
     "src/core/waveB_workerAndCrypto.test.ts",

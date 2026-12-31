@@ -1,0 +1,40 @@
+name: E2E Smoke
+
+on:
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies (locked)
+        run: npm ci
+
+      - name: Build production PWA
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E smoke suite
+        run: |
+          npm run preview -- --port 4173 --strictPort &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID || true" EXIT
+          npx wait-on http://127.0.0.1:4173
+          KOSH_E2E_URL=http://127.0.0.1:4173 node e2e/smoke.mjs

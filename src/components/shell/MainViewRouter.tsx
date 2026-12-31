@@ -196,11 +196,16 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
             pinLockEnabled={Boolean(pinConfig?.enabled)}
             onNavigate={(section, subTab, focusId) =>
               subTab || focusId
-                ? onApplyNavigationIntent({ section, subTab, focusId, nonce: Date.now() })
+                ? onApplyNavigationIntent({
+                    section,
+                    ...(subTab ? { subTab } : {}),
+                    ...(focusId ? { focusId } : {}),
+                    nonce: Date.now(),
+                  })
                 : onSelectNav(section)
             }
             onOpenNewInvoice={onOpenNewInvoice}
-            onOpenDailySummary={onOpenDailySummary}
+            {...(onOpenDailySummary ? { onOpenDailySummary } : {})}
             onSyncCbms={sales.handleSyncCbms}
             onOpenAuditReport={() =>
               onApplyNavigationIntent({ section: 'reports', subTab: 'audit', nonce: Date.now() })
@@ -231,9 +236,11 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
             state={state}
             language={language}
             activeStaffRole={activeStaff?.role ?? null}
-            activeOperatorName={activeStaff?.name ?? state.company.operatorName}
-            requestedSubTab={subTabProp}
-            focusTarget={focusProp}
+            {...(activeStaff?.name ?? state.company.operatorName
+              ? { activeOperatorName: activeStaff?.name ?? state.company.operatorName }
+              : {})}
+            {...(subTabProp ? { requestedSubTab: subTabProp } : {})}
+            {...(focusProp ? { focusTarget: focusProp } : {})}
             onOpenGuide={onOpenGuide}
             onPostPosInvoice={sales.handleCreateInvoice}
             onAddSku={sales.handleAddSku}
@@ -258,8 +265,8 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
                 dateAd: resolveActiveDateAd(state.company.activeDateAd),
                 purpose: 'STOCK_TRANSFER',
                 partyName: dest ? dest.name : input.toGodownId,
-                partyAddress: dest?.location,
-                partyPhone: dest?.phone,
+                ...(dest?.location ? { partyAddress: dest.location } : {}),
+                ...(dest?.phone ? { partyPhone: dest.phone } : {}),
                 fromGodownId: input.fromGodownId,
                 toGodownId: input.toGodownId,
                 ...(input.note ? { deliveryInfo: { deliveryNote: input.note } } : {}),
@@ -285,7 +292,7 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
             state={state}
             language={language}
             activeStaffRole={activeStaff?.role ?? null}
-            focusTarget={focusProp}
+            {...(focusProp ? { focusTarget: focusProp } : {})}
             showNewModal={showNewInvoiceModal}
             onCloseNewModal={onCloseNewInvoiceModal}
             onOpenNewModal={onOpenNewInvoiceModal}
@@ -313,7 +320,7 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
             state={state}
             language={language}
             activeStaffRole={activeStaff?.role ?? null}
-            roleMatrix={roleMatrix}
+            {...(roleMatrix ? { roleMatrix } : {})}
             onLogVehicleEntry={sales.handleLogVehicleEntry}
             onMarkVehicleExit={sales.handleMarkVehicleExit}
             onIssueGatePass={sales.handleIssueGatePass}
@@ -332,8 +339,8 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
             state={state}
             partyBalances={partyBalances}
             language={language}
-            requestedSubTab={subTabProp}
-            focusTarget={focusProp}
+            {...(subTabProp ? { requestedSubTab: subTabProp } : {})}
+            {...(focusProp ? { focusTarget: focusProp } : {})}
             onOpenGuide={onOpenGuide}
             onAddParty={udharo.handleAddParty}
             onUpdateParty={udharo.handleUpdateParty}
@@ -361,8 +368,8 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
           <PurchasesTdsView
             state={state}
             language={language}
-            requestedSubTab={subTabProp}
-            focusTarget={focusProp}
+            {...(subTabProp ? { requestedSubTab: subTabProp } : {})}
+            {...(focusProp ? { focusTarget: focusProp } : {})}
             prefillPurchase={prefillPurchase}
             onPrefillConsumed={onPrefillConsumed}
             onOpenGuide={onOpenGuide}
@@ -388,10 +395,12 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
           <ReportsView
             state={state}
             language={language}
-            activeOperatorName={activeStaff?.name ?? state.company.operatorName}
+            {...(activeStaff?.name ?? state.company.operatorName
+              ? { activeOperatorName: activeStaff?.name ?? state.company.operatorName }
+              : {})}
             activeStaffRoleLabel={getStaffRoleLabel(activeStaff?.role ?? 'OWNER', language)}
-            requestedSubTab={subTabProp}
-            focusTarget={focusProp}
+            {...(subTabProp ? { requestedSubTab: subTabProp } : {})}
+            {...(focusProp ? { focusTarget: focusProp } : {})}
             onOpenGuide={onOpenGuide}
             onAddFixedAsset={purchases.handleAddFixedAsset}
             onRunDepreciation={purchases.handleRunDepreciation}
@@ -410,14 +419,18 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
             workspaceId={activeWorkspaceId}
             pendingCbmsCount={pendingCbmsCount}
             language={language}
-            requestedSubTab={subTabProp}
+            {...(subTabProp ? { requestedSubTab: subTabProp } : {})}
             activeStaffRole={activeStaff?.role ?? null}
             onOpenGuide={onOpenGuide}
             onOpenSettingsTab={(tab) =>
               onApplyNavigationIntent({ section: 'settings', subTab: tab, nonce: Date.now() })
             }
             onNavigate={(section, subTab) =>
-              onApplyNavigationIntent({ section, subTab, nonce: Date.now() })
+              onApplyNavigationIntent({
+                section,
+                ...(subTab ? { subTab } : {}),
+                nonce: Date.now(),
+              })
             }
             onSyncCbms={sales.handleSyncCbms}
           />
@@ -432,8 +445,8 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
             workspaceCount={workspaceCount}
             language={language}
             themeMode={themeMode}
-            requestedSubTab={subTabProp}
-            focusTarget={focusProp}
+            {...(subTabProp ? { requestedSubTab: subTabProp } : {})}
+            {...(focusProp ? { focusTarget: focusProp } : {})}
             lastBackupIso={lastBackupIso ?? state.company.lastBackupExportIso ?? null}
             snapshotCount={snapshots.length}
             pinConfig={pinConfig}
@@ -484,12 +497,16 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
           <TaxAdvisorView
             state={state}
             language={language}
-            requestedSubTab={subTabProp}
-            focusTarget={focusProp}
+            {...(subTabProp ? { requestedSubTab: subTabProp } : {})}
+            {...(focusProp ? { focusTarget: focusProp } : {})}
             snapshots={snapshots}
             onOpenGuide={onOpenGuide}
             onNavigate={(section, subTab) =>
-              onApplyNavigationIntent({ section, subTab, nonce: Date.now() })
+              onApplyNavigationIntent({
+                section,
+                ...(subTab ? { subTab } : {}),
+                nonce: Date.now(),
+              })
             }
             onOpenDaybookClose={onOpenDaybookModal}
             onCreateRecurring={workspace.handleCreateRecurring}
@@ -510,8 +527,8 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
             state={state}
             language={language}
             activeStaffRole={activeStaff?.role ?? null}
-            roleMatrix={roleMatrix}
-            requestedSubTab={subTabProp}
+            {...(roleMatrix ? { roleMatrix } : {})}
+            {...(subTabProp ? { requestedSubTab: subTabProp } : {})}
             ops={verticalOps}
             onTogglePlugin={purchases.handleTogglePlugin}
           />
@@ -537,7 +554,12 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
         state={state}
         language={language}
         onNavigate={(section, subTab, focusId) =>
-          onApplyNavigationIntent({ section, subTab, focusId, nonce: Date.now() })
+          onApplyNavigationIntent({
+            section,
+            ...(subTab ? { subTab } : {}),
+            ...(focusId ? { focusId } : {}),
+            nonce: Date.now(),
+          })
         }
         onQuickAction={onQuickAction}
         onOpenNewInvoice={onOpenNewInvoice}

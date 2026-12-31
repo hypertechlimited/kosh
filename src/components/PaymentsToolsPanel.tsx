@@ -5,8 +5,6 @@ import {
   CheckCircle2,
   QrCode,
   Receipt,
-  Trash2,
-  Upload,
   XCircle,
 } from 'lucide-react';
 import { formatBsDisplay, formatNpr, resolveActiveDateAd } from '../core/bikramSambat';
@@ -16,10 +14,6 @@ import {
   computePaymentSubledgerSummary,
   getMaturingPdcCheques,
   getPaymentChannelMeta,
-  inspectEmvCoQr,
-  MERCHANT_QR_CHANNELS,
-  PAYMENT_CHANNELS,
-  validateMerchantQrDataUrl,
 } from '../core/paymentsEngine';
 import type {
   AdvanceDepositRecord,
@@ -29,8 +23,9 @@ import type {
   MerchantQrChannel,
   PaymentChannel,
 } from '../core/types';
-import { DynamicPaymentQr } from './DynamicPaymentQr';
-import { Button, DataTable, DualDateField, Modal, SelectField, TextareaField, TextField, type DataTableColumn } from './ui';
+import { MerchantQrVaultTab } from './payments/MerchantQrVaultTab';
+import { PaymentsActionModals } from './payments/PaymentsActionModals';
+import { Button, DataTable, type DataTableColumn } from './ui';
 
 export interface PaymentsToolsPanelProps {
   state: KoshLedgerState;
@@ -116,11 +111,6 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
   const [applyTarget, setApplyTarget] = useState<AdvanceDepositRecord | null>(null);
   const [applyAmount, setApplyAmount] = useState('');
   const [applyRef, setApplyRef] = useState('');
-
-  // EMVCo inspector & per-channel dynamic payload editor state
-  const [emvInput, setEmvInput] = useState('');
-  const [emvDrafts, setEmvDrafts] = useState<Partial<Record<MerchantQrChannel, string>>>({});
-  const emvResult = useMemo(() => (emvInput.trim() ? inspectEmvCoQr(emvInput) : null), [emvInput]);
 
   const maturing = useMemo(() => getMaturingPdcCheques(state, defaultDateAd, 7), [state, defaultDateAd]);
   const pulse = useMemo(() => computePaymentSubledgerSummary(state), [state]);
@@ -221,22 +211,6 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     }
-  };
-
-  const handleQrFileUpload = (channel: MerchantQrChannel, file: File | undefined) => {
-    if (!file) return;
-    setErrorMsg('');
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      const check = validateMerchantQrDataUrl(dataUrl);
-      if (!check.ok) {
-        setErrorMsg(check.error ?? tx(language, 'Invalid QR image file.', 'अमान्य QR छवि फाइल।'));
-        return;
-      }
-      onSaveMerchantQr(channel, dataUrl);
-    };
-    reader.readAsDataURL(file);
   };
 
   const pdcColumns: DataTableColumn<ChequePdcRecord>[] = [
@@ -598,425 +572,69 @@ export const PaymentsToolsPanel: React.FC<PaymentsToolsPanelProps> = ({
       )}
 
       {section === 'qr' && (
-        <div className="space-y-4">
-          <p className="text-xs text-ink-secondary bg-surface-muted border border-border-hairline rounded-lg p-3">
-            {tx(
-              language,
-              'Upload your static Fonepay, eSewa, Khalti, IME Pay, or connectIPS merchant QR image (PNG/JPEG/WebP, max 250 KB) to display at checkout. No merchant API keys or secrets are ever stored in Kosh; always verify incoming payment via your bank/soundbox or daily CSV reconciliation.',
-              'चेकआउटमा देखाउन आफ्नो फोनपे, इसेवा, खल्ती, आइएमई पे वा कनेक्टआईपीएसको स्थिर QR छवि (PNG/JPEG/WebP, अधिकतम २५० KB) अपलोड गर्नुहोस्। कुनै गोप्य API कुञ्जी राखिँदैन।'
-            )}
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {MERCHANT_QR_CHANNELS.map((ch) => {
-              const meta = getPaymentChannelMeta(ch);
-              const existingImg = state.company.merchantQrImages?.[ch];
-              const savedEmv = state.company.merchantEmvCoPayloads?.[ch] ?? '';
-              const draftEmv = emvDrafts[ch] ?? savedEmv;
-              return (
-                <div key={ch} className="bg-surface-panel border border-border-hairline rounded-lg p-4 flex flex-col gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-ink-primary">
-                      {language === 'ne' ? meta.labelNe : meta.labelEn}
-                    </span>
-                    {existingImg && (
-                      <button
-                        type="button"
-                        onClick={() => onSaveMerchantQr(ch, null)}
-                        aria-label={`Remove ${meta.labelEn} QR`}
-                        className="p-1.5 text-ink-muted hover:text-rose-600 dark:hover:text-rose-400 rounded"
-                      >
-                        <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                  {savedEmv || existingImg ? (
-                    <DynamicPaymentQr
-                      baseEmvCoPayload={savedEmv || undefined}
-                      staticQrImageUrl={existingImg}
-                      amountNpr={savedEmv ? 100 : undefined}
-                      referenceLabel={savedEmv ? 'PREVIEW' : undefined}
-                      alt={`${meta.labelEn} Merchant QR`}
-                      language={language}
-                      className="w-40 h-40 object-contain mx-auto border border-slate-200 rounded p-1 bg-white"
-                    />
-                  ) : (
-                    <div className="w-40 h-40 mx-auto border border-dashed border-border-strong rounded flex flex-col items-center justify-center text-ink-muted text-xs">
-                      <QrCode className="w-8 h-8 mb-1 opacity-50" aria-hidden="true" />
-                      {tx(language, 'No QR uploaded', 'QR राखिएको छैन')}
-                    </div>
-                  )}
-                  <label className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-teal-800 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/50 cursor-pointer min-h-11">
-                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                    {existingImg ? tx(language, 'Replace QR', 'QR बदल्नुहोस्') : tx(language, 'Upload QR', 'QR अपलोड गर्नुहोस्')}
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      className="hidden"
-                      onChange={(e) => handleQrFileUpload(ch, e.target.files?.[0])}
-                    />
-                  </label>
-                  {onSaveMerchantEmvCo && (
-                    <div className="pt-2 border-t border-border-hairline space-y-1.5">
-                      <TextField
-                        id={`emv-${ch}`}
-                        type="text"
-                        label={tx(language, 'Dynamic EMVCo Base String', 'डायनामिक EMVCo आधार स्ट्रिङ')}
-                        value={draftEmv}
-                        onChange={(e) => setEmvDrafts((prev) => ({ ...prev, [ch]: e.target.value }))}
-                        placeholder="000201010211...5303524...6304XXXX"
-                        className="font-mono"
-                      />
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => {
-                            setErrorMsg('');
-                            try {
-                              onSaveMerchantEmvCo(ch, draftEmv.trim() || null);
-                            } catch (err) {
-                              setErrorMsg(err instanceof Error ? err.message : String(err));
-                            }
-                          }}
-                        >
-                          {tx(language, 'Save EMVCo', 'EMVCo सुरक्षित')}
-                        </Button>
-                        {savedEmv && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setErrorMsg('');
-                              setEmvDrafts((prev) => ({ ...prev, [ch]: '' }));
-                              onSaveMerchantEmvCo(ch, null);
-                            }}
-                          >
-                            {tx(language, 'Clear', 'हटाउनुहोस्')}
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="bg-surface-panel border border-border-hairline rounded-lg p-4 space-y-2.5">
-            <TextareaField
-              id="emv-inspector-input"
-              rows={2}
-              label={tx(language, 'Offline EMVCo QR Payload Inspector (Fonepay / NepalPay)', 'अफलाइन EMVCo QR जाँच (फोनपे / नेपालपे)')}
-              value={emvInput}
-              onChange={(e) => setEmvInput(e.target.value)}
-              placeholder="00020101021126...53035245802NP59...6304XXXX"
-              className="font-mono"
-            />
-            {emvResult && (
-              <div className="text-xs p-3 rounded-md bg-surface-muted border border-border-hairline text-ink-primary space-y-1 font-mono">
-                <p>
-                  Format: <strong>{emvResult.validFormat ? 'OK' : 'INVALID'}</strong> · CRC16:{' '}
-                  <strong className={emvResult.crcValid ? 'text-status-positive' : 'text-status-critical'}>
-                    {emvResult.crcValid ? 'VALID' : 'MISMATCH'}
-                  </strong>{' '}
-                  · Currency: <strong>{emvResult.currencyCode ?? '—'} {emvResult.isNpr ? '(NPR)' : ''}</strong>
-                </p>
-                {emvResult.merchantName && (
-                  <p>
-                    Merchant: {emvResult.merchantName} {emvResult.merchantCity ? `(${emvResult.merchantCity})` : ''}
-                  </p>
-                )}
-                {emvResult.amount && <p>Prefilled Amount: NPR {emvResult.amount}</p>}
-                {emvResult.referenceLabel && <p>Reference / PRN: {emvResult.referenceLabel}</p>}
-                {emvResult.error && <p className="text-status-critical">{emvResult.error}</p>}
-              </div>
-            )}
-          </div>
-        </div>
+        <MerchantQrVaultTab
+          state={state}
+          language={language}
+          onError={setErrorMsg}
+          onSaveMerchantQr={onSaveMerchantQr}
+          onSaveMerchantEmvCo={onSaveMerchantEmvCo}
+        />
       )}
 
-      {/* Record PDC Modal */}
-      <Modal
-        open={showPdcModal}
-        onClose={() => setShowPdcModal(false)}
-        title={tx(language, 'Record Post-Dated Cheque (PDC)', 'PDC चेक दर्ता गर्नुहोस्')}
-      >
-        <form onSubmit={handleSubmitPdc} className="space-y-3 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <SelectField
-              id="pdc-dir"
-              label={tx(language, 'Direction', 'प्रकार')}
-              value={pdcDirection}
-              onChange={(e) => setPdcDirection(e.target.value as 'RECEIVED' | 'ISSUED')}
-            >
-              <option value="RECEIVED">{tx(language, 'Received from Customer', 'ग्राहकबाट प्राप्त')}</option>
-              <option value="ISSUED">{tx(language, 'Issued to Supplier', 'आपूर्तिकर्तालाई जारी')}</option>
-            </SelectField>
-            <SelectField
-              id="pdc-party"
-              label={tx(language, 'Party', 'पार्टी')}
-              value={pdcPartyId}
-              onChange={(e) => setPdcPartyId(e.target.value)}
-            >
-              {state.parties.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </SelectField>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <TextField
-              id="pdc-no"
-              required
-              label={tx(language, 'Cheque Number', 'चेक नम्बर')}
-              value={pdcChequeNo}
-              onChange={(e) => setPdcChequeNo(e.target.value)}
-              placeholder="00451234"
-              className="font-mono"
-            />
-            <TextField
-              id="pdc-bank"
-              required
-              label={tx(language, 'Bank Name', 'बैंकको नाम')}
-              value={pdcBankName}
-              onChange={(e) => setPdcBankName(e.target.value)}
-              placeholder="Nabil Bank"
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <DualDateField
-                id="pdc-issue"
-                label={tx(language, 'Issue Date', 'जारी मिति')}
-                value={pdcIssueDate}
-                onChange={setPdcIssueDate}
-                language={language}
-                required
-                compact
-              />
-            </div>
-            <div>
-              <DualDateField
-                id="pdc-maturity"
-                label={tx(language, 'Maturity Date', 'म्याद मिति')}
-                value={pdcMaturityDate}
-                onChange={setPdcMaturityDate}
-                language={language}
-                required
-                compact
-              />
-            </div>
-          </div>
-          <TextField
-            id="pdc-amt"
-            type="number"
-            step="0.01"
-            min="0.01"
-            required
-            label={tx(language, 'Amount (NPR)', 'रकम')}
-            value={pdcAmount}
-            onChange={(e) => setPdcAmount(e.target.value)}
-            className="font-mono"
-          />
-          <TextField
-            id="pdc-note"
-            label={tx(language, 'Note (Optional)', 'कैफियत (ऐच्छिक)')}
-            value={pdcNote}
-            onChange={(e) => setPdcNote(e.target.value)}
-          />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" type="button" onClick={() => setShowPdcModal(false)}>
-              {tx(language, 'Cancel', 'रद्द')}
-            </Button>
-            <Button variant="primary" type="submit">
-              {tx(language, 'Save PDC Cheque', 'PDC सुरक्षित गर्नुहोस्')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Bounce PDC Modal */}
-      <Modal
-        open={Boolean(bounceTarget)}
-        onClose={() => setBounceTarget(null)}
-        title={tx(language, 'Mark PDC Cheque Bounced', 'PDC चेक बाउन्स दर्ता')}
-      >
-        <form onSubmit={handleConfirmBounce} className="space-y-3 text-xs">
-          <p className="text-ink-secondary">
-            {bounceTarget &&
-              tx(
-                language,
-                `Reversing cheque #${bounceTarget.chequeNo} (${formatNpr(bounceTarget.amount, true, 'en')}) back to ${bounceTarget.partyName}'s ledger.`,
-                `चेक #${bounceTarget.chequeNo} (${formatNpr(bounceTarget.amount, true, 'ne')}) ${bounceTarget.partyName} को खातामा फिर्ता गरिनेछ।`
-              )}
-          </p>
-          <TextField
-            id="bounce-penalty"
-            type="number"
-            step="0.01"
-            min="0"
-            label={tx(language, 'Bank Bounce Charge / Penalty (NPR)', 'बैंक बाउन्स शुल्क (NPR)')}
-            value={bouncePenalty}
-            onChange={(e) => setBouncePenalty(e.target.value)}
-            className="font-mono"
-          />
-          <TextField
-            id="bounce-reason"
-            label={tx(language, 'Reason', 'कारण')}
-            value={bounceReason}
-            onChange={(e) => setBounceReason(e.target.value)}
-            placeholder={tx(language, 'e.g. Insufficient funds / signature mismatch', 'उदा. खातामा रकम अपुग')}
-          />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" type="button" onClick={() => setBounceTarget(null)}>
-              {tx(language, 'Cancel', 'रद्द')}
-            </Button>
-            <Button variant="danger" type="submit">
-              {tx(language, 'Confirm Bounce Reversal', 'बाउन्स उल्ट्याउनुहोस्')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Record Advance Deposit Modal */}
-      <Modal
-        open={showAdvModal}
-        onClose={() => setShowAdvModal(false)}
-        title={tx(language, 'Record Advance Deposit', 'पेस्की रकम दर्ता गर्नुहोस्')}
-      >
-        <form onSubmit={handleSubmitAdvance} className="space-y-3 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <SelectField
-              id="adv-dir"
-              label={tx(language, 'Type', 'प्रकार')}
-              value={advDirection}
-              onChange={(e) => setAdvDirection(e.target.value as 'CUSTOMER_ADVANCE' | 'SUPPLIER_ADVANCE')}
-            >
-              <option value="CUSTOMER_ADVANCE">{tx(language, 'Customer Advance', 'ग्राहक पेस्की')}</option>
-              <option value="SUPPLIER_ADVANCE">{tx(language, 'Supplier Advance', 'आपूर्तिकर्ता पेस्की')}</option>
-            </SelectField>
-            <SelectField
-              id="adv-party"
-              label={tx(language, 'Party', 'पार्टी')}
-              value={advPartyId}
-              onChange={(e) => setAdvPartyId(e.target.value)}
-            >
-              {state.parties.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </SelectField>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <DualDateField
-                id="adv-date"
-                label={tx(language, 'Date', 'मिति')}
-                value={advDate}
-                onChange={setAdvDate}
-                language={language}
-                required
-                compact
-              />
-            </div>
-            <TextField
-              id="adv-amount"
-              type="number"
-              step="0.01"
-              min="0.01"
-              required
-              label={tx(language, 'Amount (NPR)', 'रकम')}
-              value={advAmount}
-              onChange={(e) => setAdvAmount(e.target.value)}
-              className="font-mono"
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <SelectField
-              id="adv-ch"
-              label={tx(language, 'Payment Channel', 'भुक्तानी माध्यम')}
-              value={advChannel}
-              onChange={(e) => setAdvChannel(e.target.value as PaymentChannel)}
-            >
-              {PAYMENT_CHANNELS.filter((c) => c.code !== 'CHEQUE').map((c) => (
-                <option key={c.code} value={c.code}>
-                  {language === 'ne' ? c.labelNe : c.labelEn}
-                </option>
-              ))}
-            </SelectField>
-            <TextField
-              id="adv-ref"
-              label={tx(language, 'PRN / Ref ID', 'PRN / रिफरेन्स')}
-              value={advRef}
-              onChange={(e) => setAdvRef(e.target.value)}
-              className="font-mono"
-            />
-          </div>
-          <TextField
-            id="adv-note"
-            label={tx(language, 'Note (Optional)', 'कैफियत')}
-            value={advNote}
-            onChange={(e) => setAdvNote(e.target.value)}
-          />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" type="button" onClick={() => setShowAdvModal(false)}>
-              {tx(language, 'Cancel', 'रद्द')}
-            </Button>
-            <Button variant="primary" type="submit">
-              {tx(language, 'Post Advance', 'पेस्की पोस्ट गर्नुहोस्')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Apply Advance Modal */}
-      <Modal
-        open={Boolean(applyTarget)}
-        onClose={() => setApplyTarget(null)}
-        title={tx(language, 'Apply Advance to Party Ledger', 'पेस्की खातामा समायोजन')}
-      >
-        <form onSubmit={handleSubmitApplyAdvance} className="space-y-3 text-xs">
-          {applyTarget && (
-            <p className="text-ink-secondary">
-              {tx(
-                language,
-                `Applying ${applyTarget.advanceNo} (${applyTarget.partyName}) — remaining ${formatNpr(applyTarget.remainingAmount, true, 'en')}.`,
-                `${applyTarget.advanceNo} (${applyTarget.partyName}) — बाँकी ${formatNpr(applyTarget.remainingAmount, true, 'ne')}।`
-              )}
-            </p>
-          )}
-          <TextField
-            id="apply-amt"
-            type="number"
-            step="0.01"
-            min="0.01"
-            required
-            label={tx(language, 'Amount to Apply (NPR)', 'समायोजन रकम')}
-            value={applyAmount}
-            onChange={(e) => setApplyAmount(e.target.value)}
-            className="font-mono"
-          />
-          <TextField
-            id="apply-ref"
-            label={tx(language, 'Invoice / Bill Ref (Optional)', 'बिल नम्बर (ऐच्छिक)')}
-            value={applyRef}
-            onChange={(e) => setApplyRef(e.target.value)}
-            placeholder="INV-2083/84-0001"
-            className="font-mono"
-          />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" type="button" onClick={() => setApplyTarget(null)}>
-              {tx(language, 'Cancel', 'रद्द')}
-            </Button>
-            <Button variant="primary" type="submit">
-              {tx(language, 'Apply Advance', 'समायोजन गर्नुहोस्')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      <PaymentsActionModals
+        language={language}
+        parties={state.parties}
+        showPdcModal={showPdcModal}
+        onClosePdcModal={() => setShowPdcModal(false)}
+        pdcDirection={pdcDirection}
+        onChangePdcDirection={setPdcDirection}
+        pdcPartyId={pdcPartyId}
+        onChangePdcPartyId={setPdcPartyId}
+        pdcChequeNo={pdcChequeNo}
+        onChangePdcChequeNo={setPdcChequeNo}
+        pdcBankName={pdcBankName}
+        onChangePdcBankName={setPdcBankName}
+        pdcIssueDate={pdcIssueDate}
+        onChangePdcIssueDate={setPdcIssueDate}
+        pdcMaturityDate={pdcMaturityDate}
+        onChangePdcMaturityDate={setPdcMaturityDate}
+        pdcAmount={pdcAmount}
+        onChangePdcAmount={setPdcAmount}
+        pdcNote={pdcNote}
+        onChangePdcNote={setPdcNote}
+        onSubmitPdc={handleSubmitPdc}
+        bounceTarget={bounceTarget}
+        onCloseBounceModal={() => setBounceTarget(null)}
+        bouncePenalty={bouncePenalty}
+        onChangeBouncePenalty={setBouncePenalty}
+        bounceReason={bounceReason}
+        onChangeBounceReason={setBounceReason}
+        onConfirmBounce={handleConfirmBounce}
+        showAdvModal={showAdvModal}
+        onCloseAdvModal={() => setShowAdvModal(false)}
+        advDirection={advDirection}
+        onChangeAdvDirection={setAdvDirection}
+        advPartyId={advPartyId}
+        onChangeAdvPartyId={setAdvPartyId}
+        advDate={advDate}
+        onChangeAdvDate={setAdvDate}
+        advAmount={advAmount}
+        onChangeAdvAmount={setAdvAmount}
+        advChannel={advChannel}
+        onChangeAdvChannel={setAdvChannel}
+        advRef={advRef}
+        onChangeAdvRef={setAdvRef}
+        advNote={advNote}
+        onChangeAdvNote={setAdvNote}
+        onSubmitAdvance={handleSubmitAdvance}
+        applyTarget={applyTarget}
+        onCloseApplyModal={() => setApplyTarget(null)}
+        applyAmount={applyAmount}
+        onChangeApplyAmount={setApplyAmount}
+        applyRef={applyRef}
+        onChangeApplyRef={setApplyRef}
+        onSubmitApplyAdvance={handleSubmitApplyAdvance}
+      />
     </div>
   );
 };

@@ -13,15 +13,15 @@ import { basename, join, relative } from 'node:path';
 const ROOT = process.cwd();
 
 // Decreasing-only ratchets (never raise without explicit justification).
-const MAX_FILES_OVER_1000_LOC = 13;
-const MAX_SINGLE_FILE_LOC = 1300;
+const MAX_FILES_OVER_1000_LOC = 0;
+const MAX_SINGLE_FILE_LOC = 995;
 
 const ALLOWLISTED_UNREFERENCED = new Set([
   'src/main.tsx',
   'src/vite-env.d.ts',
   'src/test-fixtures/seedData.ts',
+  'src/db/drizzle.config.ts', // Drizzle Kit CLI config loaded by cloudsql.UpdateSchema
   'src/core/erpMath.ts', // Tested library module pending Wave 2 multi-currency wiring
-  'src/core/result.ts', // Rust-grade core primitive introduced in Wave A for Wave B rollout
 ]);
 
 const FORBIDDEN_PATTERNS = [

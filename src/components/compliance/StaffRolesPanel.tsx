@@ -16,6 +16,11 @@ import {
   upsertStaffPinUser,
 } from '../../core/security';
 import { AuditAction, Language } from '../../core/types';
+import {
+  getActiveWorkspaceId,
+  removeUserDekSlot,
+  wrapActiveDekForUser,
+} from '../../storage/koshStore';
 import { Button, SelectField, StatusLabel, TextField } from '../ui';
 import { RolePermissionMatrixPanel } from './RolePermissionMatrixPanel';
 
@@ -84,6 +89,14 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
         role: editRole,
         ...(pinReset ? { newPin: editPin.trim() } : {}),
       });
+      if (pinReset) {
+        await wrapActiveDekForUser({
+          workspaceId: getActiveWorkspaceId(),
+          userId: original.id,
+          secret: editPin.trim(),
+          iterations: next.iterations,
+        }).catch(() => {});
+      }
       onUpdateConfig(next);
       onAuditStaffEvent?.(
         pinReset ? 'STAFF_PIN_CHANGED' : 'STAFF_UPDATED',
@@ -126,6 +139,17 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
     const cleanName = name.trim();
     try {
       const next = await upsertStaffPinUser(pinConfig, { name: cleanName, role, pin });
+      const createdUser = (next.staffUsers ?? []).find(
+        (u) => u.name === cleanName && u.role === role
+      );
+      if (createdUser) {
+        await wrapActiveDekForUser({
+          workspaceId: getActiveWorkspaceId(),
+          userId: createdUser.id,
+          secret: pin,
+          iterations: next.iterations,
+        }).catch(() => {});
+      }
       onUpdateConfig(next);
       onAuditStaffEvent?.('STAFF_ADDED', `Added ${role} account for ${cleanName}`, {
         staffName: cleanName,
@@ -154,6 +178,7 @@ export const StaffRolesPanel: React.FC<StaffRolesPanelProps> = ({
     setMsg('');
     try {
       const next = removeStaffPinUser(pinConfig, user.id);
+      removeUserDekSlot(getActiveWorkspaceId(), user.id);
       onUpdateConfig(next);
       onAuditStaffEvent?.('STAFF_REMOVED', `Removed ${user.role} account ${user.name}`, {
         userId: user.id,

@@ -5,8 +5,17 @@ import {
   type AccountLedgerOptions,
   type TrialBalanceOptions,
 } from './ledger/statements';
+import { aggregateAnnex13 } from './ledger/vatBooks';
 import type { LedgerWorkerRequest, LedgerWorkerResponse } from './ledgerWorker.worker';
-import type { Account, AuditLogEntry, JournalEntry } from './types';
+import type {
+  Account,
+  AuditLogEntry,
+  CreditNote,
+  JournalEntry,
+  PurchaseBill,
+  PurchaseDebitNote,
+  TaxInvoice,
+} from './types';
 
 export interface LedgerIntegritySnapshot {
   trialBalance: ReturnType<typeof computeTrialBalance>;
@@ -69,6 +78,13 @@ function runSyncFallback(req: LedgerWorkerRequest): LedgerWorkerResponse {
       return { id: req.id, ok: true, kind: req.kind, data: buildGeneralLedgerReport(req.accounts, req.journalEntries, req.options) };
     case 'auditChain':
       return { id: req.id, ok: true, kind: req.kind, data: verifyAuditChain(req.logs) };
+    case 'annex13':
+      return {
+        id: req.id,
+        ok: true,
+        kind: req.kind,
+        data: aggregateAnnex13(req.invoices, req.creditNotes, req.purchases, req.debitNotes),
+      };
     case 'integrity':
       return {
         id: req.id,
@@ -144,4 +160,23 @@ export async function runIntegrityCheckInWorker(
         trialBalance: computeTrialBalance(accounts, journalEntries),
         auditCheck: verifyAuditChain(logs),
       };
+}
+
+export async function runAnnex13InWorker(
+  invoices: TaxInvoice[],
+  creditNotes: CreditNote[],
+  purchases: PurchaseBill[],
+  debitNotes: PurchaseDebitNote[] = []
+): Promise<ReturnType<typeof aggregateAnnex13>> {
+  const res = await dispatch({
+    id: nextRequestId++,
+    kind: 'annex13',
+    invoices,
+    creditNotes,
+    purchases,
+    debitNotes,
+  });
+  return res.ok && res.kind === 'annex13'
+    ? res.data
+    : aggregateAnnex13(invoices, creditNotes, purchases, debitNotes);
 }

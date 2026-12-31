@@ -18,6 +18,7 @@ import { decodeQrFromImageData } from '../core/qrDecoder';
 import { tx } from '../core/i18n';
 import { verifyKoshQrPayload, type KoshQrVerificationResult } from '../core/koshQr';
 import {
+  OfflineOcrUnavailableError,
   type OcrMode,
   type OcrScanResult,
   type ParsedProductOcr,
@@ -406,14 +407,30 @@ export function ScanModal({
       } else if (soundRef.current) {
         playScanBeep();
       }
-    } catch {
-      setOcrError(
-        tx(
-          language,
-          'In-browser OCR engine could not initialize offline (language data not cached yet). Barcode/QR scanning still works instantly.',
-          'अफलाइन OCR इन्जिन सुरु हुन सकेन (भाषा डेटा क्यास भएको छैन)। बारकोड/QR स्क्यान तुरुन्तै चल्छ।'
-        )
-      );
+    } catch (err) {
+      if (err instanceof OfflineOcrUnavailableError) {
+        setOcrError(
+          err.code === 'OFFLINE_NO_ASSETS'
+            ? tx(
+                language,
+                'Offline OCR assets are not cached locally yet. Barcode/QR scanning still works 100% offline, or enter the value manually.',
+                'अफलाइन OCR फाइल अझै क्यास भएको छैन। बारकोड/QR स्क्यान १००% अफलाइन चल्छ, वा मान म्यानुअल रूपमा राख्नुहोस्।'
+              )
+            : tx(
+                language,
+                'Self-hosted OCR runtime pack (/ocr/) is not installed in this build. Barcode/QR scanning works offline, or enter the value manually.',
+                'यस बिल्डमा स्थानीय OCR प्याक (/ocr/) जडान गरिएको छैन। बारकोड/QR स्क्यान अफलाइन चल्छ, वा मान म्यानुअल राख्नुहोस्।'
+              )
+        );
+      } else {
+        setOcrError(
+          tx(
+            language,
+            'In-browser OCR engine could not initialize offline (language data not cached yet). Barcode/QR scanning still works instantly.',
+            'अफलाइन OCR इन्जिन सुरु हुन सकेन (भाषा डेटा क्यास भएको छैन)। बारकोड/QR स्क्यान तुरुन्तै चल्छ।'
+          )
+        );
+      }
     } finally {
       setOcrBusy(false);
       setOcrProgress(0);
@@ -536,8 +553,8 @@ export function ScanModal({
       mode: ocrMode,
       rawText: ocrRawText,
       confidence: ocrConfidence,
-      product: productDraft ?? undefined,
-      vehicle: vehicleDraft ?? undefined,
+      ...(productDraft ? { product: productDraft } : {}),
+      ...(vehicleDraft ? { vehicle: vehicleDraft } : {}),
     };
     if (onOcrParsed) {
       onOcrParsed(payload);
@@ -865,10 +882,15 @@ export function ScanModal({
                       value={productDraft.mrp !== undefined ? String(productDraft.mrp) : ''}
                       onChange={(e) => {
                         const val = Number(e.target.value);
-                        setProductDraft((prev) => ({
-                          ...(prev ?? { rawText: ocrRawText }),
-                          mrp: Number.isFinite(val) && val > 0 ? val : undefined,
-                        }));
+                        setProductDraft((prev) => {
+                          const next = { ...(prev ?? { rawText: ocrRawText }) };
+                          if (Number.isFinite(val) && val > 0) {
+                            next.mrp = val;
+                          } else {
+                            delete next.mrp;
+                          }
+                          return next;
+                        });
                       }}
                       className="font-mono tabular-nums"
                     />

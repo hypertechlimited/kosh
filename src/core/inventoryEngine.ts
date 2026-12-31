@@ -170,7 +170,7 @@ export function applyStockPurchase(
     const newBatch: StockBatch = {
       id: `batch_${existing.id}_${params.referenceNo}_${batchSuffix}`,
       batchNo: batchLabel,
-      expiryDateAd: params.expiryDateAd?.trim() || undefined,
+      ...(params.expiryDateAd?.trim() ? { expiryDateAd: params.expiryDateAd.trim() } : {}),
       qty: baseQty,
       unitCost: purchaseUnitCost,
       ...(targetGodownId ? { godownId: targetGodownId } : {}),
@@ -179,7 +179,7 @@ export function applyStockPurchase(
   }
 
   const nextGodowns = syncGodownStockDelta(existing.stockByGodown, baseQty, {
-    preferredGodownId: targetGodownId,
+    ...(targetGodownId ? { preferredGodownId: targetGodownId } : {}),
     currentTotalStock: existing.stockQty,
   });
   const updatedItem: InventoryItem = {
@@ -203,7 +203,7 @@ export function applyStockPurchase(
     unitCost: purchaseUnitCost,
     totalCost: roundPaisa(params.totalPurchaseCost),
     referenceNo: params.referenceNo,
-    batchNo: cleanBatchNo,
+    ...(cleanBatchNo ? { batchNo: cleanBatchNo } : {}),
     ...(targetGodownId ? { godownId: targetGodownId } : {}),
   };
 
@@ -230,11 +230,12 @@ export function applyStockSaleDeduction(
     movementSeq?: number;
   }
 ): { inventory: InventoryItem[]; movements: StockMovement[]; lines: InvoiceLine[]; totalCogs: number } {
-  const working = inventory.map((item) => ({
-    ...item,
-    batches: item.batches ? item.batches.map((b) => ({ ...b })) : undefined,
-    stockByGodown: item.stockByGodown ? { ...item.stockByGodown } : undefined,
-  }));
+  const working: InventoryItem[] = inventory.map((item) => {
+    const copy: InventoryItem = { ...item };
+    if (item.batches) copy.batches = item.batches.map((b) => ({ ...b }));
+    if (item.stockByGodown) copy.stockByGodown = { ...item.stockByGodown };
+    return copy;
+  });
   const newMovements: StockMovement[] = [];
   let totalCogsCents = 0;
   const dispatchGodownId = params.godownId?.trim() || undefined;
@@ -259,7 +260,7 @@ export function applyStockSaleDeduction(
 
     // Deduct from explicit dispatch godown strictly when specified
     const syncedSaleGodowns = syncGodownStockDelta(item.stockByGodown, -baseQty, {
-      preferredGodownId: dispatchGodownId,
+      ...(dispatchGodownId ? { preferredGodownId: dispatchGodownId } : {}),
       strictGodown: Boolean(dispatchGodownId),
       currentTotalStock: item.stockQty,
       itemLabel: item.name,
@@ -335,7 +336,7 @@ export function applyStockSaleDeduction(
       unitCost: unitCostAtSale,
       totalCost: lineCogs,
       referenceNo: params.billNo,
-      batchNo: pickedBatchNo,
+      ...(pickedBatchNo ? { batchNo: pickedBatchNo } : {}),
       ...(dispatchGodownId ? { godownId: dispatchGodownId } : {}),
     });
 
@@ -344,7 +345,7 @@ export function applyStockSaleDeduction(
       baseQuantity: baseQty,
       cogsUnitCost: unitCostAtSale,
       cogsTotal: lineCogs,
-      batchNo: pickedBatchNo,
+      ...(pickedBatchNo ? { batchNo: pickedBatchNo } : {}),
       ...(pickedBatchExpiry ? { batchExpiryAd: pickedBatchExpiry } : {}),
     };
   });
@@ -378,11 +379,12 @@ export function applyStockCreditNoteRestoration(
     batchSeq?: number;
   }
 ): { inventory: InventoryItem[]; movements: StockMovement[]; reversedCogs: number } {
-  const working = inventory.map((item) => ({
-    ...item,
-    batches: item.batches ? item.batches.map((b) => ({ ...b })) : undefined,
-    stockByGodown: item.stockByGodown ? { ...item.stockByGodown } : undefined,
-  }));
+  const working: InventoryItem[] = inventory.map((item) => {
+    const copy: InventoryItem = { ...item };
+    if (item.batches) copy.batches = item.batches.map((b) => ({ ...b }));
+    if (item.stockByGodown) copy.stockByGodown = { ...item.stockByGodown };
+    return copy;
+  });
   const newMovements: StockMovement[] = [];
   let reversedCogsCents = 0;
   const targetGodownId = params.godownId?.trim() || undefined;
@@ -405,7 +407,7 @@ export function applyStockCreditNoteRestoration(
     item.stockQty = newQty;
     item.weightedAvgCost = newQty > 0 ? newValue / newQty : 0;
     const syncedCnGodowns = syncGodownStockDelta(item.stockByGodown, baseQty, {
-      preferredGodownId: targetGodownId,
+      ...(targetGodownId ? { preferredGodownId: targetGodownId } : {}),
       currentTotalStock: roundPaisa(newQty - baseQty),
     });
     if (syncedCnGodowns) item.stockByGodown = syncedCnGodowns;
@@ -442,7 +444,7 @@ export function applyStockCreditNoteRestoration(
       unitCost: baseQty > 0 ? roundPaisa(restoredValue / baseQty) : 0,
       totalCost: restoredValue,
       referenceNo: params.creditNoteNo,
-      batchNo: line.batchNo,
+      ...(line.batchNo ? { batchNo: line.batchNo } : {}),
       ...(targetGodownId ? { godownId: targetGodownId } : {}),
     });
   }
@@ -477,7 +479,7 @@ export function applyStockDebitNoteOut(
 
   const targetGodownId = params.godownId?.trim() || undefined;
   const nextDnGodowns = syncGodownStockDelta(existing.stockByGodown, -params.qty, {
-    preferredGodownId: targetGodownId,
+    ...(targetGodownId ? { preferredGodownId: targetGodownId } : {}),
     strictGodown: Boolean(targetGodownId),
     currentTotalStock: existing.stockQty,
     itemLabel: existing.name,
@@ -578,7 +580,7 @@ export function applyStockAdjustment(
       );
     }
     const nextAdjOutGodowns = syncGodownStockDelta(existing.stockByGodown, -params.qty, {
-      preferredGodownId: targetGodownId,
+      ...(targetGodownId ? { preferredGodownId: targetGodownId } : {}),
       strictGodown: Boolean(targetGodownId),
       currentTotalStock: existing.stockQty,
       itemLabel: existing.name,
@@ -629,7 +631,7 @@ export function applyStockAdjustment(
       unitCost: params.qty > 0 ? roundPaisa(adjustmentValue / params.qty) : 0,
       totalCost: adjustmentValue,
       referenceNo: params.referenceNo,
-      batchNo: params.batchNo,
+      ...(params.batchNo ? { batchNo: params.batchNo } : {}),
       ...(targetGodownId ? { godownId: targetGodownId } : {}),
     };
 
@@ -668,7 +670,7 @@ export function applyStockAdjustment(
   }
 
   const nextAdjInGodowns = syncGodownStockDelta(existing.stockByGodown, params.qty, {
-    preferredGodownId: targetGodownId,
+    ...(targetGodownId ? { preferredGodownId: targetGodownId } : {}),
     currentTotalStock: existing.stockQty,
   });
   const nextInventory = [...inventory];
@@ -692,7 +694,7 @@ export function applyStockAdjustment(
     unitCost: roundPaisa(unitCost),
     totalCost: adjustmentValue,
     referenceNo: params.referenceNo,
-    batchNo: params.batchNo,
+    ...(params.batchNo ? { batchNo: params.batchNo } : {}),
     ...(targetGodownId ? { godownId: targetGodownId } : {}),
   };
 

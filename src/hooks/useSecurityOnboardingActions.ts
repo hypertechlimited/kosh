@@ -11,6 +11,8 @@ import {
   changeOwnPin,
   clearPinLockConfig,
   createPinLockConfig,
+  getEffectiveRoleHomeNav,
+  normalizeRecoveryKey,
   PinLockConfig,
   RestrictedAction,
   savePinLockConfig,
@@ -21,12 +23,17 @@ import type { OnboardingCompleteInput } from '../components/onboarding/Onboardin
 import type { UnlockedStaffSession } from '../components/PinLockScreen';
 import { factoryWipeDevice } from '../storage/deviceReset';
 import {
+  clearWorkspaceAtRestKey,
+  clearWorkspaceDekBundle,
+  loadKoshState,
   loadWorkspaceRegistry,
   LocalBackupSnapshot,
+  provisionWorkspaceDekForUsers,
   saveKoshState,
   saveWorkspaceRegistry,
   upsertWorkspaceMeta,
   WorkspaceMeta,
+  wrapActiveDekForUser,
 } from '../storage/koshStore';
 
 export interface UseSecurityOnboardingActionsParams {
@@ -44,6 +51,9 @@ export interface UseSecurityOnboardingActionsParams {
   setActiveNav: Dispatch<SetStateAction<NavSection>>;
   setNavIntent: Dispatch<SetStateAction<NavigationIntent | null>>;
   revisionRef: MutableRefObject<number>;
+  atRestLockedRef: MutableRefObject<boolean>;
+  setAtRestLocked: Dispatch<SetStateAction<boolean>>;
+  setConflictBanner: Dispatch<SetStateAction<string | null>>;
   showToast: (msg: string, ms?: number) => void;
   requirePermission: (action: RestrictedAction, labelEn?: string, labelNe?: string) => boolean;
   handlePersistResult: (
@@ -67,6 +77,9 @@ export function useSecurityOnboardingActions({
   setActiveNav,
   setNavIntent,
   revisionRef,
+  atRestLockedRef,
+  setAtRestLocked,
+  setConflictBanner,
   showToast,
   requirePermission,
   handlePersistResult,
@@ -97,9 +110,17 @@ export function useSecurityOnboardingActions({
       return;
     }
     clearPinLockConfig(activeWorkspaceId);
+    clearWorkspaceAtRestKey(activeWorkspaceId);
+    clearWorkspaceDekBundle(activeWorkspaceId);
     setPinConfig(null);
     setActiveStaff(null);
     setIsLocked(false);
+    // Re-persist unsealed ledger snapshot so disabling PIN lock leaves IDB readable on next reload
+    if (!isLedgerUnregistered(state)) {
+      void saveKoshState(state, activeWorkspaceId, { force: true }).then((res) =>
+        handlePersistResult(res, false)
+      );
+    }
     showToast(tx(language, 'Session PIN lock disabled.', 'सत्र PIN लक हटाइयो।'));
   };
 
@@ -154,6 +175,12 @@ export function useSecurityOnboardingActions({
       const updated = await changeOwnPin(pinConfig, activeStaff.id, currentPin, newPin);
       savePinLockConfig(updated, activeWorkspaceId);
       setPinConfig(updated);
+      await wrapActiveDekForUser({
+        workspaceId: activeWorkspaceId,
+        userId: activeStaff.id,
+        secret: newPin,
+        iterations: updated.iterations,
+      }).catch(() => {});
       appendSecurityAudit(
         'STAFF_PIN_CHANGED',
         `${activeStaff.name} (${activeStaff.role}) changed their own PIN`,
@@ -173,7 +200,7 @@ export function useSecurityOnboardingActions({
   const handleCompleteOnboarding = async (input: OnboardingCompleteInput) => {
     const freshBase = createFreshBusinessLedger({
       legalName: input.legalName,
-      tradeName: input.tradeName,
+      ...(input.tradeName ? { tradeName: input.tradeName } : {}),
       panVatNo: input.panVatNo,
       address: input.address,
       phone: input.phone,
@@ -231,6 +258,30 @@ export function useSecurityOnboardingActions({
       nextPin = await attachRecoveryKey(nextPin, input.recoveryKey);
     }
 
+    const dekUsers: Array<{ userId: string; secret: string }> = [
+      { userId: 'owner_primary', secret: input.ownerPin },
+    ];
+    for (let idx = 0; idx < input.initialStaff.length; idx += 1) {
+      const staffMember = input.initialStaff[idx];
+      const createdUser = (nextPin.staffUsers ?? []).find(
+        (u) => u.name === staffMember.name && u.role === staffMember.role
+      );
+      if (createdUser) {
+        dekUsers.push({ userId: createdUser.id, secret: staffMember.pin });
+      }
+    }
+    if (input.recoveryKey) {
+      dekUsers.push({
+        userId: '__recovery_key__',
+        secret: normalizeRecoveryKey(input.recoveryKey),
+      });
+    }
+    await provisionWorkspaceDekForUsers({
+      workspaceId: activeWorkspaceId,
+      users: dekUsers,
+      iterations: nextPin.iterations,
+    }).catch(() => {});
+
     savePinLockConfig(nextPin, activeWorkspaceId);
     setPinConfig(nextPin);
     const saved = await saveKoshState(fresh, activeWorkspaceId, { force: true });
@@ -283,6 +334,7 @@ export function useSecurityOnboardingActions({
       return;
     }
     await factoryWipeDevice();
+    clearWorkspaceDekBundle(activeWorkspaceId);
     revisionRef.current = 0;
     setWorkspaces([]);
     setSnapshots([]);
@@ -302,6 +354,59 @@ export function useSecurityOnboardingActions({
     );
   };
 
+  const handleUnlockWorkspace = useCallback(
+    async (updated: PinLockConfig, user: UnlockedStaffSession) => {
+      savePinLockConfig(updated, activeWorkspaceId);
+      setPinConfig(updated);
+      if (atRestLockedRef.current) {
+        const reloaded = await loadKoshState(activeWorkspaceId);
+        const { __recovered, __revision, __atRestLocked, ...ledger } = reloaded;
+        void __recovered;
+        const stillLocked = Boolean(__atRestLocked);
+        atRestLockedRef.current = stillLocked;
+        setAtRestLocked(stillLocked);
+        if (stillLocked) {
+          throw new Error(
+            tx(
+              language,
+              'Could not decrypt stored workspace ledger.',
+              'सुरक्षित कार्यक्षेत्र खाता खोल्न सकिएन।'
+            )
+          );
+        }
+        revisionRef.current = typeof __revision === 'number' ? __revision : 0;
+        setState(ledger);
+        setConflictBanner(null);
+      }
+      setActiveStaff(user);
+      setIsLocked(false);
+      appendSecurityAudit(
+        'SESSION_UNLOCKED',
+        `Session unlocked by ${user.name} (${user.role})`,
+        user.name,
+        { userId: user.id, staffName: user.name, role: user.role }
+      );
+      const homeNav = getEffectiveRoleHomeNav(user.role, updated.roleMatrix) as NavSection;
+      setActiveNav(homeNav);
+      setNavIntent(null);
+    },
+    [
+      activeWorkspaceId,
+      appendSecurityAudit,
+      atRestLockedRef,
+      language,
+      revisionRef,
+      setActiveNav,
+      setActiveStaff,
+      setAtRestLocked,
+      setConflictBanner,
+      setIsLocked,
+      setNavIntent,
+      setPinConfig,
+      setState,
+    ]
+  );
+
   return {
     handleSavePinConfig,
     handleClearPinConfig,
@@ -311,5 +416,6 @@ export function useSecurityOnboardingActions({
     handleCompleteOnboarding,
     handleRestoreFromOnboarding,
     handleFactoryWipe,
+    handleUnlockWorkspace,
   };
 }

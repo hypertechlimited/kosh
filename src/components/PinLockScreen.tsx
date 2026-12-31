@@ -1,17 +1,29 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Delete, KeyRound, Lock, ShieldCheck, Users } from 'lucide-react';
+import { Delete, Fingerprint, KeyRound, Lock, ShieldCheck, Users } from 'lucide-react';
+import {
+  authenticateBiometricForDek,
+  biometricDekSlotId,
+  loadBiometricCredentials,
+  touchBiometricCredential,
+} from '../core/biometricVault';
 import { fromDevanagariDigits } from '../core/bikramSambat';
 import { tx } from '../core/i18n';
 import {
   getStaffRoleLabel,
   getStaffUsers,
+  normalizeRecoveryKey,
   PinLockConfig,
   StaffRole,
   verifyPinAttempt,
   verifyRecoveryKeyAndResetOwnerPin,
 } from '../core/security';
 import { Language } from '../core/types';
-import { deriveAndCacheWorkspaceKey, getActiveWorkspaceId } from '../storage/koshStore';
+import {
+  getActiveWorkspaceId,
+  loadWorkspaceDekBundle,
+  unlockWorkspaceAtRestKey,
+  wrapActiveDekForUser,
+} from '../storage/koshStore';
 import { Button, TextField, useDialogA11y } from './ui';
 
 export interface UnlockedStaffSession {
@@ -24,7 +36,7 @@ interface PinLockScreenProps {
   config: PinLockConfig;
   companyName: string;
   language: Language;
-  onUnlock: (updated: PinLockConfig, user: UnlockedStaffSession) => void;
+  onUnlock: (updated: PinLockConfig, user: UnlockedStaffSession) => Promise<void> | void;
   onUpdateConfig: (updated: PinLockConfig) => void;
 }
 
@@ -61,6 +73,55 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
     ? staffUsers.find((u) => u.id === selectedUserId) ?? null
     : null;
 
+  const biometricCreds = loadBiometricCredentials(getActiveWorkspaceId());
+  const activeBioCred =
+    (selectedUser
+      ? biometricCreds.find((c) => c.userId === selectedUser.id && c.prfEnabled)
+      : biometricCreds.find((c) => c.prfEnabled)) ?? null;
+
+  const handleBiometricUnlock = async () => {
+    if (!activeBioCred || checking || cooldownSec > 0) return;
+    setChecking(true);
+    setError('');
+    try {
+      const targetUser = staffUsers.find((u) => u.id === activeBioCred.userId);
+      if (!targetUser) {
+        setError(tx(language, 'Account not found for biometric credential. Use PIN.', 'यस बायोमेट्रिकको खाता भेटिएन। पिन प्रयोग गर्नुहोस्।'));
+        return;
+      }
+      const res = await authenticateBiometricForDek({ record: activeBioCred });
+      if (!res.ok) {
+        setError(res.error.message);
+        return;
+      }
+      const wsId = getActiveWorkspaceId();
+      const unlockRes = await unlockWorkspaceAtRestKey({
+        workspaceId: wsId,
+        userId: biometricDekSlotId(targetUser.id),
+        secret: res.value.prfSecretBase64,
+        legacySalt: config.salt,
+        legacyIterations: config.iterations,
+      }).catch(() => ({ ok: false as const, mode: 'UNAVAILABLE' as const }));
+      if (!unlockRes.ok) {
+        setError(
+          tx(
+            language,
+            'Biometric key could not unlock this workspace. Use your PIN and re-enroll Face/Fingerprint.',
+            'बायोमेट्रिक किबाट खोल्न सकिएन। पिन प्रयोग गरी पुन: जोड्नुहोस्।'
+          )
+        );
+        return;
+      }
+      touchBiometricCredential(wsId, targetUser.id);
+      const resetCfg: PinLockConfig = { ...config, failedAttempts: 0, lockedUntilMs: 0 };
+      onUpdateConfig(resetCfg);
+      setPin('');
+      await onUnlock(resetCfg, { id: targetUser.id, name: targetUser.name, role: targetUser.role });
+    } finally {
+      setChecking(false);
+    }
+  };
+
   useEffect(() => {
     if (cooldownSec <= 0) return;
     const id = window.setInterval(() => {
@@ -84,13 +145,28 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
       );
       onUpdateConfig(res.updated);
       if (res.ok) {
-        const keySalt = config.salt;
-        await deriveAndCacheWorkspaceKey(getActiveWorkspaceId(), candidate, keySalt, config.iterations).catch(() => {});
+        const matchedUser = res.matchedUser ?? { id: 'owner_primary', name: 'Owner', role: 'OWNER' as const };
+        const wsId = getActiveWorkspaceId();
+        const unlockRes = await unlockWorkspaceAtRestKey({
+          workspaceId: wsId,
+          userId: matchedUser.id,
+          secret: candidate,
+          legacySalt: config.salt,
+          legacyIterations: config.iterations,
+        }).catch(() => ({ ok: false as const, mode: 'UNAVAILABLE' as const }));
+        if (!unlockRes.ok && loadWorkspaceDekBundle(wsId)) {
+          setPin('');
+          setError(
+            tx(
+              language,
+              'Could not unwrap encrypted workspace key for this account. Ask the Owner to reset your PIN.',
+              'यस खाताको इन्क्रिप्टेड कार्यक्षेत्र कि खोल्न सकिएन। कृपया मालिकलाई पिन रिसेट गर्न भन्नुहोस्।'
+            )
+          );
+          return;
+        }
         setPin('');
-        onUnlock(
-          res.updated,
-          res.matchedUser ?? { id: 'owner_primary', name: 'Owner', role: 'OWNER' }
-        );
+        await onUnlock(res.updated, matchedUser);
       } else {
         setPin('');
         if (res.cooldownRemainingSec > 0) {
@@ -136,12 +212,28 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
       const owner =
         getStaffUsers(updated).find((u) => u.id === 'owner_primary') ??
         getStaffUsers(updated).find((u) => u.role === 'OWNER')!;
+      const wsId = getActiveWorkspaceId();
+      const recoveryUnlock = await unlockWorkspaceAtRestKey({
+        workspaceId: wsId,
+        userId: '__recovery_key__',
+        secret: normalizeRecoveryKey(recoveryInput),
+        legacySalt: config.salt,
+        legacyIterations: config.iterations,
+      }).catch(() => ({ ok: false as const, mode: 'UNAVAILABLE' as const }));
+      if (recoveryUnlock.ok) {
+        await wrapActiveDekForUser({
+          workspaceId: wsId,
+          userId: owner.id,
+          secret: newOwnerPin,
+          iterations: updated.iterations,
+        }).catch(() => {});
+      }
       onUpdateConfig(updated);
       setRecoveryMode(false);
       setRecoveryInput('');
       setNewOwnerPin('');
       setConfirmOwnerPin('');
-      onUnlock(updated, { id: owner.id, name: owner.name, role: 'OWNER' });
+      await onUnlock(updated, { id: owner.id, name: owner.name, role: 'OWNER' });
     } catch (err) {
       setError(
         err instanceof Error
@@ -372,6 +464,18 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                   ? tx(language, `Unlock as ${selectedUser.name}`, `${selectedUser.name} को रूपमा खोल्नुहोस्`)
                   : tx(language, 'Unlock Workspace', 'कार्यक्षेत्र खोल्नुहोस्')}
             </button>
+
+            {activeBioCred && (
+              <button
+                type="button"
+                disabled={cooldownSec > 0 || checking}
+                onClick={() => void handleBiometricUnlock()}
+                className="w-full h-10 rounded-lg border border-border-strong bg-surface-panel hover:bg-surface-muted disabled:opacity-50 text-ink-primary text-xs font-medium flex items-center justify-center gap-1.5"
+              >
+                <Fingerprint className="w-4 h-4" aria-hidden="true" />
+                {tx(language, 'Unlock with Face / Fingerprint', 'फेस / फिंगरप्रिन्टबाट खोल्नुहोस्')}
+              </button>
+            )}
 
             {config.recoveryHash && (
               <div className="text-center">

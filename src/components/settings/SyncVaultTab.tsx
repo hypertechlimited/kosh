@@ -31,8 +31,8 @@ import type { KoshLedgerState, Language } from '../../core/types';
 import { TallyImportModal } from '../TallyImportModal';
 import { Button, Modal, SelectField, Skeleton, StatusLabel, TextField } from '../ui';
 
-const ServerSyncPanel = lazy(() =>
-  import('../compliance/ServerSyncPanel').then((m) => ({ default: m.ServerSyncPanel }))
+const CloudBackupCard = lazy(() =>
+  import('./CloudBackupCard').then((m) => ({ default: m.CloudBackupCard }))
 );
 const SyncStatusMonitor = lazy(() =>
   import('../compliance/SyncStatusMonitor').then((m) => ({ default: m.SyncStatusMonitor }))
@@ -406,18 +406,17 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
         )}
 
         <Suspense fallback={<Skeleton className="h-44 w-full" />}>
-          <ServerSyncPanel
+          <CloudBackupCard
             state={state}
             workspaceId={workspaceId}
             language={language}
-            activeStaffRole={activeStaffRole}
-            onApplyRemoteRestore={(restored) => {
+            onApplyCloudRestore={(restored) => {
               onApplyRestoredState(restored);
               setRestoreStatus(
                 tx(
                   language,
-                  'Restored verified ledger snapshot from your encrypted sync server.',
-                  'इन्क्रिप्टेड सर्भरबाट प्रमाणित खाता पुनर्स्थापित भयो।'
+                  'Restored verified encrypted snapshot from Kosh Cloud.',
+                  'Kosh क्लाउडबाट प्रमाणित खाता पुनर्स्थापित भयो।'
                 )
               );
             }}

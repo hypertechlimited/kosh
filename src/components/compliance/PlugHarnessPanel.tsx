@@ -24,6 +24,7 @@ import type { OutboxItemKind } from '../../core/offlineOutbox';
 import { isReadOnlyRole, StaffRole } from '../../core/security';
 import type { KoshLedgerState, Language } from '../../core/types';
 import { Button, StatusLabel, Tooltip } from '../ui';
+import { PluginHealthStrip } from '../operations/PluginHealthStrip';
 import { HybridErpWorkbenchSection } from './HybridErpWorkbenchSection';
 import { SignedPackTesterSection } from './SignedPackTesterSection';
 
@@ -128,6 +129,13 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
 
   return (
     <div id="plug-harness-panel" className="space-y-6">
+      <PluginHealthStrip
+        language={language}
+        registeredCount={plugins.length}
+        enabledCount={enabledIds.size}
+        signedCount={installedPacks.length}
+      />
+
       {/* 1. Sealed Core + Plug Slot Registry */}
       <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
         <div className="px-5 py-4 border-b border-border-hairline flex flex-wrap items-center justify-between gap-3">

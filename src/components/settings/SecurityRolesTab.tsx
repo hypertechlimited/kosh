@@ -5,13 +5,22 @@ import { tx } from '../../core/i18n';
 import {
   canPerformAction,
   createPinLockConfig,
+  getStaffUsers,
   normalizeAutoLockMinutes,
   type PinLockConfig,
   type StaffRole,
+  updateStaffPinUser,
   verifyPinAttempt,
 } from '../../core/security';
 import type { AuditAction, Language } from '../../core/types';
+import {
+  getActiveWorkspaceId,
+  loadWorkspaceDekBundle,
+  provisionWorkspaceDekForUsers,
+  wrapActiveDekForUser,
+} from '../../storage/koshStore';
 import { StaffRolesPanel } from '../compliance/StaffRolesPanel';
+import { BiometricEnrollCard } from './BiometricEnrollCard';
 import { Button, TextField } from '../ui';
 
 const AUTO_LOCK_PRESETS = [2, 5, 10, 15, 30, 60] as const;
@@ -79,7 +88,39 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
     }
     try {
       const minutes = normalizeAutoLockMinutes(Number(autoLockMinutes));
-      const next = await createPinLockConfig(pinDraft, minutes, operatorName, lockOnHide);
+      const existingOwner = pinConfig?.enabled
+        ? getStaffUsers(pinConfig).find((u) => u.role === 'OWNER')
+        : undefined;
+      const next: PinLockConfig =
+        pinConfig?.enabled && existingOwner
+          ? {
+              ...(await updateStaffPinUser(pinConfig, {
+                id: existingOwner.id,
+                name: existingOwner.name,
+                role: 'OWNER',
+                newPin: pinDraft,
+              })),
+              autoLockMinutes: minutes,
+              lockOnHide,
+            }
+          : await createPinLockConfig(pinDraft, minutes, operatorName, lockOnHide);
+      const ownerUserId = existingOwner?.id ?? 'owner_primary';
+      const wsId = getActiveWorkspaceId();
+      const existingBundle = loadWorkspaceDekBundle(wsId);
+      if (existingBundle) {
+        await wrapActiveDekForUser({
+          workspaceId: wsId,
+          userId: ownerUserId,
+          secret: pinDraft,
+          iterations: next.iterations,
+        }).catch(() => {});
+      } else {
+        await provisionWorkspaceDekForUsers({
+          workspaceId: wsId,
+          users: [{ userId: ownerUserId, secret: pinDraft }],
+          iterations: next.iterations,
+        }).catch(() => {});
+      }
       onSavePinConfig(next);
       setPinDraft('');
       setPinConfirm('');
@@ -335,14 +376,23 @@ export const SecurityRolesTab: React.FC<SecurityRolesTabProps> = ({
         )}
 
         {pinConfig?.enabled ? (
-          <StaffRolesPanel
-            pinConfig={pinConfig}
-            language={language}
-            activeStaffId={activeStaffId}
-            activeStaffRole={activeStaffRole}
-            onUpdateConfig={onSavePinConfig}
-            onAuditStaffEvent={onAuditStaffEvent}
-          />
+          <>
+            <BiometricEnrollCard
+              language={language}
+              userId={activeStaffId ?? 'owner_primary'}
+              userName={operatorName}
+              canManage={canManage}
+              onAudit={(summary, meta) => onAuditStaffEvent?.('STAFF_UPDATED', summary, meta)}
+            />
+            <StaffRolesPanel
+              pinConfig={pinConfig}
+              language={language}
+              activeStaffId={activeStaffId ?? null}
+              activeStaffRole={activeStaffRole ?? null}
+              onUpdateConfig={onSavePinConfig}
+              {...(onAuditStaffEvent ? { onAuditStaffEvent } : {})}
+            />
+          </>
         ) : (
           <p className="pt-3 border-t border-border-hairline text-xs text-ink-secondary">
             {tx(

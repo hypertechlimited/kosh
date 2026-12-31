@@ -6,9 +6,9 @@
  */
 import { execFileSync } from 'node:child_process';
 
-// Decreasing-only baselines (updated after Wave B core fixes). Never raise.
-const NO_UNCHECKED_INDEXED_BASELINE = 699;
-const EXACT_OPTIONAL_PROPS_BASELINE = 243;
+// Decreasing-only baselines (updated after decomposition and core fixes). Never raise.
+const NO_UNCHECKED_INDEXED_BASELINE = 670;
+const EXACT_OPTIONAL_PROPS_BASELINE = 240;
 
 function countFlagErrors(flag) {
   try {

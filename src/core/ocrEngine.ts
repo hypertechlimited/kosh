@@ -29,6 +29,96 @@ export interface OcrScanResult {
   vehicle?: ParsedVehicleOcr;
 }
 
+export interface OcrAssetPaths {
+  workerPath: string;
+  corePath: string;
+  langPath: string;
+}
+
+export type OcrUnavailableCode = 'OFFLINE_NO_ASSETS' | 'LOCAL_ASSETS_MISSING';
+
+export class OfflineOcrUnavailableError extends Error {
+  readonly code: OcrUnavailableCode;
+  constructor(code: OcrUnavailableCode, message: string) {
+    super(message);
+    this.name = 'OfflineOcrUnavailableError';
+    this.code = code;
+  }
+}
+
+export interface OcrReadinessResult {
+  ready: boolean;
+  code?: OcrUnavailableCode;
+  message?: string;
+  assetPaths: OcrAssetPaths;
+}
+
+export function resolveDefaultOcrAssetPaths(baseUrl: string = '/'): OcrAssetPaths {
+  const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  const ocrRoot = `${normalizedBase}ocr`;
+  return {
+    workerPath: `${ocrRoot}/worker.min.js`,
+    corePath: `${ocrRoot}/tesseract-core.wasm.js`,
+    langPath: ocrRoot,
+  };
+}
+
+/**
+ * Probes whether self-hosted OCR runtime assets are present under `/ocr/` so Kosh
+ * never silently makes blocked CDN calls under strict CSP or offline mode.
+ */
+export async function checkOfflineOcrAssets(options?: {
+  assetPaths?: Partial<OcrAssetPaths>;
+  fetchImpl?: typeof fetch;
+  isOnline?: boolean;
+}): Promise<OcrReadinessResult> {
+  const defaults = resolveDefaultOcrAssetPaths(
+    typeof import.meta !== 'undefined' && typeof import.meta.env?.BASE_URL === 'string'
+      ? import.meta.env.BASE_URL
+      : '/'
+  );
+  const assetPaths: OcrAssetPaths = {
+    workerPath: options?.assetPaths?.workerPath ?? defaults.workerPath,
+    corePath: options?.assetPaths?.corePath ?? defaults.corePath,
+    langPath: options?.assetPaths?.langPath ?? defaults.langPath,
+  };
+  const fetchFn = options?.fetchImpl ?? (typeof fetch === 'function' ? fetch : undefined);
+  const online =
+    options?.isOnline ?? (typeof navigator !== 'undefined' ? navigator.onLine : true);
+
+  if (fetchFn) {
+    try {
+      const probe = await fetchFn(assetPaths.workerPath, { method: 'HEAD' });
+      const contentType = probe.headers.get('content-type') ?? '';
+      // Ignore SPA HTML fallbacks returned with 200 when /ocr/worker.min.js does not exist
+      const looksLikeScript =
+        probe.ok && !contentType.toLowerCase().includes('text/html');
+      if (looksLikeScript) {
+        return { ready: true, assetPaths };
+      }
+    } catch {
+      // fall through to offline/missing classification
+    }
+  }
+
+  if (!online) {
+    return {
+      ready: false,
+      code: 'OFFLINE_NO_ASSETS',
+      message:
+        'Offline OCR assets are not cached locally on this device yet. Connect once with local /ocr/ assets installed or enter the value manually.',
+      assetPaths,
+    };
+  }
+  return {
+    ready: false,
+    code: 'LOCAL_ASSETS_MISSING',
+    message:
+      'Self-hosted OCR runtime files (/ocr/worker.min.js, tesseract-core.wasm.js, eng.traineddata.gz) are not bundled. Enter the value manually or install the offline OCR pack.',
+    assetPaths,
+  };
+}
+
 const NEPAL_PLATE_PATTERNS: RegExp[] = [
   // Provincial embossed/new format: BA 01-024 CHA 1234, PR 3-01-023 CHA 9876, Bagmati 01 025 Cha 1234
   /\b(?:BA|BAGMATI|PR|PROVINCE|GANDAKI|LUMBINI|KOSHI|MADHESH|KARNALI|SUDURPASHCHIM)\s*[0-9]{1,2}\s*[-/\s]?\s*[0-9]{1,3}\s*[-/\s]?\s*(?:CHA|KHA|KA|GA|PA|JHA|YA|HA|MA|TA|NA|BHA|SA|DA|RA|LA|WA)\s*[-/\s]?\s*[0-9]{3,4}\b/i,
@@ -58,11 +148,11 @@ export function parseProductLabelText(rawText: string): ParsedProductOcr {
   const barcodeLabelMatch = normalized.match(
     /(?:BAR\s*CODE|EAN|UPC|GTIN)\s*[:#-]?\s*([0-9]{8,14})/i
   );
-  if (barcodeLabelMatch) {
+  if (barcodeLabelMatch?.[1]) {
     result.barcode = barcodeLabelMatch[1];
   } else {
     const standaloneDigits = normalized.match(/(?:^|\s)([0-9]{12,14}|[0-9]{8})(?:\s|$)/);
-    if (standaloneDigits) {
+    if (standaloneDigits?.[1]) {
       result.barcode = standaloneDigits[1];
     }
   }
@@ -71,7 +161,7 @@ export function parseProductLabelText(rawText: string): ParsedProductOcr {
   const skuMatch = normalized.match(
     /(?:SKU|ITEM\s*CODE|PART\s*NO|MODEL|CODE)\s*[:#-]?\s*([A-Z0-9][A-Z0-9._/-]{2,20})/i
   );
-  if (skuMatch) {
+  if (skuMatch?.[1]) {
     result.sku = skuMatch[1].toUpperCase();
   }
 
@@ -79,7 +169,7 @@ export function parseProductLabelText(rawText: string): ParsedProductOcr {
   const hsMatch = normalized.match(
     /(?:HSN|HS\s*CODE|HS)\s*[:#-]?\s*([0-9]{4}(?:\.[0-9]{2}){0,3}|[0-9]{4,10})/i
   );
-  if (hsMatch) {
+  if (hsMatch?.[1]) {
     result.hsCode = hsMatch[1];
   }
 
@@ -87,7 +177,7 @@ export function parseProductLabelText(rawText: string): ParsedProductOcr {
   const mrpMatch = normalized.match(
     /(?:M\.?R\.?P\.?|MAX\.?\s*RETAIL\s*PRICE|PRICE|RATE|NPR|RS\.?)\s*[:=-]?\s*(?:NPR|RS\.?|₹)?\s*([0-9]{1,7}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/i
   );
-  if (mrpMatch) {
+  if (mrpMatch?.[1]) {
     const parsed = Number(mrpMatch[1].replace(/,/g, ''));
     if (Number.isFinite(parsed) && parsed > 0 && parsed < 10_000_000) {
       result.mrp = parsed;
@@ -98,7 +188,7 @@ export function parseProductLabelText(rawText: string): ParsedProductOcr {
   const batchMatch = normalized.match(
     /(?:BATCH(?:\s*NO\.?)?|B\.?\s*NO\.?|LOT(?:\s*NO\.?)?)\s*[:#-]?\s*([A-Z0-9][A-Z0-9/_-]{1,18})/i
   );
-  if (batchMatch) {
+  if (batchMatch?.[1]) {
     result.batchNo = batchMatch[1].toUpperCase();
   }
 
@@ -106,7 +196,7 @@ export function parseProductLabelText(rawText: string): ParsedProductOcr {
   const expMatch = normalized.match(
     /(?:EXP(?:IRY)?(?:\s*DATE)?|BEST\s*BEFORE|USE\s*BY)\s*[:#-]?\s*([0-9]{4}[-/][0-9]{1,2}(?:[-/][0-9]{1,2})?|[0-9]{1,2}[-/][0-9]{1,2}[-/][0-9]{2,4}|[0-9]{1,2}[-/][0-9]{2,4})/i
   );
-  if (expMatch) {
+  if (expMatch?.[1]) {
     result.expiryDate = expMatch[1];
   }
 
@@ -142,21 +232,21 @@ export function parseVehiclePlateText(rawText: string): ParsedVehicleOcr {
   }
 
   const phoneMatch = normalized.match(/(?:\+?977[-\s]?)?(9[678][0-9]{8})/);
-  if (phoneMatch) {
+  if (phoneMatch?.[1]) {
     result.driverPhone = phoneMatch[1];
   }
 
   const licenseMatch = normalized.match(
     /(?:LICENSE|LIC\.?|DL)\s*(?:NO\.?)?\s*[:#-]?\s*([0-9]{2}[-/][0-9]{2}[-/][0-9]{5,10}|[A-Z0-9-]{6,18})/i
   );
-  if (licenseMatch) {
+  if (licenseMatch?.[1]) {
     result.driverLicenseNo = licenseMatch[1];
   }
 
   const driverMatch = rawText.match(
     /(?:DRIVER|OPERATOR)(?:[ \t]+NAME)?[ \t]*[:#-]?[ \t]*([A-Za-z][A-Za-z .]{2,36})/i
   );
-  if (driverMatch) {
+  if (driverMatch?.[1]) {
     result.driverName = driverMatch[1].replace(/[ \t]+/g, ' ').trim();
   }
 
@@ -196,7 +286,10 @@ export function preprocessImageForOcr(
 
   // Grayscale luminance + mild contrast stretch for printed labels & number plates
   for (let i = 0; i < data.length; i += 4) {
-    const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    const r = data[i] ?? 0;
+    const g = data[i + 1] ?? 0;
+    const b = data[i + 2] ?? 0;
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
     const contrasted = Math.max(0, Math.min(255, Math.round((lum - 128) * 1.28 + 128)));
     data[i] = contrasted;
     data[i + 1] = contrasted;
@@ -208,19 +301,37 @@ export function preprocessImageForOcr(
 }
 
 /**
- * Runs lazy-loaded Tesseract.js OCR strictly in-browser (no cloud vision APIs).
- * Returns parsed product or vehicle fields alongside raw recognized text.
+ * Runs lazy-loaded Tesseract.js OCR strictly using self-hosted local assets
+ * (no external CDN fetches or cloud vision APIs). Throws OfflineOcrUnavailableError
+ * cleanly when `/ocr/` runtime files are absent or uncached offline.
  */
 export async function recognizeImageTextOffline(
   source: HTMLCanvasElement | HTMLVideoElement | ImageBitmap,
   mode: OcrMode,
-  onProgress?: (pct: number) => void
+  onProgress?: (pct: number) => void,
+  options?: {
+    assetPaths?: Partial<OcrAssetPaths>;
+    fetchImpl?: typeof fetch;
+    isOnline?: boolean;
+  }
 ): Promise<OcrScanResult> {
+  const readiness = await checkOfflineOcrAssets(options);
+  if (!readiness.ready) {
+    throw new OfflineOcrUnavailableError(
+      readiness.code ?? 'LOCAL_ASSETS_MISSING',
+      readiness.message ?? 'Offline OCR runtime assets are unavailable.'
+    );
+  }
+
   const processedCanvas = preprocessImageForOcr(source);
   const tesseractMod = await import('tesseract.js');
   const createWorker = tesseractMod.createWorker;
 
   const worker = await createWorker('eng', 1, {
+    workerPath: readiness.assetPaths.workerPath,
+    corePath: readiness.assetPaths.corePath,
+    langPath: readiness.assetPaths.langPath,
+    workerBlobURL: false,
     logger: (m: { status?: string; progress?: number }) => {
       if (onProgress && m.status === 'recognizing text' && typeof m.progress === 'number') {
         onProgress(Math.round(m.progress * 100));
@@ -237,8 +348,8 @@ export async function recognizeImageTextOffline(
       mode,
       rawText,
       confidence,
-      product: mode === 'PRODUCT' || mode === 'GENERAL' ? parseProductLabelText(rawText) : undefined,
-      vehicle: mode === 'VEHICLE' || mode === 'GENERAL' ? parseVehiclePlateText(rawText) : undefined,
+      ...(mode === 'PRODUCT' || mode === 'GENERAL' ? { product: parseProductLabelText(rawText) } : {}),
+      ...(mode === 'VEHICLE' || mode === 'GENERAL' ? { vehicle: parseVehiclePlateText(rawText) } : {}),
     };
   } finally {
     await worker.terminate().catch(() => {});
