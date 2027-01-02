@@ -38,6 +38,9 @@ jobs:
 
       - name: Install Playwright Chromium
         timeout-minutes: 5
+        # playwright is a devDependency (npm ci above); install its browser.
+        # (npx playwright without the package only fetched a CLI shim, so
+        # require('playwright') in smoke.mjs failed.)
         run: npx playwright install --with-deps chromium
 
       - name: Run Playwright E2E smoke suite
@@ -48,5 +51,6 @@ jobs:
           npm run preview -- --port 4173 --strictPort --host 127.0.0.1 &
           SERVER_PID=$!
           trap "kill $SERVER_PID || true" EXIT
-          npx wait-on --timeout 30000 http://127.0.0.1:4173/
-          KOSH_E2E_URL=http://127.0.0.1:4173/ node e2e/smoke.mjs
+          # CI builds with GITHUB_ACTIONS base /kosh/, so preview serves there.
+          npx wait-on --timeout 30000 http://127.0.0.1:4173/kosh/
+          KOSH_E2E_URL=http://127.0.0.1:4173/kosh/ node e2e/smoke.mjs
