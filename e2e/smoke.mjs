@@ -16,6 +16,15 @@ import { createRequire } from 'node:module';
 const BASE_URL = process.env.KOSH_E2E_URL || 'http://127.0.0.1:4173';
 const require = createRequire(import.meta.url);
 
+// Hard watchdog: never hang indefinitely (the suite previously ran for hours
+// when a step stalled). Fails fast so CI surfaces the stall in minutes.
+const WATCHDOG_MS = Number(process.env.KOSH_E2E_TIMEOUT_MS || 120_000);
+const watchdog = setTimeout(() => {
+  console.error(`E2E watchdog: exceeded ${WATCHDOG_MS}ms, aborting.`);
+  process.exit(1);
+}, WATCHDOG_MS);
+watchdog.unref?.();
+
 async function run() {
   let playwright;
   try {
@@ -32,6 +41,8 @@ async function run() {
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
+    // Default timeout for every action/wait below unless a step overrides it.
+    page.setDefaultTimeout(15_000);
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text());
     });
