@@ -46,5 +46,7 @@ jobs:
           npm run preview -- --port 4173 --strictPort &
           SERVER_PID=$!
           trap "kill $SERVER_PID || true" EXIT
-          npx wait-on --timeout 30000 http://127.0.0.1:4173
-          KOSH_E2E_URL=http://127.0.0.1:4173 node e2e/smoke.mjs
+          # vite preview serves under the configured base (/kosh/), so the
+          # root URL never responds — that mismatch is what hung E2E for hours.
+          npx wait-on --timeout 30000 http://127.0.0.1:4173/kosh/
+          KOSH_E2E_URL=http://127.0.0.1:4173/kosh/ node e2e/smoke.mjs
