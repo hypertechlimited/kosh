@@ -248,14 +248,11 @@ export function aggregateAnnex13(
  * before, omits parties that only have credit/debit notes and no gross
  * invoice/purchase. `txCount` counts gross documents only.
  */
-export function buildAnnex13Summary(
-  invoices: TaxInvoice[],
-  creditNotes: CreditNote[],
-  purchases: PurchaseBill[],
-  debitNotes: PurchaseDebitNote[] = []
+export function summarizeAnnex13Buckets(
+  buckets: readonly Annex13AggregateBucket[]
 ): Annex13Row[] {
   const map = new Map<string, Annex13Row>();
-  for (const b of aggregateAnnex13(invoices, creditNotes, purchases, debitNotes)) {
+  for (const b of buckets) {
     if (b.grossCount === 0) continue;
     const key = `${b.type}::${b.partyKey}`;
     const row = map.get(key) ?? {
@@ -276,6 +273,15 @@ export function buildAnnex13Summary(
     map.set(key, row);
   }
   return Array.from(map.values()).sort((a, b) => b.totalAmount - a.totalAmount);
+}
+
+export function buildAnnex13Summary(
+  invoices: TaxInvoice[],
+  creditNotes: CreditNote[],
+  purchases: PurchaseBill[],
+  debitNotes: PurchaseDebitNote[] = []
+): Annex13Row[] {
+  return summarizeAnnex13Buckets(aggregateAnnex13(invoices, creditNotes, purchases, debitNotes));
 }
 
 export interface IrdSalesVatBookRow {

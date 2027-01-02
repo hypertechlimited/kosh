@@ -11,7 +11,7 @@ import {
 } from '../../core/plugins/harness';
 import { PLUGIN_CATEGORY_MAP, type PluginCategory } from '../../core/plugins/verticalPlugs';
 import type { BusinessModePreset, KoshLedgerState, Language } from '../../core/types';
-import { Button, SelectField, StatusLabel, TextField } from '../ui';
+import { Button, EmptyState, SelectField, StatusLabel, TextField } from '../ui';
 
 interface PluginCatalogPanelProps {
   state: KoshLedgerState;
@@ -236,7 +236,7 @@ export const PluginCatalogPanel: React.FC<PluginCatalogPanelProps> = ({
                   {tx(language, plug.manifest.description, plug.manifest.descriptionNe)}
                 </p>
                 {tripped ? (
-                  <p className="text-xs text-amber-800 dark:text-amber-200 font-mono">
+                  <p className="text-xs text-status-caution font-mono">
                     {health.state} · {health.totalFailures} fault(s)
                     {health.lastError ? ` · ${health.lastError.slice(0, 60)}` : ''}
                   </p>
@@ -244,7 +244,7 @@ export const PluginCatalogPanel: React.FC<PluginCatalogPanelProps> = ({
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border-hairline/70">
                 <span
-                  className="text-xs text-ink-muted font-mono truncate max-w-[60%]"
+                  className="text-xs text-ink-muted font-mono truncate max-w-full sm:max-w-[60%]"
                   title={plug.manifest.capabilities.join(', ')}
                 >
                   {plug.manifest.capabilities.join(' · ')}
@@ -281,6 +281,24 @@ export const PluginCatalogPanel: React.FC<PluginCatalogPanelProps> = ({
           );
         })}
       </div>
+      {filtered.length === 0 ? (
+        <EmptyState
+          icon={Puzzle}
+          title={tx(language, 'No plugins match this filter', 'कुनै प्लगइन भेटिएन')}
+          action={
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setQuery('');
+                setCategory('ALL');
+              }}
+            >
+              {tx(language, 'Clear Filters', 'फिल्टर हटाउनुहोस्')}
+            </Button>
+          }
+        />
+      ) : null}
     </div>
   );
 };

@@ -130,15 +130,15 @@ export interface PluginAuditProjection {
     weightedAvgCost: number;
     sellingPrice: number;
     isVatExempt: boolean;
-    stockByGodown?: Readonly<Record<string, number>>;
+    stockByGodown?: Readonly<Record<string, number>> | undefined;
     batches?: readonly Readonly<{
       id: string;
       batchNo: string;
-      expiryDateAd?: string;
+      expiryDateAd?: string | undefined;
       qty: number;
       unitCost: number;
-      godownId?: string;
-    }>[];
+      godownId?: string | undefined;
+    }>[] | undefined;
   }>[];
   readonly godowns: readonly Readonly<Pick<GodownDefinition, 'id' | 'name' | 'code' | 'kind'>>[];
   readonly creditExposure: readonly Readonly<{
@@ -155,7 +155,7 @@ export interface PluginAuditProjection {
   }>;
   readonly invoiceSummaries: readonly Readonly<PluginInvoiceSummary>[];
   readonly purchaseHeaders: readonly Readonly<PluginPurchaseHeader>[];
-  readonly verticalSummary?: Readonly<PluginVerticalSummary>;
+  readonly verticalSummary?: Readonly<PluginVerticalSummary> | undefined;
 }
 
 export interface PluginVerticalSummary {

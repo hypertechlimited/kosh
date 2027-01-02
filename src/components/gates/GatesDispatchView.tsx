@@ -7,7 +7,6 @@ import {
   ShieldCheck,
   Truck,
 } from 'lucide-react';
-import { getTodayAdIso } from '../../core/bikramSambat';
 import {
   formatVctsCopyPayload,
   type CreateChallanInput,
@@ -16,7 +15,6 @@ import {
 } from '../../core/dispatchEngine';
 import { tx } from '../../core/i18n';
 import { getGodownList } from '../../core/ird/inventoryOps';
-import { parseStrictAmount } from '../../core/money';
 import type { OcrScanResult } from '../../core/ocrEngine';
 import {
   canPerformAction,
@@ -49,6 +47,14 @@ import {
   buildVctsColumns,
   buildVehicleColumns,
 } from './gatesColumns';
+import {
+  buildChallanLineDraft,
+  findGatePassByCode,
+  getActiveDate,
+  parseOptionalPositiveNumber,
+  resolveGatePassLines,
+  validateChallanQtyAndValue,
+} from './gatesDispatchHelpers';
 import {
   Button,
   DataTable,
@@ -129,12 +135,8 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
   const [tab, setTab] = useState<GatesTab>(defaultTab);
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
-
-  // Scanners
   const [vehicleScanOpen, setVehicleScanOpen] = useState(false);
   const [gpVerifyScanOpen, setGpVerifyScanOpen] = useState(false);
-
-  // Modals
   const [vehicleModalOpen, setVehicleModalOpen] = useState(false);
   const [exitModalEntry, setExitModalEntry] = useState<VehicleEntry | null>(null);
   const [gpModalOpen, setGpModalOpen] = useState(false);
@@ -142,21 +144,16 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
   const [challanModalOpen, setChallanModalOpen] = useState(false);
   const [vctsEditChallan, setVctsEditChallan] = useState<DeliveryChallan | null>(null);
 
-  const activeDateAd = state.company.activeDateAd || getTodayAdIso();
+  const activeDateAd = getActiveDate(state);
   const godowns = useMemo(() => getGodownList(state), [state]);
   const vehicleEntries = state.vehicleEntries ?? [];
   const gatePasses = state.gatePasses ?? [];
   const challans = state.challans ?? [];
-
-  // Summary KPIs
   const vehiclesInsideCount = vehicleEntries.filter((v) => v.status === 'INSIDE').length;
   const openGatePassesCount = gatePasses.filter((g) => g.status === 'ISSUED' || g.status === 'EXITED').length;
   const unbilledChallansCount = challans.filter((c) => !c.linkedInvoiceId && c.status !== 'CANCELLED').length;
-  const vctsReadyCount = challans.filter((c) =>
-    c.vcts && (c.vcts.status === 'VCTS_READY' || c.vcts.status === 'IN_TRANSIT')
-  ).length;
+  const vctsReadyCount = challans.filter((c) => c.vcts && (c.vcts.status === 'VCTS_READY' || c.vcts.status === 'IN_TRANSIT')).length;
 
-  // --- Vehicle Entry Form ---
   const [veDateAd, setVeDateAd] = useState(activeDateAd);
   const [veDirection, setVeDirection] = useState<VehicleDirection>('INWARD');
   const [vePlate, setVePlate] = useState('');
@@ -174,12 +171,10 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
   const [veRefNo, setVeRefNo] = useState('');
   const [veRemarks, setVeRemarks] = useState('');
 
-  // Exit modal weights
   const [exitGrossKg, setExitGrossKg] = useState('');
   const [exitTareKg, setExitTareKg] = useState('');
   const [exitRemarks, setExitRemarks] = useState('');
 
-  // --- Gate Pass Form ---
   const [gpDateAd, setGpDateAd] = useState(activeDateAd);
   const [gpPurpose, setGpPurpose] = useState<ChallanPurpose>('SALES_DISPATCH');
   const [gpReturnable, setGpReturnable] = useState(false);
@@ -195,7 +190,6 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
   const [gpItemUnit, setGpItemUnit] = useState('Pcs');
   const [gpRemark, setGpRemark] = useState('');
 
-  // --- Challan Form ---
   const [dcDateAd, setDcDateAd] = useState(activeDateAd);
   const [dcPurpose, setDcPurpose] = useState<ChallanPurpose>('SALES_DISPATCH');
   const [dcPartyId, setDcPartyId] = useState('');
@@ -215,7 +209,6 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
   const [dcItemValue, setDcItemValue] = useState('0');
   const [dcDraftLines, setDcDraftLines] = useState<Array<Omit<ChallanLine, 'id'>>>([]);
 
-  // --- VCTS Edit Modal State ---
   const [vctsDocType, setVctsDocType] = useState<VctsDocumentType>('DELIVERY_CHALLAN');
   const [vctsStatus, setVctsStatus] = useState<VctsStatus>('DRAFT');
   const [vctsTrackingCode, setVctsTrackingCode] = useState('');
@@ -243,51 +236,27 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
     setVehicleModalOpen(true);
   };
 
-  const parseOptionalPositiveNumber = (raw: string, labelEn: string, labelNe: string): number | undefined => {
-    const trimmed = raw.trim();
-    if (!trimmed) return undefined;
-    const parsed = parseStrictAmount(trimmed, { allowZero: labelEn === 'tare weight', maxDecimals: 3 });
-    if (!parsed.ok) {
-      throw new Error(tx(language, `Enter a valid ${labelEn}.`, `मान्य ${labelNe} प्रविष्ट गर्नुहोस्।`));
-    }
-    return parsed.value;
-  };
-
   const handleSubmitVehicle = (e: React.FormEvent) => {
     e.preventDefault();
     clearFeedback();
     try {
       const entry = onLogVehicleEntry({
-        dateAd: veDateAd,
-        direction: veDirection,
-        vehicleNo: vePlate,
-        vehicleType: veType,
-        partyName: vePartyName,
-        purpose: vePurpose,
-        driverName: veDriverName,
-        driverPhone: veDriverPhone,
-        driverLicenseNo: veDriverLicense,
-        transporterName: veTransporter,
+        dateAd: veDateAd, direction: veDirection, vehicleNo: vePlate, vehicleType: veType,
+        partyName: vePartyName, purpose: vePurpose, driverName: veDriverName,
+        driverPhone: veDriverPhone, driverLicenseNo: veDriverLicense, transporterName: veTransporter,
         transporterPan: veTransporterPan,
-        grossWeightKg: parseOptionalPositiveNumber(veGrossKg, 'gross weight', 'कुल तौल'),
-        tareWeightKg: parseOptionalPositiveNumber(veTareKg, 'tare weight', 'खाली तौल'),
-        packageCount: parseOptionalPositiveNumber(vePackages, 'package count', 'प्याकेज संख्या'),
+        grossWeightKg: parseOptionalPositiveNumber(veGrossKg, 'gross weight', 'कुल तौल', language),
+        tareWeightKg: parseOptionalPositiveNumber(veTareKg, 'tare weight', 'खाली तौल', language),
+        packageCount: parseOptionalPositiveNumber(vePackages, 'package count', 'प्याकेज संख्या', language),
         linkedPoNo: veDirection === 'INWARD' && veRefNo ? veRefNo : undefined,
         linkedBillNo: veDirection === 'OUTWARD' && veRefNo ? veRefNo : undefined,
         remarks: veRemarks,
       });
       setInfoMsg(tx(language, `Logged ${entry.entryNo} (${entry.vehicleNo})`, `${entry.entryNo} दर्ता भयो`));
       setVehicleModalOpen(false);
-      setVePlate('');
-      setVePartyName('');
-      setVeDriverName('');
-      setVeDriverPhone('');
-      setVeDriverLicense('');
-      setVeGrossKg('');
-      setVeTareKg('');
-      setVePackages('');
-      setVeRefNo('');
-      setVeRemarks('');
+      setVePlate(''); setVePartyName(''); setVeDriverName(''); setVeDriverPhone('');
+      setVeDriverLicense(''); setVeGrossKg(''); setVeTareKg(''); setVePackages('');
+      setVeRefNo(''); setVeRemarks('');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not log vehicle.');
     }
@@ -300,8 +269,8 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
     try {
       onMarkVehicleExit({
         vehicleEntryId: exitModalEntry.id,
-        grossWeightKg: parseOptionalPositiveNumber(exitGrossKg, 'gross weight', 'कुल तौल'),
-        tareWeightKg: parseOptionalPositiveNumber(exitTareKg, 'tare weight', 'खाली तौल'),
+        grossWeightKg: parseOptionalPositiveNumber(exitGrossKg, 'gross weight', 'कुल तौल', language),
+        tareWeightKg: parseOptionalPositiveNumber(exitTareKg, 'tare weight', 'खाली तौल', language),
         remarks: exitRemarks,
       });
       setInfoMsg(tx(language, `Marked ${exitModalEntry.vehicleNo} exited.`, `${exitModalEntry.vehicleNo} बाहिरियो।`));
@@ -315,54 +284,23 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
     e.preventDefault();
     clearFeedback();
     try {
-      const selectedChallan = challans.find((c) => c.id === gpChallanId);
-      const parsedGpQty = parseStrictAmount(gpItemQty, { allowZero: false, maxDecimals: 3 });
-      if (!selectedChallan && !parsedGpQty.ok) {
-        setErrorMsg(tx(language, 'Enter a valid positive quantity.', 'मान्य धनात्मक परिमाण प्रविष्ट गर्नुहोस्।'));
-        return;
-      }
-      const lines: Array<Omit<ChallanLine, 'id'>> = selectedChallan
-        ? selectedChallan.lines.map((l) => ({
-            itemId: l.itemId,
-            itemCode: l.itemCode,
-            hsCode: l.hsCode,
-            description: l.description,
-            unit: l.unit,
-            quantity: l.quantity,
-            batchNo: l.batchNo,
-            estimatedValue: l.estimatedValue,
-          }))
-        : [
-            {
-              itemCode: 'GP-ITEM',
-              description: gpItemDesc.trim() || 'Dispatched Goods',
-              unit: gpItemUnit.trim() || 'Pcs',
-              quantity: parsedGpQty.ok ? parsedGpQty.value : 1,
-            },
-          ];
-
+      const sel = challans.find((c) => c.id === gpChallanId);
+      const res = resolveGatePassLines(language, sel, gpItemDesc, gpItemQty, gpItemUnit);
+      if (!res.ok) { setErrorMsg(res.error); return; }
       const gp = onIssueGatePass({
-        dateAd: gpDateAd,
-        purpose: gpPurpose,
-        returnable: gpReturnable,
-        linkedChallanId: gpChallanId || undefined,
-        vehicleEntryId: gpVehicleEntryId || undefined,
-        partyName: gpPartyName || selectedChallan?.partyName || '',
-        destination: gpDestination || selectedChallan?.deliveryInfo.destinationAddress || '',
-        vehicleNo: gpVehicleNo || selectedChallan?.deliveryInfo.vehicleNo,
-        driverName: gpDriverName || selectedChallan?.deliveryInfo.driverName,
-        driverPhone: gpDriverPhone || selectedChallan?.deliveryInfo.driverPhone,
-        lines,
-        securityRemark: gpRemark,
+        dateAd: gpDateAd, purpose: gpPurpose, returnable: gpReturnable,
+        linkedChallanId: gpChallanId || undefined, vehicleEntryId: gpVehicleEntryId || undefined,
+        partyName: gpPartyName || sel?.partyName || '',
+        destination: gpDestination || sel?.deliveryInfo.destinationAddress || '',
+        vehicleNo: gpVehicleNo || sel?.deliveryInfo.vehicleNo,
+        driverName: gpDriverName || sel?.deliveryInfo.driverName,
+        driverPhone: gpDriverPhone || sel?.deliveryInfo.driverPhone,
+        lines: res.lines, securityRemark: gpRemark,
       });
       setInfoMsg(tx(language, `Issued Gate Pass ${gp.gatePassNo}`, `गेटपास ${gp.gatePassNo} जारी भयो`));
       setGpModalOpen(false);
-      setGpPartyName('');
-      setGpDestination('');
-      setGpVehicleEntryId('');
-      setGpChallanId('');
-      setGpItemDesc('');
-      setGpRemark('');
+      setGpPartyName(''); setGpDestination(''); setGpVehicleEntryId('');
+      setGpChallanId(''); setGpItemDesc(''); setGpRemark('');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not issue gate pass.');
     }
@@ -370,36 +308,14 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
 
   const handleAddChallanLine = () => {
     clearFeedback();
-    const sku = state.inventory.find((i) => i.id === dcItemId);
-    const qty = Number(dcItemQty.trim());
-    if (!Number.isFinite(qty) || qty <= 0) {
-      setErrorMsg(tx(language, 'Enter a valid positive quantity.', 'मान्य धनात्मक परिमाण प्रविष्ट गर्नुहोस्।'));
-      return;
-    }
-    const rawVal = dcItemValue.trim();
-    const parsedVal = rawVal === '' ? 0 : Number(rawVal);
-    if (!Number.isFinite(parsedVal) || parsedVal < 0) {
-      setErrorMsg(tx(language, 'Enter a valid non-negative estimated value.', 'मान्य अनुमानित मूल्य प्रविष्ट गर्नुहोस्।'));
-      return;
-    }
-    const desc = sku?.name || dcItemDesc.trim();
-    if (!desc) return;
-    setDcDraftLines((prev) => [
-      ...prev,
-      {
-        itemId: sku?.id,
-        itemCode: sku?.sku || `ITEM-${prev.length + 1}`,
-        hsCode: sku?.hsCode,
-        description: desc,
-        unit: sku?.unit || dcItemUnit.trim() || 'Pcs',
-        quantity: qty,
-        estimatedValue: parsedVal > 0 ? parsedVal : sku ? sku.sellingPrice * qty : 0,
-      },
-    ]);
-    setDcItemId('');
-    setDcItemDesc('');
-    setDcItemQty('1');
-    setDcItemValue('0');
+    const res = buildChallanLineDraft(
+      language, state.inventory, dcItemId, dcItemDesc, dcItemQty, dcItemUnit, dcItemValue, dcDraftLines.length
+    );
+    if (!res.ok) { setErrorMsg(res.error); return; }
+    if (!res.line) return;
+    const line = res.line;
+    setDcDraftLines((prev) => [...prev, line]);
+    setDcItemId(''); setDcItemDesc(''); setDcItemQty('1'); setDcItemValue('0');
   };
 
   const handleSubmitChallan = (e: React.FormEvent) => {
@@ -407,59 +323,31 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
     clearFeedback();
     try {
       const party = state.parties.find((p) => p.id === dcPartyId);
-      let finalLines = dcDraftLines;
-      if (finalLines.length === 0 && dcItemDesc.trim()) {
-        const qty = Number(dcItemQty.trim());
-        if (!Number.isFinite(qty) || qty <= 0) {
-          setErrorMsg(tx(language, 'Enter a valid positive quantity.', 'मान्य धनात्मक परिमाण प्रविष्ट गर्नुहोस्।'));
-          return;
-        }
-        const rawVal = dcItemValue.trim();
-        const estVal = rawVal === '' ? 0 : Number(rawVal);
-        if (!Number.isFinite(estVal) || estVal < 0) {
-          setErrorMsg(tx(language, 'Enter a valid non-negative estimated value.', 'मान्य अनुमानित मूल्य प्रविष्ट गर्नुहोस्।'));
-          return;
-        }
-        finalLines = [
-          {
-            itemCode: 'DC-1',
-            description: dcItemDesc.trim(),
-            unit: dcItemUnit.trim() || 'Pcs',
-            quantity: qty,
-            estimatedValue: estVal,
-          },
-        ];
+      let lines = dcDraftLines;
+      if (lines.length === 0 && dcItemDesc.trim()) {
+        const v = validateChallanQtyAndValue(language, dcItemQty, dcItemValue);
+        if (!v.ok) { setErrorMsg(v.error); return; }
+        lines = [{ itemCode: 'DC-1', description: dcItemDesc.trim(), unit: dcItemUnit.trim() || 'Pcs', quantity: v.qty, estimatedValue: v.val }];
       }
       const challan = onIssueChallan({
-        dateAd: dcDateAd,
-        purpose: dcPurpose,
-        partyId: party?.id,
+        dateAd: dcDateAd, purpose: dcPurpose, partyId: party?.id,
         partyName: dcPartyName || party?.name || '',
         partyPan: dcPartyPan || party?.panVatNo,
         partyAddress: dcPartyAddress || party?.address,
         fromGodownId: dcFromGodownId || undefined,
         vehicleEntryId: dcVehicleEntryId || undefined,
         deliveryInfo: {
-          vehicleNo: dcVehicleNo || undefined,
-          driverName: dcDriverName || undefined,
+          vehicleNo: dcVehicleNo || undefined, driverName: dcDriverName || undefined,
           driverPhone: dcDriverPhone || undefined,
           destinationAddress: dcPartyAddress || party?.address || undefined,
         },
-        vcts: {
-          driverLicenseNo: dcDriverLicense || undefined,
-        },
-        lines: finalLines,
+        vcts: { driverLicenseNo: dcDriverLicense || undefined },
+        lines,
       });
       setInfoMsg(tx(language, `Issued Challan ${challan.challanNo}`, `चलानी ${challan.challanNo} जारी भयो`));
       setChallanModalOpen(false);
-      setDcDraftLines([]);
-      setDcPartyName('');
-      setDcPartyPan('');
-      setDcPartyAddress('');
-      setDcVehicleNo('');
-      setDcDriverName('');
-      setDcDriverPhone('');
-      setDcDriverLicense('');
+      setDcDraftLines([]); setDcPartyName(''); setDcPartyPan(''); setDcPartyAddress('');
+      setDcVehicleNo(''); setDcDriverName(''); setDcDriverPhone(''); setDcDriverLicense('');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not issue challan.');
     }
@@ -472,11 +360,7 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
     setVctsStatus(v?.status ?? 'DRAFT');
     setVctsTrackingCode(v?.trackingCode ?? '');
     setVctsOrigin(v?.originAddress ?? ch.fromGodownName ?? state.company.address);
-    setVctsDestinationsText(
-      (v?.destinations?.length ? v.destinations : [ch.deliveryInfo.destinationAddress ?? ''])
-        .filter(Boolean)
-        .join('\n')
-    );
+    setVctsDestinationsText((v?.destinations?.length ? v.destinations : [ch.deliveryInfo.destinationAddress ?? '']).filter(Boolean).join('\n'));
     setVctsVehicleNo(ch.deliveryInfo.vehicleNo ?? '');
     setVctsVehicleType(v?.vehicleType ?? 'Truck');
     setVctsDriverName(ch.deliveryInfo.driverName ?? '');
@@ -492,22 +376,14 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
     if (!vctsEditChallan) return;
     clearFeedback();
     try {
-      const destinations = vctsDestinationsText
-        .split(/\r?\n/)
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const destinations = vctsDestinationsText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
       onUpdateChallanVcts({
-        challanId: vctsEditChallan.id,
-        vehicleNo: vctsVehicleNo,
-        driverName: vctsDriverName,
-        driverPhone: vctsDriverPhone,
-        transporterName: vctsTransporterName,
+        challanId: vctsEditChallan.id, vehicleNo: vctsVehicleNo, driverName: vctsDriverName,
+        driverPhone: vctsDriverPhone, transporterName: vctsTransporterName,
         vcts: {
-          docType: vctsDocType,
-          status: vctsStatus,
+          docType: vctsDocType, status: vctsStatus,
           trackingCode: vctsTrackingCode.trim() || undefined,
-          originAddress: vctsOrigin.trim() || undefined,
-          destinations,
+          originAddress: vctsOrigin.trim() || undefined, destinations,
           vehicleType: vctsVehicleType.trim() || undefined,
           driverLicenseNo: vctsDriverLicense.trim() || undefined,
           transporterName: vctsTransporterName.trim() || undefined,
@@ -523,9 +399,8 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
   };
 
   const handleCopyVcts = async (ch: DeliveryChallan) => {
-    const text = formatVctsCopyPayload(state, ch);
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(formatVctsCopyPayload(state, ch));
       setInfoMsg(tx(language, `Copied VCTS summary for ${ch.challanNo}.`, `${ch.challanNo} को VCTS विवरण कपी भयो।`));
     } catch {
       setErrorMsg(tx(language, 'Clipboard unavailable on this device.', 'क्लिपबोर्ड उपलब्ध छैन।'));
@@ -533,10 +408,7 @@ export const GatesDispatchView: React.FC<GatesDispatchViewProps> = ({
   };
 
   const handleGatePassScanVerify = (raw: string): boolean => {
-    const code = raw.trim().toUpperCase();
-    const match = gatePasses.find(
-      (gp) => gp.gatePassNo.toUpperCase() === code || gp.id.toUpperCase() === code
-    );
+    const match = findGatePassByCode(gatePasses, raw);
     if (!match) {
       setErrorMsg(tx(language, `No Gate Pass found matching "${raw}".`, `"${raw}" मिल्ने गेटपास भेटिएन।`));
       return false;

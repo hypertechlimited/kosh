@@ -7,8 +7,8 @@
 import { execFileSync } from 'node:child_process';
 
 // Decreasing-only baselines (updated after decomposition and core fixes). Never raise.
-const NO_UNCHECKED_INDEXED_BASELINE = 670;
-const EXACT_OPTIONAL_PROPS_BASELINE = 240;
+const NO_UNCHECKED_INDEXED_BASELINE = 656;
+const EXACT_OPTIONAL_PROPS_BASELINE = 230;
 
 function countFlagErrors(flag) {
   try {

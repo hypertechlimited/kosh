@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { Building2, RefreshCw } from 'lucide-react';
 import {
   adToBs,
@@ -15,7 +15,11 @@ import { tx } from '../../core/i18n';
 import { parseStrictAmount } from '../../core/money';
 import { canPerformAction, type StaffRole } from '../../core/security';
 import type { CompanyProfile, FiscalYearMode, Language, TaxSlabScheme } from '../../core/types';
-import { Button, DualDateField, SelectField, StatusLabel, TextField, Tooltip } from '../ui';
+import { Button, DualDateField, SelectField, Skeleton, StatusLabel, TextField, Tooltip } from '../ui';
+
+const CounterSeriesPanel = lazy(() =>
+  import('./CounterSeriesPanel').then((m) => ({ default: m.CounterSeriesPanel }))
+);
 
 export interface BusinessTaxTabProps {
   company: CompanyProfile;
@@ -592,6 +596,20 @@ export const BusinessTaxTab: React.FC<BusinessTaxTabProps> = ({
           </form>
         )}
       </section>
+
+      <div className="lg:col-span-12">
+        <Suspense fallback={<Skeleton className="h-52 w-full" />}>
+          <CounterSeriesPanel
+            fiscalYear={effectivePreviewFy}
+            activeTerminalId={company.terminalId}
+            language={language}
+            onApplyTerminalId={(tid) => {
+              setTerminalDraft(tid);
+              onUpdateTerminalId(tid);
+            }}
+          />
+        </Suspense>
+      </div>
     </div>
   );
 };

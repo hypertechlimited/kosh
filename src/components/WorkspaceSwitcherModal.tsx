@@ -4,7 +4,7 @@ import { tx } from '../core/i18n';
 import { parseStrictAmount } from '../core/money';
 import { Language } from '../core/types';
 import { DEFAULT_WORKSPACE_ID, WorkspaceMeta } from '../storage/koshStore';
-import { Button, Modal, TextField } from './ui';
+import { Button, CheckboxField, Modal, TextField } from './ui';
 
 interface WorkspaceSwitcherModalProps {
   open: boolean;
@@ -238,18 +238,17 @@ export const WorkspaceSwitcherModal: React.FC<WorkspaceSwitcherModalProps> = ({
               onChange={(e) => setOpeningBank(e.target.value)}
               className="font-mono tabular-nums"
             />
-            <label className="flex items-center gap-2 text-xs text-ink-secondary sm:col-span-2">
-              <input
-                type="checkbox"
+            <div className="sm:col-span-2">
+              <CheckboxField
                 checked={cloneChartOnly}
                 onChange={(e) => setCloneChartOnly(e.target.checked)}
+                label={tx(
+                  language,
+                  'Copy custom accounts from current workspace (start with zero invoices)',
+                  'हालको खाता सूची कपी गरी सफा बिलिङ सुरु गर्नुहोस्'
+                )}
               />
-              {tx(
-                language,
-                'Copy custom accounts from current workspace (start with zero invoices)',
-                'हालको खाता सूची कपी गरी सफा बिलिङ सुरु गर्नुहोस्'
-              )}
-            </label>
+            </div>
           </div>
           {error && <p className="text-xs text-status-critical">{error}</p>}
           <div className="flex justify-end gap-2 pt-2 border-t border-border-hairline">

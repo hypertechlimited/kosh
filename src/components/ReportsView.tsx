@@ -7,7 +7,6 @@ import {
   resolveActiveDateAd,
 } from '../core/bikramSambat';
 import {
-  buildAnnex13Summary,
   buildIrdPurchaseVatBook,
   buildIrdSalesVatBook,
   computeAccountLedger,
@@ -16,8 +15,11 @@ import {
   computeMonthlyVatMaskebari,
   computeTrialBalance,
   roundPaisa,
+  summarizeAnnex13Buckets,
+  type Annex13Row,
   type ProfitabilityTagDimension,
 } from '../core/doubleEntry';
+import { runAnnex13InWorker } from '../core/ledgerWorkerClient';
 import { PostManualJournalInput } from '../core/fiscalClosingEngine';
 import {
   buildGeneralLedgerCsv,
@@ -33,14 +35,11 @@ import { type PdfFormatOptions } from '../core/pdfWriter';
 import { tx } from '../core/i18n';
 import { parseStrictAmount } from '../core/money';
 import { GuideTopicId } from '../core/navigation';
-import { AccountDrillDownDrawer } from './reports/AccountDrillDownDrawer';
-import { AddGlAccountModal } from './reports/AddGlAccountModal';
 import { Annex13Section } from './reports/Annex13Section';
 import { BalanceSheetSection } from './reports/BalanceSheetSection';
 import { FilingExportsBar } from './reports/FilingExportsBar';
-import { FixedAssetModals } from './reports/FixedAssetModals';
 import { MaskebariSection } from './reports/MaskebariSection';
-import { ReportPdfExportModal } from './reports/ReportPdfExportModal';
+import { ReportsOverlays } from './reports/ReportsOverlays';
 import {
   downloadGlPdfReport,
   downloadTrialPdfReport,
@@ -61,11 +60,7 @@ import {
 import { HowItWorksLink } from './HowItWorksLink';
 import { Button, SegmentedTabs, SelectField, Skeleton, TextField } from './ui';
 
-const FiscalYearSummaryPrintModal = lazy(() =>
-  import('./reports/FiscalYearSummaryPrintModal').then((m) => ({
-    default: m.FiscalYearSummaryPrintModal,
-  }))
-);
+
 const Schedule2AssetsSection = lazy(() =>
   import('./reports/Schedule2AssetsSection').then((m) => ({
     default: m.Schedule2AssetsSection,
@@ -306,17 +301,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     () => computeBalanceSheet(state.accounts, state.journalEntries, state.purchases),
     [state.accounts, state.journalEntries, state.purchases]
   );
-  const annex13 = useMemo(() => {
-    const all = buildAnnex13Summary(
-      state.invoices,
-      state.creditNotes,
-      state.purchases,
-      state.debitNotes ?? []
-    );
-    return annexThresholdOnly
-      ? all.filter((r) => r.totalAmount >= 100000)
-      : all;
-  }, [state.invoices, state.creditNotes, state.purchases, state.debitNotes, annexThresholdOnly]);
+  const [annexAllRows, setAnnexAllRows] = useState<Annex13Row[]>([]);
+  useEffect(() => {
+    if (tab !== 'annex13') return;
+    let cancelled = false;
+    void runAnnex13InWorker(state.invoices, state.creditNotes, state.purchases, state.debitNotes ?? [])
+      .then((buckets) => { if (!cancelled) setAnnexAllRows(summarizeAnnex13Buckets(buckets)); });
+    return () => { cancelled = true; };
+  }, [tab, state.invoices, state.creditNotes, state.purchases, state.debitNotes]);
+  const annex13 = useMemo(
+    () => (annexThresholdOnly ? annexAllRows.filter((r) => r.totalAmount >= 100000) : annexAllRows),
+    [annexAllRows, annexThresholdOnly]
+  );
 
   const schedule2 = useMemo(
     () => calculateSchedule2Depreciation(state.fixedAssets ?? [], state.company.fiscalYear),
@@ -886,24 +882,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </div>
       )}
 
-      {/* Account Ledger (Khata) Slide-Over Drilldown Drawer */}
-      <AccountDrillDownDrawer
-        open={!!khataLedger}
-        onClose={() => setKhataCode(null)}
-        account={khataLedger?.account}
-        rows={khataLedger?.rows ?? []}
-        totalDebit={khataLedger?.totalDebit ?? 0}
-        totalCredit={khataLedger?.totalCredit ?? 0}
-        openingBalance={khataLedger?.openingBalance}
-        company={state.company}
-        dateAd={state.company.activeDateAd}
-        fiscalYearLabel={fyFilter === 'ALL' ? tx(language, 'All Fiscal Years', 'सबै आ.व.') : `FY ${fyFilter}`}
+      <ReportsOverlays
+        state={state}
         language={language}
-      />
-
-      <AddGlAccountModal
-        open={showAddAccount}
-        language={language}
+        fyFilter={fyFilter}
+        khataLedger={khataLedger}
+        onCloseKhata={() => setKhataCode(null)}
+        showAddAccount={showAddAccount}
+        onCloseAddAccount={() => setShowAddAccount(false)}
         accCode={accCode}
         onChangeAccCode={setAccCode}
         accType={accType}
@@ -913,12 +899,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         accNameNe={accNameNe}
         onChangeAccNameNe={setAccNameNe}
         accError={accError}
-        onClose={() => setShowAddAccount(false)}
-        onSubmit={handleSaveCustomAccount}
-      />
-
-      <FixedAssetModals
-        language={language}
+        onSubmitAccount={handleSaveCustomAccount}
         showAddAsset={showAddAsset}
         onCloseAddAsset={() => setShowAddAsset(false)}
         assetName={assetName}
@@ -945,23 +926,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         onChangeDisposeReason={setDisposeReason}
         disposeError={disposeError}
         onSubmitDispose={handleConfirmDispose}
-      />
-
-      {showFySummaryPrint && (
-        <Suspense fallback={null}>
-          <FiscalYearSummaryPrintModal
-            open={showFySummaryPrint}
-            onClose={() => setShowFySummaryPrint(false)}
-            state={state}
-            language={language}
-          />
-        </Suspense>
-      )}
-      <ReportPdfExportModal
-        open={Boolean(pdfModalTarget)}
-        onClose={() => setPdfModalTarget(null)}
-        target={pdfModalTarget ?? 'TB'}
-        language={language}
+        showFySummaryPrint={showFySummaryPrint}
+        onCloseFySummaryPrint={() => setShowFySummaryPrint(false)}
+        pdfModalTarget={pdfModalTarget}
+        onClosePdfModal={() => setPdfModalTarget(null)}
         onDownloadPdf={(opts) =>
           pdfModalTarget === 'GL' ? handleDownloadGlPdf(opts) : handleDownloadTrialPdf(opts)
         }

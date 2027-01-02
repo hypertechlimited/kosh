@@ -14,20 +14,26 @@ export interface PluginCircuitSnapshot {
   consecutiveFailures: number;
   totalFailures: number;
   totalTimeouts: number;
+  totalExecutions: number;
+  slowExecutions: number;
   lastError: string | null;
   lastDurationMs: number;
+  maxDurationMs: number;
+  totalDurationMs: number;
   openedAtMs: number | null;
 }
 
 export interface CircuitBreakerOptions {
   failureThreshold?: number;
   cooldownMs?: number;
+  slowBudgetMs?: number;
 }
 
 export const MAX_FINDINGS_PER_PLUGIN = 50;
 export const MAX_REPORT_METRICS_PER_PLUGIN = 20;
 export const DEFAULT_CIRCUIT_FAILURE_THRESHOLD = 3;
 export const DEFAULT_CIRCUIT_COOLDOWN_MS = 30_000;
+export const DEFAULT_SLOW_PLUGIN_BUDGET_MS = 25;
 export const DEFAULT_PLUGIN_POOL_SIZE = 2;
 export const DEFAULT_PLUGIN_WORKER_TIMEOUT_MS = 2_000;
 
@@ -36,19 +42,25 @@ interface MutableCircuitEntry {
   consecutiveFailures: number;
   totalFailures: number;
   totalTimeouts: number;
+  totalExecutions: number;
+  slowExecutions: number;
   lastError: string | null;
   lastDurationMs: number;
+  maxDurationMs: number;
+  totalDurationMs: number;
   openedAtMs: number | null;
 }
 
 export class PluginCircuitBreaker {
   private readonly failureThreshold: number;
   private readonly cooldownMs: number;
+  private readonly slowBudgetMs: number;
   private readonly entries = new Map<string, MutableCircuitEntry>();
 
   constructor(options: CircuitBreakerOptions = {}) {
     this.failureThreshold = Math.max(1, options.failureThreshold ?? DEFAULT_CIRCUIT_FAILURE_THRESHOLD);
     this.cooldownMs = Math.max(100, options.cooldownMs ?? DEFAULT_CIRCUIT_COOLDOWN_MS);
+    this.slowBudgetMs = Math.max(1, options.slowBudgetMs ?? DEFAULT_SLOW_PLUGIN_BUDGET_MS);
   }
 
   private getOrCreate(pluginId: string): MutableCircuitEntry {
@@ -59,13 +71,26 @@ export class PluginCircuitBreaker {
         consecutiveFailures: 0,
         totalFailures: 0,
         totalTimeouts: 0,
+        totalExecutions: 0,
+        slowExecutions: 0,
         lastError: null,
         lastDurationMs: 0,
+        maxDurationMs: 0,
+        totalDurationMs: 0,
         openedAtMs: null,
       };
       this.entries.set(pluginId, entry);
     }
     return entry;
+  }
+
+  private recordTiming(entry: MutableCircuitEntry, durationMs: number): void {
+    const clean = Math.max(0, Number.isFinite(durationMs) ? durationMs : 0);
+    entry.totalExecutions += 1;
+    entry.lastDurationMs = clean;
+    entry.totalDurationMs += clean;
+    if (clean > entry.maxDurationMs) entry.maxDurationMs = clean;
+    if (clean > this.slowBudgetMs) entry.slowExecutions += 1;
   }
 
   canExecute(pluginId: string, nowMs = Date.now()): boolean {
@@ -86,7 +111,7 @@ export class PluginCircuitBreaker {
     entry.state = 'CLOSED';
     entry.consecutiveFailures = 0;
     entry.lastError = null;
-    entry.lastDurationMs = Math.max(0, durationMs);
+    this.recordTiming(entry, durationMs);
     entry.openedAtMs = null;
   }
 
@@ -102,7 +127,7 @@ export class PluginCircuitBreaker {
     entry.totalFailures += 1;
     if (opts?.isTimeout) entry.totalTimeouts += 1;
     entry.lastError = error instanceof Error ? error.message : String(error ?? 'Plugin runtime fault');
-    entry.lastDurationMs = Math.max(0, durationMs);
+    this.recordTiming(entry, durationMs);
     if (entry.state === 'HALF_OPEN' || entry.consecutiveFailures >= this.failureThreshold) {
       entry.state = 'OPEN';
       entry.openedAtMs = nowMs;
@@ -127,21 +152,22 @@ export class PluginCircuitBreaker {
         consecutiveFailures: 0,
         totalFailures: 0,
         totalTimeouts: 0,
+        totalExecutions: 0,
+        slowExecutions: 0,
         lastError: null,
         lastDurationMs: 0,
+        maxDurationMs: 0,
+        totalDurationMs: 0,
         openedAtMs: null,
       };
     }
-    return {
-      pluginId,
-      state: entry.state,
-      consecutiveFailures: entry.consecutiveFailures,
-      totalFailures: entry.totalFailures,
-      totalTimeouts: entry.totalTimeouts,
-      lastError: entry.lastError,
-      lastDurationMs: entry.lastDurationMs,
-      openedAtMs: entry.openedAtMs,
-    };
+    return { pluginId, ...entry };
+  }
+
+  getAllSnapshots(): PluginCircuitSnapshot[] {
+    return Array.from(this.entries.keys())
+      .sort()
+      .map((id) => this.getSnapshot(id));
   }
 
   getTrippedSnapshots(): PluginCircuitSnapshot[] {

@@ -1,10 +1,4 @@
-import {
-  clearCbmsQueue,
-  getCbmsQueueKey,
-  loadCbmsQueue,
-  type CbmsQueue,
-  type CbmsQueueItem,
-} from '../core/cbmsQueue';
+import { getCbmsQueueKey, type CbmsQueue } from '../core/cbmsQueue';
 import { safeJsonParse } from '../core/security';
 import { createEmptyKoshState } from '../core/emptyLedger';
 import { KoshLedgerState } from '../core/types';
@@ -32,7 +26,6 @@ import {
 } from './collectionDirtyTracker';
 import {
   DEFAULT_WORKSPACE_ID,
-  addSnapshotToVault,
   getActiveWorkspaceId,
   loadWorkspaceRegistry,
   requestPersistentStorage,
@@ -44,6 +37,12 @@ import {
   type LocalBackupSnapshotMeta,
   type WorkspaceMeta,
 } from './workspaceRegistry';
+import {
+  loadBackupVaultWithDeps,
+  loadCbmsQueueFromDbWithDeps,
+  saveCbmsQueueToDbWithDeps,
+  saveLocalBackupSnapshotWithDeps,
+} from './koshVaultAndCbms';
 
 const DB_NAME = 'kosh_nepal_db';
 const DB_VERSION = 6;
@@ -827,149 +826,40 @@ export async function deleteWorkspaceData(workspaceId: string): Promise<void> {
   }
 }
 
-export async function loadBackupVault(workspaceId: string): Promise<LocalBackupSnapshot[]> {
-  try {
-    const db = await openDatabase();
-    const store = db.transaction(SNAPSHOT_STORE_NAME, 'readonly').objectStore(SNAPSHOT_STORE_NAME);
-    const [raw] = await idbGetAll(store, [`vault:${workspaceId}`]);
-    db.close();
-    if (!raw) return [];
-    const keyEntry = getWorkspaceAtRestKey(workspaceId);
-    const unsealed = await unsealIdbPayload(raw, keyEntry?.key ?? null);
-    if (!unsealed.ok || !Array.isArray(unsealed.value)) return [];
-    return unsealed.value as LocalBackupSnapshot[];
-  } catch {
-    return [];
-  }
+const vaultCbmsDeps = {
+  openDatabase,
+  idbGetAll,
+  snapshotStoreName: SNAPSHOT_STORE_NAME,
+  cbmsQueueStoreName: CBMS_QUEUE_STORE_NAME,
+};
+
+export function loadBackupVault(workspaceId: string): Promise<LocalBackupSnapshot[]> {
+  return loadBackupVaultWithDeps(vaultCbmsDeps, workspaceId);
 }
 
-export async function saveLocalBackupSnapshot(
+export function saveLocalBackupSnapshot(
   workspaceId: string,
   state: KoshLedgerState,
   trigger: LocalBackupSnapshotMeta['trigger'],
   label?: string
 ): Promise<LocalBackupSnapshotMeta | null> {
-  try {
-    const savedAtIso = new Date().toISOString();
-    const checksum = await computeChecksum(state);
-    const serialized = JSON.stringify(state);
-    const snapshot: LocalBackupSnapshot = {
-      id: `snap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      workspaceId,
-      label: label?.trim() || `${trigger.replace(/_/g, ' ')} · ${savedAtIso.slice(0, 10)}`,
-      trigger,
-      savedAtIso,
-      checksum,
-      sizeBytes: serialized.length,
-      invoiceCount: state.invoices.length,
-      voucherCount: state.journalEntries.length,
-      state,
-    };
-
-    const existing = await loadBackupVault(workspaceId);
-    const maxSnapshots = state.autoBackupPolicy?.maxSnapshots ?? 14;
-    const nextVault = addSnapshotToVault(existing, snapshot, maxSnapshots);
-    const keyEntry = getWorkspaceAtRestKey(workspaceId);
-    const payloadToStore = keyEntry
-      ? await sealIdbPayload(nextVault, keyEntry.key, keyEntry.saltBase64)
-      : nextVault;
-
-    const db = await openDatabase();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(SNAPSHOT_STORE_NAME, 'readwrite');
-      tx.objectStore(SNAPSHOT_STORE_NAME).put(payloadToStore, `vault:${workspaceId}`);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-    db.close();
-
-    const { state: _omit, ...meta } = snapshot;
-    void _omit;
-    return meta;
-  } catch {
-    return null;
-  }
-}
-
-function isValidCbmsQueueArray(value: unknown): value is CbmsQueue {
-  if (!Array.isArray(value)) return false;
-  return value.every(
-    (item) =>
-      typeof item === 'object' &&
-      item !== null &&
-      typeof (item as CbmsQueueItem).docNo === 'string' &&
-      (item as CbmsQueueItem).docNo.trim().length > 0 &&
-      ((item as CbmsQueueItem).docType === 'INVOICE' ||
-        (item as CbmsQueueItem).docType === 'CREDIT_NOTE') &&
-      typeof (item as CbmsQueueItem).attempts === 'number' &&
-      Number.isFinite((item as CbmsQueueItem).attempts) &&
-      (item as CbmsQueueItem).attempts >= 0 &&
-      typeof (item as CbmsQueueItem).payload === 'object' &&
-      (item as CbmsQueueItem).payload !== null
-  );
+  return saveLocalBackupSnapshotWithDeps(vaultCbmsDeps, workspaceId, state, trigger, label);
 }
 
 /**
  * Loads the workspace-scoped offline CBMS queue from IndexedDB, automatically
  * performing a one-way migration from any legacy localStorage queue entry.
  */
-export async function loadCbmsQueueFromDb(workspaceId?: string): Promise<CbmsQueue> {
-  const key = getCbmsQueueKey(workspaceId);
-  try {
-    const db = await openDatabase();
-    const [stored] = await idbGetAll(
-      db.transaction(CBMS_QUEUE_STORE_NAME, 'readonly').objectStore(CBMS_QUEUE_STORE_NAME),
-      [key]
-    );
-    db.close();
-    if (isValidCbmsQueueArray(stored)) {
-      return stored;
-    }
-    // One-way migration from legacy localStorage key if present
-    if (typeof window !== 'undefined') {
-      const legacy = loadCbmsQueue(window.localStorage, workspaceId);
-      if (legacy.length > 0) {
-        const saved = await saveCbmsQueueToDb(workspaceId, legacy);
-        if (saved) clearCbmsQueue(window.localStorage, workspaceId);
-        return legacy;
-      }
-    }
-    return [];
-  } catch {
-    if (typeof window !== 'undefined') {
-      return loadCbmsQueue(window.localStorage, workspaceId);
-    }
-    return [];
-  }
+export function loadCbmsQueueFromDb(workspaceId?: string): Promise<CbmsQueue> {
+  return loadCbmsQueueFromDbWithDeps(vaultCbmsDeps, workspaceId);
 }
 
 /**
  * Persists the workspace-scoped offline CBMS queue into IndexedDB.
  * Removes the key when the queue is empty and clears any legacy localStorage copy.
  */
-export async function saveCbmsQueueToDb(workspaceId: string | undefined, queue: CbmsQueue): Promise<boolean> {
-  const key = getCbmsQueueKey(workspaceId);
-  try {
-    const db = await openDatabase();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(CBMS_QUEUE_STORE_NAME, 'readwrite');
-      const store = tx.objectStore(CBMS_QUEUE_STORE_NAME);
-      if (queue.length === 0) {
-        store.delete(key);
-      } else {
-        store.put(queue, key);
-      }
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-    db.close();
-    if (typeof window !== 'undefined') {
-      clearCbmsQueue(window.localStorage, workspaceId);
-    }
-    return true;
-  } catch {
-    return false;
-  }
+export function saveCbmsQueueToDb(workspaceId: string | undefined, queue: CbmsQueue): Promise<boolean> {
+  return saveCbmsQueueToDbWithDeps(vaultCbmsDeps, workspaceId, queue);
 }
 
 export async function resetKoshState(workspaceId: string = DEFAULT_WORKSPACE_ID): Promise<KoshLedgerState> {

@@ -365,7 +365,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               onClick={() => onSetLanguage('en')}
               className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
                 language === 'en'
-                  ? 'bg-teal-700 text-white'
+                  ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
                   : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
@@ -377,7 +377,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               onClick={() => onSetLanguage('ne')}
               className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
                 language === 'ne'
-                  ? 'bg-teal-700 text-white'
+                  ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
                   : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
@@ -396,14 +396,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 key={id}
                 className={`flex items-center gap-2 px-3 py-2.5 rounded-lg border text-xs transition-colors ${
                   active
-                    ? 'bg-surface-panel border-teal-600 dark:border-teal-500 text-teal-900 dark:text-teal-200 font-semibold'
+                    ? 'bg-surface-panel border-slate-900 dark:border-slate-100 text-ink-primary font-semibold'
                     : done
-                      ? 'bg-teal-50/60 dark:bg-teal-950/30 border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300'
+                      ? 'bg-surface-muted border-border-strong text-ink-primary'
                       : 'bg-white/60 dark:bg-slate-900/60 border-border-hairline text-ink-muted'
                 }`}
               >
                 {done ? (
-                  <CheckCircle2 className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+                  <CheckCircle2 className="w-4 h-4 text-status-positive shrink-0" aria-hidden="true" />
                 ) : (
                   <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                 )}
@@ -426,7 +426,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   onClick={() => setShowTemplates(false)}
                   className={`p-3 rounded-lg border text-left text-xs transition-colors flex items-center gap-2 ${
                     !showTemplates
-                      ? 'border-teal-600 dark:border-teal-500 bg-teal-50/60 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 font-semibold'
+                      ? 'border-slate-900 dark:border-slate-100 bg-surface-muted text-ink-primary font-semibold'
                       : 'border-border-hairline bg-surface-panel text-ink-secondary hover:bg-surface-muted/50'
                   }`}
                 >
@@ -438,7 +438,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   onClick={handlePickRestoreFile}
                   className="p-3 rounded-lg border border-border-hairline bg-surface-panel text-ink-secondary hover:bg-surface-muted/50 text-left text-xs transition-colors flex items-center gap-2"
                 >
-                  <Upload className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+                  <Upload className="w-4 h-4 text-ink-primary shrink-0" aria-hidden="true" />
                   <span>{tx(language, 'Restore Backup', 'ब्याकअप रिस्टोर')}</span>
                 </button>
                 <button
@@ -446,7 +446,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   onClick={() => setShowTemplates((v) => !v)}
                   className={`p-3 rounded-lg border text-left text-xs transition-colors flex items-center gap-2 ${
                     showTemplates
-                      ? 'border-teal-600 dark:border-teal-500 bg-teal-50/60 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 font-semibold'
+                      ? 'border-slate-900 dark:border-slate-100 bg-surface-muted text-ink-primary font-semibold'
                       : 'border-border-hairline bg-surface-panel text-ink-secondary hover:bg-surface-muted/50'
                   }`}
                 >
@@ -471,7 +471,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                         }}
                         className={`px-3 py-2 rounded-md border text-left transition-colors ${
                           businessMode === tpl.id
-                            ? 'border-teal-600 dark:border-teal-500 bg-teal-50/60 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 font-medium'
+                            ? 'border-slate-900 dark:border-slate-100 bg-surface-muted text-ink-primary font-medium'
                             : 'border-border-hairline bg-surface-muted/40 text-ink-secondary'
                         }`}
                       >

@@ -63,7 +63,10 @@ export type RestrictedAction =
   | 'VERTICAL_RESTAURANT_OPS'
   | 'VERTICAL_BATCH_OPS'
   | 'VERTICAL_SERVICE_OPS'
-  | 'VERTICAL_POST_DRAFT';
+  | 'VERTICAL_POST_DRAFT'
+  | 'APPROVE_CREDIT_OVERRIDE'
+  | 'RELEASE_DEFERRED_REVENUE'
+  | 'APPROVE_MILESTONE_BILLING';
 
 export interface RolePermissionOverride {
   navSections?: string[];
@@ -99,6 +102,9 @@ export const EDITABLE_MATRIX_ACTIONS: readonly { id: RestrictedAction; en: strin
   { id: 'VERTICAL_BATCH_OPS', en: 'Batch Tracking', ne: 'ब्याच ट्रेसिङ' },
   { id: 'VERTICAL_SERVICE_OPS', en: 'Daily Services', ne: 'दैनिक सेवा' },
   { id: 'VERTICAL_POST_DRAFT', en: 'Post Draft Vouchers', ne: 'ड्राफ्ट भौचर पोस्ट' },
+  { id: 'APPROVE_MILESTONE_BILLING', en: 'Approve Milestone Billing', ne: 'माइलस्टोन बिल स्वीकृति' },
+  { id: 'RELEASE_DEFERRED_REVENUE', en: 'Release Deferred Revenue', ne: 'स्थगित आम्दानी मिलान' },
+  { id: 'APPROVE_CREDIT_OVERRIDE', en: 'Override Credit Hold', ne: 'उधारो रोक फुकुवा' },
   { id: 'PURCHASES_TDS', en: 'Purchases & TDS', ne: 'खरिद र TDS' },
   { id: 'BANK_RECON', en: 'Bank Recon', ne: 'बैंक मिलान' },
   { id: 'REPORTS_VIEW', en: 'View Reports', ne: 'रिपोर्ट हेर्ने' },
@@ -133,6 +139,9 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<RestrictedAction>> = {
     'VERTICAL_BATCH_OPS',
     'VERTICAL_SERVICE_OPS',
     'VERTICAL_POST_DRAFT',
+    'APPROVE_CREDIT_OVERRIDE',
+    'RELEASE_DEFERRED_REVENUE',
+    'APPROVE_MILESTONE_BILLING',
   ]),
   ACCOUNTANT: new Set<RestrictedAction>([
     'EDIT_COMPANY',
@@ -153,6 +162,8 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<RestrictedAction>> = {
     'VERTICAL_BATCH_OPS',
     'VERTICAL_SERVICE_OPS',
     'VERTICAL_POST_DRAFT',
+    'RELEASE_DEFERRED_REVENUE',
+    'APPROVE_MILESTONE_BILLING',
   ]),
   CASHIER: new Set<RestrictedAction>([
     'POS_BILLING',

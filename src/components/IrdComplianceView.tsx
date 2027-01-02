@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   Code2,
   Download,
@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { formatBsDisplay, formatNpr } from '../core/bikramSambat';
 import { manualFallbackSheet } from '../core/cbmsQueue';
+import { evaluateCbmsObligation } from '../core/cbmsRelayAdapter';
 import { loadCbmsQueueFromDb } from '../storage/koshStore';
 import { tx } from '../core/i18n';
 import {
@@ -28,7 +29,11 @@ import type {
 import { CbmsModals } from './compliance/CbmsModals';
 import { PreFilingValidationPanel } from './compliance/PreFilingValidationPanel';
 import { HowItWorksLink } from './HowItWorksLink';
-import { Button, DataTable, SegmentedTabs, StatusLabel, type DataTableColumn } from './ui';
+import { Button, DataTable, SegmentedTabs, Skeleton, StatusLabel, type DataTableColumn } from './ui';
+
+const IrdRehearsalPanel = lazy(() =>
+  import('./compliance/IrdRehearsalPanel').then((m) => ({ default: m.IrdRehearsalPanel }))
+);
 
 export interface IrdComplianceViewProps {
   state: KoshLedgerState;
@@ -43,11 +48,12 @@ export interface IrdComplianceViewProps {
   onSyncCbms: () => void;
 }
 
-type ComplianceSubTab = 'materialized' | 'prefiling' | 'audit';
+type ComplianceSubTab = 'materialized' | 'prefiling' | 'rehearsal' | 'audit';
 
 function mapComplianceSubTab(req?: string): ComplianceSubTab {
   if (req === 'audit') return 'audit';
   if (req === 'prefiling') return 'prefiling';
+  if (req === 'rehearsal') return 'rehearsal';
   return 'materialized';
 }
 
@@ -74,7 +80,12 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
   const [annex3Pack, setAnnex3Pack] = useState<Annex3ReadinessPack | null>(null);
 
   useEffect(() => {
-    if (requestedSubTab === 'audit' || requestedSubTab === 'materialized' || requestedSubTab === 'prefiling') {
+    if (
+      requestedSubTab === 'audit' ||
+      requestedSubTab === 'materialized' ||
+      requestedSubTab === 'prefiling' ||
+      requestedSubTab === 'rehearsal'
+    ) {
       setSubTab(requestedSubTab);
     }
   }, [requestedSubTab]);
@@ -88,6 +99,11 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
 
   const auditCheck = useMemo(() => verifyAuditChain(state.auditLogs), [state.auditLogs]);
   const preFilingReport = useMemo(() => runPreFilingChecks(state), [state]);
+  const cbmsObligation = useMemo(() => {
+    const fyInvoices = state.invoices.filter((inv) => inv.fiscalYear === state.company.fiscalYear);
+    const turnover = fyInvoices.reduce((sum, inv) => sum + inv.taxableAmount + inv.nonTaxableAmount, 0);
+    return evaluateCbmsObligation(turnover);
+  }, [state.invoices, state.company.fiscalYear]);
 
   const handleVerifyChain = () => {
     const check = verifyAuditChain(state.auditLogs);
@@ -171,6 +187,25 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
                 }
               >
                 {auditCheck.valid ? tx(language, 'Intact', 'सुरक्षित') : tx(language, 'Broken', 'बिग्रिएको')}
+              </span>{' '}
+              · {tx(language, 'CBMS Tier:', 'CBMS स्तर:')}{' '}
+              <span
+                className={
+                  cbmsObligation.tier === 'MANDATORY_REALTIME'
+                    ? 'text-status-critical font-medium'
+                    : cbmsObligation.tier === 'EARLY_WARNING_WATCH'
+                      ? 'text-status-caution font-medium'
+                      : 'text-ink-primary font-medium'
+                }
+              >
+                {cbmsObligation.tier === 'MANDATORY_REALTIME'
+                  ? tx(language, 'Mandatory', 'अनिवार्य')
+                  : cbmsObligation.tier === 'EARLY_WARNING_WATCH'
+                    ? tx(language, 'Watch', 'निगरानी')
+                    : tx(language, 'Optional', 'ऐच्छिक')}
+              </span>{' '}
+              <span className="font-mono tabular-nums text-ink-muted">
+                ({cbmsObligation.utilizationPercent}%)
               </span>
             </p>
           </div>
@@ -260,6 +295,10 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
               label: `${tx(language, 'Pre-Filing Checks', 'पूर्व जाँच')} (${preFilingReport.totalCount})`,
             },
             {
+              id: 'rehearsal',
+              label: tx(language, 'Inspection Rehearsal', 'निरिक्षण पूर्व-अभ्यास'),
+            },
+            {
               id: 'audit',
               label: `${tx(language, 'SHA-256 Audit Trail', 'SHA-256 अडिट लग')} (${state.auditLogs.length})`,
             },
@@ -270,6 +309,12 @@ export const IrdComplianceView: React.FC<IrdComplianceViewProps> = ({
           <HowItWorksLink topic="safety" language={language} onOpenGuide={onOpenGuide} />
         )}
       </div>
+
+      {subTab === 'rehearsal' && (
+        <Suspense fallback={<Skeleton className="h-72 w-full" />}>
+          <IrdRehearsalPanel state={state} language={language} onNavigate={onNavigate} />
+        </Suspense>
+      )}
 
       {subTab === 'prefiling' && (
         <PreFilingValidationPanel

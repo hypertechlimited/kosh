@@ -1,6 +1,34 @@
 import { assertFiniteAmount, roundPaisa } from './doubleEntry';
-import { fromPaisa, toPaisa } from './money';
+import { allocatePaisaByWeights, fromPaisa, mulQtyPricePaisa, toPaisa } from './money';
 import type { InventoryItem } from './types';
+
+export {
+  authorizeB2bAction,
+  buildB2bDunningPlan,
+  buildDeferredRevenueSchedule,
+  computeBillableTimesheetTotals,
+  computeEngagementMargin,
+  computeRetainerOffsetSettlement,
+  computeServiceMilestoneInvoice,
+  evaluateB2bCreditHold,
+  type B2bCreditHoldDecision,
+  type B2bCreditHoldInput,
+  type B2bDunningInput,
+  type B2bDunningPlan,
+  type B2bTdsMode,
+  type BalancedJournalLine,
+  type DeferredRevenuePeriod,
+  type DeferredRevenueSchedule,
+  type DunningStage,
+  type EngagementMarginResult,
+  type ReimbursableExpense,
+  type RetainerOffsetInput,
+  type RetainerOffsetResult,
+  type ServiceMilestoneInput,
+  type ServiceMilestoneResult,
+  type TimesheetBillingResult,
+  type TimesheetEntry,
+} from './b2bServiceCore';
 
 export type LandedCostBasis = 'VALUE' | 'QUANTITY' | 'WEIGHT';
 
@@ -68,20 +96,13 @@ export function allocateLandedCost(
     throw new Error(`Allocation basis "${basis}" totals zero; cannot divide landed charges.`);
   }
 
-  let largestIdx = 0;
-  for (let i = 1; i < weights.length; i++) {
-    if (weights[i] > weights[largestIdx]) largestIdx = i;
-  }
-
-  const allocatedPaisa = weights.map((w) => Math.floor((chargePaisa * w) / totalWeight));
-  const usedPaisa = allocatedPaisa.reduce((sum, p) => sum + p, 0);
-  allocatedPaisa[largestIdx] += chargePaisa - usedPaisa;
+  const allocatedPaisa = allocatePaisaByWeights(chargePaisa, weights);
 
   let totalBasePaisa = 0;
   const allocatedLines: LandedCostAllocationLine[] = lines.map((line, idx) => {
     const basePaisa = toPaisa(line.baseValueNpr, `Base value (${line.label})`);
     totalBasePaisa += basePaisa;
-    const lineChargePaisa = allocatedPaisa[idx];
+    const lineChargePaisa = allocatedPaisa[idx] ?? 0;
     const lineTotalPaisa = basePaisa + lineChargePaisa;
     const unitCost = roundPaisa(fromPaisa(lineTotalPaisa) / line.qty);
     return {
@@ -114,50 +135,8 @@ export interface FxConversionResult {
 }
 
 /**
- * Multiplies two finite non-negative decimal numbers to exact integer paisa (×100)
- * using BigInt decimal scaling (half away from zero) — zero IEEE-754 float drift.
- */
-function parseDecimalToBigInt(value: number): { int: bigint; scale: number } {
-  const s = String(value);
-  const expMatch = /^(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/.exec(s);
-  if (expMatch) {
-    const intPart = expMatch[1];
-    const fracPart = expMatch[2] ?? '';
-    const exp = Number(expMatch[3]);
-    const digits = BigInt(intPart + fracPart);
-    const netScale = fracPart.length - exp;
-    if (netScale >= 0) return { int: digits, scale: netScale };
-    return { int: digits * 10n ** BigInt(-netScale), scale: 0 };
-  }
-  const [intPart, fracPart = ''] = s.split('.');
-  return { int: BigInt(intPart + fracPart), scale: fracPart.length };
-}
-
-function mulNonNegativeDecimalToPaisa(a: number, b: number): number {
-  const da = parseDecimalToBigInt(a);
-  const db = parseDecimalToBigInt(b);
-  const numerator = da.int * db.int * 100n;
-  const totalScale = da.scale + db.scale;
-  if (totalScale === 0) {
-    const asNum = Number(numerator);
-    if (!Number.isSafeInteger(asNum)) {
-      throw new Error('Converted NPR amount exceeds safe integer paisa range.');
-    }
-    return asNum;
-  }
-  const denom = 10n ** BigInt(totalScale);
-  const half = denom / 2n;
-  const rounded = (numerator + half) / denom;
-  const asNum = Number(rounded);
-  if (!Number.isSafeInteger(asNum)) {
-    throw new Error('Converted NPR amount exceeds safe integer paisa range.');
-  }
-  return asNum;
-}
-
-/**
  * Offline integer-paisa foreign-currency to NPR converter using an operator-supplied rate.
- * Uses exact BigInt decimal scaling to eliminate IEEE-754 rounding drift.
+ * Delegates to mulQtyPricePaisa (exact BigInt decimal scaling, zero IEEE-754 drift).
  */
 export function convertForeignToNpr(
   foreignAmount: number,
@@ -172,7 +151,7 @@ export function convertForeignToNpr(
   if (!/^[A-Z]{3}$/.test(code)) {
     throw new Error(`Invalid ISO currency code "${currencyCode}".`);
   }
-  const nprPaisa = mulNonNegativeDecimalToPaisa(safeForeign, safeRate);
+  const nprPaisa = mulQtyPricePaisa(safeForeign, safeRate);
   return {
     currencyCode: code,
     foreignAmount: roundPaisa(safeForeign),
@@ -266,7 +245,7 @@ export function computeBomRequirement(
     const requiredQty = roundPaisa(qtyPerUnit * safeBuildQty);
     const shortageQty = roundPaisa(Math.max(0, requiredQty - item.stockQty));
     const unitCost = roundPaisa(Math.max(0, item.weightedAvgCost));
-    const extendedPaisa = toPaisa(requiredQty * unitCost, `BOM cost (${item.sku})`);
+    const extendedPaisa = mulQtyPricePaisa(requiredQty, unitCost);
     totalCostPaisa += extendedPaisa;
 
     return {

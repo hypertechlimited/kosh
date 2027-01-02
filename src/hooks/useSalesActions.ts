@@ -25,6 +25,8 @@ import {
   issueCreditNote,
   issueTaxInvoice,
   postStockAdjustment,
+  postBomAssembly,
+  type PostBomAssemblyInput,
   receiveStockTransferVoucher,
   recordInvoicePrint,
   transferStockBetweenGodowns,
@@ -208,6 +210,21 @@ export function useSalesActions(deps: LedgerActionDeps) {
           language,
           `Posted stock adjustment (NPR ${res.adjustmentValue.toFixed(2)})`,
           `स्टक समायोजन पोस्ट भयो (रु. ${res.adjustmentValue.toFixed(2)})`
+        ),
+      };
+    });
+  };
+
+  const handlePostBomAssembly = (input: Omit<PostBomAssemblyInput, 'timestampIso'>) => {
+    assertMutable();
+    runWithDaybookGuard(input.dateAd, 'BOM Assembly Build', (base) => {
+      const res = postBomAssembly(withActiveActor(base), input);
+      return {
+        next: restoreCompanyOperator(res.state, base),
+        toastMsg: tx(
+          language,
+          `Posted assembly ${res.assemblyRef} (NPR ${res.finishedTotalCostNpr.toFixed(2)})`,
+          `उत्पादन ${res.assemblyRef} पोस्ट भयो (रु. ${res.finishedTotalCostNpr.toFixed(2)})`
         ),
       };
     });
@@ -639,6 +656,7 @@ export function useSalesActions(deps: LedgerActionDeps) {
     handleAddSku,
     handleBulkImportSkus,
     handlePostStockAdjustment,
+    handlePostBomAssembly,
     handleAddGodown,
     handleTransferGodown,
     handleDispatchTransferVoucher,

@@ -16,6 +16,9 @@ const PlugHarnessPanel = lazy(() =>
 const BsCalendarRegistryPanel = lazy(() =>
   import('./BsCalendarRegistryPanel').then((m) => ({ default: m.BsCalendarRegistryPanel }))
 );
+const OcrPackCard = lazy(() =>
+  import('./OcrPackCard').then((m) => ({ default: m.OcrPackCard }))
+);
 
 export interface SystemExtensionsTabProps {
   state: KoshLedgerState;
@@ -160,11 +163,11 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="secondary" onClick={handleVerifyIntegrity}>
-            <ShieldCheck className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+            <ShieldCheck className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
             {tx(language, 'Verify Audit Chain', 'अडिट चेन जाँच्नुहोस्')}
           </Button>
           <Button size="sm" variant="secondary" disabled={signing} onClick={() => void handleExportCheckpoint()}>
-            <Download className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+            <Download className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
             {tx(language, 'Export Signed Checkpoint', 'हस्ताक्षरित चेकपोइन्ट')}
           </Button>
           <Button
@@ -186,12 +189,16 @@ export const SystemExtensionsTab: React.FC<SystemExtensionsTabProps> = ({
         {chainReport && (
           <p
             role="status"
-            className="p-3 rounded-md border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/40 text-xs text-teal-900 dark:text-teal-200"
+            className="p-3 rounded-md border border-status-positive-border bg-status-positive-soft text-xs text-status-positive"
           >
             {chainReport}
           </p>
         )}
       </section>
+
+      <Suspense fallback={<Skeleton className="h-44 w-full" />}>
+        <OcrPackCard language={language} isOnline={typeof navigator !== 'undefined' ? navigator.onLine : true} />
+      </Suspense>
 
       <Suspense fallback={<Skeleton className="h-64 w-full" />}>
         <BsCalendarRegistryPanel language={language} />

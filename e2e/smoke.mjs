@@ -87,18 +87,34 @@ async function run() {
     await page.keyboard.press('Enter');
     await page.waitForSelector('text=50,000.00', { timeout: 15_000 });
 
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.waitForTimeout(150);
+    await assertNoOverflow('laptop-1280-overview');
+
     await page.setViewportSize({ width: 768, height: 1024 });
     await page.waitForTimeout(200);
     await assertNoOverflow('tablet-overview');
 
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.waitForTimeout(200);
-    await assertNoOverflow('mobile-overview');
+    await assertNoOverflow('mobile-375-overview');
+    const stickyRatio = await page.evaluate(() => {
+      const vh = window.innerHeight || 1;
+      const fixedNodes = Array.from(document.querySelectorAll('header, nav')).filter((el) => {
+        const pos = window.getComputedStyle(el).position;
+        return pos === 'fixed' || pos === 'sticky';
+      });
+      const totalPx = fixedNodes.reduce((sum, el) => sum + el.getBoundingClientRect().height, 0);
+      return totalPx / vh;
+    });
+    if (stickyRatio > 0.15) {
+      throw new Error(`Mobile sticky chrome exceeds cap: ${(stickyRatio * 100).toFixed(1)}%`);
+    }
 
     if (errors.length > 0) {
       throw new Error(`Console/page errors detected:\n${errors.join('\n')}`);
     }
-    console.log('E2E smoke suite PASSED (0 errors, 0 overflow).');
+    console.log('E2E golden suite PASSED (0 errors, 0 overflow, 375/768/1280/1440 verified).');
   } finally {
     await browser.close();
   }

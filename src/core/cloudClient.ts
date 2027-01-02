@@ -74,6 +74,8 @@ export interface CloudApiResult<T> {
   status: number;
   data?: T;
   error?: string;
+  currentRevision?: number;
+  lastBackupAtIso?: string | null;
 }
 
 const WS_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -91,11 +93,24 @@ async function readJson<T>(res: Response): Promise<CloudApiResult<T>> {
     // non-JSON response (e.g. proxy error) handled via status code below
   }
   if (!res.ok) {
+    const obj = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
     const msg =
-      payload && typeof payload === 'object' && 'error' in payload && typeof (payload as { error: unknown }).error === 'string'
-        ? (payload as { error: string }).error
+      obj && typeof obj['error'] === 'string'
+        ? obj['error']
         : `Request failed (HTTP ${res.status}).`;
-    return { ok: false, status: res.status, error: msg };
+    const currentRevision =
+      obj && typeof obj['currentRevision'] === 'number' ? obj['currentRevision'] : undefined;
+    const lastBackupAtIso =
+      obj && (typeof obj['lastBackupAtIso'] === 'string' || obj['lastBackupAtIso'] === null)
+        ? (obj['lastBackupAtIso'] as string | null)
+        : undefined;
+    return {
+      ok: false,
+      status: res.status,
+      error: msg,
+      ...(currentRevision !== undefined ? { currentRevision } : {}),
+      ...(lastBackupAtIso !== undefined ? { lastBackupAtIso } : {}),
+    };
   }
   return { ok: true, status: res.status, data: payload as T };
 }

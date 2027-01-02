@@ -9,7 +9,7 @@ import { parseStrictAmount } from '../../core/money';
 import type { Account, InventoryItem, Language, Party, TdsCategoryCode } from '../../core/types';
 import { QuickCreatePartyModal } from '../shared/QuickCreatePartyModal';
 import { QuickCreateSkuModal, type QuickSkuInput } from '../shared/QuickCreateSkuModal';
-import { Button, DualDateField, Modal, SelectField, TextField } from '../ui';
+import { Button, CheckboxField, DualDateField, Modal, SelectField, TextField } from '../ui';
 
 export interface PurchaseDraftLine {
   itemId: string;
@@ -589,10 +589,12 @@ export const PurchaseBillModal: React.FC<PurchaseBillModalProps> = ({
         </SelectField>
 
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <label className="inline-flex items-center gap-2 text-xs text-ink-secondary cursor-pointer pb-2">
-            <input type="checkbox" checked={hasVatInvoice} onChange={(e) => onChangeHasVatInvoice(e.target.checked)} />
-            {tx(language, 'Supplier issued 13% VAT Tax Invoice', 'आपूर्तिकर्ताले १३% भ्याट बिल दिएको छ')}
-          </label>
+          <CheckboxField
+            checked={hasVatInvoice}
+            onChange={(e) => onChangeHasVatInvoice(e.target.checked)}
+            wrapperClassName="pb-2"
+            label={tx(language, 'Supplier issued 13% VAT Tax Invoice', 'आपूर्तिकर्ताले १३% भ्याट बिल दिएको छ')}
+          />
 
           <div className="min-w-48">
             <SelectField

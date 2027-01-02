@@ -15,7 +15,14 @@ export const MAX_DECLARATIVE_RULES = 24;
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const ID_RE = /^[a-z0-9][a-z0-9-]{2,60}$/;
 const VERSION_RE = /^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/i;
-const ALLOWED_PACK_SLOTS = new Set<PluginSlot>(['INVOICE_VALIDATOR', 'PRINT_TEMPLATE', 'BANK_PARSER']);
+const ALLOWED_PACK_SLOTS = new Set<PluginSlot>([
+  'INVOICE_VALIDATOR',
+  'PRINT_TEMPLATE',
+  'BANK_PARSER',
+  'RULE_PACK',
+  'LABEL_TEMPLATE',
+  'ERP_IMPORTER',
+]);
 
 export interface TrustedPublisherKey {
   keyId: string;
@@ -35,12 +42,21 @@ export interface DeclarativePluginPackManifest {
   name: string;
   nameNe: string;
   version: string;
-  slot: Extract<PluginSlot, 'INVOICE_VALIDATOR' | 'PRINT_TEMPLATE' | 'BANK_PARSER'>;
+  slot: Extract<
+    PluginSlot,
+    'INVOICE_VALIDATOR' | 'PRINT_TEMPLATE' | 'BANK_PARSER' | 'RULE_PACK' | 'LABEL_TEMPLATE' | 'ERP_IMPORTER'
+  >;
   capabilities: PluginCapability[];
   description?: string;
   descriptionNe?: string;
   rules?: DeclarativeValidatorRule[];
   footerLines?: string[];
+  labelConfig?: {
+    size: '50x25mm' | '40x30mm';
+    showPrice: boolean;
+    showSku: boolean;
+  };
+  importColumns?: string[];
 }
 
 export interface SignedPluginPackEnvelope {
@@ -137,7 +153,11 @@ export function validateDeclarativePackManifest(raw: unknown): {
     return { valid: false, error: 'Manifest version must be valid semver (e.g. 1.0.0).' };
   }
   if (typeof obj.slot !== 'string' || !ALLOWED_PACK_SLOTS.has(obj.slot as PluginSlot)) {
-    return { valid: false, error: 'Unsupported pack slot. Allowed: INVOICE_VALIDATOR, PRINT_TEMPLATE, BANK_PARSER.' };
+    return {
+      valid: false,
+      error:
+        'Unsupported pack slot. Allowed: INVOICE_VALIDATOR, PRINT_TEMPLATE, BANK_PARSER, RULE_PACK, LABEL_TEMPLATE, ERP_IMPORTER.',
+    };
   }
   if (!Array.isArray(obj.capabilities) || obj.capabilities.length === 0) {
     return { valid: false, error: 'Manifest must declare at least one allowed capability.' };
@@ -180,9 +200,41 @@ export function validateDeclarativePackManifest(raw: unknown): {
     }
   }
 
+  let labelConfig: DeclarativePluginPackManifest['labelConfig'];
+  if (obj.labelConfig !== undefined) {
+    if (!obj.labelConfig || typeof obj.labelConfig !== 'object' || Array.isArray(obj.labelConfig)) {
+      return { valid: false, error: 'labelConfig must be an object.' };
+    }
+    const lc = obj.labelConfig as Record<string, unknown>;
+    if ((lc.size !== '50x25mm' && lc.size !== '40x30mm') || typeof lc.showPrice !== 'boolean' || typeof lc.showSku !== 'boolean') {
+      return { valid: false, error: 'labelConfig requires size (50x25mm|40x30mm), showPrice, and showSku booleans.' };
+    }
+    labelConfig = { size: lc.size, showPrice: lc.showPrice, showSku: lc.showSku };
+  }
+
+  let importColumns: string[] | undefined;
+  if (obj.importColumns !== undefined) {
+    if (!Array.isArray(obj.importColumns) || obj.importColumns.length === 0 || obj.importColumns.length > 24) {
+      return { valid: false, error: 'importColumns must contain 1–24 column names.' };
+    }
+    importColumns = [];
+    for (const col of obj.importColumns) {
+      if (typeof col !== 'string' || !col.trim() || col.length > 48) {
+        return { valid: false, error: 'importColumns entries must be non-empty strings (<=48 chars).' };
+      }
+      importColumns.push(col.trim());
+    }
+  }
+
   const slot = obj.slot as DeclarativePluginPackManifest['slot'];
-  if (slot === 'INVOICE_VALIDATOR' && (!rules || rules.length === 0)) {
-    return { valid: false, error: 'INVOICE_VALIDATOR pack must declare at least one rule.' };
+  if ((slot === 'INVOICE_VALIDATOR' || slot === 'RULE_PACK') && (!rules || rules.length === 0)) {
+    return { valid: false, error: `${slot} pack must declare at least one rule.` };
+  }
+  if (slot === 'LABEL_TEMPLATE' && !labelConfig) {
+    return { valid: false, error: 'LABEL_TEMPLATE pack must declare labelConfig.' };
+  }
+  if (slot === 'ERP_IMPORTER' && (!importColumns || importColumns.length === 0)) {
+    return { valid: false, error: 'ERP_IMPORTER pack must declare importColumns.' };
   }
 
   const manifest: DeclarativePluginPackManifest = {
@@ -200,6 +252,8 @@ export function validateDeclarativePackManifest(raw: unknown): {
       : {}),
     ...(rules ? { rules } : {}),
     ...(footerLines ? { footerLines } : {}),
+    ...(labelConfig ? { labelConfig } : {}),
+    ...(importColumns ? { importColumns } : {}),
   };
 
   return { valid: true, manifest };

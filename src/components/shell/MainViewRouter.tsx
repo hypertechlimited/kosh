@@ -246,6 +246,7 @@ export const MainViewRouter: React.FC<MainViewRouterProps> = ({
             onAddSku={sales.handleAddSku}
             onBulkImportSkus={sales.handleBulkImportSkus}
             onPostStockAdjustment={sales.handlePostStockAdjustment}
+            onPostBomAssembly={sales.handlePostBomAssembly}
             onWriteOffBatch={workspace.handleWriteOffBatch}
             onPrefillPurchase={onPrefillPurchase}
             onAddGodown={sales.handleAddGodown}

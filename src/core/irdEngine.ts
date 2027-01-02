@@ -7,6 +7,7 @@ export * from './ird/billSeriesPartition';
 export * from './ird/salesInvoicing';
 export * from './ird/purchasesAndParties';
 export * from './ird/inventoryOps';
+export * from './ird/bomAssembly';
 export {
   TRANSIT_GODOWN_ID,
   dispatchStockTransferVoucher,

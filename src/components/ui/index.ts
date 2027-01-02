@@ -1,4 +1,5 @@
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './Button';
+export { CheckboxField, type CheckboxFieldProps } from './CheckboxField';
 export { DataTable, type DataTableColumn, type DataTableProps } from './DataTable';
 export { DualDateField, type DualDateFieldProps } from './DualDateField';
 export { EmptyState, type EmptyStateProps } from './EmptyState';

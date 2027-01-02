@@ -5,6 +5,8 @@ import {
   Lock,
   Printer,
   Puzzle,
+  RotateCcw,
+  Search,
   ShieldCheck,
 } from 'lucide-react';
 import { runCaAuditVerification, type CaAuditVerificationReport } from '../../core/auditPack';
@@ -13,9 +15,11 @@ import {
   executeEnabledReportExtensions,
   getEnabledPluginIds,
   getInstalledSignedPacks,
+  getPluginCircuitHealth,
   getRegisteredPlugins,
   getSavedCustomBankParsers,
   getTrustedPublisherKeys,
+  resetPluginCircuit,
   runPluginConformanceSuite,
 } from '../../core/plugins/harness';
 import type { VerifyPluginPackResult } from '../../core/plugins/signedPacks';
@@ -23,7 +27,7 @@ import type { CustomBankParserSpec, PluginSlot } from '../../core/plugins/types'
 import type { OutboxItemKind } from '../../core/offlineOutbox';
 import { isReadOnlyRole, StaffRole } from '../../core/security';
 import type { KoshLedgerState, Language } from '../../core/types';
-import { Button, StatusLabel, Tooltip } from '../ui';
+import { Button, SelectField, StatusLabel, TextField, Tooltip } from '../ui';
 import { PluginHealthStrip } from '../operations/PluginHealthStrip';
 import { HybridErpWorkbenchSection } from './HybridErpWorkbenchSection';
 import { SignedPackTesterSection } from './SignedPackTesterSection';
@@ -49,32 +53,21 @@ interface PlugHarnessPanelProps {
   }) => { enqueued: boolean; reason?: string };
 }
 
-function slotLabel(slot: PluginSlot, language: Language): string {
-  switch (slot) {
-    case 'BANK_PARSER':
-      return tx(language, 'Bank & Wallet Parser', 'बैंक र वालेट पार्सर');
-    case 'INDUSTRY_PACK':
-      return tx(language, 'Industry Pack', 'व्यवसाय प्याक');
-    case 'AUDIT_CHECK':
-      return tx(language, 'Audit Verifier', 'अडिट जाँचक');
-    case 'PRINT_TEMPLATE':
-      return tx(language, 'Print Output Hook', 'प्रिन्ट टेम्प्लेट');
-    case 'RULE_PACK':
-      return tx(language, 'Statutory Rule Pack', 'कर नियम प्याक');
-    case 'INVOICE_VALIDATOR':
-      return tx(language, 'Pre-Issue Validator', 'पूर्व-बीजक जाँचक');
-    case 'REPORT_EXTENSION':
-      return tx(language, 'Report Extension', 'रिपोर्ट एक्सटेन्सन');
-    case 'LABEL_TEMPLATE':
-      return tx(language, 'Label Template', 'लेबल टेम्प्लेट');
-    case 'THERMAL_PRINT_TEMPLATE':
-      return tx(language, 'Thermal Receipt', 'थर्मल रसिद');
-    case 'CONNECTOR_WEBHOOK':
-      return tx(language, 'Webhook Connector', 'वेबहुक कनेक्टर');
-    case 'ERP_IMPORTER':
-      return tx(language, 'ERP Importer', 'ERP आयात');
-  }
-}
+const SLOT_LABELS: Record<PluginSlot, string> = {
+  BANK_PARSER: 'Bank & Wallet Parser',
+  INDUSTRY_PACK: 'Industry Pack',
+  AUDIT_CHECK: 'Audit Verifier',
+  PRINT_TEMPLATE: 'Print Output Hook',
+  RULE_PACK: 'Statutory Rule Pack',
+  INVOICE_VALIDATOR: 'Pre-Issue Validator',
+  REPORT_EXTENSION: 'Report Extension',
+  LABEL_TEMPLATE: 'Label Template',
+  THERMAL_PRINT_TEMPLATE: 'Thermal Receipt',
+  CONNECTOR_WEBHOOK: 'Webhook Connector',
+  ERP_IMPORTER: 'ERP Importer',
+};
+
+const ALL_SLOTS = Object.keys(SLOT_LABELS) as PluginSlot[];
 
 export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
   state,
@@ -98,12 +91,30 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
   const trustedKeys = useMemo(() => getTrustedPublisherKeys(state.company), [state.company]);
   const reportMetrics = useMemo(() => executeEnabledReportExtensions(state), [state]);
 
+  const [query, setQuery] = useState('');
+  const [slotFilter, setSlotFilter] = useState<'ALL' | PluginSlot>('ALL');
+  const [circuitTick, setCircuitTick] = useState(0);
   const [auditReport, setAuditReport] = useState<CaAuditVerificationReport | null>(null);
   const [conformanceSummary, setConformanceSummary] = useState<{
     passed: boolean;
     checkedPlugins: number;
     sealedCoreVerified: boolean;
   } | null>(null);
+
+  const filteredPlugins = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return plugins.filter((plug) => {
+      if (slotFilter !== 'ALL' && plug.manifest.slot !== slotFilter) return false;
+      if (!q) return true;
+      return (
+        plug.manifest.id.toLowerCase().includes(q) ||
+        plug.manifest.name.toLowerCase().includes(q) ||
+        plug.manifest.nameNe.toLowerCase().includes(q) ||
+        plug.manifest.description.toLowerCase().includes(q) ||
+        plug.manifest.capabilities.some((c) => c.toLowerCase().includes(q))
+      );
+    });
+  }, [plugins, query, slotFilter]);
 
   const handleRunCaAudit = () => {
     const report = runCaAuditVerification(state);
@@ -127,6 +138,8 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  void circuitTick;
+
   return (
     <div id="plug-harness-panel" className="space-y-6">
       <PluginHealthStrip
@@ -134,13 +147,21 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
         registeredCount={plugins.length}
         enabledCount={enabledIds.size}
         signedCount={installedPacks.length}
+        onResetCircuits={
+          readOnly
+            ? undefined
+            : () => {
+                resetPluginCircuit();
+                setCircuitTick((t) => t + 1);
+              }
+        }
       />
 
       {/* 1. Sealed Core + Plug Slot Registry */}
       <section className="bg-surface-panel border border-border-hairline rounded-lg overflow-hidden">
         <div className="px-5 py-4 border-b border-border-hairline flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Puzzle className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+            <Puzzle className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
             <h3 className="text-sm font-semibold text-ink-primary">
               {tx(language, 'Extensions & Hybrid ERP Plugs', 'एक्सटेन्सन र हाइब्रिड ERP प्लग')}
             </h3>
@@ -155,7 +176,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
           </div>
 
           <div className="flex items-center gap-2 text-xs text-ink-secondary">
-            <Lock className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+            <Lock className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
             <span>{tx(language, 'Sealed Double-Entry Core', 'सुरक्षित दोहोरो प्रविष्टि कोर')}</span>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">
@@ -164,49 +185,135 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
           </div>
         </div>
 
-        <div className="divide-y divide-border-hairline">
-          {plugins.map((plug) => {
-            const active = enabledIds.has(plug.manifest.id);
-            return (
-              <div
-                key={plug.manifest.id}
-                className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-ink-primary">
-                      {language === 'ne' ? plug.manifest.nameNe : plug.manifest.name}
-                    </span>
-                    <StatusLabel tone={active ? 'positive' : 'neutral'} showIcon={false}>
-                      {active ? tx(language, 'Enabled', 'सक्रिय') : tx(language, 'Off', 'बन्द')}
-                    </StatusLabel>
-                  </div>
-                  <p className="text-xs text-ink-secondary">
-                    {language === 'ne' ? plug.manifest.descriptionNe : plug.manifest.description}
-                  </p>
-                  <p className="text-xs text-ink-muted font-mono">
-                    {slotLabel(plug.manifest.slot, language)} · v{plug.manifest.version} ·{' '}
-                    {plug.manifest.capabilities.join(' · ')}
-                  </p>
-                </div>
-
-                {onTogglePlugin && (
-                  <Button
-                    size="sm"
-                    variant={active ? 'secondary' : 'primary'}
-                    disabled={readOnly}
-                    onClick={() => onTogglePlugin(plug.manifest.id, !active)}
-                    className="shrink-0 whitespace-nowrap"
-                  >
-                    {active
-                      ? tx(language, 'Disable Plug', 'प्लग बन्द गर्नुहोस्')
-                      : tx(language, 'Enable Plug', 'प्लग सक्रिय गर्नुहोस्')}
-                  </Button>
-                )}
-              </div>
-            );
-          })}
+        {/* Adaptive Search & Slot Filters */}
+        <div className="px-5 py-3 border-b border-border-hairline bg-surface-muted/40 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="relative sm:col-span-2">
+            <Search className="w-4 h-4 text-ink-muted absolute left-3 top-3.5 pointer-events-none" aria-hidden="true" />
+            <TextField
+              id="harness-plugin-search"
+              label={tx(language, 'Search plugins', 'प्लगइन खोज्नुहोस्')}
+              hideLabel
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={tx(language, 'Search plugins...', 'प्लगइन खोज्नुहोस्...')}
+              className="pl-9"
+            />
+          </div>
+          <SelectField
+            id="harness-slot-filter"
+            label={tx(language, 'Slot', 'स्लट')}
+            hideLabel
+            value={slotFilter}
+            onChange={(e) => setSlotFilter(e.target.value as 'ALL' | PluginSlot)}
+          >
+            <option value="ALL">{tx(language, 'All Slots', 'सबै स्लट')}</option>
+            {ALL_SLOTS.map((slot) => (
+              <option key={slot} value={slot}>
+                {SLOT_LABELS[slot]}
+              </option>
+            ))}
+          </SelectField>
         </div>
+
+        {filteredPlugins.length === 0 ? (
+          <div className="p-6 text-center space-y-2">
+            <p className="text-xs font-medium text-ink-secondary">
+              {tx(language, 'No plugins match your filter.', 'कुनै प्लगइन भेटिएन।')}
+            </p>
+            <Button
+              size="xs"
+              variant="secondary"
+              onClick={() => {
+                setQuery('');
+                setSlotFilter('ALL');
+              }}
+            >
+              {tx(language, 'Clear Filters', 'फिल्टर हटाउनुहोस्')}
+            </Button>
+          </div>
+        ) : (
+          <div className="divide-y divide-border-hairline">
+            {filteredPlugins.map((plug) => {
+              const active = enabledIds.has(plug.manifest.id);
+              const health = getPluginCircuitHealth(plug.manifest.id);
+              const tripped = health.state !== 'CLOSED' || health.consecutiveFailures > 0;
+              return (
+                <div
+                  key={plug.manifest.id}
+                  className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-ink-primary">
+                        {language === 'ne' ? plug.manifest.nameNe : plug.manifest.name}
+                      </span>
+                      <StatusLabel
+                        tone={health.state === 'OPEN' ? 'critical' : active ? 'positive' : 'neutral'}
+                        showIcon={false}
+                      >
+                        {health.state === 'OPEN'
+                          ? tx(language, 'Circuit Open', 'सर्किट बन्द')
+                          : active
+                            ? tx(language, 'Enabled', 'सक्रिय')
+                            : tx(language, 'Off', 'बन्द')}
+                      </StatusLabel>
+                      {plug.trustTier && plug.trustTier !== 'VERIFIED_BUILTIN' ? (
+                        <StatusLabel
+                          tone={plug.trustTier === 'SIGNED_COMMUNITY' ? 'positive' : 'caution'}
+                          showIcon={false}
+                        >
+                          {plug.trustTier}
+                        </StatusLabel>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-ink-secondary">
+                      {language === 'ne' ? plug.manifest.descriptionNe : plug.manifest.description}
+                    </p>
+                    <p className="text-xs text-ink-muted font-mono break-words">
+                      {SLOT_LABELS[plug.manifest.slot]} · v{plug.manifest.version} ·{' '}
+                      {plug.manifest.capabilities.join(' · ')}
+                    </p>
+                    {tripped ? (
+                      <p className="text-xs text-status-caution font-mono">
+                        {health.state} · {health.totalFailures} fault(s)
+                        {health.lastError ? ` · ${health.lastError.slice(0, 72)}` : ''}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {tripped && !readOnly ? (
+                      <Button
+                        size="sm"
+                        variant="subtle"
+                        onClick={() => {
+                          resetPluginCircuit(plug.manifest.id);
+                          setCircuitTick((t) => t + 1);
+                        }}
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                        {tx(language, 'Reset Circuit', 'रिसेट')}
+                      </Button>
+                    ) : null}
+                    {onTogglePlugin && (
+                      <Button
+                        size="sm"
+                        variant={active ? 'secondary' : 'primary'}
+                        disabled={readOnly}
+                        onClick={() => onTogglePlugin(plug.manifest.id, !active)}
+                        className="whitespace-nowrap"
+                      >
+                        {active
+                          ? tx(language, 'Disable Plug', 'प्लग बन्द गर्नुहोस्')
+                          : tx(language, 'Enable Plug', 'प्लग सक्रिय गर्नुहोस्')}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* 2. Read-Only Report Extension KPIs */}
@@ -246,7 +353,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
         <div className="px-5 py-4 border-b border-border-hairline flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+              <ShieldCheck className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
               <h3 className="text-sm font-semibold text-ink-primary">
                 {tx(
                   language,
@@ -271,7 +378,7 @@ export const PlugHarnessPanel: React.FC<PlugHarnessPanelProps> = ({
             </Button>
             {onOpenAuditReport && (
               <Button size="sm" variant="secondary" onClick={onOpenAuditReport}>
-                <Printer className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+                <Printer className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
                 {tx(language, 'Printable CA Report', 'प्रिन्ट योग्य CA रिपोर्ट')}
               </Button>
             )}

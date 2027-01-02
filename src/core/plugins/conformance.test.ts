@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createEmptyKoshState } from '../emptyLedger';
 import { BUILT_IN_KOSH_PLUGINS } from './builtInPlugs';
-import { buildPluginAuditProjection, executeEnabledAuditPlugs, getRegisteredPlugins } from './harness';
+import {
+  buildPluginAuditProjection,
+  executeEnabledAuditPlugs,
+  getEnabledPrintFooterLines,
+  getRegisteredPlugins,
+  installSignedPackInLedger,
+} from './harness';
+import { generatePublisherKeyPair, signPluginPack, verifyPluginPack } from './signedPacks';
 import { HYBRID_ERP_PLUGINS } from './hybridErpPlugs';
 import {
   buildPackUpgradeDiff,
@@ -111,4 +118,101 @@ test('Plugin governance: semver compatibility, offline CRL revocation, and upgra
   assert.deepEqual(diff.addedCapabilities, ['render:print-footer']);
   assert.equal(diff.ruleCountDelta, 2);
   assert.equal(diff.warnings.length, 4);
+});
+
+test('Plugin customization: PRINT_TEMPLATE signed pack compiles and renders sanitized footer lines', async () => {
+  if (typeof crypto === 'undefined' || !crypto.subtle) return;
+  let pair: { publicKeySpkiBase64: string; privateKey: CryptoKey };
+  try {
+    pair = await generatePublisherKeyPair();
+  } catch {
+    return;
+  }
+  const env = await signPluginPack(
+    {
+      id: 'custom-shop-footer',
+      name: 'Shop Footer',
+      nameNe: 'पसल फुटर',
+      version: '1.0.0',
+      slot: 'PRINT_TEMPLATE',
+      capabilities: ['render:print-footer'],
+      footerLines: ['7-day exchange with original bill.', 'Thank you!'],
+    },
+    pair.privateKey,
+    pair.publicKeySpkiBase64,
+    'shop-owner-key'
+  );
+  const verified = await verifyPluginPack(env);
+  assert.equal(verified.valid, true);
+  assert.equal(verified.signatureVerified, true);
+
+  const nextState = installSignedPackInLedger(createEmptyKoshState(), verified);
+  const lines = getEnabledPrintFooterLines(nextState);
+  assert.ok(lines.includes('7-day exchange with original bill.'));
+  assert.ok(lines.includes('Thank you!'));
+});
+
+test('Plugin harness: circuit breaker isolates crashing validators/footers and records runtime telemetry', async () => {
+  const { getPluginRuntimeTelemetry, resetPluginCircuit, runPreIssueValidators } = await import('./harness');
+  resetPluginCircuit();
+  const state = createEmptyKoshState();
+  state.company.enabledPluginIds = ['crash-val-plug', 'crash-footer-plug'];
+
+  const crashValidator = {
+    manifest: {
+      id: 'crash-val-plug',
+      name: 'Crashing Validator',
+      nameNe: 'त्रुटि जाँचक',
+      version: '1.0.0',
+      slot: 'INVOICE_VALIDATOR' as const,
+      capabilities: ['verify:pre-issue' as const],
+      description: 'Throws on purpose to test circuit breaker.',
+      descriptionNe: 'परीक्षण प्लग।',
+      sandboxed: true,
+    },
+    validateInvoiceDraft: () => {
+      throw new Error('boom-validator');
+    },
+  };
+  const crashFooter = {
+    manifest: {
+      id: 'crash-footer-plug',
+      name: 'Crashing Footer',
+      nameNe: 'त्रुटि फुटर',
+      version: '1.0.0',
+      slot: 'PRINT_TEMPLATE' as const,
+      capabilities: ['render:print-footer' as const],
+      description: 'Throws on purpose to test footer circuit breaker.',
+      descriptionNe: 'परीक्षण प्लग।',
+      sandboxed: true,
+    },
+    getPrintFooterLines: () => {
+      throw new Error('boom-footer');
+    },
+  };
+
+  const draft = {
+    fiscalYear: state.company.fiscalYear,
+    paymentMode: 'CASH' as const,
+    taxableAmount: 1000,
+    vatAmount: 130,
+    totalAmount: 1130,
+    buyerPan: '',
+    itemCount: 1,
+  };
+
+  // Trigger 3 consecutive faults -> circuit trips OPEN
+  for (let i = 0; i < 3; i += 1) {
+    const res = runPreIssueValidators(state, draft, [crashValidator]);
+    assert.equal(res[0]?.code, 'PRE-ISOLATED-ERR');
+    assert.deepEqual(getEnabledPrintFooterLines(state, [crashFooter]), []);
+  }
+  const bypassed = runPreIssueValidators(state, draft, [crashValidator]);
+  assert.equal(bypassed[0]?.code, 'PLUG-CIRCUIT-OPEN');
+
+  const tel = getPluginRuntimeTelemetry();
+  assert.equal(tel.trippedCircuits, 2);
+  assert.equal(tel.totalFailures, 6);
+  assert.equal(tel.totalExecutions, 6);
+  resetPluginCircuit();
 });

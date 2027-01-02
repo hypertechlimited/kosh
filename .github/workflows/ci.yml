@@ -26,27 +26,11 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Setup Bun (when bun.lock is present)
-        if: hashFiles('bun.lock') != ''
-        uses: oven-sh/setup-bun@v2
-
       - name: Install dependencies (locked)
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          elif [ -f bun.lock ]; then
-            bun install --frozen-lockfile
-          else
-            npm install --no-fund
-          fi
+        run: npm ci
 
       - name: Dependency vulnerability check
-        run: |
-          if [ -f package-lock.json ]; then
-            npm audit --omit=dev --audit-level=high
-          elif [ -f bun.lock ]; then
-            bun audit --prod --audit-level=high || echo "Advisory: review bun audit output above"
-          fi
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Run accounting, IRD & sync API test suite
         run: npm test

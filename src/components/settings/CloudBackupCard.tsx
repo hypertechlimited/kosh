@@ -29,6 +29,9 @@ import {
   type CloudStatusResponse,
 } from '../../core/cloudClient';
 import { tx } from '../../core/i18n';
+import { getTodayAdIso } from '../../core/bikramSambat';
+import { redactSensitiveLedgerFields } from '../../core/security';
+import { buildSyncConflictComparison, type SyncConflictComparison } from '../../core/syncConflict';
 import type { KoshLedgerState, Language } from '../../core/types';
 import {
   type CloudAuthUser,
@@ -38,7 +41,8 @@ import {
   registerCloudAccount,
   subscribeCloudAuth,
 } from '../../lib/cloudAuth';
-import { Button, Modal, StatusLabel, TextField } from '../ui';
+import { SyncConflictModal } from '../shell/SyncConflictModal';
+import { Button, Modal, SelectField, StatusLabel, TextField } from '../ui';
 import { CloudMembersSection } from './CloudMembersSection';
 
 export interface CloudBackupCardProps {
@@ -46,6 +50,7 @@ export interface CloudBackupCardProps {
   workspaceId: string;
   language: Language;
   onApplyCloudRestore: (restored: KoshLedgerState) => void;
+  onExportSafetyCopy?: () => void;
 }
 
 export const CloudBackupCard: React.FC<CloudBackupCardProps> = ({
@@ -53,6 +58,7 @@ export const CloudBackupCard: React.FC<CloudBackupCardProps> = ({
   workspaceId,
   language,
   onApplyCloudRestore,
+  onExportSafetyCopy,
 }) => {
   const cloudAvailable = isCloudApiAvailable();
   const [user, setUser] = useState<CloudAuthUser | null>(null);
@@ -73,6 +79,7 @@ export const CloudBackupCard: React.FC<CloudBackupCardProps> = ({
   const [backupOpen, setBackupOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [conflictComparison, setConflictComparison] = useState<SyncConflictComparison | null>(null);
   const [passphrase, setPassphrase] = useState('');
   const [selectedRev, setSelectedRev] = useState<number | undefined>(undefined);
   const [deleteConfirm, setDeleteConfirm] = useState('');
@@ -284,6 +291,21 @@ export const CloudBackupCard: React.FC<CloudBackupCardProps> = ({
         expectedRevision: status?.workspace.currentRevision ?? null,
       });
       if (!res.ok || !res.data) {
+        if (res.status === 409) {
+          setBackupOpen(false);
+          setConflictComparison(
+            buildSyncConflictComparison({
+              source: 'CLOUD_REVISION',
+              localState: state,
+              localRevision: status?.workspace.currentRevision ?? null,
+              remoteRevision: res.currentRevision ?? null,
+              remoteUpdatedLabel: res.lastBackupAtIso ?? '',
+              ...(res.error ? { fallbackMessage: res.error } : {}),
+            })
+          );
+          void loadWorkspaceCloud();
+          return;
+        }
         setErrorMsg(res.error ?? 'Cloud backup upload failed.');
         return;
       }
@@ -300,6 +322,21 @@ export const CloudBackupCard: React.FC<CloudBackupCardProps> = ({
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleSafetyExport = () => {
+    if (onExportSafetyCopy) {
+      onExportSafetyCopy();
+      return;
+    }
+    const redacted = redactSensitiveLedgerFields(state);
+    const blob = new Blob([JSON.stringify(redacted, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kosh-safety-copy-${state.company.panVatNo}-${getTodayAdIso()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleRestoreBackup = async (e: React.FormEvent) => {
@@ -634,14 +671,32 @@ export const CloudBackupCard: React.FC<CloudBackupCardProps> = ({
                     {tx(language, 'Recent Encrypted Revisions', 'हालैका इन्क्रिप्टेड ब्याकअप')}
                   </p>
                   <div className="divide-y divide-border-hairline rounded-md border border-border-hairline">
-                    {snapshots.slice(0, 5).map((s) => (
+                    {snapshots.slice(0, 8).map((s) => (
                       <div key={s.revision} className="p-2 flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono text-ink-primary tabular-nums">
                           rev {s.revision} · {(s.sizeBytes / 1024).toFixed(1)} KB
                         </span>
-                        <span className="text-ink-muted font-mono">
-                          {s.createdAtIso.slice(0, 16).replace('T', ' ')}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-ink-muted font-mono tabular-nums">
+                            {s.createdAtIso.slice(0, 16).replace('T', ' ')}
+                          </span>
+                          {canRestore && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={busy}
+                              onClick={() => {
+                                setSelectedRev(s.revision);
+                                setPassphrase('');
+                                setErrorMsg(null);
+                                setRestoreOpen(true);
+                              }}
+                            >
+                              <Download className="w-3 h-3" aria-hidden="true" />
+                              {tx(language, 'Restore', 'रिस्टोर')}
+                            </Button>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -692,7 +747,7 @@ export const CloudBackupCard: React.FC<CloudBackupCardProps> = ({
         </form>
       </Modal>
 
-      <Modal open={restoreOpen} onClose={() => setRestoreOpen(false)} title={tx(language, 'Restore Verified Cloud Backup', 'क्लाउड ब्याकअप रिस्टोर')}>
+      <Modal open={restoreOpen} onClose={() => { setRestoreOpen(false); setSelectedRev(undefined); }} title={tx(language, 'Restore Verified Cloud Backup', 'क्लाउड ब्याकअप रिस्टोर')}>
         <form onSubmit={handleRestoreBackup} className="space-y-3 text-xs">
           <p className="text-ink-secondary">
             {tx(
@@ -701,6 +756,30 @@ export const CloudBackupCard: React.FC<CloudBackupCardProps> = ({
               'खाता बदल्नुअघि स्थानीय रूपमा SHA-256 र ट्रायल ब्यालेन्स जाँच गरिन्छ।'
             )}
           </p>
+          {snapshots.length > 0 && (
+            <SelectField
+              id="cloud-restore-rev"
+              label={tx(language, 'Snapshot Revision (point-in-time)', 'ब्याकअप संस्करण छान्नुहोस्')}
+              value={selectedRev !== undefined ? String(selectedRev) : ''}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setSelectedRev(raw ? Number(raw) : undefined);
+              }}
+            >
+              <option value="">
+                {tx(
+                  language,
+                  `Latest (rev ${status?.workspace.currentRevision ?? 0})`,
+                  `पछिल्लो (rev ${status?.workspace.currentRevision ?? 0})`
+                )}
+              </option>
+              {snapshots.map((s) => (
+                <option key={s.revision} value={String(s.revision)}>
+                  rev {s.revision} · {s.createdAtIso.slice(0, 16).replace('T', ' ')} · {(s.sizeBytes / 1024).toFixed(1)} KB
+                </option>
+              ))}
+            </SelectField>
+          )}
           <TextField
             id="cloud-restore-pass"
             type="password"
@@ -710,7 +789,7 @@ export const CloudBackupCard: React.FC<CloudBackupCardProps> = ({
             required
           />
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setRestoreOpen(false)}>
+            <Button type="button" variant="secondary" onClick={() => { setRestoreOpen(false); setSelectedRev(undefined); }}>
               {tx(language, 'Cancel', 'रद्द')}
             </Button>
             <Button type="submit" variant="primary" disabled={busy}>
@@ -747,6 +826,22 @@ export const CloudBackupCard: React.FC<CloudBackupCardProps> = ({
           </div>
         </form>
       </Modal>
+
+      {conflictComparison && (
+        <SyncConflictModal
+          open={Boolean(conflictComparison)}
+          onClose={() => setConflictComparison(null)}
+          language={language}
+          comparison={conflictComparison}
+          onExportSafetyCopy={handleSafetyExport}
+          onPullLatest={() => {
+            setConflictComparison(null);
+            setPassphrase('');
+            setSelectedRev(undefined);
+            setRestoreOpen(true);
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -95,12 +95,16 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
   onPinPublisherKey,
   onRevokePublisherKey,
 }) => {
+  const [packSlot, setPackSlot] = useState<'INVOICE_VALIDATOR' | 'PRINT_TEMPLATE'>('INVOICE_VALIDATOR');
   const [packId, setPackId] = useState('firm-cash-policy');
   const [name, setName] = useState('Firm Cash Policy');
   const [nameNe, setNameNe] = useState('नगद नीति जाँच प्याक');
   const [version, setVersion] = useState('1.0.0');
   const [publisherKeyId, setPublisherKeyId] = useState('local-firm-key');
   const [rules, setRules] = useState<DraftRuleRow[]>([makeRule('r-1', 'CASH_LIMIT')]);
+  const [footerLinesText, setFooterLinesText] = useState(
+    '7-day exchange with original tax invoice.\nThank you for your business.'
+  );
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -126,15 +130,38 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
     setNotice('');
     setBusy(true);
     try {
-      const manifest: DeclarativePluginPackManifest = {
-        id: packId.trim(),
-        name: name.trim(),
-        nameNe: nameNe.trim() || name.trim(),
-        version: version.trim(),
-        slot: 'INVOICE_VALIDATOR',
-        capabilities: ['verify:pre-issue'],
-        rules: rules.map(buildDeclarativeRule),
-      };
+      const cleanedFooterLines = footerLinesText
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .slice(0, 4);
+
+      if (packSlot === 'PRINT_TEMPLATE' && cleanedFooterLines.length === 0) {
+        throw new Error(
+          tx(language, 'Add at least one footer line for PRINT_TEMPLATE packs.', 'कम्तीमा १ फुटर हरफ लेख्नुहोस्।')
+        );
+      }
+
+      const manifest: DeclarativePluginPackManifest =
+        packSlot === 'PRINT_TEMPLATE'
+          ? {
+              id: packId.trim(),
+              name: name.trim(),
+              nameNe: nameNe.trim() || name.trim(),
+              version: version.trim(),
+              slot: 'PRINT_TEMPLATE',
+              capabilities: ['render:print-footer'],
+              footerLines: cleanedFooterLines,
+            }
+          : {
+              id: packId.trim(),
+              name: name.trim(),
+              nameNe: nameNe.trim() || name.trim(),
+              version: version.trim(),
+              slot: 'INVOICE_VALIDATOR',
+              capabilities: ['verify:pre-issue'],
+              rules: rules.map(buildDeclarativeRule),
+            };
       const pair = await generatePublisherKeyPair();
       const env = await signPluginPack(manifest, pair.privateKey, pair.publicKeySpkiBase64, publisherKeyId.trim());
       const check = await verifyPluginPack(env, trustedKeys);
@@ -222,17 +249,19 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
 
   return (
     <div className="p-5 space-y-5 text-xs">
-      <SegmentedTabs
-        value={studioTab}
-        onChange={setStudioTab}
-        size="xs"
-        variant="segmented"
-        ariaLabel={tx(language, 'Pack Studio sections', 'प्याक स्टुडियो खण्ड')}
-        items={[
-          { id: 'BUILDER', label: tx(language, 'Rule Builder', 'नियम निर्माता') },
-          { id: 'RUNNER', label: tx(language, 'CBMS Sandbox Runner', 'CBMS स्यान्डबक्स रनर') },
-        ]}
-      />
+      <div className="w-full overflow-x-auto kosh-scrollbar-hidden">
+        <SegmentedTabs
+          value={studioTab}
+          onChange={setStudioTab}
+          size="xs"
+          variant="segmented"
+          ariaLabel={tx(language, 'Pack Studio sections', 'प्याक स्टुडियो खण्ड')}
+          items={[
+            { id: 'BUILDER', label: tx(language, 'Pack Builder', 'प्याक निर्माता') },
+            { id: 'RUNNER', label: tx(language, 'CBMS Sandbox Runner', 'CBMS स्यान्डबक्स रनर') },
+          ]}
+        />
+      </div>
 
       {studioTab === 'RUNNER' && (
         <div className="space-y-4">
@@ -337,7 +366,16 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
 
       {studioTab === 'BUILDER' && (
       <div className="space-y-5">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        <SelectField
+          id="studio-pack-slot"
+          label={tx(language, 'Pack Slot', 'प्याक स्लट')}
+          value={packSlot}
+          onChange={(e) => setPackSlot(e.target.value as 'INVOICE_VALIDATOR' | 'PRINT_TEMPLATE')}
+        >
+          <option value="INVOICE_VALIDATOR">{tx(language, 'Pre-Issue Validator', 'पूर्व-बीजक जाँचक')}</option>
+          <option value="PRINT_TEMPLATE">{tx(language, 'Print Footer Hook', 'प्रिन्ट फुटर प्याक')}</option>
+        </SelectField>
         <TextField
           id="studio-pack-id"
           label={tx(language, 'Pack ID (kebab-case)', 'प्याक ID')}
@@ -373,6 +411,19 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
         />
       </div>
 
+      {packSlot === 'PRINT_TEMPLATE' ? (
+        <TextareaField
+          id="studio-print-footer-lines"
+          label={tx(
+            language,
+            'Invoice & Receipt Footer Lines (max 4 lines × 120 chars)',
+            'बीजक र रसिद फुटर हरफहरू (अधिकतम ४ हरफ)'
+          )}
+          rows={4}
+          value={footerLinesText}
+          onChange={(e) => setFooterLinesText(e.target.value)}
+        />
+      ) : (
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-semibold text-ink-primary">
@@ -390,8 +441,8 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
 
         <div className="divide-y divide-border-hairline border border-border-hairline rounded-md">
           {rules.map((rule) => (
-            <div key={rule.uid} className="p-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-              <div className="sm:col-span-3">
+            <div key={rule.uid} className="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
+              <div className="lg:col-span-3">
                 <SelectField
                   id={`rule-kind-${rule.uid}`}
                   label={tx(language, 'Rule Type', 'नियम प्रकार')}
@@ -404,7 +455,7 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
                   <option value="REQUIRE_BATCH_EXPIRY">{tx(language, 'Require Batch Expiry', 'ब्याच म्याद अनिवार्य')}</option>
                 </SelectField>
               </div>
-              <div className="sm:col-span-2">
+              <div className="lg:col-span-2">
                 <TextField
                   id={`rule-code-${rule.uid}`}
                   label={tx(language, 'Code', 'कोड')}
@@ -413,7 +464,7 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
                   className="font-mono"
                 />
               </div>
-              <div className="sm:col-span-3">
+              <div className="sm:col-span-2 lg:col-span-3">
                 <TextField
                   id={`rule-title-${rule.uid}`}
                   label={tx(language, 'Message Title', 'शीर्षक')}
@@ -421,7 +472,7 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
                   onChange={(e) => updateRule(rule.uid, { title: e.target.value })}
                 />
               </div>
-              <div className="sm:col-span-2">
+              <div className="lg:col-span-2">
                 {(rule.kind === 'CASH_LIMIT' || rule.kind === 'REQUIRE_BUYER_PAN') && (
                   <TextField
                     id={`rule-thr-${rule.uid}`}
@@ -443,7 +494,7 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
                   />
                 )}
               </div>
-              <div className="sm:col-span-1">
+              <div className="lg:col-span-1">
                 <SelectField
                   id={`rule-sev-${rule.uid}`}
                   label={tx(language, 'Action', 'स्तर')}
@@ -454,7 +505,7 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
                   <option value="BLOCK">BLOCK</option>
                 </SelectField>
               </div>
-              <div className="sm:col-span-1 flex justify-end">
+              <div className="sm:col-span-2 lg:col-span-1 flex justify-end">
                 <Button
                   size="sm"
                   variant="ghost"
@@ -465,10 +516,25 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                 </Button>
               </div>
+              {rule.kind === 'REQUIRE_BUYER_PAN' && (
+                <div className="sm:col-span-2 lg:col-span-12 pt-1">
+                  <SelectField
+                    id={`rule-vat-${rule.uid}`}
+                    label={tx(language, 'Buyer PAN Check Scope', 'ग्राहक PAN जाँच दायरा')}
+                    value={rule.requireVat ? 'VAT' : 'ALL'}
+                    onChange={(e) => updateRule(rule.uid, { requireVat: e.target.value === 'VAT' })}
+                    wrapperClassName="max-w-xs"
+                  >
+                    <option value="VAT">{tx(language, 'VAT invoices only', 'भ्याट बीजक मात्र')}</option>
+                    <option value="ALL">{tx(language, 'All invoices above threshold', 'सीमा माथिका सबै बीजक')}</option>
+                  </SelectField>
+                </div>
+              )}
             </div>
           ))}
         </div>
       </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button size="sm" variant="secondary" disabled={busy} onClick={() => void handleSignPack()}>
@@ -525,8 +591,10 @@ export const PackStudioSection: React.FC<PackStudioSectionProps> = ({
                       </StatusLabel>
                     </div>
                     <p className="font-mono text-ink-muted">
-                      {pack.id} · v{pack.version} · {pack.publisherKeyId} · {pack.rules?.length ?? 0}{' '}
-                      {tx(language, 'rule(s)', 'नियम')}
+                      {pack.id} · v{pack.version} · {pack.publisherKeyId} ·{' '}
+                      {pack.slot === 'PRINT_TEMPLATE'
+                        ? `${pack.footerLines?.length ?? 0} ${tx(language, 'footer(s)', 'फुटर')}`
+                        : `${pack.rules?.length ?? 0} ${tx(language, 'rule(s)', 'नियम')}`}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">

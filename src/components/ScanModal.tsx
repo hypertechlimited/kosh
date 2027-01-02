@@ -26,7 +26,8 @@ import {
   recognizeImageTextOffline,
 } from '../core/ocrEngine';
 import type { Language } from '../core/types';
-import { Button, Modal, SegmentedTabs, StatusLabel, TextField } from './ui';
+import { ScanOcrResultsPanel } from './scan/ScanOcrResultsPanel';
+import { Button, Modal, SegmentedTabs, TextField } from './ui';
 
 const SUPPORTED_FORMATS = ['qr_code', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
 
@@ -413,13 +414,13 @@ export function ScanModal({
           err.code === 'OFFLINE_NO_ASSETS'
             ? tx(
                 language,
-                'Offline OCR assets are not cached locally yet. Barcode/QR scanning still works 100% offline, or enter the value manually.',
-                'अफलाइन OCR फाइल अझै क्यास भएको छैन। बारकोड/QR स्क्यान १००% अफलाइन चल्छ, वा मान म्यानुअल रूपमा राख्नुहोस्।'
+                'Offline OCR assets are not cached locally yet. Install them in Settings → Extensions → Offline OCR Pack Manager, or use offline Barcode/QR.',
+                'अफलाइन OCR फाइल क्यास भएको छैन। Settings → Extensions बाट प्याक इन्स्टल गर्नुहोस् वा अफलाइन बारकोड/QR प्रयोग गर्नुहोस्।'
               )
             : tx(
                 language,
-                'Self-hosted OCR runtime pack (/ocr/) is not installed in this build. Barcode/QR scanning works offline, or enter the value manually.',
-                'यस बिल्डमा स्थानीय OCR प्याक (/ocr/) जडान गरिएको छैन। बारकोड/QR स्क्यान अफलाइन चल्छ, वा मान म्यानुअल राख्नुहोस्।'
+                'Self-hosted OCR runtime pack (/ocr/) is not cached. Cache it in Settings → Extensions → Offline OCR Pack Manager, or use Barcode/QR.',
+                'स्थानीय OCR प्याक (/ocr/) भेटिएन। Settings → Extensions बाट क्यास गर्नुहोस् वा बारकोड/QR प्रयोग गर्नुहोस्।'
               )
         );
       } else {
@@ -796,122 +797,17 @@ export function ScanModal({
             )}
 
             {ocrRawText && (
-              <div className="p-3 rounded-lg border border-border-hairline bg-surface-muted/50 space-y-2.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-ink-primary">
-                    {tx(language, 'Extracted Fields (Review & Edit)', 'पढिएका विवरण (जाँच/सम्पादन)')}
-                  </span>
-                  <StatusLabel tone={ocrConfidence >= 65 ? 'positive' : 'caution'} showIcon={false}>
-                    {ocrConfidence}% {tx(language, 'conf.', 'विश्वास')}
-                  </StatusLabel>
-                </div>
-
-                {ocrMode === 'VEHICLE' && vehicleDraft && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <TextField
-                      id="ocr-vehicle-no"
-                      label={tx(language, 'Vehicle Plate No', 'सवारी नम्बर प्लेट')}
-                      value={vehicleDraft.vehicleNo ?? ''}
-                      onChange={(e) =>
-                        setVehicleDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), vehicleNo: e.target.value }))
-                      }
-                      className="font-mono"
-                    />
-                    <TextField
-                      id="ocr-driver-phone"
-                      label={tx(language, 'Driver Phone', 'चालक फोन')}
-                      value={vehicleDraft.driverPhone ?? ''}
-                      onChange={(e) =>
-                        setVehicleDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), driverPhone: e.target.value }))
-                      }
-                      className="font-mono"
-                    />
-                    <TextField
-                      id="ocr-driver-name"
-                      label={tx(language, 'Driver Name', 'चालकको नाम')}
-                      value={vehicleDraft.driverName ?? ''}
-                      onChange={(e) =>
-                        setVehicleDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), driverName: e.target.value }))
-                      }
-                    />
-                    <TextField
-                      id="ocr-driver-lic"
-                      label={tx(language, 'License No', 'लाइसेन्स नम्बर')}
-                      value={vehicleDraft.driverLicenseNo ?? ''}
-                      onChange={(e) =>
-                        setVehicleDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), driverLicenseNo: e.target.value }))
-                      }
-                      className="font-mono"
-                    />
-                  </div>
-                )}
-
-                {ocrMode !== 'VEHICLE' && productDraft && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div className="sm:col-span-2">
-                      <TextField
-                        id="ocr-prod-name"
-                        label={tx(language, 'Product Name', 'सामानको नाम')}
-                        value={productDraft.name ?? ''}
-                        onChange={(e) =>
-                          setProductDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), name: e.target.value }))
-                        }
-                      />
-                    </div>
-                    <TextField
-                      id="ocr-prod-barcode"
-                      label={tx(language, 'Barcode', 'बारकोड')}
-                      value={productDraft.barcode ?? ''}
-                      onChange={(e) =>
-                        setProductDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), barcode: e.target.value }))
-                      }
-                      className="font-mono"
-                    />
-                    <TextField
-                      id="ocr-prod-sku"
-                      label={tx(language, 'SKU / Code', 'SKU / कोड')}
-                      value={productDraft.sku ?? ''}
-                      onChange={(e) =>
-                        setProductDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), sku: e.target.value }))
-                      }
-                      className="font-mono"
-                    />
-                    <TextField
-                      id="ocr-prod-mrp"
-                      label={tx(language, 'MRP / Rate (NPR)', 'MRP / दर (रु)')}
-                      value={productDraft.mrp !== undefined ? String(productDraft.mrp) : ''}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        setProductDraft((prev) => {
-                          const next = { ...(prev ?? { rawText: ocrRawText }) };
-                          if (Number.isFinite(val) && val > 0) {
-                            next.mrp = val;
-                          } else {
-                            delete next.mrp;
-                          }
-                          return next;
-                        });
-                      }}
-                      className="font-mono tabular-nums"
-                    />
-                    <TextField
-                      id="ocr-prod-hs"
-                      label={tx(language, 'HS Code', 'HS कोड')}
-                      value={productDraft.hsCode ?? ''}
-                      onChange={(e) =>
-                        setProductDraft((prev) => ({ ...(prev ?? { rawText: ocrRawText }), hsCode: e.target.value }))
-                      }
-                      className="font-mono"
-                    />
-                  </div>
-                )}
-
-                <div className="flex justify-end">
-                  <Button type="button" size="sm" variant="primary" onClick={handleApplyOcr}>
-                    {tx(language, 'Use Extracted Details', 'विवरण प्रयोग गर्नुहोस्')}
-                  </Button>
-                </div>
-              </div>
+              <ScanOcrResultsPanel
+                language={language}
+                ocrMode={ocrMode}
+                ocrRawText={ocrRawText}
+                ocrConfidence={ocrConfidence}
+                productDraft={productDraft}
+                vehicleDraft={vehicleDraft}
+                onChangeProduct={setProductDraft}
+                onChangeVehicle={setVehicleDraft}
+                onApply={handleApplyOcr}
+              />
             )}
           </div>
         )}

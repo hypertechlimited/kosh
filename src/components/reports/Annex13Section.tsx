@@ -3,7 +3,7 @@ import { formatNpr } from '../../core/bikramSambat';
 import type { Annex13Row } from '../../core/doubleEntry';
 import { tx } from '../../core/i18n';
 import type { Language } from '../../core/types';
-import { DataTable } from '../ui';
+import { CheckboxField, DataTable } from '../ui';
 
 interface Annex13SectionProps {
   rows: Annex13Row[];
@@ -32,14 +32,11 @@ export const Annex13Section: React.FC<Annex13SectionProps> = ({
           )}
         </p>
       </div>
-      <label className="inline-flex items-center gap-2 text-xs text-ink-secondary cursor-pointer min-h-11 md:min-h-0">
-        <input
-          type="checkbox"
-          checked={annexThresholdOnly}
-          onChange={(e) => onToggleThreshold(e.target.checked)}
-        />
-        {tx(language, 'Show Only ≥ NPR 1,00,000', '≥ रू १,००,००० मात्र देखाउनुहोस्')}
-      </label>
+      <CheckboxField
+        checked={annexThresholdOnly}
+        onChange={(e) => onToggleThreshold(e.target.checked)}
+        label={tx(language, 'Show Only ≥ NPR 1,00,000', '≥ रू १,००,००० मात्र देखाउनुहोस्')}
+      />
     </div>
     <div className="p-3 md:p-0">
       <DataTable
@@ -61,7 +58,7 @@ export const Annex13Section: React.FC<Annex13SectionProps> = ({
               <span className="font-medium text-ink-primary">
                 {row.partyName}
                 {row.totalAmount >= 100000 ? (
-                  <span className="ml-2 text-xs font-mono text-teal-800 dark:text-teal-300">· ≥1L Annex 13</span>
+                  <span className="ml-2 text-xs font-mono text-ink-secondary">· ≥1L Annex 13</span>
                 ) : null}
               </span>
             ),

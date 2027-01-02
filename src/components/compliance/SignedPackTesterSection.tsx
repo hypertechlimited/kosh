@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useState } from 'react';
 import { FileCode2, Play, ShieldCheck } from 'lucide-react';
 import { tx } from '../../core/i18n';
+import { buildPackUpgradeDiff, type PackUpgradeDiff } from '../../core/plugins/packGovernance';
 import { runSandboxedRuleValidator } from '../../core/plugins/ruleSandbox';
 import { verifyPluginPack, type VerifyPluginPackResult } from '../../core/plugins/signedPacks';
 import type {
@@ -138,6 +139,7 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
   const [signedPackText, setSignedPackText] = useState(SAMPLE_SIGNED_PACK_JSON);
   const [sampleDraftText, setSampleDraftText] = useState(SAMPLE_DRAFT_JSON);
   const [packResult, setPackResult] = useState<VerifyPluginPackResult | null>(null);
+  const [packUpgradeDiff, setPackUpgradeDiff] = useState<PackUpgradeDiff | null>(null);
   const [packRuleFindings, setPackRuleFindings] = useState<PreIssueFinding[]>([]);
   const [packError, setPackError] = useState<string>('');
   const [packWorkerNote, setPackWorkerNote] = useState<string>('');
@@ -203,6 +205,7 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
   const handleVerifySignedPack = async () => {
     setPackError('');
     setPackResult(null);
+    setPackUpgradeDiff(null);
     setPackRuleFindings([]);
     setPackWorkerNote('');
 
@@ -212,6 +215,29 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
       setPackError(verified.error || 'Signed pack verification failed.');
       return;
     }
+    const existing = installedPacks.find((p) => p.id === verified.envelope!.manifest.id);
+    const diff = buildPackUpgradeDiff(
+      existing
+        ? {
+            id: existing.id,
+            version: existing.version,
+            capabilities: existing.capabilities,
+            publisherKeyId: existing.publisherKeyId,
+            ruleCount: existing.rules?.length ?? 0,
+            footerLineCount: existing.footerLines?.length ?? 0,
+          }
+        : null,
+      {
+        id: verified.envelope.manifest.id,
+        version: verified.envelope.manifest.version,
+        capabilities: verified.envelope.manifest.capabilities,
+        publisherKeyId: verified.envelope.publisherKeyId,
+        ruleCount: verified.envelope.manifest.rules?.length ?? 0,
+        footerLineCount: verified.envelope.manifest.footerLines?.length ?? 0,
+      }
+    );
+    setPackUpgradeDiff(diff);
+
     const rules = verified.envelope.manifest.rules ?? [];
     if (rules.length === 0) {
       return;
@@ -274,9 +300,9 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
       <div className="px-5 py-4 border-b border-border-hairline flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           {mode === 'bank-parser' ? (
-            <FileCode2 className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+            <FileCode2 className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
           ) : (
-            <ShieldCheck className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+            <ShieldCheck className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
           )}
           <div>
             <h3 className="text-sm font-semibold text-ink-primary">
@@ -296,16 +322,18 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
           </div>
         </div>
 
-        <SegmentedTabs
-          value={mode}
-          onChange={(v) => setMode(v as TesterMode)}
-          ariaLabel={tx(language, 'Sandbox tester mode', 'स्यान्डबक्स परीक्षण प्रकार')}
-          items={[
-            { id: 'bank-parser', label: tx(language, 'Bank CSV Parser', 'बैंक CSV पार्सर') },
-            { id: 'signed-pack', label: tx(language, 'Verify Pack', 'प्याक जाँच') },
-            { id: 'studio', label: tx(language, 'Pack Studio', 'प्याक स्टुडियो') },
-          ]}
-        />
+        <div className="w-full sm:w-auto overflow-x-auto kosh-scrollbar-hidden">
+          <SegmentedTabs
+            value={mode}
+            onChange={(v) => setMode(v as TesterMode)}
+            ariaLabel={tx(language, 'Sandbox tester mode', 'स्यान्डबक्स परीक्षण प्रकार')}
+            items={[
+              { id: 'bank-parser', label: tx(language, 'Bank CSV Parser', 'बैंक CSV पार्सर') },
+              { id: 'signed-pack', label: tx(language, 'Verify Pack', 'प्याक जाँच') },
+              { id: 'studio', label: tx(language, 'Pack Studio', 'प्याक स्टुडियो') },
+            ]}
+          />
+        </div>
       </div>
 
       {mode === 'studio' ? (
@@ -325,7 +353,7 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
         <div className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button size="sm" variant="secondary" onClick={handleRunSandboxTest}>
-              <Play className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+              <Play className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
               {tx(language, 'Test in Sandbox', 'स्यान्डबक्समा चलाउनुहोस्')}
             </Button>
             {onSaveCustomBankParser && (
@@ -483,11 +511,30 @@ export const SignedPackTesterSection: React.FC<SignedPackTesterSectionProps> = (
                   </Button>
                 )}
               </div>
+              {packUpgradeDiff && (
+                <div className="p-2.5 rounded border border-border-hairline bg-surface-panel space-y-1">
+                  <p className="font-mono text-ink-primary">
+                    {packUpgradeDiff.kind} · v{packUpgradeDiff.nextVersion}
+                    {packUpgradeDiff.previousVersion ? ` (from v${packUpgradeDiff.previousVersion})` : ''}
+                    {packUpgradeDiff.ruleCountDelta !== 0
+                      ? ` · rules ${packUpgradeDiff.ruleCountDelta > 0 ? `+${packUpgradeDiff.ruleCountDelta}` : packUpgradeDiff.ruleCountDelta}`
+                      : ''}
+                    {packUpgradeDiff.footerLineDelta !== 0
+                      ? ` · footers ${packUpgradeDiff.footerLineDelta > 0 ? `+${packUpgradeDiff.footerLineDelta}` : packUpgradeDiff.footerLineDelta}`
+                      : ''}
+                  </p>
+                  {packUpgradeDiff.warnings.map((w, i) => (
+                    <p key={i} className="text-status-caution">
+                      {w}
+                    </p>
+                  ))}
+                </div>
+              )}
               {packWorkerNote && (
                 <p className="text-ink-secondary">{packWorkerNote}</p>
               )}
               {packRuleFindings.length > 0 && (
-                <div className="divide-y divide-slate-200 dark:divide-slate-700 pt-1">
+                <div className="divide-y divide-border-hairline pt-1">
                   {packRuleFindings.map((f, idx) => (
                     <div key={`${f.code}-${idx}`} className="py-2 flex items-start justify-between gap-3">
                       <div className="min-w-0">

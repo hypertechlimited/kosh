@@ -10,7 +10,7 @@ import {
 } from '../core/customization';
 import { tx } from '../core/i18n';
 import { computeInventoryValuation } from '../core/inventoryEngine';
-import { calculateInvoiceLines, CreateInvoiceLineInput, getGodownList, type DispatchTransferVoucherInput, type ReceiveTransferVoucherInput } from '../core/irdEngine';
+import { calculateInvoiceLines, CreateInvoiceLineInput, getGodownList, type DispatchTransferVoucherInput, type PostBomAssemblyInput, type ReceiveTransferVoucherInput } from '../core/irdEngine';
 import { GuideTopicId } from '../core/navigation';
 import { resolvePosHotkeys } from '../core/posHotkeys';
 import { resolveQuickGridItems } from '../core/posQuickGrid';
@@ -50,6 +50,9 @@ const CashierZReportModal = lazy(() =>
 );
 const StockModals = lazy(() =>
   import('./pos/StockModals').then((m) => ({ default: m.StockModals }))
+);
+const BomAssemblyPanel = lazy(() =>
+  import('./pos/BomAssemblyPanel').then((m) => ({ default: m.BomAssemblyPanel }))
 );
 
 interface InventoryPosViewProps {
@@ -99,6 +102,7 @@ interface InventoryPosViewProps {
     unitCostOverride?: number;
     godownId?: string;
   }) => void;
+  onPostBomAssembly?: (input: Omit<PostBomAssemblyInput, 'timestampIso'>) => void;
   onWriteOffBatch?: (input: {
     itemId: string;
     batchNo: string;
@@ -151,6 +155,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   onAddSku,
   onBulkImportSkus,
   onPostStockAdjustment,
+  onPostBomAssembly,
   onWriteOffBatch,
   onPrefillPurchase,
   onAddGodown,
@@ -170,8 +175,8 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
   const readOnlyAuditor = isReadOnlyRole(activeStaffRole);
   const modeProfile = getBusinessModeProfile(state.company.businessMode);
   const godowns = useMemo(() => getGodownList(state), [state]);
-  const [activeTab, setActiveTab] = useState<'pos' | 'stock' | 'movements' | 'alerts'>(
-    requestedSubTab === 'stock' || requestedSubTab === 'movements' || requestedSubTab === 'alerts'
+  const [activeTab, setActiveTab] = useState<'pos' | 'stock' | 'bom' | 'movements' | 'alerts'>(
+    requestedSubTab === 'stock' || requestedSubTab === 'bom' || requestedSubTab === 'movements' || requestedSubTab === 'alerts'
       ? requestedSubTab
       : 'pos'
   );
@@ -179,6 +184,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
     if (
       requestedSubTab === 'pos' ||
       requestedSubTab === 'stock' ||
+      requestedSubTab === 'bom' ||
       requestedSubTab === 'movements' ||
       requestedSubTab === 'alerts'
     ) {
@@ -541,6 +547,7 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
           items={[
             { id: 'pos', label: tx(language, 'POS Quick-Bill', 'POS छिटो बिल') },
             { id: 'stock', label: tx(language, 'Stock Valuation', 'मौज्दात मूल्याङ्कन') },
+            { id: 'bom', label: tx(language, 'BOM & Assembly', 'उत्पादन (BOM)') },
             { id: 'movements', label: tx(language, 'Stock Ledger', 'स्टक खाता') },
             { id: 'alerts', label: tx(language, 'Reorder & Expiry', 'अर्डर र म्याद') },
           ]}
@@ -720,6 +727,19 @@ export const InventoryPosView: React.FC<InventoryPosViewProps> = ({
 
       {activeTab === 'movements' && (
         <StockMovementsSection movements={state.stockMovements} language={language} />
+      )}
+
+      {activeTab === 'bom' && (
+        <Suspense fallback={<div className="p-6 text-xs text-ink-muted">{tx(language, 'Loading BOM engine...', 'BOM लोड हुँदैछ...')}</div>}>
+          <BomAssemblyPanel
+            state={state}
+            language={language}
+            godowns={godowns}
+            hideCostForRole={hideCostForRole}
+            readOnlyAuditor={readOnlyAuditor}
+            {...(onPostBomAssembly ? { onPostBomAssembly } : {})}
+          />
+        </Suspense>
       )}
 
       {activeTab === 'alerts' && (

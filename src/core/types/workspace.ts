@@ -310,7 +310,13 @@ export interface InstalledSignedPackRecord {
   name: string;
   nameNe: string;
   version: string;
-  slot: 'INVOICE_VALIDATOR' | 'PRINT_TEMPLATE' | 'BANK_PARSER';
+  slot:
+    | 'INVOICE_VALIDATOR'
+    | 'PRINT_TEMPLATE'
+    | 'BANK_PARSER'
+    | 'RULE_PACK'
+    | 'LABEL_TEMPLATE'
+    | 'ERP_IMPORTER';
   capabilities: string[];
   description?: string;
   descriptionNe?: string;

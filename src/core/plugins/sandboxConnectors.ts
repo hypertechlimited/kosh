@@ -429,3 +429,29 @@ export function buildTerminalOplogPackets(
       transportState,
     }));
 }
+
+export function buildOpenBankingCsvConnectorSpec(input: {
+  id: string;
+  bankName: string;
+  delimiter?: ',' | ';';
+  dateColumn?: string;
+  referenceColumn?: string;
+  descriptionColumn?: string;
+  creditColumn?: string;
+  debitColumn?: string;
+}) {
+  return {
+    id: input.id.trim().toLowerCase(),
+    name: input.bankName.trim(),
+    version: '1.0.0',
+    slot: 'BANK_PARSER' as const,
+    capabilities: ['parse:bank-statement' as const],
+    delimiter: input.delimiter ?? (',' as const),
+    dateColumn: input.dateColumn ?? 'Date',
+    referenceColumn: input.referenceColumn ?? 'Ref',
+    descriptionColumn: input.descriptionColumn ?? 'Description',
+    creditColumn: input.creditColumn ?? 'Credit',
+    debitColumn: input.debitColumn ?? 'Debit',
+    defaultChannel: 'BANK_TRANSFER' as const,
+  };
+}

@@ -285,11 +285,11 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
         className="w-full max-w-sm bg-surface-panel border border-border-hairline rounded-xl p-6 space-y-5 focus:outline-none max-h-[95dvh] overflow-y-auto shadow-lg"
       >
         <div className="text-center space-y-1.5">
-          <div className="w-11 h-11 mx-auto rounded-full bg-teal-50 dark:bg-teal-950 border border-teal-200 dark:border-teal-800 flex items-center justify-center">
+          <div className="w-11 h-11 mx-auto rounded-full bg-surface-muted border border-border-strong flex items-center justify-center">
             {recoveryMode ? (
-              <KeyRound className="w-5 h-5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+              <KeyRound className="w-5 h-5 text-ink-primary" aria-hidden="true" />
             ) : (
-              <Lock className="w-5 h-5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+              <Lock className="w-5 h-5 text-ink-primary" aria-hidden="true" />
             )}
           </div>
           <h2 className="text-base font-semibold text-ink-primary">
@@ -382,7 +382,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                     }}
                     className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-colors ${
                       selectedUserId === null
-                        ? 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200'
+                        ? 'border-slate-900 dark:border-slate-100 bg-surface-muted text-ink-primary'
                         : 'border-border-hairline bg-surface-panel text-ink-secondary hover:bg-surface-muted'
                     }`}
                   >
@@ -401,7 +401,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                         }}
                         className={`px-2.5 py-1 rounded-md border text-xs transition-colors max-w-full truncate ${
                           active
-                            ? 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200 font-semibold'
+                            ? 'border-slate-900 dark:border-slate-100 bg-surface-muted text-ink-primary font-semibold'
                             : 'border-border-hairline bg-surface-panel text-ink-secondary hover:bg-surface-muted'
                         }`}
                       >
@@ -419,7 +419,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                   key={idx}
                   className={`w-3 h-3 rounded-full border transition-colors ${
                     idx < pin.length
-                      ? 'bg-teal-700 border-teal-700'
+                      ? 'bg-slate-900 dark:bg-slate-100 border-slate-900 dark:border-slate-100'
                       : 'bg-surface-muted border-border-strong'
                   }`}
                 />
@@ -455,7 +455,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
               type="button"
               disabled={pin.length < 4 || cooldownSec > 0 || checking}
               onClick={() => void submitPin(pin)}
-              className="w-full h-11 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+              className="w-full h-11 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-slate-200 disabled:opacity-50 text-white dark:text-slate-900 text-xs font-semibold flex items-center justify-center gap-1.5"
             >
               <ShieldCheck className="w-4 h-4" aria-hidden="true" />
               {checking
@@ -486,7 +486,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                     setError('');
                     setPin('');
                   }}
-                  className="text-xs font-medium text-teal-800 dark:text-teal-300 hover:underline"
+                  className="text-xs font-medium text-ink-primary hover:underline"
                 >
                   {tx(language, 'Forgot Owner PIN? Use Recovery Key', 'पिन बिर्सनुभयो? रिकभरी कि प्रयोग गर्नुहोस्')}
                 </button>

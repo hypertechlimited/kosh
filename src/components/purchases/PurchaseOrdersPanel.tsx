@@ -14,7 +14,7 @@ import type {
   TdsCategoryCode,
 } from '../../core/types';
 import { QuickCreatePartyModal } from '../shared/QuickCreatePartyModal';
-import { Button, DataTable, DualDateField, Modal, SelectField, TextField } from '../ui';
+import { Button, CheckboxField, DataTable, DualDateField, Modal, SelectField, TextField } from '../ui';
 
 interface PurchaseOrdersPanelProps {
   state: KoshLedgerState;
@@ -643,10 +643,11 @@ export const PurchaseOrdersPanel: React.FC<PurchaseOrdersPanelProps> = ({
             placeholder="e.g. SUP-2083-105"
             className="font-mono"
           />
-          <label className="flex items-center gap-2 text-ink-primary">
-            <input type="checkbox" checked={billVat} onChange={(e) => setBillVat(e.target.checked)} />
-            <span>{tx(language, 'Has 13% VAT Tax Invoice', '१३% भ्याट कर बीजक हो')}</span>
-          </label>
+          <CheckboxField
+            checked={billVat}
+            onChange={(e) => setBillVat(e.target.checked)}
+            label={tx(language, 'Has 13% VAT Tax Invoice', '१३% भ्याट कर बीजक हो')}
+          />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <SelectField
               id="grn-tds"

@@ -61,7 +61,7 @@ export function createPurchaseOrder(
     estimatedVatPaisa += lineVatPaisa;
     return {
       id: `pol_${poSeq.seq}_${idx + 1}`,
-      itemId: l.itemId,
+      ...(l.itemId !== undefined ? { itemId: l.itemId } : {}),
       sku: l.sku.trim() || `ITEM-${idx + 1}`,
       description: l.description.trim() || 'Item',
       unit: l.unit.trim() || 'Pcs',
@@ -74,12 +74,14 @@ export function createPurchaseOrder(
   const estimatedSubtotal = fromPaisa(estimatedSubtotalPaisa);
   const estimatedVat = fromPaisa(estimatedVatPaisa);
 
+  const expectedDateAd = input.expectedDateAd?.trim();
+  const noteText = input.note?.trim();
   const po: PurchaseOrder = {
     id: `po_${fiscalYear.replace('/', '_')}_${poSeq.seq}`,
     poNo,
     dateAd: input.dateAd,
     dateBs: bs.formatted,
-    expectedDateAd: input.expectedDateAd?.trim() || undefined,
+    ...(expectedDateAd ? { expectedDateAd } : {}),
     fiscalYear,
     partyId: supplier.id,
     supplierName: supplier.name,
@@ -89,7 +91,7 @@ export function createPurchaseOrder(
     estimatedSubtotal,
     estimatedVat,
     estimatedTotal: roundPaisa(estimatedSubtotal + estimatedVat),
-    note: input.note?.trim() || undefined,
+    ...(noteText ? { note: noteText } : {}),
     createdBy: actor,
     createdAtIso: nowIso,
   };
@@ -155,7 +157,7 @@ export function receiveGrnForPo(
     totalValuePaisa += lineValuePaisa;
     grnLines.push({
       poLineId: line.id,
-      itemId: line.itemId,
+      ...(line.itemId !== undefined ? { itemId: line.itemId } : {}),
       sku: line.sku,
       description: line.description,
       unit: line.unit,
@@ -186,6 +188,7 @@ export function receiveGrnForPo(
   const nowIso = input.timestampIso ?? new Date().toISOString();
   const actor = input.actor?.trim() || state.company.operatorName;
 
+  const grnNote = input.note?.trim();
   const grn: GrnRecord = {
     id: `grn_${fiscalYear.replace('/', '_')}_${grnSeq.seq}`,
     grnNo,
@@ -198,7 +201,7 @@ export function receiveGrnForPo(
     supplierName: po.supplierName,
     lines: grnLines,
     totalValue,
-    note: input.note?.trim() || undefined,
+    ...(grnNote ? { note: grnNote } : {}),
     receivedBy: actor,
     createdAtIso: nowIso,
   };
@@ -244,7 +247,7 @@ export function convertGrnToPurchaseBill(
   if (grn.billedPurchaseId) throw new Error(`${grn.grnNo} has already been converted to a purchase bill.`);
 
   const billLines = grn.lines.map((l) => ({
-    itemId: l.itemId,
+    ...(l.itemId !== undefined ? { itemId: l.itemId } : {}),
     sku: l.sku,
     description: l.description,
     unit: l.unit,
@@ -252,7 +255,7 @@ export function convertGrnToPurchaseBill(
     baseAmount: fromPaisa(mulQtyPricePaisa(l.receivedQty, l.unitCost)),
     expenseAccountCode: l.itemId ? '1300' : '5010',
     isVatApplicable: l.isVatApplicable,
-    godownId: input.godownId,
+    ...(input.godownId !== undefined ? { godownId: input.godownId } : {}),
   }));
   const baseAmount = fromPaisa(
     grn.lines.reduce((sum, l) => sum + mulQtyPricePaisa(l.receivedQty, l.unitCost), 0)
@@ -277,10 +280,10 @@ export function convertGrnToPurchaseBill(
     tdsCategory: input.tdsCategory,
     paymentStatus: paymentMethod === 'PAYABLE' ? 'PAYABLE' : 'PAID',
     paymentMethod,
-    godownId: input.godownId,
-    landedCostAmount: input.landedCostAmount,
+    ...(input.godownId !== undefined ? { godownId: input.godownId } : {}),
+    ...(input.landedCostAmount !== undefined ? { landedCostAmount: input.landedCostAmount } : {}),
     lines: billLines,
-    timestampIso: input.timestampIso,
+    ...(input.timestampIso !== undefined ? { timestampIso: input.timestampIso } : {}),
   });
 
   const nowIso = input.timestampIso ?? new Date().toISOString();

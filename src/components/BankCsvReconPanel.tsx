@@ -18,7 +18,7 @@ import { getSavedCustomBankParsers } from '../core/plugins/harness';
 import { runSandboxedBankParserSpec } from '../core/plugins/workerSandbox';
 import { IMPORT_LIMITS } from '../core/security';
 import { BankReconEntry, KoshLedgerState, Language } from '../core/types';
-import { Button, DataTable, SegmentedTabs, SelectField, StatusLabel, TextField, type DataTableColumn } from './ui';
+import { Button, CheckboxField, DataTable, SegmentedTabs, SelectField, StatusLabel, TextField, type DataTableColumn } from './ui';
 
 interface BankCsvReconPanelProps {
   state: KoshLedgerState;
@@ -306,8 +306,7 @@ export const BankCsvReconPanel: React.FC<BankCsvReconPanelProps> = ({
       key: 'pick',
       header: tx(language, 'Pick', 'छान्नु'),
       cell: (m) => (
-        <input
-          type="checkbox"
+        <CheckboxField
           disabled={m.status === 'DUPLICATE'}
           checked={selected.has(m.row.rowIndex) && m.status !== 'DUPLICATE'}
           onChange={() => toggleRow(m.row.rowIndex)}

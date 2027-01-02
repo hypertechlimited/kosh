@@ -281,8 +281,8 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
               onClick={() => setShowWalkthrough((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md border text-xs font-medium whitespace-nowrap transition-colors ${
                 showWalkthrough
-                  ? 'bg-teal-700 border-teal-700 text-white'
-                  : 'bg-surface-panel border-border-hairline text-ink-secondary hover:border-teal-600 hover:text-teal-700 dark:hover:text-teal-400'
+                  ? 'bg-slate-900 dark:bg-slate-100 border-slate-900 dark:border-slate-100 text-white dark:text-slate-900'
+                  : 'bg-surface-panel border-border-hairline text-ink-secondary hover:border-border-strong hover:text-ink-primary'
               }`}
             >
               <PlayCircle className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
@@ -300,14 +300,14 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
             {filteredLinks.slice(0, searchQuery.trim() ? 18 : 6).map((target) => (
               <div
                 key={target.slug}
-                className="flex items-center justify-between gap-2 px-3 py-2 bg-surface-muted border border-border-hairline rounded-md hover:border-teal-600 dark:hover:border-teal-500 transition-colors"
+                className="flex items-center justify-between gap-2 px-3 py-2 bg-surface-muted border border-border-hairline rounded-md hover:border-border-strong transition-colors"
               >
                 <button
                   type="button"
                   onClick={() => onFollowShortLink(target.slug)}
                   className="text-left min-w-0 flex-1"
                 >
-                  <span className="block font-mono text-xs font-semibold text-teal-700 dark:text-teal-400 truncate">
+                  <span className="block font-mono text-xs font-semibold text-ink-primary truncate">
                     {target.code}
                   </span>
                   <span className="block text-xs text-ink-secondary truncate">
@@ -318,7 +318,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   type="button"
                   onClick={() => handleCopyShortLink(target)}
                   aria-label={tx(language, `Copy ${target.code}`, `${target.code} कपी गर्नुहोस्`)}
-                  className="p-1.5 rounded text-ink-muted hover:text-teal-700 dark:hover:text-teal-400 hover:bg-white dark:hover:bg-slate-800 shrink-0"
+                  className="p-1.5 rounded text-ink-muted hover:text-ink-primary hover:bg-white dark:hover:bg-slate-800 shrink-0"
                 >
                   {copiedSlug === target.slug ? (
                     <Check className="w-3.5 h-3.5 text-status-positive" strokeWidth={2} aria-hidden="true" />
@@ -362,12 +362,12 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   onClick={() => setActiveTopic(ch.id)}
                   className={`w-full text-left px-3 py-2.5 rounded-lg border flex items-center gap-2.5 transition-colors ${
                     isActive
-                      ? 'bg-teal-50 dark:bg-teal-950/60 border-teal-300 dark:border-teal-700 text-teal-900 dark:text-teal-200'
+                      ? 'bg-surface-muted border-slate-900 dark:border-slate-100 text-ink-primary font-semibold'
                       : 'bg-surface-panel border-border-hairline text-ink-secondary hover:border-slate-300 dark:hover:border-slate-700 hover:bg-surface-muted/60'
                   }`}
                 >
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${isActive ? 'text-teal-700 dark:text-teal-400' : 'text-ink-muted'}`}
+                    className={`w-4 h-4 shrink-0 ${isActive ? 'text-ink-primary' : 'text-ink-muted'}`}
                     strokeWidth={1.75}
                     aria-hidden="true"
                   />
@@ -422,8 +422,8 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                     onClick={() => setDemoScenario(key)}
                     className={`px-3 py-1.5 rounded-md border text-xs font-medium transition-colors ${
                       demoScenario === key
-                        ? 'bg-teal-700 border-teal-700 text-white'
-                        : 'bg-surface-muted border-border-hairline text-ink-secondary hover:border-teal-600 dark:hover:border-teal-500'
+                        ? 'bg-slate-900 dark:bg-slate-100 border-slate-900 dark:border-slate-100 text-white dark:text-slate-900'
+                        : 'bg-surface-muted border-border-hairline text-ink-secondary hover:border-border-strong'
                     }`}
                   >
                     {tx(language, DEMO_SCENARIOS[key].titleEn, DEMO_SCENARIOS[key].titleNe)}
@@ -455,7 +455,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                     cell: (m) => (
                       <span
                         className={`font-mono font-semibold whitespace-nowrap ${
-                          m.effect === 'DR' ? 'text-teal-700 dark:text-teal-400' : 'text-ink-secondary'
+                          m.effect === 'DR' ? 'text-ink-primary' : 'text-ink-secondary'
                         }`}
                       >
                         {m.effect === 'DR' ? 'DEBIT' : 'CREDIT'}
@@ -496,7 +496,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                   key: 'code',
                   header: tx(language, 'Short Link', 'सर्ट लिङ्क'),
                   cell: (target) => (
-                    <span className="font-mono font-semibold text-teal-700 dark:text-teal-400 whitespace-nowrap">
+                    <span className="font-mono font-semibold text-ink-primary whitespace-nowrap">
                       {target.code}
                     </span>
                   ),
@@ -525,7 +525,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onFollowShortLink(target.slug)}
-                      className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium whitespace-nowrap"
+                      className="inline-flex items-center gap-1 text-ink-primary hover:underline font-medium whitespace-nowrap"
                     >
                       <span>{tx(language, 'Go', 'जानुहोस्')}</span>
                       <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />

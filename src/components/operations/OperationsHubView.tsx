@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { resolveActiveDateAd } from '../../core/bikramSambat';
 import { tx } from '../../core/i18n';
 import { getEnabledPluginIds, getRegisteredPlugins } from '../../core/plugins/harness';
@@ -21,12 +21,17 @@ import { PluginCatalogPanel } from './PluginCatalogPanel';
 import { RestaurantOrdersPanel } from './RestaurantOrdersPanel';
 import { VoucherDraftsPanel } from './VoucherDraftsPanel';
 
+const B2bServiceWorkbenchPanel = lazy(() =>
+  import('./B2bServiceWorkbenchPanel').then((m) => ({ default: m.B2bServiceWorkbenchPanel }))
+);
+
 export type OperationsTabId =
   | 'petrol'
   | 'construction'
   | 'restaurant'
   | 'batch'
   | 'services'
+  | 'b2b'
   | 'drafts'
   | 'catalog';
 
@@ -36,6 +41,7 @@ const VALID_TABS: readonly OperationsTabId[] = [
   'restaurant',
   'batch',
   'services',
+  'b2b',
   'drafts',
   'catalog',
 ];
@@ -101,6 +107,7 @@ export const OperationsHubView: React.FC<OperationsHubViewProps> = ({
     { id: 'restaurant' as const, label: tx(language, 'Restaurant & KOT', 'रेस्टुरेन्ट र KOT') },
     { id: 'batch' as const, label: tx(language, 'Batch Tracking', 'ब्याच ट्रेसिङ') },
     { id: 'services' as const, label: tx(language, 'Daily Services (7)', 'दैनिक सेवा (७)') },
+    { id: 'b2b' as const, label: tx(language, 'B2B Workbench', 'B2B कार्यक्षेत्र') },
     {
       id: 'drafts' as const,
       label:
@@ -201,6 +208,16 @@ export const OperationsHubView: React.FC<OperationsHubViewProps> = ({
           onRecordEntry={ops.handleRecordDailyVertical}
           onUpdateStatus={ops.handleUpdateDailyVerticalStatus}
         />
+      )}
+
+      {activeTab === 'b2b' && (
+        <Suspense fallback={<div className="p-4 text-xs text-ink-muted">{tx(language, 'Loading B2B workbench…', 'B2B कार्यक्षेत्र लोड हुँदै…')}</div>}>
+          <B2bServiceWorkbenchPanel
+            language={language}
+            activeStaffRole={activeStaffRole}
+            {...(roleMatrix ? { roleMatrix } : {})}
+          />
+        </Suspense>
       )}
 
       {activeTab === 'drafts' && (

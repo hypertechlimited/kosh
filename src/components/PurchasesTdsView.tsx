@@ -32,6 +32,9 @@ const PurchaseOrdersPanel = lazy(() =>
 const PayrollTdsPanel = lazy(() =>
   import('./purchases/PayrollTdsPanel').then((m) => ({ default: m.PayrollTdsPanel }))
 );
+const FxLandedCostPanel = lazy(() =>
+  import('./purchases/FxLandedCostPanel').then((m) => ({ default: m.FxLandedCostPanel }))
+);
 
 export interface PurchasePrefill {
   itemId: string;
@@ -120,12 +123,13 @@ interface PurchasesTdsViewProps {
   activeStaffRole?: StaffRole | null;
 }
 
-type PurchasesSubTab = 'purchases' | 'orders' | 'challan' | 'payroll';
+type PurchasesSubTab = 'purchases' | 'orders' | 'challan' | 'payroll' | 'fx';
 
 function mapPurchasesSubTab(req?: string): PurchasesSubTab {
   if (req === 'orders' || req === 'po' || req === 'grn') return 'orders';
   if (req === 'challan') return 'challan';
   if (req === 'payroll') return 'payroll';
+  if (req === 'fx' || req === 'landed') return 'fx';
   return 'purchases';
 }
 
@@ -628,6 +632,7 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
               label: `${tx(language, 'TDS & SSF Challan', 'TDS र SSF भौचर')} (${totalPendingChallanItems})`,
             },
             { id: 'payroll', label: tx(language, 'Payroll & Salary TDS', 'तलब र पारिश्रमिक कर') },
+            { id: 'fx', label: tx(language, 'FX & Landed Cost', 'FX र आयात लागत') },
           ]}
         />
 
@@ -704,6 +709,12 @@ export const PurchasesTdsView: React.FC<PurchasesTdsViewProps> = ({
       )}
 
       {/* Payroll & Salary TDS Tab */}
+      {subTab === 'fx' && (
+        <Suspense fallback={<Skeleton className="h-72 w-full" />}>
+          <FxLandedCostPanel language={language} />
+        </Suspense>
+      )}
+
       {subTab === 'payroll' && (
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
           <PayrollTdsPanel

@@ -420,6 +420,7 @@ export const SyncVaultTab: React.FC<SyncVaultTabProps> = ({
                 )
               );
             }}
+            onExportSafetyCopy={handleDownloadBackup}
           />
         </Suspense>
 

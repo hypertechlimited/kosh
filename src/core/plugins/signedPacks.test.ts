@@ -399,3 +399,43 @@ test('Installed signed pack runs live in pre-issue validator, supports trust pin
   assert.equal((state.company.installedSignedPacks ?? []).length, 0);
   assert.equal(state.company.enabledPluginIds?.includes('firm-min-line-guard'), false);
 });
+
+test('signed packs validate and verify RULE_PACK, LABEL_TEMPLATE, and ERP_IMPORTER slots', async () => {
+  const keys = await generatePublisherKeyPair();
+
+  const rulePack: DeclarativePluginPackManifest = {
+    id: 'nepal-fy83-vat-rule-pack',
+    name: 'FY 83 VAT Rule Pack',
+    nameNe: 'आ.व. ८३ भ्याट नियम प्याक',
+    version: '1.0.0',
+    slot: 'RULE_PACK',
+    capabilities: ['verify:pre-issue'],
+    rules: [{ kind: 'CASH_LIMIT', code: 'FY83-CASH', thresholdNpr: 50_000, severity: 'WARN', title: 'Cash limit' }],
+  };
+  const labelPack: DeclarativePluginPackManifest = {
+    id: 'thermal-shelf-label-pack',
+    name: 'Shelf Label 50x25',
+    nameNe: 'सेल्फ लेबल ५०x२५',
+    version: '1.0.0',
+    slot: 'LABEL_TEMPLATE',
+    capabilities: ['render:label'],
+    labelConfig: { size: '50x25mm', showPrice: true, showSku: true },
+  };
+  const importerPack: DeclarativePluginPackManifest = {
+    id: 'csv-sku-erp-importer',
+    name: 'CSV SKU Importer',
+    nameNe: 'CSV वस्तु आयात',
+    version: '1.0.0',
+    slot: 'ERP_IMPORTER',
+    capabilities: ['import:erp-data'],
+    importColumns: ['sku', 'name', 'unit', 'sellingPrice'],
+  };
+
+  for (const manifest of [rulePack, labelPack, importerPack]) {
+    const env = await signPluginPack(manifest, keys.privateKey, keys.publicKeySpkiBase64, 'partner-ca-key');
+    const verified = await verifyPluginPack(env);
+    assert.equal(verified.valid, true);
+    assert.equal(verified.signatureVerified, true);
+    assert.equal(verified.envelope?.manifest.slot, manifest.slot);
+  }
+});

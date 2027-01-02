@@ -112,7 +112,7 @@ export function validateCustomBankParserSpec(rawJson: string): {
       ...(debitColumn ? { debitColumn } : {}),
       ...(mdrColumn ? { mdrColumn } : {}),
       ...(netColumn ? { netColumn } : {}),
-      defaultChannel,
+      ...(defaultChannel ? { defaultChannel } : {}),
     },
   };
 }
@@ -216,7 +216,11 @@ export function parseBankCsvCore(
     return { ok: true, paisa };
   };
 
-  const headers = matrix[0].map((h) => h.toLowerCase());
+  const headerRow = matrix[0];
+  if (!headerRow) {
+    return { rows: [], rejectedCount: 0 };
+  }
+  const headers = headerRow.map((h) => h.toLowerCase());
   const dIdx = headers.indexOf(String(spec.dateColumn).toLowerCase());
   const rIdx = headers.indexOf(String(spec.referenceColumn).toLowerCase());
   const cIdx = headers.indexOf(String(spec.creditColumn).toLowerCase());
@@ -238,6 +242,7 @@ export function parseBankCsvCore(
 
   for (let i = 1; i < matrix.length; i += 1) {
     const cols = matrix[i];
+    if (!cols) continue;
     const creditRes = parseStrictPaisa(cols[cIdx]);
     const debitRes = debIdx !== -1 ? parseStrictPaisa(cols[debIdx]) : { ok: true, paisa: 0 };
     const mdrRes = mdrIdx !== -1 ? parseStrictPaisa(cols[mdrIdx]) : { ok: true, paisa: 0 };
@@ -266,7 +271,7 @@ export function parseBankCsvCore(
       description: descIdx !== -1 && cols[descIdx] ? cleanText(cols[descIdx], 160) : cleanText(spec.name, 80),
       creditAmount: creditRes.paisa / 100,
       debitAmount: debitRes.paisa / 100,
-      channelHint: spec.defaultChannel,
+      ...(spec.defaultChannel ? { channelHint: spec.defaultChannel } : {}),
     };
     if (mdrIdx !== -1 && mdrRes.paisa > 0 && mdrRes.paisa < creditRes.paisa) {
       row.mdrFee = mdrRes.paisa / 100;

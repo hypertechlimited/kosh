@@ -6,7 +6,7 @@ import { tx } from '../../core/i18n';
 import { parseStrictAmount } from '../../core/money';
 import { calculateNepalSalaryTds2083, getDefaultTaxRulePack, SalaryTdsInput } from '../../core/nepalTaxSuite';
 import { KoshLedgerState, Language, PayrollRecord, TaxSlabScheme } from '../../core/types';
-import { Button, DataTable, SelectField, StatusLabel, TextField } from '../ui';
+import { Button, CheckboxField, DataTable, SelectField, StatusLabel, TextField } from '../ui';
 
 const TaxSlabConfigModal = lazy(() =>
   import('./TaxSlabConfigModal').then((m) => ({ default: m.TaxSlabConfigModal }))
@@ -260,20 +260,23 @@ export const PayrollTdsPanel: React.FC<PayrollTdsPanelProps> = ({
           </div>
 
           <div className="flex flex-wrap gap-4 pt-1 text-ink-secondary">
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input type="checkbox" checked={isSsf} onChange={(e) => setIsSsf(e.target.checked)} />
-              {tx(language, 'Enrolled in SSF (Waives 1% SST)', 'SSF मा दर्ता (१% सामाजिक सुरक्षा कर छुट)')}
-            </label>
+            <CheckboxField
+              checked={isSsf}
+              onChange={(e) => setIsSsf(e.target.checked)}
+              label={tx(language, 'Enrolled in SSF (Waives 1% SST)', 'SSF मा दर्ता (१% सामाजिक सुरक्षा कर छुट)')}
+            />
             {taxSlabScheme === 'FY_2082_83_CLASSIC' && (
-              <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" checked={isCouple} onChange={(e) => setIsCouple(e.target.checked)} />
-                {tx(language, 'Couple Slab (6L)', 'दम्पती स्ल्याब (६ लाख)')}
-              </label>
+              <CheckboxField
+                checked={isCouple}
+                onChange={(e) => setIsCouple(e.target.checked)}
+                label={tx(language, 'Couple Slab (6L)', 'दम्पती स्ल्याब (६ लाख)')}
+              />
             )}
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input type="checkbox" checked={isFemale} onChange={(e) => setIsFemale(e.target.checked)} />
-              {tx(language, 'Resident Female (-10% Rebate)', 'आवासीय महिला (-१०% कर छुट)')}
-            </label>
+            <CheckboxField
+              checked={isFemale}
+              onChange={(e) => setIsFemale(e.target.checked)}
+              label={tx(language, 'Resident Female (-10% Rebate)', 'आवासीय महिला (-१०% कर छुट)')}
+            />
           </div>
 
           <div className="p-3 bg-slate-50 dark:bg-slate-950 border border-border-hairline rounded-md space-y-1.5">

@@ -12,9 +12,7 @@ import {
 } from './core/bikramSambat';
 import { computeFinancialSummary, computePartyBalances } from './core/doubleEntry';
 import { KOSH_I18N, tx } from './core/i18n';
-import {
-  parseKoshHash,
-} from './core/navigation';
+import { useWorkspaceBootstrap } from './hooks/useWorkspaceBootstrap';
 import { createEmptyKoshState, isLedgerUnregistered } from './core/emptyLedger';
 import {
   canPerformAction,
@@ -49,20 +47,15 @@ import { DaybookClosingRecord, KoshLedgerState, Language } from './core/types';
 import {
   computeBackupOverdueDays,
   ensureFirstSeenIso,
-  estimateStorageCapacity,
   getActiveWorkspaceId,
   getLastBackupIso,
   loadBackupVault,
   loadKoshState,
   loadWorkspaceRegistry,
   LocalBackupSnapshot,
-  requestPersistentStorage,
   saveKoshState,
   clearWorkspaceAtRestKey,
   saveLocalBackupSnapshot,
-  saveWorkspaceRegistry,
-  subscribeToStateUpdates,
-  upsertWorkspaceMeta,
   WorkspaceMeta,
 } from './storage/koshStore';
 import { WorkspaceBanners } from './components/shell/WorkspaceBanners';
@@ -195,94 +188,23 @@ export default function App() {
     setIsLocked(Boolean(wsPin?.enabled));
   }, [activeWorkspaceId]);
 
-  useEffect(() => {
-    let mounted = true;
-    loadKoshState(activeWorkspaceId).then((loaded) => {
-      if (mounted) {
-        const { __recovered, __revision, __atRestLocked, ...ledger } = loaded;
-        void __recovered;
-        const lockedAtRest = Boolean(__atRestLocked);
-        atRestLockedRef.current = lockedAtRest;
-        setAtRestLocked(lockedAtRest);
-        revisionRef.current = typeof __revision === 'number' ? __revision : 0;
-        setState(ledger);
-        setConflictBanner(null);
-        if (!isLedgerUnregistered(ledger)) {
-          const registry = upsertWorkspaceMeta(loadWorkspaceRegistry(), activeWorkspaceId, ledger);
-          saveWorkspaceRegistry(registry);
-          setWorkspaces(registry);
-        }
-        if (__recovered) {
-          setStorageWarning(
-            tx(
-              language,
-              'Primary ledger could not be opened; restored the last known-good snapshot. Please export a backup now.',
-              'मुख्य लेजर खोल्न सकिएन; पछिल्लो सुरक्षित स्न्यापसट पुनर्स्थापित भयो। कृपया तुरुन्तै ब्याकअप निर्यात गर्नुहोस्।'
-            )
-          );
-        }
-        if (loaded.company.lastBackupExportIso && !getLastBackupIso()) {
-          setLastBackupIso(loaded.company.lastBackupExportIso);
-        }
-        setHydrated(true);
-      }
-    });
-    loadBackupVault(activeWorkspaceId).then((vault) => {
-      if (mounted) {
-        setSnapshots(vault);
-        if (vault[0]) {
-          lastSnapshotDayRef.current = vault[0].savedAtIso.slice(0, 10);
-          lastSnapshotVoucherCountRef.current = vault[0].voucherCount;
-        } else {
-          lastSnapshotDayRef.current = '';
-          lastSnapshotVoucherCountRef.current = 0;
-        }
-      }
-    });
-    void requestPersistentStorage();
-    void estimateStorageCapacity().then((cap) => {
-      if (!mounted || !cap.supported || cap.level === 'ok') return;
-      setStorageWarning((existing) =>
-        existing ??
-        tx(
-          language,
-          `Device storage is ${cap.usedPercent}% full. Export an offline JSON backup and prune old snapshots soon.`,
-          `यन्त्रको स्टोरेज ${cap.usedPercent}% भरिएको छ। अफलाइन JSON ब्याकअप डाउनलोड गरी पुराना स्न्यापसट हटाउनुहोस्।`
-        )
-      );
-    });
-
-    const unsubscribeStateUpdates = subscribeToStateUpdates((event) => {
-      if (!mounted || event.isSelf) return;
-      if (event.workspaceId && event.workspaceId !== activeWorkspaceId) return;
-      loadKoshState(activeWorkspaceId).then((fresh) => {
-        if (mounted) {
-          const { __recovered, __revision, __atRestLocked, ...ledger } = fresh;
-          void __recovered;
-          const lockedAtRest = Boolean(__atRestLocked);
-          atRestLockedRef.current = lockedAtRest;
-          setAtRestLocked(lockedAtRest);
-          revisionRef.current = typeof __revision === 'number' ? __revision : revisionRef.current;
-          setState(ledger);
-          setConflictBanner(null);
-        }
-      });
-    });
-
-    const initialHashIntent = parseKoshHash(window.location.hash);
-    if (initialHashIntent) applyNavigationIntent(initialHashIntent);
-
-    const onHashChange = () => {
-      const parsed = parseKoshHash(window.location.hash);
-      if (parsed) applyNavigationIntent(parsed);
-    };
-    window.addEventListener('hashchange', onHashChange);
-    return () => {
-      mounted = false;
-      unsubscribeStateUpdates();
-      window.removeEventListener('hashchange', onHashChange);
-    };
-  }, [activeWorkspaceId, applyNavigationIntent, language]);
+  useWorkspaceBootstrap({
+    activeWorkspaceId,
+    language,
+    applyNavigationIntent,
+    setState,
+    setHydrated,
+    setWorkspaces,
+    setSnapshots,
+    setStorageWarning,
+    setConflictBanner,
+    setLastBackupIso,
+    setAtRestLocked,
+    atRestLockedRef,
+    revisionRef,
+    lastSnapshotDayRef,
+    lastSnapshotVoucherCountRef,
+  });
 
   useEffect(() => {
     if (!navIntent?.focusId) return;
@@ -819,6 +741,7 @@ export default function App() {
           onExportBackupJson={workspace.handleDirectExportBackupJson}
           onDismissBackupBanner={() => setDismissedBackupBanner(true)}
           conflictBanner={conflictBanner}
+          localState={state}
           onReloadLatest={() => {
             void handleReloadLatestWorkspace();
           }}

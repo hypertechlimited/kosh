@@ -1,5 +1,5 @@
 import { adToBs, resolveActiveDateAd } from '../bikramSambat';
-import { computePartyBalances, computeTrialBalance } from '../doubleEntry';
+import { computePartyBalances } from '../doubleEntry';
 import { appendAuditLog } from '../ird/auditAndSeq';
 import { getGodownList } from '../ird/inventoryOps';
 import { getDefaultTaxRulePack } from '../tax/taxRulePack';
@@ -15,14 +15,6 @@ import { HYBRID_ERP_PLUGINS } from './hybridErpPlugs';
 import { buildVerticalAuditSummary, VERTICAL_KOSH_PLUGINS } from './verticalPlugs';
 import { evaluateDeclarativeRulesCore } from './ruleSandbox';
 import {
-  defaultPluginCircuitBreaker,
-  MAX_FINDINGS_PER_PLUGIN,
-  MAX_REPORT_METRICS_PER_PLUGIN,
-  measureNowMs,
-  scopeProjectionForCapabilities,
-  type PluginCircuitSnapshot,
-} from './sandboxRuntime';
-import {
   classifyPackTrust,
   DEFAULT_TRUSTED_PUBLISHER_KEYS,
   type SignedPluginPackEnvelope,
@@ -31,26 +23,14 @@ import {
 import {
   ALLOWED_PLUGIN_CAPABILITIES,
   MAX_CUSTOM_BANK_PARSERS,
-  MAX_PRINT_FOOTER_LINE_CHARS,
   MAX_PRINT_FOOTER_LINES,
+  MAX_PRINT_FOOTER_LINE_CHARS,
   type CustomBankParserSpec,
   type DeclarativeValidatorRule,
-  type ErpImportPreview,
   type KoshPluginDefinition,
-  type LabelSpec,
-  type LabelSpecInput,
-  type ParsedBankLineCandidate,
-  type PluginAuditFinding,
   type PluginAuditProjection,
   type PluginCapability,
   type PluginReadSnapshot,
-  type PluginReportMetric,
-  type PreIssueDraft,
-  type PreIssueFinding,
-  type ThermalReceiptInput,
-  type ThermalReceiptLine,
-  type WebhookEnvelope,
-  type WebhookEnvelopeInput,
 } from './types';
 
 export const MAX_INSTALLED_SIGNED_PACKS = 12;
@@ -231,10 +211,10 @@ export function buildPluginAuditProjection(state: Readonly<KoshLedgerState>): Pl
         weightedAvgCost: item.weightedAvgCost,
         sellingPrice: item.sellingPrice,
         isVatExempt: item.isVatExempt,
-        stockByGodown: item.stockByGodown ? Object.freeze({ ...item.stockByGodown }) : undefined,
-        batches: item.batches
-          ? Object.freeze(item.batches.map((b) => Object.freeze({ ...b })))
-          : undefined,
+        ...(item.stockByGodown ? { stockByGodown: Object.freeze({ ...item.stockByGodown }) } : {}),
+        ...(item.batches
+          ? { batches: Object.freeze(item.batches.map((b) => Object.freeze({ ...b }))) }
+          : {}),
       })
     )
   );
@@ -244,8 +224,8 @@ export function buildPluginAuditProjection(state: Readonly<KoshLedgerState>): Pl
       Object.freeze({
         id: g.id,
         name: g.name,
-        code: g.code,
-        kind: g.kind,
+        ...(g.code !== undefined ? { code: g.code } : {}),
+        ...(g.kind !== undefined ? { kind: g.kind } : {}),
       })
     )
   );
@@ -311,7 +291,7 @@ export function buildPluginAuditProjection(state: Readonly<KoshLedgerState>): Pl
     taxRulePackMeta,
     invoiceSummaries,
     purchaseHeaders,
-    verticalSummary,
+    ...(verticalSummary ? { verticalSummary } : {}),
   });
 }
 
@@ -698,286 +678,18 @@ export function revokePublisherKeyInLedger(
   };
 }
 
-/**
- * Fault-isolated execution of all enabled audit plugs in deterministic manifest-id order.
- * Plugins receive only redacted, frozen projections — never raw state or secrets.
- */
-export function getPluginCircuitHealth(pluginId: string): PluginCircuitSnapshot {
-  return defaultPluginCircuitBreaker.getSnapshot(pluginId);
-}
-
-export function resetPluginCircuit(pluginId?: string): void {
-  defaultPluginCircuitBreaker.reset(pluginId);
-}
-
-export function executeEnabledAuditPlugs(
-  state: Readonly<KoshLedgerState>,
-  extraPlugins: readonly KoshPluginDefinition[] = []
-): PluginAuditFinding[] {
-  const enabledSet = new Set(getEnabledPluginIds(state.company));
-  const snapshot = buildPluginReadSnapshot(state);
-  const baseProjection = buildPluginAuditProjection(state);
-  const registry = getRegisteredPlugins(extraPlugins, state.company);
-  const findings: PluginAuditFinding[] = [];
-
-  for (const plug of registry) {
-    const id = plug.manifest.id;
-    if (!enabledSet.has(id)) continue;
-    if (!plug.manifest.capabilities.includes('verify:audit') || !plug.runAuditCheck) continue;
-    if (!defaultPluginCircuitBreaker.canExecute(id)) {
-      findings.push({
-        pluginId: id,
-        code: 'PLUG-CIRCUIT-OPEN',
-        severity: 'WARN',
-        title: `Circuit open for ${plug.manifest.name}`,
-        detail: 'Temporarily bypassed after repeated faults. Reset in Plugin Catalog.',
-      });
-      continue;
-    }
-    const scoped = scopeProjectionForCapabilities(baseProjection, plug.manifest.capabilities);
-    const t0 = measureNowMs();
-    try {
-      const items = plug.runAuditCheck(snapshot, scoped).slice(0, MAX_FINDINGS_PER_PLUGIN);
-      defaultPluginCircuitBreaker.recordSuccess(id, measureNowMs() - t0);
-      for (const item of items) findings.push({ pluginId: id, ...item });
-    } catch (err) {
-      defaultPluginCircuitBreaker.recordFailure(id, err, measureNowMs() - t0);
-      findings.push({
-        pluginId: id,
-        code: 'PLUG-ISOLATED-ERR',
-        severity: 'WARN',
-        title: `Isolated plugin fault in ${plug.manifest.name}`,
-        detail: err instanceof Error ? err.message : 'Unexpected plugin runtime error.',
-      });
-    }
-  }
-  return findings;
-}
-
-export function executeEnabledBankParserPlug(
-  state: Readonly<KoshLedgerState>,
-  pluginId: string,
-  csvText: string,
-  extraPlugins: readonly KoshPluginDefinition[] = []
-): ParsedBankLineCandidate[] {
-  const enabledSet = new Set(getEnabledPluginIds(state.company));
-  if (!enabledSet.has(pluginId)) {
-    throw new Error(`Bank parser plug "${pluginId}" is not enabled.`);
-  }
-  const plug = getRegisteredPlugins(extraPlugins, state.company).find((p) => p.manifest.id === pluginId);
-  if (!plug || !plug.manifest.capabilities.includes('parse:bank-statement') || !plug.parseBankCsv) {
-    throw new Error(`Plugin "${pluginId}" does not hold parse:bank-statement capability.`);
-  }
-  try {
-    return plug.parseBankCsv(csvText);
-  } catch (err) {
-    return [];
-  }
-}
-
-export function getEnabledPrintFooterLines(
-  state: Readonly<KoshLedgerState>,
-  extraPlugins: readonly KoshPluginDefinition[] = []
-): string[] {
-  const enabledSet = new Set(getEnabledPluginIds(state.company));
-  const snapshot = buildPluginReadSnapshot(state);
-  const registry = getRegisteredPlugins(extraPlugins, state.company);
-  const lines: string[] = [];
-  for (const plug of registry) {
-    if (!enabledSet.has(plug.manifest.id)) continue;
-    if (!plug.manifest.capabilities.includes('render:print-footer') || !plug.getPrintFooterLines) continue;
-    try {
-      const rawLines = plug.getPrintFooterLines(snapshot);
-      for (const raw of rawLines) {
-        const clean = sanitizePrintFooterLine(raw);
-        if (clean && lines.length < MAX_PRINT_FOOTER_LINES) {
-          lines.push(clean);
-        }
-      }
-    } catch {
-      // Fault-isolated print footer
-    }
-  }
-  return lines;
-}
-
-/**
- * Runs all enabled INVOICE_VALIDATOR plugs holding `verify:pre-issue` capability
- * against a redacted invoice draft. Thrown errors are isolated as WARN findings.
- */
-export function runPreIssueValidators(
-  state: Readonly<KoshLedgerState>,
-  draft: PreIssueDraft,
-  extraPlugins: readonly KoshPluginDefinition[] = []
-): PreIssueFinding[] {
-  const enabledSet = new Set(getEnabledPluginIds(state.company));
-  const snapshot = buildPluginReadSnapshot(state);
-  const frozenDraft = Object.freeze({ ...draft });
-  const registry = getRegisteredPlugins(extraPlugins, state.company);
-  const findings: PreIssueFinding[] = [];
-
-  for (const plug of registry) {
-    if (!enabledSet.has(plug.manifest.id)) continue;
-    if (!plug.manifest.capabilities.includes('verify:pre-issue') || !plug.validateInvoiceDraft) continue;
-    try {
-      const items = plug.validateInvoiceDraft(snapshot, frozenDraft);
-      for (const item of items) {
-        findings.push({
-          pluginId: plug.manifest.id,
-          ...item,
-        });
-      }
-    } catch (err) {
-      findings.push({
-        pluginId: plug.manifest.id,
-        code: 'PRE-ISOLATED-ERR',
-        severity: 'WARN',
-        title: `Isolated validator fault in ${plug.manifest.name}`,
-        detail: err instanceof Error ? err.message : 'Unexpected validator error.',
-      });
-    }
-  }
-  return findings;
-}
-
-/**
- * Executes enabled REPORT_EXTENSION plugs holding `read:gl-summary` capability
- * against the frozen, secret-free audit projection.
- */
-export function executeEnabledReportExtensions(
-  state: Readonly<KoshLedgerState>,
-  extraPlugins: readonly KoshPluginDefinition[] = []
-): PluginReportMetric[] {
-  const enabledSet = new Set(getEnabledPluginIds(state.company));
-  const snapshot = buildPluginReadSnapshot(state);
-  const projection = buildPluginAuditProjection(state);
-  const registry = getRegisteredPlugins(extraPlugins, state.company);
-  const metrics: PluginReportMetric[] = [];
-
-  for (const plug of registry) {
-    const id = plug.manifest.id;
-    if (!enabledSet.has(id)) continue;
-    if (!plug.manifest.capabilities.includes('read:gl-summary') || !plug.computeReportMetrics) continue;
-    if (!defaultPluginCircuitBreaker.canExecute(id)) continue;
-    const scoped = scopeProjectionForCapabilities(projection, plug.manifest.capabilities);
-    const t0 = measureNowMs();
-    try {
-      const items = plug.computeReportMetrics(snapshot, scoped).slice(0, MAX_REPORT_METRICS_PER_PLUGIN);
-      defaultPluginCircuitBreaker.recordSuccess(id, measureNowMs() - t0);
-      for (const item of items) metrics.push({ pluginId: id, ...item });
-    } catch (err) {
-      defaultPluginCircuitBreaker.recordFailure(id, err, measureNowMs() - t0);
-    }
-  }
-  return metrics;
-}
-
-export function runPluginConformanceSuite(
-  state: Readonly<KoshLedgerState>,
-  extraPlugins: readonly KoshPluginDefinition[] = []
-): {
-  passed: boolean;
-  checkedPlugins: number;
-  findings: PluginAuditFinding[];
-  sealedCoreVerified: boolean;
-} {
-  const tbBefore = computeTrialBalance(state.accounts, state.journalEntries);
-  const snapshot = buildPluginReadSnapshot(state);
-  const projection = buildPluginAuditProjection(state);
-  const registry = getRegisteredPlugins(extraPlugins, state.company);
-  const findings: PluginAuditFinding[] = [];
-
-  for (const plug of registry) {
-    const unknownCap = plug.manifest.capabilities.find((c) => !ALLOWED_PLUGIN_CAPABILITIES.includes(c));
-    if (unknownCap) {
-      findings.push({
-        pluginId: plug.manifest.id,
-        code: 'CAP-REJECTED',
-        severity: 'FAIL',
-        title: `Disallowed capability "${unknownCap}"`,
-        detail: 'Plugin rejected by sealed core capability guard.',
-      });
-      continue;
-    }
-    if (plug.runAuditCheck) {
-      try {
-        const res = plug.runAuditCheck(snapshot, projection);
-        res.forEach((f) => findings.push({ pluginId: plug.manifest.id, ...f }));
-      } catch (err) {
-        findings.push({
-          pluginId: plug.manifest.id,
-          code: 'CONFORMANCE-ERR',
-          severity: 'FAIL',
-          title: `Plugin "${plug.manifest.id}" threw during conformance`,
-          detail: err instanceof Error ? err.message : 'Unknown error',
-        });
-      }
-    }
-  }
-
-  const tbAfter = computeTrialBalance(state.accounts, state.journalEntries);
-  const sealedCoreVerified =
-    tbBefore.isBalanced &&
-    tbAfter.isBalanced &&
-    tbBefore.totalDebit === tbAfter.totalDebit &&
-    !('cbmsToken' in snapshot) &&
-    !('cbmsToken' in projection) &&
-    Object.isFrozen(snapshot) &&
-    Object.isFrozen(projection);
-
-  const hasFail = findings.some((f) => f.severity === 'FAIL');
-  return {
-    passed: sealedCoreVerified && !hasFail,
-    checkedPlugins: registry.length,
-    findings,
-    sealedCoreVerified,
-  };
-}
-
-export function renderLabelFromPlugin(
-  state: Readonly<KoshLedgerState>,
-  input: LabelSpecInput,
-  pluginId = 'plug-thermal-label-50x25'
-): LabelSpec | null {
-  const plug = getRegisteredPlugins([], state.company).find((p) => p.manifest.id === pluginId);
-  if (!plug || !plug.manifest.capabilities.includes('render:label') || !plug.renderLabelSpec) {
-    return null;
-  }
-  return plug.renderLabelSpec(buildPluginReadSnapshot(state), input);
-}
-
-export function renderThermalReceiptFromPlugin(
-  state: Readonly<KoshLedgerState>,
-  input: ThermalReceiptInput,
-  pluginId = 'plug-thermal-receipt-80mm'
-): ThermalReceiptLine[] {
-  const plug = getRegisteredPlugins([], state.company).find((p) => p.manifest.id === pluginId);
-  if (!plug || !plug.manifest.capabilities.includes('render:thermal-receipt') || !plug.renderThermalReceipt) {
-    return [];
-  }
-  return plug.renderThermalReceipt(buildPluginReadSnapshot(state), input);
-}
-
-export function buildWebhookFromPlugin(
-  state: Readonly<KoshLedgerState>,
-  input: WebhookEnvelopeInput,
-  pluginId = 'plug-webhook-erp-connector'
-): WebhookEnvelope {
-  const plug = getRegisteredPlugins([], state.company).find((p) => p.manifest.id === pluginId);
-  if (!plug || !plug.manifest.capabilities.includes('dispatch:webhook') || !plug.buildWebhookEnvelope) {
-    throw new Error(`Webhook plugin "${pluginId}" is unavailable.`);
-  }
-  return plug.buildWebhookEnvelope(buildPluginReadSnapshot(state), input);
-}
-
-export function previewErpImportFromPlugin(
-  state: Readonly<KoshLedgerState>,
-  rawText: string,
-  pluginId = 'plug-erp-canonical-importer'
-): ErpImportPreview {
-  const plug = getRegisteredPlugins([], state.company).find((p) => p.manifest.id === pluginId);
-  if (!plug || !plug.manifest.capabilities.includes('import:erp-data') || !plug.parseErpImport) {
-    return { format: 'UNKNOWN', validCount: 0, rejectedCount: 0, records: [], errors: ['ERP importer plugin unavailable.'] };
-  }
-  return plug.parseErpImport(rawText);
-}
+export {
+  getPluginCircuitHealth,
+  getPluginRuntimeTelemetry,
+  resetPluginCircuit,
+  executeEnabledAuditPlugs,
+  executeEnabledBankParserPlug,
+  getEnabledPrintFooterLines,
+  runPreIssueValidators,
+  executeEnabledReportExtensions,
+  runPluginConformanceSuite,
+  renderLabelFromPlugin,
+  renderThermalReceiptFromPlugin,
+  buildWebhookFromPlugin,
+  previewErpImportFromPlugin,
+} from './harnessExecutors';

@@ -125,4 +125,23 @@ test('computeBomRequirement computes material costs and flags exact stock shorta
   assert.equal(short.shortages.length, 2);
   assert.equal(short.shortages[0].shortageQty, 2);
   assert.equal(short.shortages[1].shortageQty, 1);
+
+  // Classic binary float drift case: 3 * 0.1 = 0.30000000000000004; 1.005 * 10 = 10.05
+  const preciseInv: InventoryItem[] = [
+    {
+      id: 'rm_chem',
+      sku: 'CHM-01',
+      name: 'Precision Additive',
+      unit: 'Kg',
+      stockQty: 100,
+      reorderLevel: 5,
+      weightedAvgCost: 1.005,
+      sellingPrice: 2,
+      isVatExempt: false,
+    },
+  ];
+  const exactBom = computeBomRequirement(preciseInv, [{ itemId: 'rm_chem', qtyPerUnit: 0.1 }], 3);
+  assert.equal(exactBom.totalMaterialCostNpr, 0.3);
+  const exactFx = convertForeignToNpr(19.99, 134.125, 'USD');
+  assert.equal(exactFx.nprAmount, 2681.16);
 });

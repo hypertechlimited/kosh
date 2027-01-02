@@ -99,7 +99,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
         } ${
           active
             ? 'bg-surface-muted text-ink-primary font-semibold'
-            : 'text-ink-secondary font-medium hover:text-ink-primary hover:bg-slate-100/70 dark:hover:bg-slate-800/70'
+            : 'text-ink-secondary font-medium hover:text-ink-primary hover:bg-surface-muted/70'
         }`}
       >
         <Icon
@@ -246,7 +246,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
             } ${
               settingsActive
                 ? 'bg-surface-muted text-ink-primary font-semibold'
-                : 'text-ink-secondary font-medium hover:text-ink-primary hover:bg-slate-100/70 dark:hover:bg-slate-800/70'
+                : 'text-ink-secondary font-medium hover:text-ink-primary hover:bg-surface-muted/70'
             }`}
           >
             <Settings
@@ -269,7 +269,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
           } ${
             helpActive
               ? 'bg-surface-muted text-ink-primary font-semibold'
-              : 'text-ink-secondary font-medium hover:text-ink-primary hover:bg-slate-100/70 dark:hover:bg-slate-800/70'
+              : 'text-ink-secondary font-medium hover:text-ink-primary hover:bg-surface-muted/70'
           }`}
         >
           <HelpCircle
@@ -299,7 +299,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
             onClick={onOpenWorkspaceModal}
             aria-label={tx(language, 'Switch company or branch workspace', 'कम्पनी वा शाखा परिवर्तन गर्नुहोस्')}
             title={companyLegalName}
-            className="w-10 h-10 inline-flex items-center justify-center rounded-md border border-border-hairline bg-surface-muted text-ink-secondary hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 transition-transform"
+            className="w-10 h-10 inline-flex items-center justify-center rounded-md border border-border-hairline bg-surface-muted text-ink-secondary hover:bg-surface-muted/70 hover:text-ink-primary active:scale-95 transition-transform"
           >
             <Building2 className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -343,7 +343,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
               <button
                 type="button"
                 onClick={onOpenWorkspaceModal}
-                className="w-full text-left p-2 rounded-md hover:bg-slate-100/80 dark:hover:bg-slate-800/80 transition-colors space-y-0.5 border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
+                className="w-full text-left p-2 rounded-md hover:bg-surface-muted/80 transition-colors space-y-0.5 border border-transparent hover:border-border-hairline"
                 aria-label={tx(language, 'Switch company or branch workspace', 'कम्पनी वा शाखा परिवर्तन गर्नुहोस्')}
               >
                 <p className="flex items-center gap-1.5 font-semibold text-ink-primary truncate">

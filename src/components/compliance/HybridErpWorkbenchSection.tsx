@@ -128,7 +128,7 @@ export const HybridErpWorkbenchSection: React.FC<HybridErpWorkbenchSectionProps>
             {tx(language, 'Hybrid ERP Plugin Workbench', 'हाइब्रिड ERP प्लगइन परीक्षण')}
           </h3>
         </div>
-        <div className="overflow-x-auto">
+        <div className="w-full sm:w-auto overflow-x-auto kosh-scrollbar-hidden">
           <SegmentedTabs<WorkbenchTab>
             value={tab}
             onChange={setTab}
@@ -147,7 +147,7 @@ export const HybridErpWorkbenchSection: React.FC<HybridErpWorkbenchSectionProps>
         {tab === 'LABEL' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <SelectField
                   id="erp-label-size"
                   label={tx(language, 'Label Size', 'लेबल साइज')}
@@ -165,7 +165,7 @@ export const HybridErpWorkbenchSection: React.FC<HybridErpWorkbenchSectionProps>
                   className="font-mono"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <TextField
                   id="erp-label-name"
                   label={tx(language, 'Item Name', 'सामानको नाम')}

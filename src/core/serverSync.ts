@@ -224,6 +224,74 @@ export function buildWorkspaceSyncUrl(baseUrl: string, workspaceId: string, forc
   return force ? `${target}?force=true` : target;
 }
 
+function buildSyncHeaders(bearerToken?: string, extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra ?? {}) };
+  const token = bearerToken?.trim();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
+async function safeParseJsonBody(response: Response, maxBytes = IMPORT_LIMITS.MAX_BACKUP_BYTES): Promise<Record<string, unknown>> {
+  const rawText = await response.text();
+  if (!rawText) return {};
+  try {
+    return safeJsonParse<Record<string, unknown>>(rawText, maxBytes);
+  } catch {
+    return {};
+  }
+}
+
+async function pullEncryptedEnvelopeAt(params: {
+  url: string;
+  passphrase: string;
+  bearerToken?: string;
+  fetchImpl?: typeof fetch;
+  notFoundMessage: string;
+  fallbackRevision: number;
+  errorFallback: string;
+}): Promise<SyncPullResult> {
+  const cleanPass = params.passphrase.trim();
+  if (cleanPass.length < 8) {
+    return { status: 'ERROR', message: 'Sync encryption passphrase must be at least 8 characters.' };
+  }
+  try {
+    const response = await fetchWithTimeout(params.fetchImpl ?? fetch, params.url, {
+      method: 'GET',
+      headers: buildSyncHeaders(params.bearerToken),
+    });
+    if (response.status === 404) {
+      return { status: 'NOT_FOUND', message: params.notFoundMessage };
+    }
+    const body = await safeParseJsonBody(response);
+    if (!response.ok) {
+      return {
+        status: 'ERROR',
+        message: typeof body.error === 'string' ? body.error : `Server returned HTTP ${response.status}.`,
+      };
+    }
+    const candidateEnvelope = body.envelope ?? body;
+    if (!isEncryptedBackupEnvelope(JSON.stringify(candidateEnvelope))) {
+      return {
+        status: 'ERROR',
+        message: 'Server response did not contain a valid KOSH_ENCRYPTED_BACKUP envelope.',
+      };
+    }
+    const envelope = candidateEnvelope as EncryptedBackupEnvelope;
+    const decryptedJson = await decryptBackupPayload(envelope, cleanPass);
+    const restore = verifyAndPrepareRestore(decryptedJson);
+    const serverRevision = typeof body.serverRevision === 'number' ? body.serverRevision : params.fallbackRevision;
+    return {
+      status: 'OK',
+      serverRevision,
+      updatedAtIso: typeof body.updatedAtIso === 'string' ? body.updatedAtIso : envelope.meta.exportedAtIso,
+      envelope,
+      restore,
+    };
+  } catch (err) {
+    return { status: 'ERROR', message: err instanceof Error ? err.message : params.errorFallback };
+  }
+}
+
 export async function pushEncryptedLedgerToServer(params: {
   state: KoshLedgerState;
   workspaceId: string;
@@ -238,9 +306,7 @@ export async function pushEncryptedLedgerToServer(params: {
   const urlCheck = validateSyncServerUrl(params.endpointUrl, {
     ...(params.allowLocalLanHttp !== undefined ? { allowLocalLanHttp: params.allowLocalLanHttp } : {}),
   });
-  if (!urlCheck.ok) {
-    return { status: 'ERROR', message: urlCheck.error };
-  }
+  if (!urlCheck.ok) return { status: 'ERROR', message: urlCheck.error };
 
   const cleanPass = params.passphrase.trim();
   if (cleanPass.length < 8) {
@@ -250,25 +316,15 @@ export async function pushEncryptedLedgerToServer(params: {
   try {
     const redacted = redactSensitiveLedgerFields(params.state);
     const envelope = await encryptBackupPayload(redacted, cleanPass);
-    const requestUrl = buildWorkspaceSyncUrl(
-      urlCheck.baseUrl,
-      params.workspaceId,
-      Boolean(params.forceOverwrite)
-    );
-
-    const headers: Record<string, string> = {
+    const requestUrl = buildWorkspaceSyncUrl(urlCheck.baseUrl, params.workspaceId, Boolean(params.forceOverwrite));
+    const headers = buildSyncHeaders(params.bearerToken, {
       'Content-Type': 'application/json',
-    };
-    const token = params.bearerToken?.trim();
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-    if (!params.forceOverwrite && typeof params.baseRevision === 'number') {
-      headers['If-Match'] = `"${params.baseRevision}"`;
-    }
+      ...(!params.forceOverwrite && typeof params.baseRevision === 'number'
+        ? { 'If-Match': `"${params.baseRevision}"` }
+        : {}),
+    });
 
-    const doFetch = params.fetchImpl ?? fetch;
-    const response = await fetchWithTimeout(doFetch, requestUrl, {
+    const response = await fetchWithTimeout(params.fetchImpl ?? fetch, requestUrl, {
       method: 'PUT',
       headers,
       body: JSON.stringify({
@@ -276,16 +332,7 @@ export async function pushEncryptedLedgerToServer(params: {
         envelope,
       }),
     });
-
-    const rawText = await response.text();
-    let body: Record<string, unknown> = {};
-    if (rawText) {
-      try {
-        body = safeJsonParse<Record<string, unknown>>(rawText, IMPORT_LIMITS.MAX_BACKUP_BYTES);
-      } catch {
-        body = {};
-      }
-    }
+    const body = await safeParseJsonBody(response);
 
     if (response.status === 409 || response.status === 412) {
       const serverRevision =
@@ -343,76 +390,16 @@ export async function pullEncryptedLedgerFromServer(params: {
   const urlCheck = validateSyncServerUrl(params.endpointUrl, {
     ...(params.allowLocalLanHttp !== undefined ? { allowLocalLanHttp: params.allowLocalLanHttp } : {}),
   });
-  if (!urlCheck.ok) {
-    return { status: 'ERROR', message: urlCheck.error };
-  }
-
-  const cleanPass = params.passphrase.trim();
-  if (cleanPass.length < 8) {
-    return { status: 'ERROR', message: 'Sync encryption passphrase must be at least 8 characters.' };
-  }
-
-  try {
-    const requestUrl = buildWorkspaceSyncUrl(urlCheck.baseUrl, params.workspaceId, false);
-    const headers: Record<string, string> = {};
-    const token = params.bearerToken?.trim();
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-
-    const doFetch = params.fetchImpl ?? fetch;
-    const response = await fetchWithTimeout(doFetch, requestUrl, {
-      method: 'GET',
-      headers,
-    });
-
-    if (response.status === 404) {
-      return {
-        status: 'NOT_FOUND',
-        message: 'No encrypted snapshot stored on the server for this workspace yet.',
-      };
-    }
-
-    const rawText = await response.text();
-    const body = rawText
-      ? safeJsonParse<Record<string, unknown>>(rawText, IMPORT_LIMITS.MAX_BACKUP_BYTES)
-      : {};
-
-    if (!response.ok) {
-      return {
-        status: 'ERROR',
-        message:
-          typeof body.error === 'string' ? body.error : `Server returned HTTP ${response.status}.`,
-      };
-    }
-
-    const candidateEnvelope = body.envelope ?? body;
-    if (!isEncryptedBackupEnvelope(JSON.stringify(candidateEnvelope))) {
-      return {
-        status: 'ERROR',
-        message: 'Server response did not contain a valid KOSH_ENCRYPTED_BACKUP envelope.',
-      };
-    }
-
-    const envelope = candidateEnvelope as EncryptedBackupEnvelope;
-    const decryptedJson = await decryptBackupPayload(envelope, cleanPass);
-    const restore = verifyAndPrepareRestore(decryptedJson);
-    const serverRevision = typeof body.serverRevision === 'number' ? body.serverRevision : 1;
-
-    return {
-      status: 'OK',
-      serverRevision,
-      updatedAtIso:
-        typeof body.updatedAtIso === 'string' ? body.updatedAtIso : envelope.meta.exportedAtIso,
-      envelope,
-      restore,
-    };
-  } catch (err) {
-    return {
-      status: 'ERROR',
-      message: err instanceof Error ? err.message : 'Unable to pull or decrypt remote snapshot.',
-    };
-  }
+  if (!urlCheck.ok) return { status: 'ERROR', message: urlCheck.error };
+  return pullEncryptedEnvelopeAt({
+    url: buildWorkspaceSyncUrl(urlCheck.baseUrl, params.workspaceId, false),
+    passphrase: params.passphrase,
+    ...(params.bearerToken !== undefined ? { bearerToken: params.bearerToken } : {}),
+    ...(params.fetchImpl !== undefined ? { fetchImpl: params.fetchImpl } : {}),
+    notFoundMessage: 'No encrypted snapshot stored on the server for this workspace yet.',
+    fallbackRevision: 1,
+    errorFallback: 'Unable to pull or decrypt remote snapshot.',
+  });
 }
 
 export interface SyncHealthCheckResult {
@@ -436,20 +423,14 @@ export async function checkSyncServerHealth(params: {
   if (!urlCheck.ok) {
     return { ok: false, latencyMs: 0, hasSnapshot: false, message: urlCheck.error };
   }
-
-  const doFetch = params.fetchImpl ?? fetch;
   const startedAt = Date.now();
   try {
-    const requestUrl = buildWorkspaceSyncUrl(urlCheck.baseUrl, params.workspaceId, false);
-    const headers: Record<string, string> = {};
-    const token = params.bearerToken?.trim();
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-
-    const response = await fetchWithTimeout(doFetch, requestUrl, { method: 'GET', headers });
+    const response = await fetchWithTimeout(
+      params.fetchImpl ?? fetch,
+      buildWorkspaceSyncUrl(urlCheck.baseUrl, params.workspaceId, false),
+      { method: 'GET', headers: buildSyncHeaders(params.bearerToken) }
+    );
     const latencyMs = Math.max(0, Date.now() - startedAt);
-
     if (response.status === 404) {
       return {
         ok: true,
@@ -459,51 +440,31 @@ export async function checkSyncServerHealth(params: {
         message: 'Connected & authenticated. Workspace has no snapshot yet (ready for rev 1).',
       };
     }
-
-    const rawText = await response.text();
-    let body: Record<string, unknown> = {};
-    if (rawText) {
-      try {
-        body = safeJsonParse<Record<string, unknown>>(rawText, IMPORT_LIMITS.MAX_BACKUP_BYTES);
-      } catch {
-        body = {};
-      }
-    }
-
+    const body = await safeParseJsonBody(response);
     if (response.status === 401 || response.status === 403) {
       return {
         ok: false,
         latencyMs,
         hasSnapshot: false,
-        message:
-          typeof body.error === 'string'
-            ? body.error
-            : 'Server reachable, but Bearer token was rejected.',
+        message: typeof body.error === 'string' ? body.error : 'Server reachable, but Bearer token was rejected.',
       };
     }
-
     if (response.status === 503) {
       return {
         ok: false,
         latencyMs,
         hasSnapshot: false,
-        message:
-          typeof body.error === 'string'
-            ? body.error
-            : 'Sync endpoint is disabled on the server (set KOSH_SYNC_TOKEN).',
+        message: typeof body.error === 'string' ? body.error : 'Sync endpoint is disabled on the server (set KOSH_SYNC_TOKEN).',
       };
     }
-
     if (!response.ok) {
       return {
         ok: false,
         latencyMs,
         hasSnapshot: false,
-        message:
-          typeof body.error === 'string' ? body.error : `Server returned HTTP ${response.status}.`,
+        message: typeof body.error === 'string' ? body.error : `Server returned HTTP ${response.status}.`,
       };
     }
-
     const serverRevision = typeof body.serverRevision === 'number' ? body.serverRevision : 1;
     return {
       ok: true,
@@ -549,47 +510,32 @@ export async function listSyncSnapshotHistory(params: {
   const urlCheck = validateSyncServerUrl(params.endpointUrl, {
     ...(params.allowLocalLanHttp !== undefined ? { allowLocalLanHttp: params.allowLocalLanHttp } : {}),
   });
-  if (!urlCheck.ok) {
-    return { ok: false, message: urlCheck.error };
-  }
-
+  if (!urlCheck.ok) return { ok: false, message: urlCheck.error };
   try {
-    const requestUrl = `${buildWorkspaceSyncUrl(urlCheck.baseUrl, params.workspaceId, false)}/history`;
-    const headers: Record<string, string> = {};
-    const token = params.bearerToken?.trim();
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-
-    const doFetch = params.fetchImpl ?? fetch;
-    const response = await fetchWithTimeout(doFetch, requestUrl, { method: 'GET', headers });
-    const rawText = await response.text();
-    const body = rawText
-      ? safeJsonParse<Record<string, unknown>>(rawText, 1_048_576)
-      : {};
-
+    const response = await fetchWithTimeout(
+      params.fetchImpl ?? fetch,
+      `${buildWorkspaceSyncUrl(urlCheck.baseUrl, params.workspaceId, false)}/history`,
+      { method: 'GET', headers: buildSyncHeaders(params.bearerToken) }
+    );
+    const body = await safeParseJsonBody(response, 1_048_576);
     if (!response.ok) {
       return {
         ok: false,
-        message:
-          typeof body.error === 'string'
-            ? body.error
-            : `History endpoint returned HTTP ${response.status}.`,
+        message: typeof body.error === 'string' ? body.error : `History endpoint returned HTTP ${response.status}.`,
       };
     }
-
     const snapshots = Array.isArray(body.snapshots)
       ? (body.snapshots as SyncSnapshotSummary[]).filter(
           (s) => s && typeof s.serverRevision === 'number' && typeof s.updatedAtIso === 'string'
         )
       : [];
-    const currentRevision = typeof body.currentRevision === 'number' ? body.currentRevision : 0;
-    return { ok: true, currentRevision, snapshots };
-  } catch (err) {
     return {
-      ok: false,
-      message: err instanceof Error ? err.message : 'Unable to load snapshot history.',
+      ok: true,
+      currentRevision: typeof body.currentRevision === 'number' ? body.currentRevision : 0,
+      snapshots,
     };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : 'Unable to load snapshot history.' };
   }
 }
 
@@ -608,68 +554,16 @@ export async function pullSyncHistorySnapshot(params: {
   const urlCheck = validateSyncServerUrl(params.endpointUrl, {
     ...(params.allowLocalLanHttp !== undefined ? { allowLocalLanHttp: params.allowLocalLanHttp } : {}),
   });
-  if (!urlCheck.ok) {
-    return { status: 'ERROR', message: urlCheck.error };
-  }
-  const cleanPass = params.passphrase.trim();
-  if (cleanPass.length < 8) {
-    return { status: 'ERROR', message: 'Sync encryption passphrase must be at least 8 characters.' };
-  }
-
-  try {
-    const requestUrl = `${buildWorkspaceSyncUrl(urlCheck.baseUrl, params.workspaceId, false)}/history/${params.revision}`;
-    const headers: Record<string, string> = {};
-    const token = params.bearerToken?.trim();
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-
-    const doFetch = params.fetchImpl ?? fetch;
-    const response = await fetchWithTimeout(doFetch, requestUrl, { method: 'GET', headers });
-    if (response.status === 404) {
-      return { status: 'NOT_FOUND', message: `Snapshot revision ${params.revision} not found.` };
-    }
-
-    const rawText = await response.text();
-    const body = rawText
-      ? safeJsonParse<Record<string, unknown>>(rawText, IMPORT_LIMITS.MAX_BACKUP_BYTES)
-      : {};
-
-    if (!response.ok) {
-      return {
-        status: 'ERROR',
-        message:
-          typeof body.error === 'string' ? body.error : `Server returned HTTP ${response.status}.`,
-      };
-    }
-
-    const candidateEnvelope = body.envelope ?? body;
-    if (!isEncryptedBackupEnvelope(JSON.stringify(candidateEnvelope))) {
-      return {
-        status: 'ERROR',
-        message: 'Server response did not contain a valid KOSH_ENCRYPTED_BACKUP envelope.',
-      };
-    }
-
-    const envelope = candidateEnvelope as EncryptedBackupEnvelope;
-    const decryptedJson = await decryptBackupPayload(envelope, cleanPass);
-    const restore = verifyAndPrepareRestore(decryptedJson);
-    const serverRevision = typeof body.serverRevision === 'number' ? body.serverRevision : params.revision;
-
-    return {
-      status: 'OK',
-      serverRevision,
-      updatedAtIso:
-        typeof body.updatedAtIso === 'string' ? body.updatedAtIso : envelope.meta.exportedAtIso,
-      envelope,
-      restore,
-    };
-  } catch (err) {
-    return {
-      status: 'ERROR',
-      message: err instanceof Error ? err.message : 'Unable to pull or decrypt archived snapshot.',
-    };
-  }
+  if (!urlCheck.ok) return { status: 'ERROR', message: urlCheck.error };
+  return pullEncryptedEnvelopeAt({
+    url: `${buildWorkspaceSyncUrl(urlCheck.baseUrl, params.workspaceId, false)}/history/${params.revision}`,
+    passphrase: params.passphrase,
+    ...(params.bearerToken !== undefined ? { bearerToken: params.bearerToken } : {}),
+    ...(params.fetchImpl !== undefined ? { fetchImpl: params.fetchImpl } : {}),
+    notFoundMessage: `Snapshot revision ${params.revision} not found.`,
+    fallbackRevision: params.revision,
+    errorFallback: 'Unable to pull or decrypt archived snapshot.',
+  });
 }
 
 export interface SyncComparisonRow {

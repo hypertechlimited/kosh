@@ -21,7 +21,6 @@ const ALLOWLISTED_UNREFERENCED = new Set([
   'src/vite-env.d.ts',
   'src/test-fixtures/seedData.ts',
   'src/db/drizzle.config.ts', // Drizzle Kit CLI config loaded by cloudsql.UpdateSchema
-  'src/core/erpMath.ts', // Tested library module pending Wave 2 multi-currency wiring
 ]);
 
 const FORBIDDEN_PATTERNS = [

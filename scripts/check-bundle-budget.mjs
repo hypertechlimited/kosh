@@ -8,10 +8,10 @@ const MAX_JS_CHUNK_KB = 300;
 // Adjusted 2220 -> 2320 (+100 KB) for Wave G (12 vertical plugins, 5 engines, OperationsHubView),
 // Adjusted 2320 -> 2345 (+25 KB) for Wave H, 2345 -> 2355 (+10 KB) for multi-user DEK vault,
 // and 2355 -> 2365 (+10 KB) for WebAuthn PRF biometric vault, Plugin Platform v2 governance,
-// dirty-collection tracking, and multi-counter bill-series partitioning;
-// and 2365 -> 2475 (+110 KB) for the lazy-loaded firebase-vendor Auth chunk (31.7 KB gzip)
-// backing first-party Kosh Cloud Backup & server-enforced RBAC.
-const MAX_JS_TOTAL_KB = 2475;
+// Tightened 2475 -> 2440 KB after removing unused Firebase deps; covers lazy Dream Wave panels.
+// Adjusted 2440 -> 2465 (+25 KB) for lazy B2bServiceWorkbenchPanel (12.4 KB), CBMS relay adapter,
+// Maker-Checker RBAC gates, and signed pack slots (RULE_PACK / LABEL_TEMPLATE / ERP_IMPORTER).
+const MAX_JS_TOTAL_KB = 2465;
 const MAX_WORKER_JS_KB = 40;
 const MAX_FONTS_KB = 250;
 const MAX_IMAGES_KB = 200;

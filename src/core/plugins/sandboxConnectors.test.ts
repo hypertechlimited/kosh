@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInitialKoshState } from '../../test-fixtures/seedData';
 import {
+  buildOpenBankingCsvConnectorSpec,
   buildTerminalOplogPackets,
   MOCK_CBMS_PAYLOADS,
   runCbmsPluginSandboxTest,
@@ -185,3 +186,37 @@ test('buildTerminalOplogPackets sorts newest-first, labels transport state, and 
   assert.equal(remotePackets.length, Math.min(2, state.auditLogs.length));
   assert.equal(remotePackets[0].transportState, 'COMPANION_READY');
 });
+
+test('buildOpenBankingCsvConnectorSpec builds default and customized bank parser specs', () => {
+  const defaultSpec = buildOpenBankingCsvConnectorSpec({
+    id: '  NABIL-CSV  ',
+    bankName: '  Nabil Open Banking  ',
+  });
+  assert.equal(defaultSpec.id, 'nabil-csv');
+  assert.equal(defaultSpec.name, 'Nabil Open Banking');
+  assert.equal(defaultSpec.slot, 'BANK_PARSER');
+  assert.deepEqual(defaultSpec.capabilities, ['parse:bank-statement']);
+  assert.equal(defaultSpec.delimiter, ',');
+  assert.equal(defaultSpec.dateColumn, 'Date');
+  assert.equal(defaultSpec.creditColumn, 'Credit');
+  assert.equal(defaultSpec.debitColumn, 'Debit');
+  assert.equal(defaultSpec.defaultChannel, 'BANK_TRANSFER');
+
+  const customSpec = buildOpenBankingCsvConnectorSpec({
+    id: 'global-ime',
+    bankName: 'Global IME',
+    delimiter: ';',
+    dateColumn: 'TxnDate',
+    referenceColumn: 'VoucherNo',
+    descriptionColumn: 'Narration',
+    creditColumn: 'Deposit',
+    debitColumn: 'Withdrawal',
+  });
+  assert.equal(customSpec.delimiter, ';');
+  assert.equal(customSpec.dateColumn, 'TxnDate');
+  assert.equal(customSpec.referenceColumn, 'VoucherNo');
+  assert.equal(customSpec.descriptionColumn, 'Narration');
+  assert.equal(customSpec.creditColumn, 'Deposit');
+  assert.equal(customSpec.debitColumn, 'Withdrawal');
+});
+

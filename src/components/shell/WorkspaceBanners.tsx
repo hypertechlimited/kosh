@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { AlertTriangle, ArrowLeft, Download } from 'lucide-react';
 import { tx } from '../../core/i18n';
-import { Language } from '../../core/types';
+import { buildSyncConflictComparison } from '../../core/syncConflict';
+import type { KoshLedgerState, Language } from '../../core/types';
 import { Button } from '../ui';
+import { SyncConflictModal } from './SyncConflictModal';
 
 export interface WorkspaceBannersProps {
   language: Language;
@@ -17,6 +19,7 @@ export interface WorkspaceBannersProps {
   onExportBackupJson: () => void;
   onDismissBackupBanner: () => void;
   conflictBanner: string | null;
+  localState?: KoshLedgerState;
   onReloadLatest: () => void;
   storageWarning: string | null;
   notice: string | null;
@@ -38,6 +41,7 @@ export const WorkspaceBanners: React.FC<WorkspaceBannersProps> = ({
   onExportBackupJson,
   onDismissBackupBanner,
   conflictBanner,
+  localState,
   onReloadLatest,
   storageWarning,
   notice,
@@ -49,6 +53,17 @@ export const WorkspaceBanners: React.FC<WorkspaceBannersProps> = ({
   onApplyUpdate,
   onDismissUpdate,
 }) => {
+  const [conflictModalOpen, setConflictModalOpen] = useState(false);
+  const conflictComparison = useMemo(() => {
+    if (!conflictBanner || !localState) return null;
+    return buildSyncConflictComparison({
+      source: 'LOCAL_TAB',
+      localState,
+      localRevision: null,
+      fallbackMessage: conflictBanner,
+    });
+  }, [conflictBanner, localState]);
+
   return (
     <div className="shrink-0 no-print">
       {updateAvailable && onApplyUpdate && (
@@ -130,21 +145,47 @@ export const WorkspaceBanners: React.FC<WorkspaceBannersProps> = ({
       {conflictBanner && (
         <div
           role="alert"
-          className="bg-amber-50 dark:bg-amber-950/70 border-b border-amber-300 dark:border-amber-800 px-4 sm:px-6 py-2.5 text-xs text-amber-950 dark:text-amber-100 flex flex-wrap items-center justify-between gap-3"
+          className="bg-status-caution-soft border-b border-status-caution-border px-4 sm:px-6 py-2.5 text-xs text-ink-primary flex flex-wrap items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-4 h-4 text-status-caution shrink-0" aria-hidden="true" />
             <span>{conflictBanner}</span>
           </div>
-          <Button
-            size="xs"
-            variant="danger"
-            onClick={onReloadLatest}
-            className="whitespace-nowrap"
-          >
-            {tx(language, 'Reload Latest', 'पछिल्लो लोड गर्नुहोस्')}
-          </Button>
+          <div className="flex items-center gap-2 shrink-0">
+            {conflictComparison && (
+              <Button
+                size="xs"
+                variant="secondary"
+                onClick={() => setConflictModalOpen(true)}
+                className="whitespace-nowrap"
+              >
+                {tx(language, 'Inspect & Resolve', 'जाँच र समाधान')}
+              </Button>
+            )}
+            <Button
+              size="xs"
+              variant="danger"
+              onClick={onReloadLatest}
+              className="whitespace-nowrap"
+            >
+              {tx(language, 'Reload Latest', 'पछिल्लो लोड गर्नुहोस्')}
+            </Button>
+          </div>
         </div>
+      )}
+
+      {conflictComparison && (
+        <SyncConflictModal
+          open={conflictModalOpen}
+          onClose={() => setConflictModalOpen(false)}
+          language={language}
+          comparison={conflictComparison}
+          onExportSafetyCopy={onExportBackupJson}
+          onPullLatest={() => {
+            setConflictModalOpen(false);
+            onReloadLatest();
+          }}
+        />
       )}
 
       {storageWarning && (
