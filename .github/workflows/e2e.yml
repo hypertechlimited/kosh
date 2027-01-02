@@ -43,10 +43,10 @@ jobs:
       - name: Run Playwright E2E smoke suite
         timeout-minutes: 5
         run: |
-          npm run preview -- --port 4173 --strictPort &
+          # --host 127.0.0.1: default vite preview binds localhost (often IPv6
+          # ::1 only), so 127.0.0.1 waits never connect — the original hang.
+          npm run preview -- --port 4173 --strictPort --host 127.0.0.1 &
           SERVER_PID=$!
           trap "kill $SERVER_PID || true" EXIT
-          # vite preview serves under the configured base (/kosh/), so the
-          # root URL never responds — that mismatch is what hung E2E for hours.
-          npx wait-on --timeout 30000 http://127.0.0.1:4173/kosh/
-          KOSH_E2E_URL=http://127.0.0.1:4173/kosh/ node e2e/smoke.mjs
+          npx wait-on --timeout 30000 http://127.0.0.1:4173/
+          KOSH_E2E_URL=http://127.0.0.1:4173/ node e2e/smoke.mjs
